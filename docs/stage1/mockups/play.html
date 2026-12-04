@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Play</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  .qd { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s5); padding: var(--s5); }
+  .kits { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s2); }
+  .kit { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--s3) 4px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); font: 600 12px var(--head); text-align: center; color: var(--text-2); cursor: pointer; text-decoration: none; }
+  .kit .ic { height: 36px; display: flex; align-items: center; }
+  .kit img { width: 32px; image-rendering: pixelated; margin: 0 -6px; }
+  .kit.on { background: rgba(76,141,255,0.14); border: 2px solid var(--accent); color: var(--text); }
+  .maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+  .map { position: relative; height: 72px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background-size: cover; background-position: center; }
+  .map span { position: absolute; left: 10px; bottom: 8px; font: 600 14px var(--head); text-shadow: 0 1px 2px #000; }
+  .map::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(0,0,0,0.75)); }
+  .map.ban { filter: grayscale(1) brightness(0.55); }
+  .map.ban::after { content: 'BANNED'; position: absolute; top: 8px; right: 8px; font: 700 10px var(--head); letter-spacing: .1em; color: #ffb3b5; background: rgba(120,20,24,0.8); padding: 2px 6px; border-radius: 4px; }
+  .modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+  .mode { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .mode .pic { height: 78px; background-size: cover; background-position: center; position: relative; }
+  .mode .pic .pill { position: absolute; top: 8px; left: 8px; background: rgba(10,13,20,0.8); backdrop-filter: blur(4px); }
+  .mode .pic .pill.green { background: rgba(10,30,22,0.85); }
+  .mode .pic label { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 6px; font: 600 12px var(--head); background: rgba(10,13,20,0.75); padding: 3px 8px; border-radius: 6px; }
+  .mode .pic input { accent-color: var(--accent); margin: 0; }
+  .mode .body { padding: var(--s3) var(--s3) var(--s3); display: flex; flex-direction: column; gap: 4px; }
+  .lower { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  @media (max-width: 1100px) { .qd { grid-template-columns: minmax(0, 1fr); } .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kits { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="world" style="background-image:url(img/scene-menu.png);filter:blur(6px) brightness(.6)"></div>
+  <nav class="side" data-active="play" aria-label="Main"></nav>
+  <main class="main">
+    <div class="topbar">
+      <h1>Play</h1>
+      <div class="grow"></div>
+      <span class="pill"><span class="dot"></span>5 online · 2 waiting</span>
+    </div>
+
+    <section class="card qd">
+      <div class="col" style="gap:var(--s4)">
+        <div class="row between"><h2>Quick Duel</h2><span class="pill green">Ranked · first to 3</span></div>
+        <div>
+          <div class="label" style="margin-bottom:8px">Kit</div>
+          <div class="kits">
+            <a class="kit on" href="kit.html"><span class="ic"><img src="img/items/sword.png" alt=""></span>Sword</a>
+            <a class="kit" href="kit.html"><span class="ic"><img src="img/items/axe.png" alt=""><img src="img/items/shield.png" alt=""></span>Axe and Shield</a>
+            <a class="kit" href="kit.html"><span class="ic"><img src="img/items/mace.png" alt=""><img src="img/items/spear.png" alt=""></span>Mace and Spear</a>
+            <a class="kit" href="kit.html"><span class="ic"><img src="img/items/golden-apple.png" alt=""><img src="img/items/bow.png" alt=""></span>UHC Lite</a>
+            <a class="kit" href="kit.html"><span class="ic"><img src="img/items/healing-potion.png" alt=""></span>Pot Lite</a>
+            <a class="kit" href="kit.html"><span class="ic"><img src="img/items/wind-charge.png" alt=""></span>SMP Simple</a>
+          </div>
+        </div>
+        <div>
+          <div class="row between" style="margin-bottom:8px"><span class="label">Map · ban one, then random</span><span class="tiny muted">Ban: Frostforge</span></div>
+          <div class="maps">
+            <div class="map" style="background-image:url(img/scene-menu.png)"><span>Cloudstep</span></div>
+            <div class="map ban" style="background-image:url(img/scene-arena.png)"><span>Frostforge</span></div>
+            <div class="map" style="background-image:url(img/scene-menu.png);background-position:20% 80%"><span>Vine Court</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="justify-content:space-between">
+        <div class="col" style="gap:6px">
+          <div class="label">Waiting now</div>
+          <div class="row"><span class="avatar"><img src="img/chars/h3.png" alt=""></span><span>Mira</span><span class="tier ht t3" style="margin-left:auto">HT3</span></div>
+          <div class="row"><span class="avatar"><img src="img/chars/h4.png" alt=""></span><span>Ash_07</span><span class="tier t4" style="margin-left:auto">LT4</span></div>
+          <div class="tiny muted">No human after 15 s? You'll be offered a bot, with a switch if someone joins before round 1.</div>
+        </div>
+        <a class="btn primary xl" href="hud.html" style="width:100%">Find duel</a>
+      </div>
+    </section>
+
+    <div class="row between" style="margin:var(--s5) 0 var(--s3)"><h2>Modes</h2><span class="small muted">Tick several: the first to fill starts.</span></div>
+    <div class="modes">
+      <div class="card mode hover">
+        <div class="pic" style="background-image:url(img/scene-menu.png);background-position:50% 40%"><span class="pill green">Ranked</span><label><input type="checkbox" checked aria-label="Queue Team Fight">Queue</label></div>
+        <div class="body"><h3>Team Fight</h3><div class="small muted">Rounds, no respawn. First to 3.</div><div class="tiny dim">2v2 or 3v3 · any kit</div></div>
+      </div>
+      <div class="card mode hover">
+        <div class="pic" style="background-image:url(img/scene-arena.png);background-position:50% 30%"><span class="pill">Casual</span><label><input type="checkbox" aria-label="Queue Last One Standing">Queue</label></div>
+        <div class="body"><h3>Last One Standing</h3><div class="small muted">Shrinking arena. First to 2.</div><div class="tiny dim">4 to 12 · Sword kit</div></div>
+      </div>
+      <div class="card mode hover">
+        <div class="pic" style="background-image:url(img/scene-menu.png);background-position:10% 70%"><span class="pill">Casual</span><label><input type="checkbox" aria-label="Queue Capture the Flag">Queue</label></div>
+        <div class="body"><h3>Capture the Flag</h3><div class="small muted">3 captures or 8 minutes.</div><div class="tiny dim">2v2 to 6v6 · pick a kit</div></div>
+      </div>
+      <div class="card mode hover">
+        <div class="pic" style="background-image:url(img/scene-arena.png);background-position:80% 40%"><span class="pill">Casual</span><label><input type="checkbox" aria-label="Queue BedWars Lite">Queue</label></div>
+        <div class="body"><h3>BedWars Lite</h3><div class="small muted">Protect your bed. Quick or Full.</div><div class="tiny dim">2 to 4 teams · shop kit</div></div>
+      </div>
+    </div>
+
+    <div class="lower" style="margin-top:var(--s3)">
+      <div class="card hover row"><div class="col" style="gap:2px;flex:1"><h3>Challenges</h3><div class="small muted">Duel a friend with your own rules, or take on the weekly bot boss.</div></div><span class="pill blue">2 open</span></div>
+      <div class="card hover row"><div class="col" style="gap:2px;flex:1"><h3>Custom lobby</h3><div class="small muted">Make a private room with a 6-letter code, or join one.</div></div><button class="btn sm">Enter code</button></div>
+    </div>
+  </main>
+</div>
+<script src="side.js"></script>
+</body>
+</html>

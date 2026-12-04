@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2: stage 1 mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  body { overflow: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 32px 28px 64px; display: flex; flex-direction: column; gap: 28px; }
+  .screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .screens a { text-decoration: none; color: inherit; }
+  .screens .card { padding: 0; overflow: hidden; }
+  .screens img { width: 100%; display: block; aspect-ratio: 1366 / 768; object-fit: cover; border-bottom: 1px solid var(--line); }
+  .screens .t { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+  .sw { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .sw div { border-radius: 10px; border: 1px solid var(--line); overflow: hidden; font-size: 12px; }
+  .sw i { display: block; height: 54px; }
+  .sw span { display: block; padding: 6px 8px; color: var(--text-2); }
+  .logo-big { display: flex; align-items: center; gap: 22px; padding: 36px; border-radius: 14px; background: radial-gradient(100% 140% at 20% 0%, #1b2c55, #0d1220 70%); border: 1px solid var(--line); }
+  .logo-big .w { font: 700 64px var(--head); letter-spacing: .07em; line-height: .9; }
+  .logo-big .s { font: 600 13px var(--head); letter-spacing: .3em; color: var(--text-2); margin-top: 10px; }
+  .icons { display: flex; gap: 10px; flex-wrap: wrap; }
+  .icons figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 78px; font-size: 11px; color: var(--text-2); text-align: center; }
+  .icons img { width: 48px; image-rendering: pixelated; padding: 8px; background: var(--raised); border-radius: 8px; border: 1px solid var(--line); box-sizing: content-box; }
+  .icons .new img { border-color: rgba(76,141,255,0.45); }
+  section > h2 { margin-bottom: 12px; }
+  @media (max-width: 900px) { .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sw { grid-template-columns: repeat(3, minmax(0, 1fr)); } .logo-big .w { font-size: 40px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="col" style="gap:6px">
+    <div class="label">PvPCraft 2 · stage 1 · for your approval</div>
+    <h1 style="font-size:34px">Mockups, design system and logo</h1>
+    <p class="muted" style="margin:0;max-width:760px">Six screens from the build rules (section 22), drawn with one design system. The worlds behind them are 3D renders of block worlds made for these mockups, in Minecraft's style; in the game it is the live 3D scene. Click a screen to open it. Every screen also fits 1280x720 and 150% zoom: the side bar turns into icons and pages scroll instead of clipping.</p>
+  </header>
+
+  <section>
+    <h2>Screens</h2>
+    <div class="screens">
+      <a href="home.html"><div class="card hover"><img src="shots/home-1366x768.png" alt="Home screen"><div class="t"><b>Main menu (Home)</b><span class="tiny muted">one big Play</span></div></div></a>
+      <a href="play.html"><div class="card hover"><img src="shots/play-1366x768.png" alt="Play screen"><div class="t"><b>Play</b><span class="tiny muted">Quick Duel first</span></div></div></a>
+      <a href="kit.html"><div class="card hover"><img src="shots/kit-1366x768.png" alt="Kit preview"><div class="t"><b>Kit preview</b><span class="tiny muted">rules and slots</span></div></div></a>
+      <a href="hud.html"><div class="card hover"><img src="shots/hud-1366x768.png" alt="Match HUD"><div class="t"><b>Match HUD</b><span class="tiny muted">fair HUD only</span></div></div></a>
+      <a href="result.html"><div class="card hover"><img src="shots/result-1366x768.png" alt="Result screen"><div class="t"><b>Duel result</b><span class="tiny muted">big Rematch</span></div></div></a>
+      <a href="profile.html"><div class="card hover"><img src="shots/profile-1366x768.png" alt="Profile screen"><div class="t"><b>Profile</b><span class="tiny muted">tiers per kit</span></div></div></a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Logo proposal</h2>
+    <div class="logo-big">
+      <svg width="112" height="112" viewBox="0 0 16 16" shape-rendering="crispEdges" role="img" aria-label="PvPCraft 2 mark">
+        <rect width="16" height="16" fill="#0b1a3a"/><rect x="1" y="1" width="14" height="14" fill="#4c8dff"/>
+        <rect x="1" y="1" width="14" height="1" fill="#9cc0ff"/><rect x="1" y="1" width="1" height="14" fill="#9cc0ff"/>
+        <rect x="1" y="14" width="14" height="1" fill="#2a5fc8"/><rect x="14" y="1" width="1" height="14" fill="#2a5fc8"/>
+        <path transform="translate(.6 .6)" fill="#1e4fb0" d="M6 4h3v1H6zM5 5h1v1H5zM9 5h1v2H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h5v1H5z"/>
+        <path fill="#fff" d="M6 4h3v1H6zM5 5h1v1H5zM9 5h1v2H9zM8 7h1v1H8zM7 8h1v1H7zM6 9h1v1H6zM5 10h5v1H5z"/>
+      </svg>
+      <div><div class="w">PVPCRAFT</div><div class="s">UNOFFICIAL FAN PROJECT · NOT AFFILIATED WITH MOJANG</div></div>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">A blue pixel block with a hand-drawn "2", next to the name in the heading font. Original work; no Minecraft art or lettering. Loading screens use the mark on the dark background with a one-line tip, for example "Sprint hits push harder. Let go of W and press it again to sprint again."</p>
+  </section>
+
+  <section>
+    <h2>Colours</h2>
+    <div class="sw">
+      <div><i style="background:#0a0d14"></i><span>Background #0A0D14</span></div>
+      <div><i style="background:#121826"></i><span>Panel #121826</span></div>
+      <div><i style="background:#1a2234"></i><span>Raised #1A2234</span></div>
+      <div><i style="background:#e9edf5"></i><span>Text #E9EDF5</span></div>
+      <div><i style="background:#9aa6bc"></i><span>Secondary #9AA6BC</span></div>
+      <div><i style="background:#4c8dff"></i><span>Accent #4C8DFF</span></div>
+      <div><i style="background:#3dd68c"></i><span>Good #3DD68C</span></div>
+      <div><i style="background:#ff5a5f"></i><span>Danger #FF5A5F</span></div>
+      <div><i style="background:#ffc145"></i><span>Crit gold #FFC145</span></div>
+      <div><i style="background:linear-gradient(90deg,#f5c542 0 20%,#c8d2e0 20% 40%,#d98b4e 40% 60%,#4fc1b0 60% 80%,#8592a8 80%)"></i><span>Tier 1 to 5</span></div>
+      <div><i style="background:#3a2f12"></i><span>BOT tag</span></div>
+      <div><i style="background:rgba(255,255,255,0.08)"></i><span>Lines 8% white</span></div>
+    </div>
+  </section>
+
+  <section class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+    <div class="card col">
+      <h2>Type</h2>
+      <div><div class="label">Heading · Chakra Petch</div><div class="h" style="font-size:34px;font-weight:700">Round 4 · First to 3</div></div>
+      <div><div class="label">Body · Inter</div><div>Hit while falling for a critical. Wait for the charge bar to turn gold.</div></div>
+      <div class="row" style="gap:18px"><span class="h" style="font-size:28px">28</span><span class="h" style="font-size:20px">20</span><span class="h" style="font-size:16px">16</span><span>15 body</span><span class="small">13 small</span><span class="tiny">12 tiny</span></div>
+      <div class="tiny dim">Both fonts use the SIL Open Font License. The game self-hosts trimmed copies.</div>
+    </div>
+    <div class="card col">
+      <h2>Buttons</h2>
+      <div class="row wrap"><button class="btn primary">Play</button><button class="btn">Queue again</button><button class="btn ghost">Back</button><button class="btn danger">Report</button></div>
+      <div class="row wrap"><button class="btn primary" aria-busy="true"><span class="spin"></span>Finding a duel</button><span class="col" style="gap:2px"><button class="btn" disabled>Ranked Team Fight</button><span class="tiny muted">Needs 4 people online · 2 now</span></span></div>
+      <div class="tiny dim">Every button has hover, pressed, disabled (with the reason under it) and loading states. Network actions time out with Retry.</div>
+    </div>
+    <div class="card col">
+      <h2>Tiers and tags</h2>
+      <div class="row wrap"><span class="tier ht t1">HT1</span><span class="tier t1">LT1</span><span class="tier ht t2">HT2</span><span class="tier t2">LT2</span><span class="tier ht t3">HT3</span><span class="tier t3">LT3</span><span class="tier ht t4">HT4</span><span class="tier t4">LT4</span><span class="tier ht t5">HT5</span><span class="tier t5">LT5</span></div>
+      <div class="row wrap"><span class="bot">BOT</span><span class="pill green">Ranked</span><span class="pill">Casual</span><span class="pill blue">2 open</span><span class="row" style="gap:6px"><span class="dot"></span><span class="small">online</span></span><span class="row" style="gap:6px"><span class="dot away"></span><span class="small">in a match</span></span></div>
+      <div class="tiny dim">High tiers are filled, low tiers are outlined, so the difference is not colour alone.</div>
+    </div>
+    <div class="card col">
+      <h2>Controls</h2>
+      <div class="tabs"><button class="tab on">Basic</button><button class="tab">Advanced</button></div>
+      <div class="row between"><span>Toggle sprint</span><span class="toggle on" role="switch" aria-checked="true" aria-label="Toggle sprint"></span></div>
+      <div class="row between"><span>Mouse sensitivity</span><span class="slider"><i style="width:45%"></i><b style="left:45%"></b></span></div>
+      <div class="toast"><span class="dot"></span><span class="small"><b>Mira</b> challenged you to an Axe duel</span><button class="btn sm" style="margin-left:auto">View</button></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Item icons</h2>
+    <div class="icons">
+      <figure><img src="img/items/sword.png" alt=""><figcaption>Sword</figcaption></figure>
+      <figure><img src="img/items/axe.png" alt=""><figcaption>Axe</figcaption></figure>
+      <figure><img src="img/items/shield.png" alt=""><figcaption>Shield</figcaption></figure>
+      <figure><img src="img/items/spear.png" alt=""><figcaption>Spear</figcaption></figure>
+      <figure><img src="img/items/mace.png" alt=""><figcaption>Mace</figcaption></figure>
+      <figure><img src="img/items/wind-charge.png" alt=""><figcaption>Wind charge</figcaption></figure>
+      <figure><img src="img/items/bow.png" alt=""><figcaption>Bow</figcaption></figure>
+      <figure><img src="img/items/arrow.png" alt=""><figcaption>Arrow</figcaption></figure>
+      <figure><img src="img/items/golden-apple.png" alt=""><figcaption>Golden apple</figcaption></figure>
+      <figure><img src="img/items/healing-potion.png" alt=""><figcaption>Healing potion</figcaption></figure>
+      <figure><img src="img/items/block.png" alt=""><figcaption>Blocks</figcaption></figure>
+      <figure><img src="img/items/water-bucket.png" alt=""><figcaption>Water bucket</figcaption></figure>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">All new 16x16 pixel art in Minecraft's item style, drawn in code (tools/make_icons.py). The block is shown as a cube, like blocks in a Minecraft inventory.</p>
+  </section>
+
+  <section>
+    <h2>Block textures</h2>
+    <div class="icons">
+      <figure><img src="img/blocks/grass_side.png" alt=""><figcaption>Grass (side)</figcaption></figure>
+      <figure><img src="img/blocks/grass_top.png" alt=""><figcaption>Grass (top)</figcaption></figure>
+      <figure><img src="img/blocks/dirt.png" alt=""><figcaption>Dirt</figcaption></figure>
+      <figure><img src="img/blocks/stone.png" alt=""><figcaption>Stone</figcaption></figure>
+      <figure><img src="img/blocks/stone_bricks.png" alt=""><figcaption>Stone bricks</figcaption></figure>
+      <figure><img src="img/blocks/planks.png" alt=""><figcaption>Planks</figcaption></figure>
+      <figure><img src="img/blocks/log_side.png" alt=""><figcaption>Log (side)</figcaption></figure>
+      <figure><img src="img/blocks/log_top.png" alt=""><figcaption>Log (top)</figcaption></figure>
+      <figure><img src="img/blocks/leaves.png" alt=""><figcaption>Leaves</figcaption></figure>
+      <figure><img src="img/blocks/sand.png" alt=""><figcaption>Sand</figcaption></figure>
+      <figure><img src="img/blocks/water.png" alt=""><figcaption>Water</figcaption></figure>
+      <figure><img src="img/blocks/snow.png" alt=""><figcaption>Snow</figcaption></figure>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">New 16x16 textures in Minecraft's style, and characters with Minecraft's proportions (head 8, body 12, arms and legs 12 pixels), all made in code (tools/make_mock_art.py). Nothing is copied from Mojang's files.</p>
+  </section>
+</div>
+</body>
+</html>

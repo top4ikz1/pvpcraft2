@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Duel result</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  body { overflow: auto; }
+  .bg { position: fixed; inset: 0; background: url(img/scene-menu.png) center / cover; filter: blur(8px) brightness(0.45); transform: scale(1.04); }
+  .wrap { position: relative; min-height: 100%; display: grid; place-items: start center; padding: 24px 24px; }
+  .res { width: min(1040px, 100%); display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--s5); }
+  .banner { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s5); padding: var(--s4) var(--s5); border-radius: 14px; background: linear-gradient(90deg, rgba(76,141,255,0.32), rgba(76,141,255,0.06) 60%, transparent); border: 1px solid rgba(110,163,255,0.4); }
+  .banner .big { font: 700 44px var(--head); letter-spacing: .08em; line-height: 1; }
+  .who { display: flex; align-items: end; justify-content: center; gap: 0; height: 250px; position: relative; }
+  .who img { height: 220px; image-rendering: pixelated; filter: drop-shadow(0 14px 14px rgba(0,0,0,.5)); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+  .stat .v { font: 700 26px var(--head); line-height: 1.1; }
+  .rounds { display: flex; gap: 6px; flex-wrap: wrap; }
+  .rd { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font: 600 12px var(--head); }
+  .rd.w { border-color: rgba(76,141,255,0.5); } .rd.l { border-color: rgba(255,90,95,0.45); }
+  .actions { grid-column: 1 / -1; display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
+  @media (max-width: 900px) { .res { grid-template-columns: minmax(0, 1fr); } .who { height: 180px; } .who img { height: 160px; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .banner .big { font-size: 32px; } }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="wrap">
+  <div class="res">
+    <div class="banner">
+      <div><div class="label" style="color:#b9d2ff">Sword duel · Cloudstep</div><div class="big">VICTORY</div></div>
+      <div class="num" style="font-size:40px;font-weight:700">3 <span class="dim">-</span> 1</div>
+      <div style="flex:1"></div>
+      <div class="col" style="gap:4px;align-items:flex-end">
+        <div class="row" style="gap:8px"><span class="tier t3">LT3</span><span class="num good" style="font-size:20px;font-weight:700">+18</span></div>
+        <div class="bar" style="width:200px"><i style="width:72%"></i></div>
+        <div class="tiny muted">72% of the way to HT3</div>
+      </div>
+    </div>
+
+    <div class="card col" style="gap:var(--s2)">
+      <div class="who"><img src="img/chars/c1.png" alt="You, the winner"></div>
+      <div class="row between"><span>vs <b>Kestrel</b></span><span class="tier ht t3">HT3</span></div>
+      <div class="tiny muted">Head to head: you lead 6 to 4 · their favourite kit is Axe</div>
+      <div class="sep"></div>
+      <div class="label">Rounds</div>
+      <div class="rounds"><span class="rd w">1 · won</span><span class="rd l">2 · lost</span><span class="rd w">3 · won</span><span class="rd w">4 · won</span></div>
+    </div>
+
+    <div class="col" style="gap:var(--s3)">
+      <div class="stats">
+        <div class="card stat"><div class="label">Damage dealt</div><div class="v">71.5</div><div class="tiny muted">taken 48.0</div></div>
+        <div class="card stat"><div class="label">Accuracy</div><div class="v">68%</div><div class="tiny muted">34 of 50 swings</div></div>
+        <div class="card stat"><div class="label">Longest combo</div><div class="v">5</div><div class="tiny muted">round 3</div></div>
+        <div class="card stat"><div class="label">Critical hits</div><div class="v">7</div><div class="tiny muted">falling, 90%+ charge</div></div>
+        <div class="card stat"><div class="label">Fully charged</div><div class="v">81%</div><div class="tiny muted">of your hits</div></div>
+        <div class="card stat"><div class="label">Coins</div><div class="v gold">+35</div><div class="tiny muted">cosmetics only</div></div>
+      </div>
+      <div class="card row" style="align-items:flex-start;gap:var(--s3)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent-hi)" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>
+        <div><div class="label" style="margin-bottom:2px">One tip</div>You lost round 2 after three early swings in a row. Waiting for the charge bar to turn gold would have doubled those hits.</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <a class="btn primary xl" href="hud.html" style="flex:1;min-width:260px">Rematch <span class="pill" style="background:rgba(0,0,0,0.25);border-color:transparent;color:#fff;margin-left:6px">Kestrel is ready</span></a>
+      <a class="btn" href="play.html" style="min-height:72px;padding:0 var(--s5)">Queue again</a>
+      <a class="btn" href="home.html" style="min-height:72px;padding:0 var(--s5)">Main menu</a>
+      <div class="col" style="gap:4px">
+        <button class="btn ghost sm">Watch replay</button>
+        <button class="btn ghost sm danger">Report</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

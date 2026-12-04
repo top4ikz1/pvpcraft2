@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Kit preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  .pop { position: absolute; z-index: 6; inset: 32px 48px; max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 260px minmax(0, 1fr); background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,0.55); overflow: hidden; }
+  .left { position: relative; background: radial-gradient(120% 80% at 50% 90%, #1d2a48, #0e1320 70%); display: grid; place-items: end center; padding-bottom: 28px; }
+  .left img.char { height: 300px; image-rendering: pixelated; }
+  .left .held { position: absolute; left: 150px; bottom: 150px; width: 72px; image-rendering: pixelated; transform: rotate(-12deg); }
+  .left .turn { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; }
+  .right { padding: var(--s5) var(--s6); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s4); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font: 600 11px var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); padding: 0 0 6px; }
+  td { padding: 7px 0; border-top: 1px solid var(--line); }
+  td.num { font-size: 15px; }
+  .rule { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3); border-radius: 10px; background: var(--raised); border: 1px solid var(--line); }
+  .rule svg { width: 20px; height: 20px; flex: none; color: var(--accent-hi); margin-top: 1px; }
+  .slots { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  @media (max-width: 1100px) { .pop { inset: 12px; grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .left { min-height: 260px; } .left img.char { height: 220px; } .left .held { left: calc(50% + 20px); bottom: 110px; width: 56px; } .right { overflow: visible; padding: var(--s4); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="world" style="background-image:url(img/scene-menu.png);filter:blur(6px) brightness(.6)"></div>
+  <nav class="side" data-active="play" aria-label="Main"></nav>
+  <main class="main"></main>
+  <div class="scrim"></div>
+  <section class="pop" role="dialog" aria-label="Kit preview: Mace and Spear">
+    <div class="left">
+      <div class="turn"><span class="pill">Drag to turn</span><span class="pill blue">Medium armor</span></div>
+      <img class="char" src="img/chars/c2.png" alt="Character wearing the kit">
+      <img class="held" src="img/items/mace.png" alt="">
+    </div>
+    <div class="right">
+      <div class="row between">
+        <div><div class="label">Kit preview</div><h1>Mace and Spear</h1></div>
+        <div class="row"><span class="tier t3 lg">LT3</span><a class="btn ghost sm" href="play.html" aria-label="Close">Back <span class="key">Esc</span></a></div>
+      </div>
+      <div class="small muted" style="margin-top:-8px">Space your opponent with the spear, then jump on a wind charge and smash with the mace. Both sides always get the same kit.</div>
+
+      <div>
+        <div class="row between" style="margin-bottom:8px"><span class="label">Your hotbar · click two slots to swap</span><span class="tiny muted">Saved for this kit</span></div>
+        <div class="slots">
+          <div class="slot on"><span class="k">1</span><img src="img/items/spear.png" alt="Spear"></div>
+          <div class="slot"><span class="k">2</span><img src="img/items/mace.png" alt="Mace"></div>
+          <div class="slot"><span class="k">3</span></div>
+          <div class="slot"><span class="k">4</span></div>
+          <div class="slot"><span class="k">5</span></div>
+          <div class="slot"><span class="k">6</span></div>
+          <span class="dim" style="margin:0 6px">|</span>
+          <div class="slot" title="Off-hand"><span class="k">F</span><img src="img/items/wind-charge.png" alt="Wind charges"><span class="n">5</span></div>
+          <span class="tiny muted" style="max-width:190px">Off-hand: right-click with the spear or mace throws a wind charge.</span>
+        </div>
+      </div>
+
+      <div class="rule">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>
+        <div><b>Healing:</b> none during a round. Health, items and cooldowns reset between rounds.</div>
+      </div>
+
+      <table>
+        <thead><tr><th>Item</th><th>Damage</th><th>Cooldown</th><th>Reach</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>Spear</td><td class="num">6</td><td class="num">0.8 s</td><td class="num">3.75</td><td class="muted">Spacing; sprint hits x1.15; weaker up close</td></tr>
+          <tr><td>Mace</td><td class="num">5</td><td class="num">1.1 s</td><td class="num">3</td><td class="muted">Fall smash, whole hit capped at 12</td></tr>
+          <tr><td>Wind charge</td><td class="num">-</td><td class="num">0.5 s</td><td class="num">thrown</td><td class="muted">Launches you (or them); 5 per round</td></tr>
+          <tr><td>Medium armor</td><td colspan="4" class="muted">16% less damage taken, 5% faster movement</td></tr>
+        </tbody>
+      </table>
+      <div class="tiny dim">Starting values from the build rules; stage 3 tunes them with bot-vs-bot tests and shows you the report first.</div>
+
+      <div class="row" style="margin-top:auto;padding-top:var(--s2)">
+        <a class="btn primary" href="hud.html" style="flex:1;min-height:52px;font-size:18px">Duel with this kit</a>
+        <button class="btn">Practice vs bot</button>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="side.js"></script>
+</body>
+</html>

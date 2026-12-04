@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
+  .stage { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); align-items: end; }
+  .hero { position: relative; height: 330px; display: grid; place-items: end center; }
+  .hero img { height: 300px; image-rendering: pixelated; filter: drop-shadow(0 18px 18px rgba(0,0,0,0.55)); }
+  .hero::after { content: ''; position: absolute; bottom: 4px; width: 150px; height: 18px; border-radius: 50%; background: radial-gradient(rgba(0,0,0,0.55), transparent 70%); z-index: -1; }
+  .playcard { padding: var(--s5); }
+  .playbtn { width: 100%; justify-content: space-between; min-height: 88px; padding: 0 var(--s5); }
+  .playbtn .big { font-size: 34px; font-weight: 700; letter-spacing: 0.06em; }
+  .playbtn .sub { font: 500 14px var(--body); color: rgba(255,255,255,0.85); text-align: right; line-height: 1.35; }
+  .chip { display: inline-flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s3); border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font: 600 13px var(--head); color: var(--text); }
+  .chip img { width: 22px; image-rendering: pixelated; }
+  .sugg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s4); }
+  .sugg .card { display: flex; flex-direction: column; gap: 6px; min-height: 118px; }
+  .feed li { display: flex; gap: var(--s2); align-items: flex-start; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+  .feed li:first-child { border-top: 0; }
+  .feed b { color: var(--text); font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .friend { display: flex; align-items: center; gap: var(--s2); padding: 6px 0; }
+  .friend .who { flex: 1; min-width: 0; }
+  .friend .who div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1100px) { .home { grid-template-columns: minmax(0, 1fr); } .stage { grid-template-columns: 150px minmax(0, 1fr); } .hero { height: 250px; } .hero img { height: 230px; } }
+  @media (max-width: 760px) { .sugg { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="world" style="background-image:url(img/scene-menu.png)"></div>
+  <nav class="side" data-active="home" aria-label="Main"></nav>
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="label">Welcome back</div>
+        <h1>Studyer <span class="tier t3" style="vertical-align:4px;margin-left:6px">LT3</span></h1>
+      </div>
+      <div class="grow"></div>
+      <span class="pill"><span class="dot"></span>Europe · 38 ms</span>
+      <span class="pill" title="Coins buy cosmetics only"><svg width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="1" width="10" height="14" fill="#b97800"/><rect x="1" y="3" width="14" height="10" fill="#b97800"/><rect x="4" y="2" width="8" height="12" fill="#f2b705"/><rect x="2" y="4" width="12" height="8" fill="#f2b705"/><rect x="6" y="5" width="4" height="6" fill="#ffe27a"/></svg><span class="num">1,240</span></span>
+    </div>
+
+    <div class="home">
+      <section>
+        <div class="stage">
+          <div class="hero"><img src="img/chars/c1.png" alt="Your character"></div>
+          <div class="card playcard col">
+            <a class="btn primary playbtn" href="play.html">
+              <span class="big">PLAY</span>
+              <span class="sub">Quick Duel<br><span style="opacity:.8">first to 3 · about 15 s wait</span></span>
+            </a>
+            <div class="row wrap">
+              <span class="chip"><img src="img/items/sword.png" alt="">Kit: Sword</span>
+              <span class="chip">Map: Cloudstep</span>
+              <span class="pill green">Ranked</span>
+              <span class="grow" style="flex:1"></span>
+              <a class="btn ghost sm" href="play.html">More modes</a>
+            </div>
+            <div class="small muted">2 players are waiting for Sword duels right now.</div>
+          </div>
+        </div>
+        <div class="sugg">
+          <div class="card hover">
+            <div class="label">Daily quest</div>
+            <h3>Win 2 Axe and Shield duels</h3>
+            <div class="bar" style="margin-top:auto"><i style="width:50%"></i></div>
+            <div class="tiny muted">1 of 2 · 60 coins</div>
+          </div>
+          <div class="card hover">
+            <div class="label">Try something new</div>
+            <h3>Mace and Spear</h3>
+            <div class="small muted">Wind-charge jumps into a mace smash. 5 placement matches to your first tier.</div>
+          </div>
+          <div class="card hover">
+            <div class="label">Weekly boss</div>
+            <h3>Beat Iron Wall on Hard</h3>
+            <div class="small muted"><span class="bot">BOT</span> A patient shield user. Bring an axe.</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="col">
+        <div class="card">
+          <div class="row between" style="margin-bottom:6px"><h3>Friends online</h3><span class="muted small">3 of 9</span></div>
+          <ul>
+            <li class="friend"><span class="avatar"><img src="img/chars/h3.png" alt=""></span><div class="who"><div>Mira</div><div class="tiny muted">Waiting · Axe duel</div></div><button class="btn sm">Challenge</button></li>
+            <li class="friend"><span class="avatar"><img src="img/chars/h5.png" alt=""></span><div class="who"><div>Kestrel</div><div class="tiny muted">In a duel · round 3</div></div><button class="btn sm">Watch</button></li>
+            <li class="friend"><span class="avatar"><img src="img/chars/h6.png" alt=""></span><div class="who"><div>tomas_b</div><div class="tiny muted">In menus</div></div><button class="btn sm">Invite</button></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:4px">Activity</h3>
+          <ul class="feed">
+            <li><span class="dot" style="margin-top:6px"></span><span><b>Mira</b> reached <span class="tier ht t3" style="height:18px;min-width:32px;font-size:10px">HT3</span> in Axe</span></li>
+            <li><span class="dot" style="margin-top:6px"></span><span><b>Kestrel</b> won 5 duels in a row</span></li>
+            <li><span class="dot off" style="margin-top:6px"></span><span><b>Flint</b> <span class="bot">BOT</span> took the bot ladder top spot</span></li>
+            <li><span class="dot" style="margin-top:6px"></span><span><b>tomas_b</b> set a Sky Course record: 41.2 s</span></li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+<script src="side.js"></script>
+</body>
+</html>

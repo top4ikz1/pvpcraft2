@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Profile</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  .head { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: var(--s5); align-items: end; padding: var(--s5); border-radius: 14px; overflow: hidden; background: linear-gradient(120deg, #1b2c55, #121826 55%), #121826; border: 1px solid var(--line); }
+  .head::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.025) 0 12px, transparent 12px 24px); }
+  .head > * { position: relative; }
+  .head img { height: 150px; image-rendering: pixelated; margin: -8px 0 -24px; }
+  .tiers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s3); }
+  .tk { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: var(--s4) var(--s2); }
+  .tk .ic { height: 34px; display: flex; } .tk .ic img { width: 30px; image-rendering: pixelated; margin: 0 -5px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--s4); margin-top: var(--s4); }
+  .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+  .kv .v { font: 700 22px var(--head); }
+  .match { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .match:first-of-type { border-top: 0; }
+  .wl { font: 700 12px var(--head); padding: 3px 0; border-radius: 5px; text-align: center; }
+  .wl.w { background: rgba(76,141,255,0.2); color: #b9d2ff; } .wl.l { background: rgba(255,90,95,0.16); color: #ffb3b5; }
+  @media (max-width: 1100px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .head { grid-template-columns: 90px minmax(0, 1fr); } .head img { height: 120px; } .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" data-active="profile" aria-label="Main"></nav>
+  <main class="main">
+    <section class="head">
+      <img src="img/chars/c1.png" alt="Studyer's character">
+      <div class="col" style="gap:4px">
+        <div class="row" style="gap:10px"><h1 style="font-size:32px">Studyer</h1><span class="pill blue">Shield Wall</span></div>
+        <div class="muted small">@studyer · joined 4 December 2026 · clan <b style="color:var(--text)">[NITE]</b></div>
+        <div class="row" style="margin-top:6px"><span class="pill">Overall #3 of 14</span><span class="pill">Season 1 · week 1</span></div>
+      </div>
+      <div class="row"><button class="btn">Edit profile</button><button class="btn ghost">Share code</button></div>
+    </section>
+
+    <div class="row between" style="margin:var(--s5) 0 var(--s3)">
+      <div class="tabs" role="tablist"><button class="tab on">Overview</button><button class="tab">History</button><button class="tab">Statistics</button><button class="tab">Achievements</button><button class="tab">Replays</button></div>
+    </div>
+
+    <div class="tiers">
+      <div class="card tk"><span class="ic"><img src="img/items/sword.png" alt=""></span><span class="small">Sword</span><span class="tier t3 lg">LT3</span><span class="tiny muted">72% to HT3</span></div>
+      <div class="card tk"><span class="ic"><img src="img/items/axe.png" alt=""><img src="img/items/shield.png" alt=""></span><span class="small">Axe and Shield</span><span class="tier ht t2 lg">HT2</span><span class="tiny muted">best HT2</span></div>
+      <div class="card tk"><span class="ic"><img src="img/items/mace.png" alt=""><img src="img/items/spear.png" alt=""></span><span class="small">Mace and Spear</span><span class="tier none lg">--</span><span class="tiny muted">2 placements left</span></div>
+      <div class="card tk"><span class="ic"><img src="img/items/golden-apple.png" alt=""></span><span class="small">UHC Lite</span><span class="tier ht t4 lg">HT4</span><span class="tiny muted">31% to LT3</span></div>
+      <div class="card tk"><span class="ic"><img src="img/items/healing-potion.png" alt=""></span><span class="small">Pot Lite</span><span class="tier t5 lg">LT5</span><span class="tiny muted">just placed</span></div>
+      <div class="card tk"><span class="ic"><img src="img/items/wind-charge.png" alt=""></span><span class="small">SMP Simple</span><span class="tier none lg">--</span><span class="tiny muted">not played yet</span></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card col">
+        <div class="row between"><h3>This week</h3><div class="tabs" style="padding:2px"><button class="tab on" style="height:28px">vs players</button><button class="tab" style="height:28px">vs bots</button></div></div>
+        <div class="kv">
+          <div><div class="label">Wins</div><div class="v">23</div></div>
+          <div><div class="label">Losses</div><div class="v">14</div></div>
+          <div><div class="label">Accuracy</div><div class="v">64%</div></div>
+          <div><div class="label">Best combo</div><div class="v">7</div></div>
+        </div>
+        <svg viewBox="0 0 400 90" width="100%" height="90" preserveAspectRatio="none" role="img" aria-label="Rating over the last 7 days, rising">
+          <polyline points="0,70 60,64 120,68 180,50 240,44 300,30 360,22 400,18" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+          <polyline points="0,70 60,64 120,68 180,50 240,44 300,30 360,22 400,18 400,90 0,90" fill="rgba(76,141,255,0.12)" stroke="none"/>
+        </svg>
+        <div class="tiny dim">Rating, last 7 days · all kits</div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:6px">Recent duels</h3>
+        <div class="match"><span class="wl w">WIN</span><span>vs Kestrel <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Sword</span><span class="num">3-1</span></div>
+        <div class="match"><span class="wl l">LOSS</span><span>vs Mira <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Axe</span><span class="num">2-3</span></div>
+        <div class="match"><span class="wl w">WIN</span><span>vs tomas_b <span class="tier t4" style="height:18px;min-width:30px;font-size:10px">LT4</span></span><span class="muted small">UHC</span><span class="num">3-0</span></div>
+        <div class="match"><span class="wl w">WIN</span><span>vs Mira <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Sword</span><span class="num">3-2</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="side.js"></script>
+</body>
+</html>

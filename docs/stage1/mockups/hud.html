@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Match HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  body { overflow: hidden; }
+  .scene { position: fixed; inset: 0; background: url(img/scene-arena.png) center / cover; }
+  .vm { position: fixed; image-rendering: pixelated; pointer-events: none; }
+  .vm.sw { right: 7%; bottom: -6%; height: 62%; transform: rotate(8deg); }
+  .vm.sh { left: 12%; bottom: -14%; height: 46%; transform: rotate(-6deg); filter: brightness(.85); }
+  .opp { position: absolute; left: 41%; top: 33%; height: 25%; image-rendering: pixelated; filter: drop-shadow(0 8px 6px rgba(0,0,0,0.45)); }
+  .plate { position: absolute; left: 41%; top: 24.5%; transform: translateX(-28%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .plate .nm { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(6,8,14,0.62); font: 600 13px var(--head); }
+  .plate .hp { width: 92px; height: 6px; border-radius: 3px; background: rgba(0,0,0,0.6); overflow: hidden; }
+  .plate .hp i { display: block; height: 100%; width: 65%; background: linear-gradient(90deg, #ff5a5f, #ff8a6a); }
+  .hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--head); text-shadow: 0 1px 2px rgba(0,0,0,0.75); }
+  .score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; border-radius: 10px; overflow: hidden; background: rgba(8,11,18,0.72); border: 1px solid var(--line); backdrop-filter: blur(8px); }
+  .score > div { padding: 6px 16px; display: flex; align-items: center; gap: 10px; }
+  .score .you { background: rgba(76,141,255,0.22); }
+  .score .them { background: rgba(255,90,95,0.18); }
+  .score .pts { font-size: 26px; font-weight: 700; line-height: 1; }
+  .score .mid { flex-direction: column; gap: 2px; padding: 6px 14px; }
+  .pips { display: flex; gap: 4px; } .pips i { width: 14px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); } .pips i.b { background: var(--accent); } .pips i.r { background: var(--bad); }
+  .target { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(8,11,18,0.6); font-size: 13px; }
+  .target .bar { width: 160px; height: 8px; } .target .bar i { background: linear-gradient(90deg, #ff5a5f, #ff8a6a); width: 65%; }
+  .shieldhint { display: flex; align-items: center; gap: 5px; color: #ffb3b5; font-size: 12px; }
+  .ping { position: absolute; top: 14px; right: 16px; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); background: rgba(8,11,18,0.5); padding: 4px 9px; border-radius: 6px; }
+  .cross { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); }
+  .cross::before, .cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+  .cross::before { left: 8px; top: 0; width: 2px; height: 18px; } .cross::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  .charge { position: absolute; left: 50%; top: calc(50% + 18px); transform: translateX(-50%); width: 40px; height: 4px; border-radius: 2px; background: rgba(0,0,0,0.5); overflow: hidden; }
+  .charge i { display: block; height: 100%; width: 92%; background: var(--gold); }
+  .hitm { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg); }
+  .hitm::before, .hitm::after { content: ''; position: absolute; background: #fff; opacity: .9; }
+  .hitm::before { left: 14px; top: 0; width: 2px; height: 8px; box-shadow: 0 22px 0 #fff; } .hitm::after { top: 14px; left: 0; height: 2px; width: 8px; box-shadow: 22px 0 0 #fff; }
+  .combo { position: absolute; left: calc(50% + 46px); top: calc(50% - 20px); line-height: 1; }
+  .combo b { font-size: 30px; font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+  .combo span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #cfe0ff; text-shadow: 0 0 3px rgba(0,0,0,0.9), 0 1px 0 rgba(0,0,0,0.8); }
+  .dmg { position: absolute; font-weight: 700; text-shadow: 0 0 3px rgba(0,0,0,0.9), 0 2px 0 rgba(0,0,0,0.7); }
+  .bottom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .hearts { display: flex; align-items: center; gap: 2px; align-self: flex-start; margin-left: 66px; }
+  .hearts svg { width: 18px; height: 16px; }
+  .hearts .v { margin-left: 8px; font-size: 14px; font-weight: 700; }
+  .bar6 { display: flex; gap: 6px; align-items: end; }
+  .slot { background: rgba(8,11,18,0.62); }
+  .cd { position: absolute; inset: 0; border-radius: 7px; background: conic-gradient(rgba(8,11,18,0.75) 0 40%, transparent 40% 100%); }
+  @media (max-width: 1000px) { .bottom { transform: translateX(-50%) scale(0.82); transform-origin: 50% 100%; } .target { top: 66px; } }
+</style>
+</head>
+<body>
+<div class="scene" role="img" aria-label="First-person view in a duel arena"></div>
+<img class="opp" src="img/chars/c5.png" alt="">
+<div class="plate"><div class="nm">Kestrel <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></div><div class="hp"><i></i></div><span class="dmg num" style="left:calc(100% + 10px);top:16px;font-size:22px;color:var(--gold)">7.5</span><span class="dmg num" style="right:calc(100% + 8px);top:44px;font-size:16px;color:#fff;opacity:.75">4.0</span></div>
+
+<img class="vm sh" src="img/items/shield.png" alt="">
+<img class="vm sw" src="img/items/sword.png" alt="">
+<div class="hud" aria-label="Match HUD">
+  <div class="score">
+    <div class="you"><span class="pts num">2</span><span class="small">You</span></div>
+    <div class="mid"><span class="small" style="color:var(--text-2)">Round 4 · <span class="num" style="color:var(--text)">1:12</span></span><div class="pips"><i class="b"></i><i class="b"></i><i></i><i class="r"></i><i></i><i></i></div></div>
+    <div class="them"><span class="small">Kestrel</span><span class="pts num">1</span></div>
+  </div>
+  <div class="target">
+    <span>Kestrel</span>
+    <div class="bar"><i></i></div><span class="num">13</span>
+    <span class="shieldhint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2 3v5c0 3.5 2.6 6 6 7 3.4-1 6-3.5 6-7V3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 13 13 3" stroke="currentColor" stroke-width="1.6"/></svg>Shield down 2.1 s</span>
+  </div>
+  <div class="ping"><span class="dot"></span>38 ms</div>
+
+
+  <div class="cross"></div>
+  <div class="hitm"></div>
+  <div class="charge"><i></i></div>
+  <div class="combo"><b>3</b><span>COMBO</span></div>
+
+  <div class="bottom">
+    <div class="hearts" aria-label="Health 17 of 20">
+      <svg viewBox="-1 -1 9 8" id="h"><polygon points="1,0 3,0 3,1 4,1 4,0 6,0 6,1 7,1 7,3 6,3 6,4 5,4 5,5 4,5 4,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1" fill="#ff4655" stroke="#1a0608" stroke-width="1" stroke-linejoin="miter" paint-order="stroke"/><rect x="1" y="1" width="1" height="1" fill="#ffb1b7"/></svg>
+      <svg viewBox="-1 -1 9 8"><use href="#h"/></svg><svg viewBox="-1 -1 9 8"><use href="#h"/></svg><svg viewBox="-1 -1 9 8"><use href="#h"/></svg>
+      <svg viewBox="-1 -1 9 8"><use href="#h"/></svg><svg viewBox="-1 -1 9 8"><use href="#h"/></svg><svg viewBox="-1 -1 9 8"><use href="#h"/></svg><svg viewBox="-1 -1 9 8"><use href="#h"/></svg>
+      <svg viewBox="-1 -1 9 8"><polygon points="1,0 3,0 3,1 4,1 4,0 6,0 6,1 7,1 7,3 6,3 6,4 5,4 5,5 4,5 4,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1" fill="#3a1418" stroke="#1a0608" stroke-width="1" paint-order="stroke"/><polygon points="1,0 3,0 3,1 3.5,1 3.5,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1" fill="#ff4655"/></svg>
+      <svg viewBox="-1 -1 9 8"><polygon points="1,0 3,0 3,1 4,1 4,0 6,0 6,1 7,1 7,3 6,3 6,4 5,4 5,5 4,5 4,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1" fill="#3a1418" stroke="#1a0608" stroke-width="1" paint-order="stroke"/></svg>
+      <span class="v num">17</span>
+    </div>
+    <div class="bar6">
+      <div class="slot" title="Off-hand"><span class="k">F</span><img src="img/items/shield.png" alt="Shield"></div>
+      <span style="width:8px"></span>
+      <div class="slot on"><span class="k">1</span><img src="img/items/sword.png" alt="Sword"></div>
+      <div class="slot"><span class="k">2</span><img src="img/items/axe.png" alt="Axe"></div>
+      <div class="slot"><span class="k">3</span><img src="img/items/bow.png" alt="Bow"><span class="n">8</span></div>
+      <div class="slot"><span class="k">4</span><img src="img/items/golden-apple.png" alt="Golden apple"><span class="cd"></span><span class="n">2</span></div>
+      <div class="slot"><span class="k">5</span><img src="img/items/block.png" alt="Blocks"><span class="n">32</span></div>
+      <div class="slot"><span class="k">6</span><img src="img/items/water-bucket.png" alt="Water bucket"></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
