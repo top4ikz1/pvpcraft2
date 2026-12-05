@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-05: game name wordmark
+
+Your note: "the font of the name of the game and the 2 right next to it seems too plain".
+
+- The name is no longer plain text with a small blue "2" tag. It is now drawn on a pixel grid (client/src/core/logo.ts):
+  - Stone-white block letters with a blue block edge, a dark outline and a light grain.
+  - A taller gold "2" in the colours of the crest icon.
+- It is original art, not a font and not any Minecraft logo. It is one SVG, so it stays sharp at every size and zoom.
+- It shows on the log in, sign up, forgot password and rules screens (4 px per grid cell) and in the side bar (2 px).
+- Checked with screenshots at 1366x768, 1280x720 and 150% zoom (tests/screens/visit.mjs, tests/screens/logo.mjs):
+  nothing is clipped and there are no console errors.
+
 ## 2026-12-04: stage 1 approved
 
 You replied "approved" to the stage 1 checklist. That keeps game icon D, the title points scaled to 6 kits (C15) and
