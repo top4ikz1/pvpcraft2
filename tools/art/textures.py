@@ -318,4 +318,170 @@ def all_textures():
         'sand': sand(), 'water': water(), 'snow': snow(), 'tall_grass': tall_grass(),
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
+        **stage3_textures(),
+    }
+
+
+# ---------------------------------------------------------------- stage 3: Frostforge, Vine Court, placed blocks
+
+def lava(seed=151):
+    """Molten rock: bright swirls over a dark crust, lit from inside."""
+    v = 0.55 * tnoise(4, 4, seed) + 0.3 * tnoise(8, 8, seed + 1) + 0.15 * white(seed + 2)
+    idx = quant(v, [10, 18, 26, 24, 14, 8])
+    return rgba(paint(idx, ramp('b8360c', 'd04d10', 'e4691a', 'f08a22', 'f8ad35', 'fdd35a')))
+
+
+def magma(seed=161):
+    """Dark magma rock with glowing cracks."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [12, 30, 34, 24])
+    out = paint(idx, ramp('3a1408', '4b1c0b', '5c240e', '6b2c12'))
+    crack = tnoise(4, 4, seed + 3)
+    edge = np.abs(crack - 0.5) < 0.06
+    out[edge] = hx('e0661a')
+    near = (np.abs(crack - 0.5) < 0.11) & ~edge
+    out[near] = hx('9a3410')
+    r = np.random.default_rng(seed + 4)
+    for _ in range(5):
+        out[r.integers(S), r.integers(S)] = hx('ffb347')
+    return rgba(out)
+
+
+def ice(seed=171):
+    """Clear blue ice with long light streaks."""
+    v = 0.6 * tnoise(8, 8, seed) + 0.4 * white(seed + 1)
+    idx = quant(v, [15, 35, 35, 15])
+    out = paint(idx, ramp('7fa8e8', '8fb6f0', '9ec2f5', 'adcdfa'))
+    r = np.random.default_rng(seed + 2)
+    for _ in range(4):                                         # diagonal streaks
+        y, x, n = r.integers(S), r.integers(S), r.integers(3, 7)
+        for i in range(n):
+            out[(y + i) % S, (x + i) % S] = hx('d6e6ff')
+            out[(y + i) % S, (x + i + 1) % S] = hx('c2d8fc')
+    return rgba(out)
+
+
+def packed_ice(seed=181):
+    """Packed ice: paler and denser than ice, a few fine cracks."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(8, 8, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [12, 30, 34, 24])
+    out = paint(idx, ramp('8eaee6', '9dbcee', 'adc8f2', 'bdd4f6'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(3):
+        y, x = r.integers(S), r.integers(S)
+        for i in range(r.integers(3, 6)):
+            out[(y + (i // 2)) % S, (x + i) % S] = hx('7896d4')
+    return rgba(out)
+
+
+BASALT = ramp('2c2c31', '37373c', '424248', '4d4d54', '58585f', '65656c')
+
+
+def basalt_side(seed=191):
+    """Basalt columns: vertical ridges."""
+    col = tnoise(2, 16, seed)[0]
+    v = col[None, :] * 0.65 + 0.35 * tnoise(1, 4, seed + 1)
+    idx = quant(v, [10, 18, 24, 24, 16, 8])
+    out = paint(idx, BASALT)
+    for x in range(S):
+        if col[x] < 0.3:
+            out[:, x] = BASALT[0]
+            out[:, (x + 1) % S] = BASALT[4]
+    return rgba(out)
+
+
+def basalt_top(seed=201):
+    """Basalt top: a rough ring around a darker core."""
+    out = np.zeros((S, S, 3))
+    r = np.random.default_rng(seed)
+    for y in range(S):
+        for x in range(S):
+            d = max(abs(x - 7.5), abs(y - 7.5))
+            k = 4 if d > 6.4 else (2 if d > 4.5 else (3 if d > 2.5 else 1))
+            out[y, x] = BASALT[max(0, min(5, k + int(r.integers(-1, 2))))]
+    return rgba(out)
+
+
+def obsidian(seed=211):
+    """Obsidian: near-black with violet glints."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [20, 35, 30, 15])
+    out = paint(idx, ramp('0f0a18', '160f22', '1e1530', '2a1d42'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(7):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('5b3d8c')
+        out[y, (x + 1) % S] = hx('3d2a63')
+    return rgba(out)
+
+
+def mossy_bricks(seed=221):
+    """Stone bricks with moss creeping along the joints."""
+    out = stone_bricks(seed=223)[:, :, :3].copy()
+    moss = ramp('3f5a22', '4d6b28', '5b7d30', '6a8f38')
+    m = 0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1)
+    mask = m > np.quantile(m, 0.62)
+    shade = quant(0.5 * tnoise(2, 2, seed + 2) + 0.5 * white(seed + 3), [20, 30, 30, 20])
+    out[mask] = paint(shade, moss)[mask]
+    return rgba(out)
+
+
+JUNGLE = ramp('3b2a14', '4a3519', '58401f', '674c25', '76582c', '856434')
+
+
+def jungle_side(seed=231):
+    """Jungle bark: brown with greener, looser ridges."""
+    out = log_side(JUNGLE, seed=seed)[:, :, :3].copy()
+    r = np.random.default_rng(seed + 5)
+    for _ in range(10):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('4f5a22')
+    return rgba(out)
+
+
+def jungle_top(seed=241):
+    out = log_top(seed=seed)[:, :, :3].copy()
+    out[:, :] = out[:, :] * np.array([1.0, 0.93, 0.82])
+    return rgba(out)
+
+
+def vines(seed=251):
+    """Hanging vines: thin strands with leaves, mostly see-through."""
+    out = np.zeros((S, S, 3))
+    alpha = np.zeros((S, S), bool)
+    pal = tint_ramp(FOLIAGE_TINT, [0.42, 0.55, 0.68, 0.82])
+    r = np.random.default_rng(seed)
+    for x0 in (1, 4, 6, 9, 12, 14):
+        x = x0
+        top = int(r.integers(0, 3))
+        for y in range(top, S - int(r.integers(0, 4))):
+            if r.random() < 0.18:
+                x = int(np.clip(x + r.choice([-1, 1]), 0, 15))
+            alpha[y, x] = True
+            out[y, x] = pal[int(r.integers(0, 2))]
+            if r.random() < 0.3:                               # small leaves on the strand
+                lx = int(np.clip(x + r.choice([-1, 1]), 0, 15))
+                alpha[y, lx] = True
+                out[y, lx] = pal[int(r.integers(2, 4))]
+    return rgba(out, alpha)
+
+
+def gold(seed=261):
+    """Gold block: bright tiles with a bevel."""
+    v = 0.6 * tnoise(8, 8, seed) + 0.4 * white(seed + 1)
+    idx = quant(v, [20, 40, 30, 10]) + 2
+    pal = ramp('8a5f10', 'b07d14', 'd6a21c', 'e8b82a', 'f2cb3c', 'f9dc5c', 'fff09a')
+    out = paint(idx, pal)
+    out[0, :] = pal[6]; out[:, 0] = pal[6]
+    out[15, :] = pal[1]; out[:, 15] = pal[1]
+    out[1, 1:15] = pal[5]; out[1:15, 1] = pal[5]
+    out[14, 1:15] = pal[2]; out[1:15, 14] = pal[2]
+    return rgba(out)
+
+
+def stage3_textures():
+    return {
+        'lava': lava(), 'magma': magma(), 'ice': ice(), 'packed_ice': packed_ice(), 'basalt_side': basalt_side(),
+        'basalt_top': basalt_top(), 'obsidian': obsidian(), 'mossy_bricks': mossy_bricks(), 'jungle_side': jungle_side(),
+        'jungle_top': jungle_top(), 'jungle_leaves': leaves('3f9a1f', seed=97, holes=0.2), 'vines': vines(), 'gold': gold(),
     }

@@ -9,6 +9,8 @@ import {
 } from '../../shared/src/account/rules.ts';
 import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, sameString, sha256 } from './crypto.ts';
 import type { Env } from './env.ts';
+import { isKit } from '../../shared/src/config/game.ts';
+import { MAPS } from '../../shared/src/world/maps.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
@@ -570,7 +572,7 @@ export class Accounts extends DurableObject<Env> {
   }
 
   /** A duel against an in-browser bot, reported by the browser. Bot results never change anything ranked. */
-  async botResult(token: string, r: { id: string; level: number; botName: string; won: boolean; score: [number, number]; stats: MatchRecord['stats'][number]; durationS: number }): Promise<R<object>> {
+  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: [number, number]; stats: MatchRecord['stats'][number]; durationS: number }): Promise<R<object>> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
@@ -582,7 +584,7 @@ export class Accounts extends DurableObject<Env> {
     const stats = { swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500) };
     const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
     await this.recordMatch({
-      id: `bot-${a.user.id}-${r.id}`, kit: 'sword', map: 'cloudstep',
+      id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : 'cloudstep',
       players: [{ uid: a.user.id, name: a.user.nick, bot: false }, { uid: 0, name: String(r.botName).slice(0, 24), bot: true }],
       winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600),
       stats: [stats, { swings: 0, hits: 0, damageDealt: stats.damageTaken, damageTaken: stats.damageDealt, crits: 0, longestCombo: 0 }],

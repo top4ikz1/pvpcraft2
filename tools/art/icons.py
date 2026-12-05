@@ -334,6 +334,91 @@ SPRITES = {
 }
 
 
+# ------------------------------------------------------------------ stage 3: bucket, planks, crystal
+def bucket():
+    """The empty bucket: the water bucket's iron without the water."""
+    g = Sprite()
+    iron = ['eef1f4', 'c9cfd6', 'a3abb5', '7c8591', '343b45']
+    for row in range(6, 15):
+        inset = (row - 6) // 4
+        for col in range(3 + inset, 13 - inset):
+            k = 0 if col == 3 + inset else 3 if col >= 11 - inset else 1 if col < 6 else 2
+            if row == 14:
+                k = 3
+            g.px(col, row, iron[k], iron[4])
+    for col in range(3, 13):
+        g.px(col, 5, iron[0] if col < 8 else iron[1], iron[4])
+    for col in range(4, 12):                                    # the dark inside of the empty bucket
+        g.px(col, 6, '4a525c', iron[4])
+        g.px(col, 7, '5c6570' if col % 3 else '66707c', iron[4])
+    for (col, row) in ((3, 4), (3, 3), (4, 2), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1), (10, 1), (11, 2), (12, 3),
+                       (12, 4)):
+        g.px(col, row, iron[2], iron[4])
+    g.px(4, 8, 'ffffff', iron[4]); g.px(4, 9, iron[0], iron[4])
+    return g.outline()
+
+
+def iso_block(tex_top, tex_side):
+    """A block item as Minecraft shows it in the hotbar: a small cube seen from above with three shaded faces.
+    At 16 px the texture is drawn as flat face tones plus the plank seams, so the cube reads at a glance."""
+    g = Sprite()
+    light, mid, dark, seam = hx('c8a46a'), hx('a07c47'), hx('7a5a31'), hx('5b4227')
+    for row in range(16):
+        for col in range(16):
+            x, y = col + 0.5, row + 0.5
+            u, v = (x - 8) / 7.0, (y - 4.5) / 4.0
+            if abs(u) + abs(v) <= 1.0:                                   # top face
+                b = (v - u + 1) / 2
+                c = seam * 1.3 if int(b * 9) in (3, 6) else light
+                g.px(col, row, c, '24180b')
+                continue
+            if not (1 <= x <= 15):
+                continue
+            left = x < 8
+            t = (x - 1) / 7.0 if left else (x - 8) / 7.0
+            y0 = 4.5 + 4.0 * t if left else 8.5 - 4.0 * t
+            if y0 <= y <= y0 + 7.0:
+                sv = (y - y0) / 7.0
+                base = mid if left else dark
+                c = seam * (0.95 if left else 0.75) if int(y - y0) in (2, 5) else base
+                if (left and col == 7) or (not left and col == 8):
+                    c = c * 0.85                                         # the front edge
+                g.px(col, row, c, '24180b')
+    return g.outline()
+
+
+def crystal():
+    """Crystal Lite's crystal: a violet gem in a dark frame, lit from inside (an original design)."""
+    g = Sprite()
+    frame = ['5a5470', '3c3850', '26233a']
+    gem = ['ffe1ff', 'f39cf2', 'd45fd8', 'a23cb0', '6b2380']
+    cx, cy = 8, 8
+    for row in range(16):
+        for col in range(16):
+            dx, dy = col + 0.5 - cx, row + 0.5 - cy
+            d = abs(dx) + abs(dy)
+            if 6.2 <= max(abs(dx), abs(dy)) <= 7.2 and d <= 11.5:      # square frame with clipped corners
+                k = 0 if (dx < 0 and dy < 0) else 1 if dx < 0 or dy < 0 else 2
+                g.px(col, row, frame[k], '15131f')
+            elif d <= 5.6:                                             # the gem: four lit facets
+                k = 0 if d < 1.6 else 1 if (dx < 0 and dy < 0) else 2 if dx < 0 or dy < 0 else 3
+                if d > 4.6:
+                    k = min(k + 1, 4)
+                g.px(col, row, gem[k], '3a0f4a')
+    for (col, row) in ((4, 4), (11, 4), (4, 11), (11, 11)):            # frame rivets
+        g.px(col, row, '8e88a8', '15131f')
+    return g.outline()
+
+
+def _planks_icon():
+    from art import textures as T
+    p = T.planks()
+    return iso_block(p, p)
+
+
+SPRITES.update({'bucket': bucket, 'planks': _planks_icon, 'crystal': crystal})
+
+
 def all_sprites():
     out = {}
     for k, f in SPRITES.items():

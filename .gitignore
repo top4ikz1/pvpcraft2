@@ -4,3 +4,5 @@ dist/
 .dev.vars
 *.log
 tests/screens/out/
+tools/maps/maps.json
+tools/maps/.dump.mjs

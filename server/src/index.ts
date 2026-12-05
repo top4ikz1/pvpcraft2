@@ -2,7 +2,7 @@
  * The PvPCraft 2 API Worker: routes /api/* to the Accounts Durable Object, opens lobby and match sockets after
  * checking a one-time ticket, and turns "free limit reached" into a clear message (spec sections 41, 43).
  */
-import { PROTOCOL_VERSION } from '../../shared/src/config/game.ts';
+import { PROTOCOL_VERSION, isKit } from '../../shared/src/config/game.ts';
 import { SECURITY_QUESTIONS, USERNAME_RULE, PASSWORD_RULE } from '../../shared/src/account/rules.ts';
 import type { Env } from './env.ts';
 import { sameString } from './crypto.ts';
@@ -132,7 +132,7 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
           const human = { nick: (me as unknown as { user: { nick: string } }).user.nick, bot: false };
           const sc = (b['score'] as [number, number]) ?? [0, 0];
           await env.LOBBY.getByName('main').addFeed({
-            at: Date.now(), kind: 'duel', kit: 'sword', score: won ? [sc[0], sc[1]] : [sc[1], sc[0]],
+            at: Date.now(), kind: 'duel', kit: isKit(b['kit']) ? b['kit'] : 'sword', score: won ? [sc[0], sc[1]] : [sc[1], sc[0]],
             winner: won ? human : bot, loser: won ? bot : human,
           });
         }

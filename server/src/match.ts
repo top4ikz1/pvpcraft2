@@ -5,8 +5,8 @@
  * minute after the match ends (rematch window) or as soon as everyone has left.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { NET, TICK_MS } from '../../shared/src/config/game.ts';
-import { cloudstep } from '../../shared/src/world/maps.ts';
+import { NET, TICK_MS, isKit, type KitId } from '../../shared/src/config/game.ts';
+import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
 import { Duel, IDLE, type DuelInput, type DuelEvent } from '../../shared/src/sim/duel.ts';
 import {
   C2S, S2C, Reader, Writer, jsonMsg, readInputs, writeSnap, type InfoMsg, type MatchResult, type SeqInput, type Welcome,
@@ -17,7 +17,7 @@ import { REGION_NAMES } from './lobby.ts';
 
 export interface MatchConfig {
   id: string;
-  kit: 'sword' | string;
+  kit: KitId;
   map: string;
   region: string;
   players: { uid: number; username: string; nick: string; skin?: string }[];
@@ -70,7 +70,8 @@ export class Match extends DurableObject<Env> {
 
   private ensureDuel(): Duel {
     if (!this.duel) {
-      this.duel = new Duel(cloudstep(), 'sword');
+      const cfg = this.cfg!;
+      this.duel = new Duel((MAPS[cfg.map] ?? cloudstep)(), isKit(cfg.kit) ? cfg.kit : 'sword');
       this.duel.drain();
       this.slots = [this.newSlot(), this.newSlot()];
       for (let i = 0; i < 2; i++) this.slots[i]!.last = { ...IDLE, yaw: this.duel.players[i]!.yaw };
@@ -104,7 +105,7 @@ export class Match extends DurableObject<Env> {
     slot.ack = 0;
     slot.droppedAt = null;
     const welcome: Welcome = {
-      you: idx, matchId: cfg.id, map: cfg.map, kit: 'sword', tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
+      you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.world.diff(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
       players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, skin: p.skin ?? 's1', bot: false, connected: !!this.slots[i]!.ws || i === idx })),
     };
     server.send(jsonMsg(S2C.Welcome, welcome));
@@ -161,16 +162,21 @@ export class Match extends DurableObject<Env> {
     const inputs: [DuelInput, DuelInput] = [IDLE, IDLE];
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]!;
-      // Too far behind: merge the oldest inputs so the player does not lag further and further (attacks are kept).
+      // Too far behind: merge the oldest inputs so the player does not lag further and further (one-tick presses -
+      // attack, F and the potion key - are kept).
       while (s.queue.length > 3) {
         const x = s.queue.shift()!;
         s.ack = x.seq;
-        if (x.attack && s.queue[0] && !s.queue[0].attack) Object.assign(s.queue[0], { attack: true, target: x.target, viewTick: x.viewTick });
+        const n = s.queue[0];
+        if (!n) continue;
+        if (x.attack && !n.attack) Object.assign(n, { attack: true, target: x.target, viewTick: x.viewTick });
+        if (x.swap) n.swap = !n.swap; // two F presses cancel out
+        if (x.potion) n.potion = true;
       }
       const inp = s.queue.shift();
       if (inp) {
         s.ack = inp.seq;
-        s.last = { ...inp, attack: false, target: -1 };
+        s.last = { ...inp, attack: false, target: -1, swap: false, potion: false };
         inputs[i] = inp;
       } else if (s.ws) inputs[i] = s.last; // starved for a tick: keep moving the same way
       else inputs[i] = { ...IDLE, yaw: duel.players[i]!.yaw, pitch: duel.players[i]!.pitch };
@@ -180,10 +186,15 @@ export class Match extends DurableObject<Env> {
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]!;
       if (!s.ws) continue;
-      this.sendTo(i, writeSnap({ tick: duel.tick, phase: duel.phase, phaseTicks: duel.phaseTicks, round: duel.round, score: duel.score, ack: s.ack, players: duel.players }));
+      this.sendTo(i, this.snap(s.ack));
       if (events.length) this.sendTo(i, jsonMsg(S2C.Events, events));
     }
     if (duel.phase === 'matchEnd') this.finish(false);
+  }
+
+  private snap(ack: number): ArrayBuffer {
+    const d = this.duel!;
+    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, players: d.players, projectiles: d.projectiles, crystals: d.crystals });
   }
 
   private finish(forfeit: boolean): void {
@@ -197,7 +208,7 @@ export class Match extends DurableObject<Env> {
       for (let i = 0; i < 2; i++) {
         const s = this.slots[i]!;
         if (!s.ws) continue;
-        this.sendTo(i, writeSnap({ tick: duel.tick, phase: duel.phase, phaseTicks: duel.phaseTicks, round: duel.round, score: duel.score, ack: s.ack, players: duel.players }));
+        this.sendTo(i, this.snap(s.ack));
         this.sendTo(i, jsonMsg(S2C.Events, events));
       }
     }
@@ -205,7 +216,7 @@ export class Match extends DurableObject<Env> {
     const durationS = Math.round((Date.now() - this.startedAt) / 1000);
     const result: MatchResult = {
       winner: duel.winner, score: [...duel.score], forfeit,
-      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon })),
+      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked })),
       durationS,
     };
     this.result = result;
@@ -221,13 +232,13 @@ export class Match extends DurableObject<Env> {
     const lobby = this.env.LOBBY.getByName('main');
     try {
       await accounts.recordMatch({
-        id: cfg.id, kit: 'sword', map: cfg.map, players: cfg.players.map((p) => ({ uid: p.uid, name: p.nick, bot: false })),
+        id: cfg.id, kit: cfg.kit, map: cfg.map, players: cfg.players.map((p) => ({ uid: p.uid, name: p.nick, bot: false })),
         winner: result.winner, score: result.score, forfeit: result.forfeit, durationS, stats: result.stats,
       });
       const w = result.winner;
       if (w === 0 || w === 1) {
         await lobby.addFeed({
-          at: Date.now(), kind: 'duel', kit: 'sword', score: [result.score[w]!, result.score[1 - w]!],
+          at: Date.now(), kind: 'duel', kit: cfg.kit, score: [result.score[w]!, result.score[1 - w]!],
           winner: { nick: cfg.players[w]!.nick, bot: false }, loser: { nick: cfg.players[1 - w]!.nick, bot: false },
         });
       }
