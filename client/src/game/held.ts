@@ -21,17 +21,18 @@ export function heldKind(id: ItemId): HeldKind {
 
 /**
  * Minecraft's values (item/generated, item/handheld, item/bow, block/block). The shield is our flat sprite, not
- * Minecraft's shield model, so its numbers are our own: held on the forearm, its face outwards.
+ * Minecraft's shield model, so its numbers are our own: held on the forearm, its face straight ahead with no turn or
+ * tilt (the owner asked why it was turned, 2026-12-05), as Minecraft's shield faces forward.
  */
 export const FIRST_PERSON: Record<HeldKind, Display> = {
   handheld: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
   generated: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
   bow: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
   block: { rot: [0, 45, 0], tr: [0, 0, 0], sc: 0.4 },
-  shield: { rot: [0, 12, 4], tr: [1, 1, -1], sc: 0.82 },
+  shield: { rot: [0, 0, 0], tr: [1, 1, -1], sc: 0.82 },
 };
-/** First person, shield raised: closer to the middle and higher, covering part of the view. */
-export const FIRST_PERSON_BLOCKING: Display = { rot: [0, 6, -3], tr: [-5.5, 4.5, -1.5], sc: 0.82 };
+/** First person, shield raised: closer to the middle and higher, covering part of the view, still facing ahead. */
+export const FIRST_PERSON_BLOCKING: Display = { rot: [0, 0, 0], tr: [-5.5, 4.5, -1.5], sc: 0.82 };
 
 export const THIRD_PERSON: Record<HeldKind, Display> = {
   handheld: { rot: [0, -90, 55], tr: [0, 4, 0.5], sc: 0.85 },

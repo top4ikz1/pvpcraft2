@@ -14,6 +14,12 @@ import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldK
 
 const D = Math.PI / 180;
 const SWING_TICKS = 6;
+/**
+ * Held items in first person are drawn smaller than Minecraft's size (the owner asked for smaller items on screen,
+ * 2026-12-05). They shrink toward the hand, so they stay in the bottom corners; the shield raised covers less of the
+ * view the same way. Hit, block and reach rules do not depend on this.
+ */
+const ITEM_SCALE = 0.7;
 
 interface Hand {
   /** The item drawn now (it changes only once the hand is down, as in Minecraft). */
@@ -222,6 +228,7 @@ export class ViewModel {
       m.multiply(t.makeRotationX(f1 * -80 * D));
       m.multiply(t.makeRotationY(k * -45 * D));
     }
+    m.multiply(t.makeScale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE));
     m.multiply(displayMatrix(disp, i === 1));
     h.mesh.matrix.copy(m);
     h.mesh.matrixWorldNeedsUpdate = true;
