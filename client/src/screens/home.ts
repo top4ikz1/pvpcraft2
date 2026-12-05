@@ -110,8 +110,11 @@ register({
 
     // Three suggested activities.
     const level = Math.max(0, Math.min(3, s.botLevel));
+    // New players are offered the tutorial first (section 12); it stays under Training on the Play screen.
     const sugg = h('div', { class: 'sugg' },
-      activity('target', 'Warm up', `Bot duel · ${BOT_LEVELS[Math.max(0, level - 1)]!.name}`, 'A quick first-to-3 against an easier bot.', () => nav.go('game', { mode: 'bot', level: Math.max(0, level - 1) }), true),
+      !s.tutorialDone
+        ? activity('star', 'New here', 'Tutorial', 'Move, hit, crit, block and win a round, in under 3 minutes.', () => nav.go('game', { mode: 'tutorial' }), false)
+        : activity('target', 'Warm up', `Bot duel · ${BOT_LEVELS[Math.max(0, level - 1)]!.name}`, 'A quick first-to-3 against an easier bot.', () => nav.go('game', { mode: 'bot', level: Math.max(0, level - 1) }), true),
       activity('star', 'Next challenge', `Beat a ${BOT_LEVELS[Math.min(3, level + 1)]!.name} bot`, 'Faster reactions, more sprint resets.', () => nav.go('game', { mode: 'bot', level: Math.min(3, level + 1) }), true),
       u.stats.played + u.stats.botPlayed < 3
         ? activity('gear', 'Set up', 'Keys and sensitivity', 'Mouse or trackpad, sensitivity and every key.', () => nav.go('settings', { tab: 'controls' }), false)
@@ -189,6 +192,8 @@ addSearch(() => account.user ? [
   { label: 'Home', hint: 'Main menu', icon: 'swords', run: () => nav.reset('home') },
   { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => { queue.start(); nav.go('play'); } },
   ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Training against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
+  { label: 'Tutorial', hint: 'The basics in under 3 minutes', icon: 'star', keywords: 'learn help how to play training lesson', run: () => nav.go('game', { mode: 'tutorial' }) },
+  { label: 'Lessons', hint: 'One skill per kit, with a goal', icon: 'star', keywords: 'learn training practice lesson drill', run: () => nav.go('play', { training: true }) },
   { label: 'Profile', hint: 'Stats and match history', icon: 'head', keywords: 'stats history wins', run: () => nav.go('profile') },
   { label: 'Rules and privacy', hint: 'What is allowed and what we keep', icon: 'lock', run: () => nav.go('rules') },
 ] : []);

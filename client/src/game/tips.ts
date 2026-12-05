@@ -1,0 +1,76 @@
+/**
+ * Contextual tips as you play (spec section 12): a short card the first time something happens in a duel, each tip
+ * shown once, never two at a time. Settings, Controls, "Tips while you play" turns them off. The tutorial and the
+ * lessons have their own instructions, so they show none.
+ */
+import { h, clear } from '../core/dom.ts';
+import { settings, keyName } from '../core/settings.ts';
+import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
+
+export type TipId = 'charge' | 'oppShield' | 'myShield' | 'wind' | 'bow' | 'potion' | 'apple' | 'crystal' | 'ice' | 'lava';
+
+const key = (a: keyof typeof settings.s.keys) => keyName(settings.s.keys[a]);
+
+/** The hotbar key of the first slot holding `id` in a kit, or null. */
+function slotKey(kit: KitId, id: ItemId): string | null {
+  const i = KITS[kit].hotbar.findIndex((s) => s?.[0] === id);
+  return i < 0 ? null : key(`slot${i + 1}` as 'slot1');
+}
+
+function has(kit: KitId, test: (id: ItemId) => boolean): boolean {
+  const k = KITS[kit];
+  return k.hotbar.some((s) => !!s && test(s[0])) || (!!k.offhand && test(k.offhand[0]));
+}
+
+export function tipText(id: TipId, kit: KitId): string {
+  const axe = KITS[kit].hotbar.findIndex((s) => !!s && ITEMS[s[0]].weapon === 'axe');
+  switch (id) {
+    case 'charge': return 'Wait for the charge bar under the crosshair to fill before you hit. Early hits do much less damage.';
+    case 'oppShield': return axe >= 0
+      ? `Their shield blocks hits from the front. Hit it with your axe (${key(`slot${axe + 1}` as 'slot1')}) to knock it down for 3 seconds.`
+      : 'Their shield blocks hits from the front. Wait for them to lower it, or get round to their side.';
+    case 'myShield': return `Hold ${key('use')} to raise your shield. It blocks hits from the front, but an axe knocks it down for 3 seconds.`;
+    case 'wind': return has(kit, (i) => i === 'mace')
+      ? `${key('use')} throws a wind charge. Throw one at your feet to fly up, then come down on them with the mace for a smash.`
+      : 'A wind charge bursts where it lands and throws back everyone close to it, you too.';
+    case 'bow': return `Hold ${key('use')} to draw the bow; a full draw (1 second) hits hardest. Arrows are limited, so make them count.`;
+    case 'potion': return `Low on health: press ${key('potion')} to throw a healing potion at your feet. Potions are 3 seconds apart.`;
+    case 'apple': return `Low on health: take a golden apple (${slotKey(kit, 'golden_apple') ?? '?'}) and hold ${key('use')} to eat it.`;
+    case 'crystal': return 'A crystal goes off 1.5 seconds after it lands and hurts everyone in its ring. Get out, or face it with your shield up.';
+    case 'ice': return 'Ice is slippery: you keep sliding after you let go, and knockback sends you further.';
+    case 'lava': return 'Lava burns 4 HP every half second. Jump out at once.';
+  }
+}
+
+export class Tips {
+  readonly el = h('div', { class: 'tipcard', role: 'status', 'aria-live': 'polite' });
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(parent: HTMLElement, private kit: KitId, private enabled: boolean) {
+    parent.append(this.el);
+  }
+
+  /** Show a tip once; false when tips are off, it was shown before, or another tip is up. */
+  show(id: TipId): boolean {
+    const s = settings.s;
+    if (!this.enabled || !s.tips || s.tipsSeen.includes(id) || this.el.classList.contains('on')) return false;
+    settings.set('tipsSeen', [...s.tipsSeen, id]);
+    clear(this.el);
+    this.el.append(h('b', null, 'Tip'), h('span', null, tipText(id, this.kit)), h('span', { class: 'tiny dim' }, 'Turn tips off in Settings, Controls.'));
+    this.el.classList.add('on');
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.el.classList.remove('on'), 9000);
+    return true;
+  }
+
+  /** The first tip this kit has for its own items, at the start of the first round. */
+  kitIntro(): void {
+    if (has(this.kit, (i) => i === 'shield') && this.show('myShield')) return;
+    if (has(this.kit, (i) => i === 'wind_charge')) this.show('wind');
+  }
+
+  dispose(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.el.remove();
+  }
+}

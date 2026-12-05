@@ -4,6 +4,7 @@
  * match found wins. Kit and map are preselected from last time and change without leaving the queue. Maps can be
  * starred as favorites; the map is banned and drawn once a player is found. Who else is waiting, an estimated wait,
  * Cancel, warm-up while waiting, and the bot offer after 15 s. Bot duels (4 levels) use the same kit and any arena.
+ * Training (section 12): the tutorial and one lesson per kit with its goal and your best.
  */
 import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable } from '../core/dom.ts';
 import { register, nav, errorBox, toast } from '../core/ui.ts';
@@ -14,6 +15,8 @@ import { lobby, queueKits } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav } from '../game/map-info.ts';
+import { KIT_ART } from '../game/kit-art.ts';
+import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
 import { sound } from '../core/sound.ts';
@@ -25,10 +28,7 @@ const BOT_TEXT = [
   'Fast reactions, steady aim, sprint resets and crit jumps.',
 ];
 
-/** The picture on each kit's tile: its signature item. */
-export const KIT_ART: Record<KitId, string> = {
-  sword: 'sword', axe_shield: 'axe', mace_spear: 'mace', uhc: 'bow', pot: 'healing-potion', smp: 'golden-apple', crystal: 'crystal', nethop: 'sword-netherite',
-};
+export { KIT_ART };
 
 const HEALING: Record<Kit['healing'], string> = {
   none: 'None during a round',
@@ -257,6 +257,35 @@ register({
       nav.go('game', { mode: 'bot', level, kit, map: settings.s.botMap });
     };
 
+    // ------------------------------------------------------------------ training (section 12): tutorial and lessons
+    const tutBest = best('tutorial');
+    const lessonsGrid = h('div', { class: 'lessons' }, ...LESSONS.map((l) => {
+      const b = best(l.id);
+      const met = b !== null && b >= l.goal;
+      const el = h('button', { class: 'lesson', type: 'button' },
+        h('span', { class: 'hd' }, h('img', { src: `/assets/items/${KIT_ART[l.kit]}.png`, alt: '' }), KITS[l.kit].name),
+        h('b', null, l.title), h('span', { class: 'g' }, l.goalText),
+        h('span', { class: `bs${met ? ' met' : ''}` }, b === null ? 'Not tried yet' : met ? `✓ Goal met · best ${b}` : `Best ${b}`));
+      el.addEventListener('click', () => {
+        sound.ui('click');
+        nav.go('game', { mode: 'lesson', lesson: l.id });
+      });
+      return el;
+    }));
+    const done = settings.s.tutorialDone;
+    const trainCard = h('section', { class: 'card traincard' },
+      h('div', { class: 'row wrap', style: 'gap:var(--s3)' }, h('span', { class: 'itile' }, icon('star')),
+        h('div', { class: 'col', style: 'gap:0;flex:1;min-width:200px' }, h('h2', null, 'Training'),
+          h('span', { class: 'small muted' }, 'Learn the basics, then practise one skill per kit. Runs on this computer and never changes ranked tiers.'))),
+      h('div', { class: 'tut' },
+        h('div', { class: 't' }, h('b', null, 'Tutorial'),
+          h('span', { class: 'small muted' }, 'Move, sprint hit, charge timing, critical, shield, axe disable, win one round. Under 3 minutes.'),
+          h('span', { class: 'tiny dim' }, done ? (tutBest !== null ? `Done · best ${fmtTime(tutBest)}` : 'Skipped') : 'Not done yet')),
+        btn(done ? 'Play it again' : 'Start tutorial', { cls: done ? 'ghost' : 'primary', icon: 'star', onClick: () => nav.go('game', { mode: 'tutorial' }) })),
+      h('div', { class: 'sub' }, icon('target', 's'), 'Lessons', h('span', { class: 'r' }, 'One per kit, each with a goal; your best is kept')),
+      lessonsGrid);
+    if (ctx.params['training']) requestAnimationFrame(() => trainCard.scrollIntoView({ block: 'start' }));
+
     ctx.root.append(
       h('section', { class: 'card qd marks' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk br' }),
         h('div', { style: 'min-width:0' },
@@ -274,6 +303,7 @@ register({
         h('div', { class: 'row wrap', style: 'gap:var(--s4)' },
           h('div', { class: 'row small', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Kit'), botKit),
           h('div', { class: 'row small wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Map'), botMaps))),
+      trainCard,
     );
   },
   onKey(e) {

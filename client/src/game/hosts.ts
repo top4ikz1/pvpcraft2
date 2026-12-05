@@ -123,6 +123,10 @@ export class LocalHost extends Host {
   private prev = [{ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }];
   readonly startedAt = Date.now();
   readonly id = Math.random().toString(36).slice(2, 12);
+  /** Tutorial and lessons (section 12): drives the other player instead of the bot while it returns an input. */
+  opponent: ((d: Duel) => DuelInput | null) | null = null;
+  /** Tutorial and lessons: after every tick and its events (keeps the dummy standing, counts goals). */
+  afterStep: (() => void) | null = null;
 
   constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string) {
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
@@ -134,7 +138,8 @@ export class LocalHost extends Host {
     this.snapPrev();
   }
 
-  private snapPrev(): void {
+  /** Start drawing both players from where they are now (after the tutorial moves them). */
+  snapPrev(): void {
     for (let i = 0; i < 2; i++) {
       const p = this.duel.players[i]!;
       Object.assign(this.prev[i]!, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch });
@@ -162,7 +167,7 @@ export class LocalHost extends Host {
   private step(): void {
     this.snapPrev();
     const mine = this.sample();
-    const theirs = this.bot.think(this.duel);
+    const theirs = this.opponent?.(this.duel) ?? this.bot.think(this.duel);
     this.duel.step([mine, theirs]);
     let swung = false;
     for (const e of this.duel.drain()) {
@@ -170,6 +175,7 @@ export class LocalHost extends Host {
       this.onEvent(e);
     }
     this.onTick({ swung });
+    this.afterStep?.();
   }
 
   pose(i: number): Pose {

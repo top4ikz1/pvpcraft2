@@ -39,10 +39,12 @@ export const THIRD_PERSON: Record<HeldKind, Display> = {
   generated: { rot: [0, 0, 0], tr: [0, 3, 1], sc: 0.55 },
   bow: { rot: [-80, 260, -40], tr: [-1, -2, 2.5], sc: 0.9 },
   block: { rot: [75, 45, 0], tr: [0, 2.5, 0], sc: 0.375 },
-  shield: { rot: [0, 0, 0], tr: [0, 1, 1], sc: 0.85 },
+  // Upright on the outside of the forearm, its face turned outward (with no turn it lay flat like a tray and showed
+  // only its edge to the other player).
+  shield: { rot: [72, 90, 0], tr: [2, -2.5, 3], sc: 0.85 },
 };
-/** Third person, shield raised: turned to face forward. */
-export const THIRD_PERSON_BLOCKING: Display = { rot: [0, 0, 0], tr: [0, 1, 1], sc: 0.85 };
+/** Third person, shield raised: upright in front of the chest, its face toward whoever the player is looking at. */
+export const THIRD_PERSON_BLOCKING: Display = { rot: [36, 150, 0], tr: [-0.5, 0, 2], sc: 0.85 };
 
 const D = Math.PI / 180;
 

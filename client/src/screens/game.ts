@@ -22,6 +22,9 @@ import { Props } from '../game/props.ts';
 import { Hud } from '../game/hud.ts';
 import { Input } from '../game/input.ts';
 import { LocalHost, OnlineHost, holdMatch, rememberMatch, type Host, type Who } from '../game/hosts.ts';
+import { Coach, COACH_MAP, TUTORIAL_KIT, TUTORIAL_TITLES, best, lessonById, type CoachResult } from '../game/coach.ts';
+import { Tips } from '../game/tips.ts';
+import { KIT_ART } from '../game/kit-art.ts';
 import { lobby } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { settingsPanel } from './settings.ts';
@@ -32,7 +35,11 @@ import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import { DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
+import { Block } from '../../../shared/src/world/world.ts';
 import type { MatchResult } from '../../../shared/src/net/protocol.ts';
+
+/** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
+type GameMode = ResultData['kind'] | 'tutorial' | 'lesson';
 
 export interface RoundRow { winner: number; secs: number; hpLeft: number }
 
@@ -68,9 +75,16 @@ register({
   id: 'game', title: 'Duel', layout: 'full',
   render(ctx) {
     const p = ctx.params;
-    const mode = (p['mode'] as ResultData['kind']) ?? 'bot';
+    const mode = (p['mode'] as GameMode) ?? 'bot';
     const level = Math.max(0, Math.min(3, Number(p['level'] ?? settings.s.botLevel) || 0));
-    if (mode !== 'training' && !account.user) {
+    const learning = mode === 'tutorial' || mode === 'lesson';
+    const lesson = mode === 'lesson' ? lessonById(p['lesson']) : null;
+    if (mode === 'lesson' && !lesson) {
+      nav.reset('home');
+      nav.go('play');
+      return;
+    }
+    if (mode !== 'training' && !learning && !account.user) {
       nav.reset('login');
       return;
     }
@@ -90,20 +104,29 @@ register({
     engine.showWorld = true;
 
     // ------------------------------------------------------------------ host
-    const kit: KitId = isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit;
+    const kit: KitId = lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
+      : isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit;
     let host: Host;
+    let coach: Coach | null = null;
     if (mode === 'online') {
       const opp = p['opponent'] as { nick?: string; username?: string; skin?: string } | undefined;
       const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', bot: false, connected: true }];
       const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : 'cloudstep';
       host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit);
       rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit });
+    } else if (learning) {
+      const local = new LocalHost('training', lesson ? lesson.level : 0, me, kit, COACH_MAP);
+      host = local;
+      coach = new Coach(local, lesson);
+      coach.begin();
+      host.paused = true;
     } else {
-      host = new LocalHost(mode, mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')));
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')));
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
-    const training = mode === 'training';
+    // Training shows the bow's draw meter and arc (section 8); the tutorial and lessons are training too.
+    const training = mode === 'training' || learning;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
     const showWorld = () => void engine.setMap(host.duel.map.id, host.duel.map);
     host.onWorld = showWorld;
@@ -129,6 +152,26 @@ register({
     engine.dynamic.add(arc);
     let oppSkin = host.who[host.opp]!.skin;
     engine.dynamic.add(model.root, model.shadow);
+    // Tips as you play (section 12), never in the tutorial or a lesson; their panel says what to do instead.
+    const tips = new Tips(hud.root, kit, !learning);
+    let lastSwingCharge = 1;
+    let coachEnd: CoachResult | null = null;
+    if (coach) {
+      coach.mount(hud.root);
+      coach.onWho = () => {
+        hud.setWho(host.who);
+        oppSkin = host.who[host.opp]!.skin;
+        model.setSkin(oppSkin);
+      };
+      coach.onDone = (r) => {
+        coachEnd = r;
+        ended = true;
+        const good = r.kind === 'tutorial' || r.met;
+        sound.play(good ? 'victory' : 'round-lose', 'combat', { vol: 0.8 });
+        input.unlock();
+        drawOverlay();
+      };
+    }
     const input = new Input();
     const catcher = h('div', { class: 'catcher', 'aria-hidden': 'true' });
     root.prepend(catcher);
@@ -173,7 +216,11 @@ register({
       const ch = charge(self, w.cooldownTicks);
       const base = input.sample(mode !== 'online', ch >= 1);
       let target = -1;
-      if (base.attack) target = aim(base.yaw, base.pitch, w.reach);
+      if (base.attack) {
+        target = aim(base.yaw, base.pitch, w.reach);
+        lastSwingCharge = ch;
+        coach?.swing(ch);
+      }
       return { ...base, target, viewTick: host.viewTick() };
     };
 
@@ -214,7 +261,29 @@ register({
       oEyeH = eyeH;
       eyeH += (eyeHeight(s) - eyeH) * 0.5;
       age++;
+      if (!learning && host.duel.phase === 'fight' && s.alive) tickTips(s);
     };
+
+    /** Tips that come from my own state: low health with healing left, the bow in hand, standing on ice. */
+    function tickTips(s: PlayerState): void {
+      if (s.health <= 8) {
+        if (s.inv.some((x) => x.id === 'healing_potion' && x.n > 0)) tips.show('potion');
+        else if (s.inv.some((x) => x.id === 'golden_apple' && x.n > 0)) tips.show('apple');
+      }
+      if (mainItem(s) === 'bow') tips.show('bow');
+      const below = host.duel.world.get(Math.floor(s.x), Math.floor(s.y - 0.5), Math.floor(s.z));
+      if (s.onGround && (below === Block.Ice || below === Block.PackedIce)) tips.show('ice');
+    }
+
+    /** Tips that come from what happens: an early hit, their shield, lava, their crystal, the kit's own items. */
+    function eventTips(e: DuelEvent): void {
+      const meI = host.me;
+      if (e.t === 'hit' && e.a === meI && !e.ranged && lastSwingCharge < 0.6) tips.show('charge');
+      else if (e.t === 'block' && e.a === meI && e.v !== meI && !e.disabled) tips.show('oppShield');
+      else if (e.t === 'env' && e.p === meI && e.cause === 'lava') tips.show('lava');
+      else if (e.t === 'use' && e.what === 'crystal' && e.p !== meI) tips.show('crystal');
+      else if (e.t === 'phase' && e.phase === 'fight' && e.round === 1) tips.kitIntro();
+    }
 
     // ------------------------------------------------------------------ using items: sounds and crumbs
     const mineUse = { using: 'none' as UseKind, ticks: 0 };
@@ -253,6 +322,8 @@ register({
     // ------------------------------------------------------------------ events from the duel
     host.onEvent = (e: DuelEvent) => {
       const meI = host.me, oppI = host.opp;
+      coach?.event(e);
+      if (!learning) eventTips(e);
       switch (e.t) {
         case 'swing': {
           if (online) host.duel.stats[e.p]!.swings++;
@@ -473,7 +544,7 @@ register({
 
     function resultData(winner: number, score: [number, number], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
       return {
-        kind: mode, me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
+        kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, matchId: online?.matchId, region: online?.region,
         kit: host.duel.kit, map: host.duel.map.id,
       };
@@ -705,8 +776,17 @@ register({
           btn('Leave', { cls: 'ghost', onClick: () => void askLeave() })));
         return;
       }
+      if (coachEnd) {
+        overlay.classList.add('on');
+        overlay.append(learnEnd(coachEnd));
+        return;
+      }
       if (view === 'none' || ended) return;
       overlay.classList.add('on');
+      if (view === 'start' && learning) {
+        overlay.append(learnStart());
+        return;
+      }
       if (view === 'start') {
         const what = mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : `${BOT_LEVELS[level]!.name} bot`;
         const kd = KITS[host.duel.kit];
@@ -730,7 +810,15 @@ register({
         tabs.append(b);
       }
       let body: HTMLElement;
-      if (pauseTab === 'menu') {
+      if (pauseTab === 'menu' && learning) {
+        body = h('div', { class: 'col', style: 'gap:10px' },
+          h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
+          h('div', { class: 'small muted' }, mode === 'tutorial' ? 'The tutorial is paused.' : 'The lesson is paused.'),
+          mode === 'tutorial'
+            ? btn('Skip the tutorial', { cls: 'ghost', onClick: () => skipTutorial() })
+            : btn('Restart the lesson', { cls: 'ghost', onClick: () => restartLesson() }),
+          btn(mode === 'tutorial' ? 'Leave the tutorial' : 'Back to Training', { cls: 'danger', onClick: () => leaveTo('play') }));
+      } else if (pauseTab === 'menu') {
         body = h('div', { class: 'col', style: 'gap:10px' },
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
           h('div', { class: 'small muted' }, online ? 'The duel keeps running while this menu is open.' : 'The duel is paused.'),
@@ -738,6 +826,65 @@ register({
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
       overlay.append(h('div', { class: `gcard card pause${pauseTab === 'menu' ? '' : ' wide'}` },
         h('div', { class: 'row between' }, h('h2', null, online ? 'Menu' : 'Paused'), tabs), body));
+    }
+
+    // ------------------------------------------------------------------ the tutorial and lessons: start and end cards
+    const kitImg = () => h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.duel.kit]}.png`, alt: '', style: 'image-rendering:pixelated' });
+
+    function learnStart(): HTMLElement {
+      if (!lesson) {
+        const b = best('tutorial');
+        return h('div', { class: 'gcard card start learn' },
+          h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, 'Tutorial'),
+            h('span', { class: 'muted small' }, `${KITS[host.duel.kit].name} · ${host.duel.map.name} · under 3 minutes`))),
+          h('ol', { class: 'tutsteps' }, ...TUTORIAL_TITLES.map((t) => h('li', null, t))),
+          h('div', { class: 'small muted' }, 'The panel on the left says what to do. Nobody can lose until the last step.'),
+          controlsList(),
+          h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to start'),
+          h('div', { class: 'row between' }, btn('Skip the tutorial', { cls: 'ghost sm', onClick: () => skipTutorial() }),
+            b !== null ? h('span', { class: 'tiny dim' }, `Your best: ${fmtTime(b)}`) : null));
+      }
+      const b = best(lesson.id);
+      return h('div', { class: 'gcard card start learn' },
+        h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, lesson.title),
+          h('span', { class: 'muted small' }, `Lesson · ${KITS[lesson.kit].name} · ${host.duel.map.name}`))),
+        h('p', { class: 'small', style: 'margin:0' }, lesson.text()),
+        h('div', { class: 'goal' }, h('b', null, `Goal: ${lesson.goalText}`), h('span', { class: 'muted' }, b === null ? 'No best yet' : `Your best: ${b} ${lesson.unit}`)),
+        controlsList(),
+        h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to start'),
+        h('div', { class: 'tiny dim' }, 'Lessons run on this computer and never change ranked tiers.'));
+    }
+
+    function learnEnd(r: CoachResult): HTMLElement {
+      if (r.kind === 'tutorial') {
+        return h('div', { class: 'gcard card start learn' },
+          h('div', { class: 'row', style: 'gap:10px' }, h('img', { class: 'ico', src: '/assets/ui/check.png', alt: '' }), h('h2', null, 'Tutorial complete')),
+          h('p', { class: 'muted', style: 'margin:0' }, `Done in ${fmtTime(r.secs)}. You can move, sprint hit, time your charge, land crits, block and knock a shield down.`),
+          r.best < r.secs ? h('div', { class: 'tiny dim' }, `Your best: ${fmtTime(r.best)}`) : null,
+          h('div', { class: 'small muted' }, 'Each kit has a lesson under Training on the Play screen.'),
+          h('div', { class: 'row', style: 'gap:8px' },
+            btn('Go to Play', { cls: 'primary', key: 'Enter', onClick: () => leaveTo('play') }),
+            btn('Home', { cls: 'ghost', onClick: () => leaveTo('home') })));
+      }
+      const l = r.lesson;
+      return h('div', { class: 'gcard card start learn' },
+        h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, l.title), h('span', { class: 'muted small' }, `Lesson · ${KITS[l.kit].name}`))),
+        h('div', { class: 'lscore' }, h('b', { class: 'num' }, String(r.score)), h('span', null, l.unit)),
+        h('div', { class: `goal${r.met ? ' met' : ''}` }, h('b', null, r.met ? '✓ Goal met' : `Goal: ${l.goalText}`),
+          h('span', { class: 'muted' }, r.newBest && r.score > 0 ? 'New best' : `Your best: ${r.best}`)),
+        h('div', { class: 'row', style: 'gap:8px' },
+          btn('Try again', { cls: 'primary', key: 'Enter', onClick: () => restartLesson() }),
+          btn('Back to Training', { cls: 'ghost', onClick: () => leaveTo('play') })));
+    }
+
+    function skipTutorial(): void {
+      settings.set('tutorialDone', true);
+      toast('Tutorial skipped. It stays under Training on the Play screen.', 'info');
+      leaveTo('home');
+    }
+
+    function restartLesson(): void {
+      if (lesson) nav.replace('game', { mode: 'lesson', lesson: lesson.id });
     }
 
     async function askLeave(): Promise<void> {
@@ -754,10 +901,11 @@ register({
     }
 
     function leaveTo(where: 'home' | 'play'): void {
+      // From the tutorial or a lesson, Play opens at Training.
       rememberMatch(null);
       if (where === 'play') {
         nav.reset('home');
-        nav.go('play');
+        nav.go('play', learning ? { training: true } : {});
       } else if (!account.user) nav.reset('login');
       else nav.reset('home');
     }
@@ -824,6 +972,8 @@ register({
     ctx.cleanup(() => {
       unFrame();
       clearInterval(keep);
+      coach?.dispose();
+      tips.dispose();
       removeView();
       input.detach();
       hud.dispose();
