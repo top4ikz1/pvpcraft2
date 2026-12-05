@@ -1,15 +1,16 @@
 /**
  * Every gameplay number lives here (spec section 6: "Put ALL numbers in one config file").
- * Movement and combat values are Minecraft Java Edition's (1.9+ combat); sources are in docs/stage2/NUMBERS.md.
- * The weapon table is the spec's (section 6), which deliberately differs from Minecraft for balance.
+ * Minecraft Java Edition values (1.9+ combat) are listed with their sources in docs/stage3/COMBAT.md; the comments
+ * below name the row. The weapon table is the spec's (section 6) and the kit details are section 8's, as the owner
+ * confirmed them (docs/stage3/PLAN.md); both deliberately differ from Minecraft for balance.
  */
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
 
-/** Player body (Minecraft Player dimensions). */
+/** Player body (Minecraft Player dimensions). COMBAT.md: Movement. */
 export const BODY = {
   width: 0.6,
   height: 1.8,
@@ -20,13 +21,15 @@ export const BODY = {
   maxHealth: 20,
 } as const;
 
-/** Per-tick movement (Minecraft LivingEntity.travel / Player.aiStep). */
+/** Per-tick movement (Minecraft LivingEntity.travel / Player.aiStep). COMBAT.md: Movement. */
 export const MOVE = {
   walkSpeed: 0.1, // movement_speed attribute
   sprintMul: 1.3, // sprinting modifier +30%
   sneakMul: 0.3, // sneaking speed
+  useItemMul: 0.2, // input while using an item (shield, bow, eating)
   inputScale: 0.98, // forward/strafe impulse
   blockSlip: 0.6, // default block friction
+  iceSlip: 0.98, // ice
   airFriction: 0.91,
   airAccel: 0.02,
   airAccelSprint: 0.026,
@@ -36,11 +39,18 @@ export const MOVE = {
   sprintJumpBoost: 0.2,
   jumpDelayTicks: 10, // noJumpDelay after a jump while holding Space
   doubleTapTicks: 7, // sprintTriggerTime window for double-tap W
+  sprintImpulse: 0.8, // forward input needed to start or keep a sprint
   tinyVelocity: 0.003, // velocities below this snap to 0
   sneakEdgeStep: 0.05, // edge-sneak back-off step
+  // In water and lava (1.9 EntityLivingBase): drag, push, sinking, swim-up.
+  waterDrag: 0.8,
+  lavaDrag: 0.5,
+  fluidAccel: 0.02,
+  fluidGravity: 0.02,
+  fluidSwimUp: 0.04,
 } as const;
 
-/** Combat rules shared by every weapon (section 5, 6). */
+/** Combat rules shared by every weapon (section 5, 6). COMBAT.md: Swings, crits and knockback. */
 export const COMBAT = {
   chargeBase: 0.2, // damage x (0.2 + 0.8 x charge^2)
   chargeScale: 0.8,
@@ -56,6 +66,8 @@ export const COMBAT = {
   attackerSlowOnKnockbackHit: 0.6,
   sweepDamage: 1,
   sweepRadius: 1,
+  /** A swing at air: no new swing for this long (Minecraft missTime). */
+  missTicks: 10,
   /** Server tolerance for reach checks with lag compensation (blocks). */
   reachTolerance: 0.25,
   /** Furthest back the server rewinds targets for a hit (section 41: limited lag compensation). */
@@ -63,54 +75,276 @@ export const COMBAT = {
   fallSafeDistance: 3,
   voidDamage: 4,
   voidDamageEveryTicks: 10,
+  lavaDamage: 4,
   /** Last-attacker credit window for void and fall kills. */
   killCreditTicks: 200,
+  /** Block reach for placing, breaking and aiming items at blocks (block_interaction_range). */
+  blockReach: 4.5,
+  /** Right mouse repeats every 4 ticks while held (rightClickDelay). */
+  useRepeatTicks: 4,
 } as const;
 
-export type WeaponId = 'diamond_sword';
+// ------------------------------------------------------------------------------------------------ items
+
+export type WeaponKind = 'sword' | 'axe' | 'spear' | 'mace' | 'fist';
 
 export interface WeaponStats {
   name: string;
+  kind: WeaponKind;
   damage: number;
   cooldownTicks: number;
   reach: number;
   sweep: boolean;
+  /** Mining speed on planks (Minecraft tool speed; 1 = hand). */
+  mine: number;
 }
 
-/** Section 6 table. Cooldown 0.6 s = 12 ticks. */
-export const WEAPONS: Record<WeaponId, WeaponStats> = {
-  diamond_sword: { name: 'Diamond Sword', damage: 7, cooldownTicks: 12, reach: 3, sweep: true },
+/** Section 6 table. Cooldowns: 0.6 s = 12 ticks, 1.0 s = 20, 0.8 s = 16, 1.1 s = 22. */
+export const WEAPON_STATS: Record<Exclude<WeaponKind, 'fist'>, Omit<WeaponStats, 'name' | 'mine'>> = {
+  sword: { kind: 'sword', damage: 7, cooldownTicks: 12, reach: 3, sweep: true },
+  axe: { kind: 'axe', damage: 9, cooldownTicks: 20, reach: 3, sweep: false },
+  spear: { kind: 'spear', damage: 6, cooldownTicks: 16, reach: 3.75, sweep: false },
+  mace: { kind: 'mace', damage: 5, cooldownTicks: 22, reach: 3, sweep: false },
 };
 
-/** Fist: Minecraft's empty hand (1 damage, attack speed 4). */
-export const FIST: WeaponStats = { name: 'Fist', damage: 1, cooldownTicks: 5, reach: 3, sweep: false };
+/** Fist and any item that is not a weapon: Minecraft's empty hand (1 damage, attack speed 4). */
+export const FIST: WeaponStats = { name: 'Fist', kind: 'fist', damage: 1, cooldownTicks: 5, reach: 3, sweep: false, mine: 1 };
 
-export type ArmorId = 'iron';
-/** Section 8 default, confirmed by the owner 2026-12-04: iron blocks a flat 20%. */
-export const ARMOR: Record<ArmorId, { name: string; reduction: number; speedMul: number }> = {
-  iron: { name: 'Iron armor', reduction: 0.2, speedMul: 1 },
+/** Spear rules (section 6, COMBAT.md: Spear). */
+export const SPEAR = {
+  sprintBonus: 1.15,
+  /** "Weaker up close": under Minecraft's 2-block minimum spear reach the hit does half damage. */
+  closeRange: 2,
+  closeMul: 0.5,
+  /** Minecraft's spear jab only works at full charge. */
+  needsFullCharge: true,
+} as const;
+
+/** Mace (section 6, COMBAT.md: Mace). */
+export const MACE = {
+  smashMinFall: 1.5,
+  /** Bonus damage per block fallen: [blocks, per block] bands. */
+  smashBands: [[3, 4], [5, 2], [Infinity, 1]] as [number, number][],
+  /** "Fall smash, total hit capped at 12" (section 6). */
+  maxHit: 12,
+  /** A missed smash leaves you off balance (section 6: "must leave the attacker punishable"). */
+  missStaggerTicks: 20,
+  missMoveMul: 0.4,
+  /** Others within this radius are pushed (1v1: nobody else). */
+  shockRadius: 2.5,
+} as const;
+
+/** Shield (COMBAT.md: Shield rows). */
+export const SHIELD = {
+  raiseTicks: 5,
+  /** Section 6: an axe disables a shield for 3 s (Minecraft: 5 s). */
+  axeDisableTicks: 60,
+} as const;
+
+/** Bow (C-Bow, W-Arrow; damage from section 6). */
+export const BOW = {
+  fullDrawTicks: 20,
+  minPower: 0.1,
+  speed: 3,
+  spread: 0.0172275,
+  minDamage: 3,
+  maxDamage: 8,
+  arrowGravity: 0.05,
+  arrowDrag: 0.99,
+  arrowHitInflate: 0.3,
+  arrowKnockback: 0.4,
+  pickupRadius: 1,
+} as const;
+
+/** Wind charge (W-Wind, W-Expl). */
+export const WIND = {
+  cooldownTicks: 10,
+  speed: 1.5,
+  directDamage: 1,
+  power: 1.2, // reach 2 x power = 2.4 blocks
+  knockbackMul: 1.22,
+  lifeTicks: 100,
+  hitInflate: 0.3,
+} as const;
+
+/** Golden apple (W-Apple, W-Regen). */
+export const APPLE = {
+  eatTicks: 32,
+  regenTicks: 100,
+  regenEvery: 25, // Regeneration II
+  absorption: 4,
+} as const;
+
+/** Healing potion (section 8: 6 HP, 3 s cooldown; splash falloff from W-Splash). */
+export const POTION = {
+  heal: 6,
+  cooldownTicks: 60,
+  radius: 4,
+} as const;
+
+/** SMP Simple's "slow Minecraft-like regeneration": 1 HP every 4 s (W-Hunger). */
+export const NATURAL_REGEN_TICKS = 80;
+
+/** Crystal Lite (owner's answers 2026-12-05; blast from W-Expl, W-Crystal). */
+export const CRYSTAL = {
+  warnTicks: 30, // 1.5 s
+  cooldownTicks: 200, // 10 s
+  power: 6,
+  hurtsPlacer: true,
+} as const;
+
+/** Blocks and water (W-Break, W-Planks, W-Water). */
+export const BLOCKS = {
+  hardness: 2, // oak planks
+  harvestDiv: 30,
+  nextBlockDelay: 6,
+  waterTickEvery: 5,
+  waterReach: 7,
+} as const;
+
+export type ItemId =
+  | 'diamond_sword' | 'netherite_sword' | 'diamond_axe' | 'netherite_axe' | 'diamond_spear' | 'mace'
+  | 'shield' | 'bow' | 'golden_apple' | 'healing_potion' | 'planks' | 'water_bucket' | 'bucket' | 'wind_charge'
+  | 'crystal';
+
+export type UseKind = 'none' | 'shield' | 'bow' | 'eat' | 'place' | 'bucket' | 'throw' | 'potion' | 'crystal';
+
+export interface ItemDef {
+  name: string;
+  /** Sprite under /assets/items/. */
+  sprite: string;
+  weapon: WeaponKind | null;
+  use: UseKind;
+  stack: number;
+}
+
+const W = (name: string, sprite: string, weapon: WeaponKind): ItemDef => ({ name, sprite, weapon, use: 'none', stack: 1 });
+
+export const ITEMS: Record<ItemId, ItemDef> = {
+  diamond_sword: W('Diamond Sword', 'sword', 'sword'),
+  netherite_sword: W('Netherite Sword', 'sword-netherite', 'sword'),
+  diamond_axe: W('Diamond Axe', 'axe', 'axe'),
+  netherite_axe: W('Netherite Axe', 'axe-netherite', 'axe'),
+  diamond_spear: W('Diamond Spear', 'spear', 'spear'),
+  mace: W('Mace', 'mace', 'mace'),
+  shield: { name: 'Shield', sprite: 'shield', weapon: null, use: 'shield', stack: 1 },
+  bow: { name: 'Bow', sprite: 'bow', weapon: null, use: 'bow', stack: 1 },
+  golden_apple: { name: 'Golden Apple', sprite: 'golden-apple', weapon: null, use: 'eat', stack: 64 },
+  healing_potion: { name: 'Healing Potion', sprite: 'healing-potion', weapon: null, use: 'potion', stack: 64 },
+  planks: { name: 'Oak Planks', sprite: 'planks', weapon: null, use: 'place', stack: 64 },
+  water_bucket: { name: 'Water Bucket', sprite: 'water-bucket', weapon: null, use: 'bucket', stack: 1 },
+  bucket: { name: 'Bucket', sprite: 'bucket', weapon: null, use: 'bucket', stack: 1 },
+  wind_charge: { name: 'Wind Charge', sprite: 'wind-charge', weapon: null, use: 'throw', stack: 64 },
+  crystal: { name: 'Crystal', sprite: 'crystal', weapon: null, use: 'crystal', stack: 1 },
 };
 
-export type KitId = 'sword';
+/** Item ids by number, for the network (index 0 = empty). Never reorder: append only. */
+export const ITEM_LIST: (ItemId | null)[] = [
+  null, 'diamond_sword', 'netherite_sword', 'diamond_axe', 'netherite_axe', 'diamond_spear', 'mace', 'shield', 'bow',
+  'golden_apple', 'healing_potion', 'planks', 'water_bucket', 'bucket', 'wind_charge', 'crystal',
+];
+
+/** Mining speed of a held item on planks (W-Break, W-Axe): diamond axe 8, netherite axe 9, anything else 1. */
+export function mineSpeed(id: ItemId | null): number {
+  return id === 'diamond_axe' ? 8 : id === 'netherite_axe' ? 9 : 1;
+}
+
+export function weaponStats(id: ItemId | null): WeaponStats {
+  const def = id ? ITEMS[id] : null;
+  if (!def || !def.weapon || def.weapon === 'fist') return FIST;
+  return { name: def.name, ...WEAPON_STATS[def.weapon], mine: mineSpeed(id) };
+}
+
+// ------------------------------------------------------------------------------------------------ armor and kits
+
+export type ArmorId = 'iron' | 'medium' | 'netherite';
+/** Section 8 (iron, medium) and the owner's NethOP Lite answer (netherite, 2026-12-05). */
+export const ARMOR: Record<ArmorId, { name: string; reduction: number; speedMul: number; knockbackResist: number }> = {
+  iron: { name: 'Iron armor', reduction: 0.2, speedMul: 1, knockbackResist: 0 },
+  medium: { name: 'Medium armor', reduction: 0.16, speedMul: 1.05, knockbackResist: 0 },
+  netherite: { name: 'Netherite armor', reduction: 0.24, speedMul: 1, knockbackResist: 0.4 },
+};
+
+export type KitId = 'sword' | 'axe_shield' | 'mace_spear' | 'uhc' | 'pot' | 'smp' | 'crystal' | 'nethop';
+export type Healing = 'none' | 'apples' | 'potions' | 'apples_regen' | 'apples_potions';
+
 export interface Kit {
   id: KitId;
   name: string;
-  hotbar: (WeaponId | null)[]; // 6 slots max (section 7)
+  short: string;
+  /** 6 slots max (section 7). [item, count] */
+  hotbar: ([ItemId, number] | null)[];
+  offhand: [ItemId, number] | null;
+  arrows: number;
   armor: ArmorId;
-  healing: 'none';
+  healing: Healing;
+  naturalRegen: boolean;
+  /** Casual only: no tier, never ranked (sections 7, 36). */
+  casual: boolean;
+  /** The healing rule shown on the kit preview (section 9). */
   rule: string;
+  /** Main ui icon. */
+  icon: string;
 }
 
 export const KITS: Record<KitId, Kit> = {
   sword: {
-    id: 'sword',
-    name: 'Sword',
-    hotbar: ['diamond_sword', null, null, null, null, null],
-    armor: 'iron',
-    healing: 'none',
+    id: 'sword', name: 'Sword', short: 'Sword', icon: 'sword',
+    hotbar: [['diamond_sword', 1], null, null, null, null, null], offhand: null, arrows: 0,
+    armor: 'iron', healing: 'none', naturalRegen: false, casual: false,
     rule: 'Diamond sword and iron armor. No healing during a round.',
   },
+  axe_shield: {
+    id: 'axe_shield', name: 'Axe and Shield', short: 'Axe', icon: 'axe',
+    hotbar: [['diamond_axe', 1], ['diamond_sword', 1], null, null, null, null], offhand: ['shield', 1], arrows: 0,
+    armor: 'iron', healing: 'none', naturalRegen: false, casual: false,
+    rule: 'Axe, sword, shield in the off-hand, iron armor. No healing during a round.',
+  },
+  mace_spear: {
+    id: 'mace_spear', name: 'Mace and Spear', short: 'Mace', icon: 'mace',
+    hotbar: [['diamond_spear', 1], ['mace', 1], null, null, null, null], offhand: ['wind_charge', 5], arrows: 0,
+    armor: 'medium', healing: 'none', naturalRegen: false, casual: false,
+    rule: 'Spear, mace, 5 wind charges in the off-hand, medium armor. No healing during a round.',
+  },
+  uhc: {
+    id: 'uhc', name: 'UHC Lite', short: 'UHC', icon: 'bow',
+    hotbar: [['diamond_sword', 1], ['diamond_axe', 1], ['bow', 1], ['golden_apple', 3], ['planks', 32], ['water_bucket', 1]],
+    offhand: ['shield', 1], arrows: 8,
+    armor: 'iron', healing: 'apples', naturalRegen: false, casual: false,
+    rule: 'Healing from golden apples only. No natural regeneration.',
+  },
+  pot: {
+    id: 'pot', name: 'Pot Lite', short: 'Pot', icon: 'potion',
+    hotbar: [['diamond_sword', 1], ['healing_potion', 5], null, null, null, null], offhand: null, arrows: 0,
+    armor: 'iron', healing: 'potions', naturalRegen: false, casual: false,
+    rule: '5 healing potions of 6 HP. One key throws one at your feet; 3 s between potions. No refilling.',
+  },
+  smp: {
+    id: 'smp', name: 'SMP Simple', short: 'SMP', icon: 'apple',
+    hotbar: [['netherite_sword', 1], ['netherite_axe', 1], ['golden_apple', 2], ['wind_charge', 3], null, null],
+    offhand: ['shield', 1], arrows: 0,
+    armor: 'netherite', healing: 'apples_regen', naturalRegen: true, casual: false,
+    rule: 'Golden apples, plus slow natural regeneration: 1 HP every 4 s.',
+  },
+  crystal: {
+    id: 'crystal', name: 'Crystal Lite', short: 'Crystal', icon: 'crystal',
+    hotbar: [['diamond_sword', 1], null, null, null, null, null], offhand: ['crystal', 1], arrows: 0,
+    armor: 'iron', healing: 'none', naturalRegen: false, casual: true,
+    rule: 'Right mouse places a crystal where you aim; it goes off after 1.5 s and hurts everyone close, you too. 10 s between crystals. No healing.',
+  },
+  nethop: {
+    id: 'nethop', name: 'NethOP Lite', short: 'NethOP', icon: 'netherite',
+    hotbar: [['netherite_sword', 1], ['golden_apple', 3], ['healing_potion', 6], null, null, null], offhand: null, arrows: 0,
+    armor: 'netherite', healing: 'apples_potions', naturalRegen: false, casual: true,
+    rule: 'Golden apples and 6 healing potions (one key, 3 s between potions). No totems, no refilling.',
+  },
 };
+
+export const KIT_ORDER: KitId[] = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop'];
+
+export function isKit(k: unknown): k is KitId {
+  return typeof k === 'string' && k in KITS;
+}
 
 /** Round flow (section 13). */
 export const DUEL = {
@@ -135,16 +369,18 @@ export const NET = {
   snapshotEveryTicks: 1,
 } as const;
 
-/** Matchmaking (sections 19, 20). */
+/** Matchmaking (sections 16, 19, 20). */
 export const QUEUE = {
   botOfferMs: 15_000,
   switchWindowMs: 5_000,
+  /** Quick Duel map ban (section 16): 10 s, default random. */
+  banMs: 10_000,
 } as const;
 
 /** Bots (sections 19, 34): 4 skill levels. */
 export const BOT_LEVELS = [
-  { name: 'Easy', reactionTicks: 7, aimJitterDeg: 9, aimSpeedDeg: 9, waitCharge: 0.55, strafe: 0.3, wtap: 0, crit: 0, missChance: 0.35 },
-  { name: 'Normal', reactionTicks: 5, aimJitterDeg: 5, aimSpeedDeg: 14, waitCharge: 0.8, strafe: 0.55, wtap: 0.2, crit: 0.1, missChance: 0.2 },
-  { name: 'Hard', reactionTicks: 4, aimJitterDeg: 3, aimSpeedDeg: 20, waitCharge: 0.92, strafe: 0.75, wtap: 0.6, crit: 0.3, missChance: 0.1 },
-  { name: 'Expert', reactionTicks: 3, aimJitterDeg: 2, aimSpeedDeg: 26, waitCharge: 0.95, strafe: 0.9, wtap: 0.9, crit: 0.45, missChance: 0.05 },
+  { name: 'Easy', reactionTicks: 7, aimJitterDeg: 9, aimSpeedDeg: 9, waitCharge: 0.55, strafe: 0.3, wtap: 0, crit: 0, missChance: 0.35, block: 0.15, items: 0.3 },
+  { name: 'Normal', reactionTicks: 5, aimJitterDeg: 5, aimSpeedDeg: 14, waitCharge: 0.8, strafe: 0.55, wtap: 0.2, crit: 0.1, missChance: 0.2, block: 0.35, items: 0.6 },
+  { name: 'Hard', reactionTicks: 4, aimJitterDeg: 3, aimSpeedDeg: 20, waitCharge: 0.92, strafe: 0.75, wtap: 0.6, crit: 0.3, missChance: 0.1, block: 0.55, items: 0.85 },
+  { name: 'Expert', reactionTicks: 3, aimJitterDeg: 2, aimSpeedDeg: 26, waitCharge: 0.95, strafe: 0.9, wtap: 0.9, crit: 0.45, missChance: 0.05, block: 0.7, items: 1 },
 ] as const;

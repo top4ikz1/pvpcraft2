@@ -5,6 +5,7 @@
  */
 import { Block, World, type MapDef } from './world.ts';
 import { hash2 } from '../util/rng.ts';
+import { DUEL } from '../config/game.ts';
 
 const SIZE = 48;
 const GROUND = 16;
@@ -104,6 +105,13 @@ export function cloudstep(): MapDef {
     skyTop: 0x5f8fe8,
     skyHorizon: 0xbcd6ff,
     fog: 0xbcd6ff,
+    voidY: DUEL.voidY,
+    below: 'void',
+    notes: {
+      size: '48 x 48 blocks',
+      hazards: 'The void on every side',
+      features: 'Main island, two side islands with plank bridges, stone rims behind the spawns, a low mid-field rise',
+    },
   };
 }
 

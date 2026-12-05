@@ -21,6 +21,8 @@ ban, the tutorial). Each line names its spec section and is ticked only after it
 - Crystal Lite: 1.5 s warning before the blast, 10 s cooldown between crystals.
 - NethOP Lite: yes, casual only (netherite armor, a sword, golden apples, healing potions thrown with one key on a
   cooldown, no totems, no inventory refilling). The 6 ranked kits and the approved title points stay as they are.
+- NethOP Lite numbers: netherite armor 24% (with Minecraft's 40% knockback resistance), 3 golden apples, 6 healing
+  potions (6 HP each, 3 s cooldown), a netherite sword.
 
 Answered by the spec, so not asked:
 - Crystal Lite breaks no map blocks: "only placed blocks can be broken in duels" (section 8), and the kit has no

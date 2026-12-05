@@ -18,49 +18,142 @@ export const Block = {
   FlowerRed: 14,
   FlowerYellow: 15,
   Polished: 16,
+  // Stage 3 (Frostforge, Vine Court, placed blocks)
+  Lava: 17,
+  Ice: 18,
+  PackedIce: 19,
+  Basalt: 20,
+  Obsidian: 21,
+  MossyBricks: 22,
+  JungleLog: 23,
+  JungleLeaves: 24,
+  Vines: 25,
+  Gold: 26,
+  Magma: 27,
 } as const;
 export type BlockId = number;
 
 export const BLOCK_NAMES = [
   'air', 'grass', 'dirt', 'stone', 'oak_log', 'oak_leaves', 'sand', 'water', 'stone_bricks', 'planks', 'snow',
   'birch_log', 'birch_leaves', 'tall_grass', 'flower_red', 'flower_yellow', 'polished',
+  'lava', 'ice', 'packed_ice', 'basalt', 'obsidian', 'mossy_bricks', 'jungle_log', 'jungle_leaves', 'vines', 'gold',
+  'magma',
 ] as const;
 
-/** Blocks a player collides with. Water and plants are not solid. */
+/** Blocks a player collides with. Water, lava, vines and plants are not solid. */
 export function isSolidBlock(b: number): boolean {
-  return b !== Block.Air && b !== Block.Water && b !== Block.TallGrass && b !== Block.FlowerRed && b !== Block.FlowerYellow;
+  return b !== Block.Air && b !== Block.Water && b !== Block.Lava && b !== Block.TallGrass && b !== Block.FlowerRed &&
+    b !== Block.FlowerYellow && b !== Block.Vines;
+}
+
+export function isFluid(b: number): boolean {
+  return b === Block.Water || b === Block.Lava;
 }
 
 /** Blocks rendered with alpha cutout (leaves) or as crossed planes (plants). */
 export function isCutout(b: number): boolean {
-  return b === Block.OakLeaves || b === Block.BirchLeaves;
+  return b === Block.OakLeaves || b === Block.BirchLeaves || b === Block.JungleLeaves;
 }
 export function isPlant(b: number): boolean {
   return b === Block.TallGrass || b === Block.FlowerRed || b === Block.FlowerYellow;
 }
 
+/** Block friction under a player (Minecraft: ice 0.98, everything else 0.6). */
+export function frictionOf(b: number): number {
+  return b === Block.Ice || b === Block.PackedIce ? 0.98 : 0.6;
+}
+
+/** A block may be placed into this cell (air, plants and flowing water are replaced, as in Minecraft). */
+export function isReplaceable(b: number): boolean {
+  return b === Block.Air || isPlant(b) || b === Block.Water;
+}
+
 export class World {
   readonly data: Uint8Array;
+  /** Water strength per cell: 0 dry, 8 a source, 9 falling, 1..7 flowing (7 next to a source). */
+  readonly water: Uint8Array;
+  /** 1 where a player placed the block or the water (section 8: only those can be broken or picked up). */
+  readonly placed: Uint8Array;
+  private base: Uint8Array | null = null;
   constructor(readonly sx: number, readonly sy: number, readonly sz: number) {
     this.data = new Uint8Array(sx * sy * sz);
+    this.water = new Uint8Array(sx * sy * sz);
+    this.placed = new Uint8Array(sx * sy * sz);
   }
   inside(x: number, y: number, z: number): boolean {
     return x >= 0 && y >= 0 && z >= 0 && x < this.sx && y < this.sy && z < this.sz;
   }
+  idx(x: number, y: number, z: number): number {
+    return x + z * this.sx + y * this.sx * this.sz;
+  }
   get(x: number, y: number, z: number): number {
     if (!this.inside(x, y, z)) return Block.Air;
-    return this.data[x + z * this.sx + y * this.sx * this.sz]!;
+    return this.data[this.idx(x, y, z)]!;
   }
   set(x: number, y: number, z: number, b: number): void {
-    if (this.inside(x, y, z)) this.data[x + z * this.sx + y * this.sx * this.sz] = b;
+    if (this.inside(x, y, z)) this.data[this.idx(x, y, z)] = b;
   }
   solid(x: number, y: number, z: number): boolean {
     return isSolidBlock(this.get(x, y, z));
+  }
+  isPlaced(x: number, y: number, z: number): boolean {
+    return this.inside(x, y, z) && this.placed[this.idx(x, y, z)] === 1;
+  }
+  /** Water level 0..9 (see `water`). Map water counts as a source. */
+  waterAt(x: number, y: number, z: number): number {
+    if (!this.inside(x, y, z)) return 0;
+    const i = this.idx(x, y, z);
+    if (this.data[i] !== Block.Water) return 0;
+    return this.water[i] || 8;
   }
   /** Highest solid block in a column, or -1. */
   top(x: number, z: number): number {
     for (let y = this.sy - 1; y >= 0; y--) if (this.solid(x, y, z)) return y;
     return -1;
+  }
+  /** Remember the map as built, so every round can start from it again (section 13: full reset of the map). */
+  seal(): void {
+    this.base = this.data.slice();
+  }
+  /** Put the map back as built. Returns the cells that changed. */
+  restore(): number[] {
+    const changed: number[] = [];
+    if (!this.base) return changed;
+    for (let i = 0; i < this.data.length; i++) {
+      if (this.data[i] !== this.base[i] || this.water[i] !== 0) {
+        if (this.data[i] !== this.base[i]) changed.push(i);
+        this.data[i] = this.base[i]!;
+        this.water[i] = 0;
+      }
+    }
+    this.placed.fill(0);
+    return changed;
+  }
+  /** Is this cell different from the map as built (placed blocks, placed water)? */
+  changed(i: number): boolean {
+    return !!this.base && (this.data[i] !== this.base[i] || this.water[i] !== 0);
+  }
+  /** Cells that differ from the map as built: [x, y, z, block, water level]. */
+  diff(): [number, number, number, number, number][] {
+    const out: [number, number, number, number, number][] = [];
+    if (!this.base) return out;
+    for (let i = 0; i < this.data.length; i++) {
+      if (this.data[i] === this.base[i] && this.water[i] === 0) continue;
+      out.push([...this.coords(i), this.data[i]!, this.water[i]!]);
+    }
+    return out;
+  }
+  coords(i: number): [number, number, number] {
+    const x = i % this.sx, z = Math.floor(i / this.sx) % this.sz, y = Math.floor(i / (this.sx * this.sz));
+    return [x, y, z];
+  }
+  /** Apply a change from the server (the browser's copy of the world). */
+  apply(x: number, y: number, z: number, b: number, lvl: number): void {
+    if (!this.inside(x, y, z)) return;
+    const i = this.idx(x, y, z);
+    this.data[i] = b;
+    this.water[i] = b === Block.Water ? lvl : 0;
+    this.placed[i] = this.base && this.base[i] !== b ? 1 : 0;
   }
 }
 
@@ -82,4 +175,10 @@ export interface MapDef {
   skyTop: number;
   skyHorizon: number;
   fog: number;
+  /** Below this a player is out (void or lava sea). */
+  voidY: number;
+  /** What is below the arena: the void (sky islands) or a lava sea. */
+  below: 'void' | 'lava';
+  /** Top-down notes for the layout sheet (section 18). */
+  notes: { size: string; hazards: string; features: string };
 }

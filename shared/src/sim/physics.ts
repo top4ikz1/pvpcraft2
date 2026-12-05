@@ -4,7 +4,7 @@
  * gravity, axis-by-axis block collision with step-up, edge sneaking, fall damage.
  */
 import { BODY, MOVE, ARMOR, type ArmorId } from '../config/game.ts';
-import type { World } from '../world/world.ts';
+import { Block, frictionOf, type World } from '../world/world.ts';
 
 export interface Box {
   x0: number; y0: number; z0: number;
@@ -34,7 +34,17 @@ export interface Mover {
   sprintTrigger: number;
   prevForward: boolean;
   armor: ArmorId;
+  /** 0 dry, 1 in water, 2 in lava (Entity.updateInWaterState). */
+  fluid: number;
+  /** Where the last wind burst launched this player from: falls count only below it (NaN = none). */
+  impulseY: number;
 }
+
+/** What else changes movement this tick: using an item (x0.2) or being off balance after a missed smash. */
+export interface MoveMods {
+  inputMul: number;
+}
+const NO_MODS: MoveMods = { inputMul: 1 };
 
 const EPS = 1e-7;
 const D2R = Math.PI / 180;
@@ -117,6 +127,29 @@ export function noCollision(w: World, b: Box): boolean {
   return true;
 }
 
+/** Fluid height inside a cell, 0..1 (Minecraft: amount / 9; falling water fills the cell). */
+function fluidHeight(w: World, x: number, y: number, z: number): { kind: number; h: number } {
+  const b = w.get(x, y, z);
+  if (b === Block.Lava) return { kind: 2, h: 8 / 9 };
+  if (b !== Block.Water) return { kind: 0, h: 0 };
+  const lvl = w.waterAt(x, y, z);
+  return { kind: 1, h: lvl >= 9 ? 1 : lvl / 9 };
+}
+
+/** Which fluid the body touches (box shrunk by 0.001, as Minecraft does): 0 none, 1 water, 2 lava. */
+export function fluidAt(w: World, m: Pick<Mover, 'x' | 'y' | 'z' | 'sneaking'>): number {
+  const b = boxAt(m.x, m.y, m.z, height(m));
+  const e = 0.001;
+  let out = 0;
+  for (let y = Math.floor(b.y0 + e); y <= Math.floor(b.y1 - e); y++)
+    for (let z = Math.floor(b.z0 + e); z <= Math.floor(b.z1 - e); z++)
+      for (let x = Math.floor(b.x0 + e); x <= Math.floor(b.x1 - e); x++) {
+        const f = fluidHeight(w, x, y, z);
+        if (f.kind && y + f.h > b.y0 + e) out = Math.max(out, f.kind);
+      }
+  return out;
+}
+
 /** Entity.move with step-up and sneak edge back-off. Returns the movement actually made. */
 export function moveWithCollision(w: World, m: Mover, dx: number, dy: number, dz: number): [number, number, number] {
   const h = height(m);
@@ -165,13 +198,20 @@ export function moveWithCollision(w: World, m: Mover, dx: number, dy: number, dz
 export interface StepResult {
   fallDamage: number;
   jumped: boolean;
+  /** Landed in water this tick (any fall is forgiven). */
+  splashed: boolean;
+}
+
+/** Fall damage for a fall of `dist` blocks (current Java: floor(dist - 3), docs/stage3/COMBAT.md). */
+export function fallDamageFor(dist: number): number {
+  return Math.max(0, Math.floor(dist + 1e-6 - 3));
 }
 
 /**
  * One tick of player movement. `locked` freezes movement input (round countdown) but keeps physics running.
- * Returns fall damage to apply this tick (whole hearts, Minecraft's ceil(fall - 3)).
+ * Returns fall damage to apply this tick.
  */
-export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean): StepResult {
+export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean, mods: MoveMods = NO_MODS): StepResult {
   m.yaw = inp.yaw;
   m.pitch = Math.max(-90, Math.min(90, inp.pitch));
   // Small velocities snap to zero (LivingEntity.aiStep).
@@ -193,13 +233,19 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
     f *= MOVE.sneakMul;
     s *= MOVE.sneakMul;
   }
+  // Using an item (LocalPlayer.aiStep): input x 0.2 and the double-tap timer resets. A missed smash works the same way.
+  if (mods.inputMul < 1) {
+    f *= mods.inputMul;
+    s *= mods.inputMul;
+    m.sprintTrigger = 0;
+  }
 
   // Sprint (LocalPlayer.aiStep): double-tap W within 7 ticks, or the sprint key; stops without forward input,
   // while sneaking, or on hitting a wall.
-  const hasForward = f >= 0.8; // hasEnoughImpulseToStartSprinting
+  const hasForward = f >= MOVE.sprintImpulse; // hasEnoughImpulseToStartSprinting
   const canSprint = hasForward && !m.sneaking && !locked;
   if (m.sprintTrigger > 0) m.sprintTrigger--;
-  if (!m.sprinting && canSprint && m.onGround && !m.prevForward && !m.hCollision) {
+  if (!m.sprinting && canSprint && (m.onGround || m.fluid === 1) && !m.prevForward && !m.hCollision) {
     if (m.sprintTrigger > 0 || inp.sprintKey) m.sprinting = true;
     else m.sprintTrigger = MOVE.doubleTapTicks;
   }
@@ -207,11 +253,13 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
   if (m.sprinting && (!hasForward || m.sneaking || m.hCollision)) m.sprinting = false;
   m.prevForward = hasForward;
 
-  // Jump (LivingEntity.jumpFromGround); holding Space jumps again after 10 ticks.
+  // Jump (LivingEntity.jumpFromGround); holding Space jumps again after 10 ticks. In water or lava Space swims up.
   let jumped = false;
   if (m.jumpDelay > 0) m.jumpDelay--;
   if (inp.jump && !locked) {
-    if (m.onGround && m.jumpDelay === 0) {
+    if (m.fluid) {
+      m.vy += MOVE.fluidSwimUp;
+    } else if (m.onGround && m.jumpDelay === 0) {
       m.vy = MOVE.jumpVelocity;
       if (m.sprinting) {
         const r = m.yaw * D2R;
@@ -224,11 +272,13 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
   } else m.jumpDelay = 0;
 
   // travel(): friction and acceleration use the ground state from before this move.
-  const slip = m.onGround ? MOVE.blockSlip * MOVE.airFriction : MOVE.airFriction;
+  const fluid = m.fluid;
+  const below = w.get(Math.floor(m.x), Math.floor(m.y - 0.5000001), Math.floor(m.z));
+  const bf = frictionOf(below);
+  const slip = m.onGround ? bf * MOVE.airFriction : MOVE.airFriction;
   const moveSpeed = MOVE.walkSpeed * (m.sprinting ? MOVE.sprintMul : 1) * ARMOR[m.armor].speedMul;
-  // getFrictionInfluencedSpeed uses the block's own friction (0.6), not the 0.546 damping factor.
-  const bf = MOVE.blockSlip;
-  const speed = m.onGround ? moveSpeed * (0.21600002 / (bf * bf * bf)) : m.sprinting ? MOVE.airAccelSprint : MOVE.airAccel;
+  // getFrictionInfluencedSpeed uses the block's own friction (0.6, ice 0.98), not the damping factor.
+  const speed = fluid ? MOVE.fluidAccel : m.onGround ? moveSpeed * (0.21600002 / (bf * bf * bf)) : m.sprinting ? MOVE.airAccelSprint : MOVE.airAccel;
   const len2 = f * f + s * s;
   if (len2 >= 1e-7) {
     let ix = s, iz = f;
@@ -245,32 +295,58 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
     m.vz += iz * cs + ix * sn;
   }
 
+  const y0 = m.y;
   const [mx, my, mz] = moveWithCollision(w, m, m.vx, m.vy, m.vz);
   const hx = Math.abs(mx - m.vx) > 1e-9, hz = Math.abs(mz - m.vz) > 1e-9;
   m.hCollision = hx || hz;
   const landed = Math.abs(my - m.vy) > 1e-9 && m.vy < 0;
   m.onGround = landed;
 
+  // Fluids (Entity.updateInWaterState): water forgives any fall; lava halves it.
+  m.fluid = fluidAt(w, m);
+  let splashed = false;
+  if (m.fluid === 1) {
+    if (m.fallDistance > 0) splashed = true;
+    m.fallDistance = 0;
+    m.impulseY = NaN;
+  } else if (m.fluid === 2) m.fallDistance *= 0.5;
+
   let fallDamage = 0;
+  // The fall is the whole change in height, the landing tick included (W-Damage: "based on the change in an entity's
+  // Y coordinate"), so a 4-block drop does 1 and a 5-block drop 2.
+  if (my < 0 && m.fluid !== 1) m.fallDistance -= my;
   if (m.onGround) {
     if (m.fallDistance > 0) {
-      fallDamage = Math.max(0, Math.ceil(m.fallDistance - 3));
+      // After a wind burst only the part of the fall below the burst counts (Player.causeFallDamage).
+      const dist = Number.isNaN(m.impulseY) ? m.fallDistance : Math.min(m.fallDistance, m.impulseY - m.y);
+      fallDamage = dist > 0 ? fallDamageFor(dist) : 0;
       m.fallDistance = 0;
     }
-  } else if (my < 0) m.fallDistance -= my;
+    m.impulseY = NaN;
+  }
 
   if (hx) m.vx = 0;
   if (hz) m.vz = 0;
   if (Math.abs(my - m.vy) > 1e-9) m.vy = 0;
 
-  m.vy = (m.vy - MOVE.gravity) * MOVE.verticalDrag;
-  m.vx *= slip;
-  m.vz *= slip;
-  return { fallDamage, jumped };
+  if (fluid) {
+    // Swimming (1.9 EntityLivingBase): drag on every axis, slow sinking, and a hop out at a wall.
+    const drag = fluid === 2 ? MOVE.lavaDrag : MOVE.waterDrag;
+    m.vx *= drag;
+    m.vz *= drag;
+    m.vy = m.vy * (fluid === 2 ? MOVE.lavaDrag : 0.8) - MOVE.fluidGravity;
+    if (m.hCollision && noCollision(w, boxAt(m.x, y0 + 0.6 + m.vy, m.z, height(m)))) m.vy = 0.3;
+  } else {
+    m.vy = (m.vy - MOVE.gravity) * MOVE.verticalDrag;
+    m.vx *= slip;
+    m.vz *= slip;
+  }
+  return { fallDamage, jumped, splashed };
 }
 
 /** LivingEntity.knockback: halve velocity, push away along (x, z), pop up when on the ground. */
 export function knockback(m: Mover, strength: number, x: number, z: number): void {
+  strength *= 1 - ARMOR[m.armor].knockbackResist;
   if (strength <= 0) return;
   let l = Math.hypot(x, z);
   if (l < 1e-4) {

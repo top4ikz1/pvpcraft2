@@ -16,6 +16,7 @@ function mover(): Mover {
   return {
     x: 32.5, y: 10, z: 8.5, vx: 0, vy: -0.0784, vz: 0, yaw: 0, pitch: 0, onGround: true, sneaking: false, sprinting: false,
     hCollision: false, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, prevForward: false, armor: 'iron',
+    fluid: 0, impulseY: NaN,
   };
 }
 const NONE: MoveInput = { forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: 0, pitch: 0 };
@@ -63,7 +64,7 @@ describe('movement (Minecraft Java numbers)', () => {
     expect(m.sprinting).toBe(false);
   });
 
-  it('takes ceil(fall - 3) damage on landing', () => {
+  it('takes floor(fall - 3) damage on landing', () => {
     const w = flat(), m = mover();
     m.y = 15; // 5 blocks above the floor top (10)
     m.onGround = false;
@@ -130,7 +131,7 @@ describe('combat', () => {
     const before = p.health;
     // 12 ticks after the first hit: the immunity window (10) is over and charge = (12 + 0.5) / 12, capped at 1...
     // so swing one tick earlier instead: set the ticker to 6 for a half-charged swing.
-    d.players[0].attackTicker = 6;
+    d.players[0].attackTicker = 5; // counts up to 6 on the swing tick
     d.step([swing(1, { viewTick: d.tick }), null]);
     const ch = 6.5 / 12;
     expect(before - p.health).toBeCloseTo(Math.round(7 * (0.2 + 0.8 * ch * ch) * 0.8 * 100) / 100, 5);
@@ -167,7 +168,7 @@ describe('combat', () => {
     const v1 = plain.players[1].vz;
     const d = duelInFight();
     faceOff(d);
-    d.players[0].sprinting = true;
+    Object.assign(d.players[0], { sprinting: true, sprintSent: true, sprintServer: true });
     d.step([swing(1, { viewTick: d.tick, forward: 1, sprintKey: false }), null]);
     expect(d.players[1].vz).toBeGreaterThan(v1 + 0.1);
     expect(d.players[0].sprinting).toBe(false);
@@ -301,8 +302,13 @@ describe('protocol', () => {
     const back = readInputs(new Reader(writeInputs(ins)).skip());
     expect(back[0]).toMatchObject({ seq: 7, forward: 1, strafe: -1, jump: true, attack: true, target: 1, slot: 2, viewTick: 99 });
     const d = duelInFight();
-    const s = { tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack: 5, players: d.players };
-    const r = readSnap(new Reader(writeSnap(s)).skip(), 'iron');
+    d.players[1].inv[0]!.n = 1;
+    d.players[1].absorption = 3.5;
+    const s = { tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack: 5, players: d.players, projectiles: [{ id: 3, kind: 'arrow' as const, owner: 1, x: 1, y: 2, z: 3, vx: 0.5, vy: -0.1, vz: 0, age: 4, stuck: false, dmg: 6.5 }], crystals: [{ id: 4, owner: 0, x: 5.5, y: 10, z: 6.5, t: 12 }] };
+    const r = readSnap(new Reader(writeSnap(s)).skip());
+    expect(r.players[1]!).toEqual({ ...d.players[1], lastAttackerTick: 0, x: r.players[1]!.x, y: r.players[1]!.y, z: r.players[1]!.z, vx: r.players[1]!.vx, vy: r.players[1]!.vy, vz: r.players[1]!.vz, yaw: r.players[1]!.yaw, pitch: r.players[1]!.pitch, fallDistance: r.players[1]!.fallDistance, moved: r.players[1]!.moved, impulseY: r.players[1]!.impulseY });
+    expect(r.projectiles[0]).toMatchObject({ id: 3, kind: 'arrow', owner: 1, age: 4, dmg: 6.5 });
+    expect(r.crystals[0]).toMatchObject({ id: 4, owner: 0, t: 12 });
     expect(r.players[1]!.x).toBeCloseTo(d.players[1].x, 4);
     expect(r.ack).toBe(5);
     expect(r.phase).toBe('fight');
