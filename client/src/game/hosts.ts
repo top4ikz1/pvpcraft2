@@ -1,16 +1,18 @@
 /**
  * Where a duel runs.
  * - LocalHost: bot duels, warm-up and offline training run the shared simulation right here, 20 ticks a second.
- * - OnlineHost: the server runs the duel (section 41). This side sends inputs, predicts its own movement and
- *   corrects it when the server's answer comes back, and shows the opponent 100 ms in the past, smoothly
- *   interpolated. Swings carry the tick that was on screen so the server can judge them as the attacker saw them.
- *   A dropped connection retries for 30 s, the server's grace window.
+ * - OnlineHost: the server runs the duel (section 41). This side sends inputs, predicts its own player with the same
+ *   control and movement code the server runs (items, shield, bow, eating, timers and movement), and corrects it when
+ *   the server's answer comes back. The opponent is shown 100 ms in the past, smoothly interpolated. Swings carry the
+ *   tick that was on screen so the server can judge them as the attacker saw them. Placed blocks and water arrive as
+ *   events and are applied to this side's copy of the world. A dropped connection retries for 30 s.
  */
-import { Duel, IDLE, type DuelEvent, type DuelInput, type PlayerState, type Phase } from '../../../shared/src/sim/duel.ts';
+import { Duel, type Crystal, type DuelEvent, type DuelInput, type PlayerState, type Phase, type Projectile } from '../../../shared/src/sim/duel.ts';
+import { control, moveSelf, type Intents } from '../../../shared/src/sim/control.ts';
+import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { Bot } from '../../../shared/src/bot/bot.ts';
-import { cloudstep } from '../../../shared/src/world/maps.ts';
-import { stepMovement } from '../../../shared/src/sim/physics.ts';
-import { BOT_LEVELS, NET, TICK_MS } from '../../../shared/src/config/game.ts';
+import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
+import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
   C2S, S2C, Reader, Writer, readJson, readSnap, writeInputs,
   type InfoMsg, type MatchResult, type SeqInput, type Snapshot, type Welcome,
@@ -28,34 +30,43 @@ export interface Pose {
   hurtTime: number; health: number;
   /** Swing progress 0..1 (0 when not swinging). */
   swing: number;
+  /** Items in hand and what is being used (third-person model, opponent hints). */
+  main: ItemId | null;
+  off: ItemId | null;
+  using: UseKind;
+  useOff: boolean;
+  useTicks: number;
+  blocking: boolean;
+  /** Ticks left on the shield's axe cooldown (shown to both players, section 26). */
+  shieldCd: number;
+  absorption: number;
 }
 
 export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
-function clonePlayer(p: PlayerState): PlayerState {
-  return { ...p };
+function makeDuel(map: string, kits: [KitId, KitId], seed = 1): Duel {
+  return new Duel((MAPS[map] ?? cloudstep)(), kits, seed);
 }
 
-/** The same movement and swing timer the server applies to one player in Duel.step. */
-function predict(world: Duel['world'], p: PlayerState, inp: DuelInput, locked: boolean): boolean {
-  let swung = false;
-  if (inp.attack && p.alive && !locked) {
-    p.attackTicker = 0;
-    swung = true;
-  }
-  p.attackTicker++;
-  if (p.alive) stepMovement(world, p, inp, locked);
-  return swung;
+/** The same controls and movement the server applies to one player in Duel.step. */
+function predict(d: Duel, p: PlayerState, inp: DuelInput, locked: boolean): Intents {
+  const it = control(d.world, p, inp, locked, d.tick);
+  if (p.alive) moveSelf(d.world, p, inp, locked);
+  return it;
+}
+
+function itemPose(p: PlayerState): Pick<Pose, 'main' | 'off' | 'using' | 'useOff' | 'useTicks' | 'blocking' | 'shieldCd' | 'absorption'> {
+  return { main: mainItem(p), off: offItem(p), using: p.using, useOff: p.useOff, useTicks: p.useTicks, blocking: blocking(p), shieldCd: p.shieldCd, absorption: p.absorption };
 }
 
 export abstract class Host {
   abstract readonly kind: HostKind;
   me = 0;
   who: [Who, Who];
-  /** Duel state for the display: phase, round, score, health. Online it mirrors the server. */
-  readonly duel = new Duel(cloudstep(), 'sword');
+  /** Duel state for the display: phase, round, score, health, the world. Online it mirrors the server. */
+  duel: Duel;
   ping = 0;
   paused = false;
   /** 0..1 between the last two local ticks. */
@@ -64,13 +75,21 @@ export abstract class Host {
   /** Read once per tick: the controls with the crosshair target already worked out. */
   sample: () => DuelInput = () => ({ ...IDLE });
   onEvent: (e: DuelEvent) => void = () => {};
-  /** After every local tick, for the first-person sword. */
+  /** After every local tick, for the first-person item. */
   onTick: (o: { swung: boolean }) => void = () => {};
   onChange: () => void = () => {};
+  /** The duel (and so the world) was replaced or rebuilt: draw the world again. */
+  onWorld: () => void = () => {};
   protected prevMe = { x: 0, y: 0, z: 0 };
 
-  constructor(who: [Who, Who]) {
+  constructor(who: [Who, Who], map: string, kit: KitId, seed = 1) {
     this.who = who;
+    this.duel = makeDuel(map, [kit, kit], seed);
+  }
+
+  /** Arrows, wind charges and crystals to draw. */
+  props(): { projectiles: Projectile[]; crystals: Crystal[] } {
+    return { projectiles: this.duel.projectiles, crystals: this.duel.crystals };
   }
 
   /** My own state as this computer sees it right now (predicted online). */
@@ -105,12 +124,13 @@ export class LocalHost extends Host {
   readonly startedAt = Date.now();
   readonly id = Math.random().toString(36).slice(2, 12);
 
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string) {
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
-    super([me, { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', bot: true, connected: true }]);
+    const seed = (Date.now() & 0xffff) + 1;
+    super([me, { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', bot: true, connected: true }], map, kit, seed);
     this.kind = kind;
     this.level = level;
-    this.bot = new Bot(1, level, (Date.now() & 0xffff) + 1);
+    this.bot = new Bot(1, level, seed);
     this.snapPrev();
   }
 
@@ -160,7 +180,7 @@ export class LocalHost extends Host {
       x: q.x + (p.x - q.x) * a, y: q.y + (p.y - q.y) * a, z: q.z + (p.z - q.z) * a,
       yaw: lerpAngle(q.yaw, p.yaw, a), pitch: q.pitch + (p.pitch - q.pitch) * a,
       vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: p.alive, onGround: p.onGround, sprinting: p.sprinting,
-      hurtTime: Math.max(0, p.hurtTime - a), health: p.health, swing: sw >= 0 && sw < 1 ? sw : 0,
+      hurtTime: Math.max(0, p.hurtTime - a), health: p.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(p),
     };
   }
 
@@ -205,7 +225,7 @@ export class OnlineHost extends Host {
   private pending: SeqInput[] = [];
   private outbox: SeqInput[] = [];
   private seq = 0;
-  private lastSent = { yaw: 0, pitch: 0 };
+  private lastSent = { yaw: 0, pitch: 0, use: false };
   private snaps: Snapshot[] = [];
   private clockOff: number | null = null;
   private smooth = { x: 0, y: 0, z: 0 };
@@ -215,8 +235,8 @@ export class OnlineHost extends Host {
   private welcomed = false;
   private tries = 0;
 
-  constructor(readonly matchId: string, region: string, who: [Who, Who]) {
-    super(who);
+  constructor(readonly matchId: string, region: string, who: [Who, Who], map: string, kit: KitId) {
+    super(who, map, kit);
     this.region = region;
     this.pred = clonePlayer(this.duel.players[0]);
     void this.connect();
@@ -296,6 +316,13 @@ export class OnlineHost extends Host {
           return { nick: p.nick, username: p.name, skin: p.skin, bot: p.bot, connected: p.connected };
         }) as [Who, Who];
         this.region = w.region;
+        // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
+        // changed since the round began.
+        const kits: [KitId, KitId] = [isKit(w.kits?.[0]) ? w.kits[0] : this.duel.kits[0], isKit(w.kits?.[1]) ? w.kits[1] : this.duel.kits[1]];
+        if (w.map !== this.duel.map.id || kits[0] !== this.duel.kits[0] || kits[1] !== this.duel.kits[1]) this.duel = makeDuel(MAPS[w.map] ? w.map : this.duel.map.id, kits);
+        this.duel.world.restore();
+        for (const [x, y, z, b, lvl] of w.world ?? []) this.duel.world.apply(x, y, z, b, lvl);
+        this.onWorld();
         this.welcomed = true;
         this.tries = 0;
         this.pending = [];
@@ -314,7 +341,7 @@ export class OnlineHost extends Host {
         break;
       }
       case S2C.Snap: {
-        const s = readSnap(r, 'iron');
+        const s = readSnap(r);
         this.snapshot(s);
         break;
       }
@@ -322,6 +349,7 @@ export class OnlineHost extends Host {
         const list = readJson<DuelEvent[]>(r);
         for (const e of list) {
           if (e.t === 'swing' && e.p === this.me) continue; // already shown when it was pressed
+          if (e.t === 'blocks') for (const [x, y, z, b, lvl] of e.list) this.duel.world.apply(x, y, z, b, lvl);
           this.onEvent(e);
         }
         break;
@@ -379,7 +407,7 @@ export class OnlineHost extends Host {
     const was = { x: this.pred.x, y: this.pred.y, z: this.pred.z };
     const p = clonePlayer(s.players[this.me]!);
     const locked = s.phase !== 'fight';
-    for (const inp of this.pending) predict(this.duel.world, p, inp, locked);
+    for (const inp of this.pending) predict(this.duel, p, inp, locked);
     this.pred = p;
     const ex = was.x - p.x, ey = was.y - p.y, ez = was.z - p.z;
     const err = Math.hypot(ex, ey, ez);
@@ -427,15 +455,16 @@ export class OnlineHost extends Host {
     Object.assign(this.prevMe, { x: this.pred.x, y: this.pred.y, z: this.pred.z });
     const inp: SeqInput = { ...this.sample(), seq: ++this.seq };
     const locked = this.phase !== 'fight';
-    const swung = predict(this.duel.world, this.pred, inp, locked);
+    const swung = predict(this.duel, this.pred, inp, locked).swing;
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.pending.push(inp);
       if (this.pending.length > 60) this.pending.shift();
       this.outbox.push(inp);
-      // Fewer messages while standing still (free-plan budget, section 41); swings go out at once.
-      const still = inp.forward === 0 && inp.strafe === 0 && !inp.jump && !inp.attack && inp.yaw === this.lastSent.yaw && inp.pitch === this.lastSent.pitch;
+      // Fewer messages while standing still (free-plan budget, section 41). Swings, F, the potion key and raising or
+      // lowering the shield go out at once.
+      const still = inp.forward === 0 && inp.strafe === 0 && !inp.jump && !inp.attack && !inp.attackHeld && !inp.use && inp.yaw === this.lastSent.yaw && inp.pitch === this.lastSent.pitch;
       const batch = still ? NET.idleBatchTicks : NET.inputBatchTicks;
-      if (inp.attack || this.outbox.length >= batch) this.flush();
+      if (inp.attack || inp.swap || inp.potion || inp.use !== this.lastSent.use || this.outbox.length >= batch) this.flush();
     }
     this.onTick({ swung });
   }
@@ -444,7 +473,7 @@ export class OnlineHost extends Host {
     if (!this.outbox.length || this.ws?.readyState !== WebSocket.OPEN) return;
     this.ws.send(writeInputs(this.outbox));
     const last = this.outbox[this.outbox.length - 1]!;
-    this.lastSent = { yaw: last.yaw, pitch: last.pitch };
+    this.lastSent = { yaw: last.yaw, pitch: last.pitch, use: last.use };
     this.outbox = [];
   }
 
@@ -466,6 +495,7 @@ export class OnlineHost extends Host {
       return {
         x: m.x, y: m.y, z: m.z, yaw: p.yaw, pitch: p.pitch, vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: this.duel.players[this.me]!.alive,
         onGround: p.onGround, sprinting: p.sprinting, hurtTime: this.duel.players[this.me]!.hurtTime, health: this.duel.players[this.me]!.health, swing: 0,
+        ...itemPose(p),
       };
     }
     const rt = this.renderTick();
@@ -481,7 +511,7 @@ export class OnlineHost extends Host {
     b = b ?? a;
     if (!a || !b) {
       const p = this.duel.players[i]!;
-      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: p.alive, onGround: p.onGround, sprinting: p.sprinting, hurtTime: p.hurtTime, health: p.health, swing: 0 };
+      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: p.alive, onGround: p.onGround, sprinting: p.sprinting, hurtTime: p.hurtTime, health: p.health, swing: 0, ...itemPose(p) };
     }
     const pa = a.players[i]!, pb = b.players[i]!;
     const t = b.tick === a.tick ? 1 : (rt - a.tick) / (b.tick - a.tick);
@@ -493,7 +523,7 @@ export class OnlineHost extends Host {
       x: pa.x + (pb.x - pa.x) * f, y: pa.y + (pb.y - pa.y) * f, z: pa.z + (pb.z - pa.z) * f,
       yaw: lerpAngle(pa.yaw, pb.yaw, f), pitch: pa.pitch + (pb.pitch - pa.pitch) * f,
       vx: pb.vx, vz: pb.vz, sneaking: pb.sneaking, alive: pb.alive, onGround: pb.onGround, sprinting: pb.sprinting,
-      hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0,
+      hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(pb),
     };
   }
 
@@ -536,7 +566,8 @@ export function heldMatch(): OnlineHost | null {
 
 /** Remember a running match so a page refresh can rejoin it within the 30 s window (section 41). */
 const RESUME = 'pvp2.match';
-export function rememberMatch(m: { matchId: string; region: string; opponent: unknown } | null): void {
+export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string }
+export function rememberMatch(m: Resume | null): void {
   try {
     if (m) sessionStorage.setItem(RESUME, JSON.stringify({ ...m, at: Date.now() }));
     else sessionStorage.removeItem(RESUME);
@@ -544,11 +575,11 @@ export function rememberMatch(m: { matchId: string; region: string; opponent: un
     /* storage blocked: no rejoin after refresh */
   }
 }
-export function resumableMatch(): { matchId: string; region: string; opponent: unknown } | null {
+export function resumableMatch(): Resume | null {
   try {
     const raw = sessionStorage.getItem(RESUME);
     if (!raw) return null;
-    const m = JSON.parse(raw) as { matchId: string; region: string; opponent: unknown; at: number };
+    const m = JSON.parse(raw) as Resume & { at: number };
     // Keep it fresh while playing; give up once the grace window has passed.
     if (Date.now() - m.at > NET.reconnectGraceMs) return null;
     return m;

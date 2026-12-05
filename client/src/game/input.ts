@@ -1,5 +1,5 @@
 /**
- * Match controls (sections 4, 10): every key rebindable, mouse look with Minecraft's sensitivity curve, pointer lock
+ * Match controls (sections 4, 10): attack, use or block, F to swap with the off-hand, R for a potion, every key rebindable, mouse look with Minecraft's sensitivity curve, pointer lock
  * with "Click to resume" when it is lost, toggle sprint and sneak, hotbar keys, and the Tab scoreboard.
  * Browser shortcuts are never needed: Esc leaves pointer lock (the browser's own rule) and opens the pause menu.
  */
@@ -14,8 +14,10 @@ export class Input {
   slot = 0;
   /** Codes held right now: keyboard codes and Mouse0..Mouse4. */
   private held = new Set<string>();
-  /** Attack presses since the last tick (a click between two ticks is never lost). */
+  /** Presses since the last tick (a click between two ticks is never lost). */
   private attackPresses = 0;
+  private swapPresses = 0;
+  private potionPresses = 0;
   private sprintOn = true;
   private sneakOn = false;
   private el: HTMLElement | null = null;
@@ -134,6 +136,8 @@ export class Input {
       return;
     }
     if (a === 'attack') this.attackPresses++;
+    else if (a === 'swap') this.swapPresses++;
+    else if (a === 'potion') this.potionPresses++;
     else if (a.startsWith('slot')) this.slot = Number(a.slice(4)) - 1;
     else if (a === 'sprint' && settings.s.toggleSprint) this.sprintOn = !this.sprintOn;
     else if (a === 'sneak' && settings.s.toggleSneak) this.sneakOn = !this.sneakOn;
@@ -172,6 +176,10 @@ export class Input {
     const st = (this.down('left') ? 1 : 0) - (this.down('right') ? 1 : 0);
     let attack = this.attackPresses > 0;
     if (this.attackPresses > 0) this.attackPresses--;
+    const swap = this.swapPresses > 0;
+    if (this.swapPresses > 0) this.swapPresses--;
+    const potion = this.potionPresses > 0;
+    if (this.potionPresses > 0) this.potionPresses--;
     if (!attack && canHoldAttack && s.holdAttack && charged && this.down('attack')) attack = true;
     const sneak = s.toggleSneak ? this.sneakOn : this.down('sneak');
     const sprintKey = s.toggleSprint ? this.sprintOn && f > 0 : this.down('sprint');
@@ -180,7 +188,8 @@ export class Input {
     return {
       forward: this.enabled ? f : 0, strafe: this.enabled ? st : 0, jump: this.enabled && this.down('jump'),
       sneak: this.enabled && sneak, sprintKey: this.enabled && sprintKey, yaw: this.yaw, pitch: this.pitch, slot: this.slot,
-      attack: this.enabled && attack,
+      attack: this.enabled && attack, attackHeld: this.enabled && this.down('attack'),
+      use: this.enabled && (this.down('use') || this.down('useAlt')), swap: this.enabled && swap, potion: this.enabled && potion,
     };
   }
 
@@ -191,5 +200,7 @@ export class Input {
 
   clearAttacks(): void {
     this.attackPresses = 0;
+    this.swapPresses = 0;
+    this.potionPresses = 0;
   }
 }

@@ -8,21 +8,28 @@ import { register, nav, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
-import { lobby, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
+import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
-import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
+import { mapInfo } from '../game/map-info.ts';
+import { KIT_ART } from './play.ts';
+import { BOT_LEVELS, KITS, isKit } from '../../../shared/src/config/game.ts';
+import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
 import { sound } from '../core/sound.ts';
 
 export const STATE_TEXT: Record<string, string> = {
-  menu: 'In menus', queue: 'Looking for a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
+  menu: 'In menus', queue: 'Looking for a duel', ban: 'Starting a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
 };
+
+function kitName(k: string): string {
+  return isKit(k) ? KITS[k].name : 'Sword';
+}
 
 /** Start the player's last mode: Quick Duel, or a bot duel at their last level. */
 export function playLast(): void {
   sound.ui('click');
   if (settings.s.lastMode === 'bot') {
-    nav.go('game', { mode: 'bot', level: settings.s.botLevel });
+    nav.go('game', { mode: 'bot', level: settings.s.botLevel, kit: settings.s.lastKit, map: settings.s.botMap });
     return;
   }
   if (!lobby.connected) {
@@ -36,7 +43,7 @@ export function playLast(): void {
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
   return h('li', null, icon(f.winner.bot ? 'target' : 'trophy'),
-    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser), ` ${f.score[0]}-${f.score[1]} in a Sword duel`),
+    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser), ` ${f.score[0]}-${f.score[1]} in a ${kitName(f.kit)} duel`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
@@ -44,8 +51,9 @@ function onlineRow(o: OnlineEntry): HTMLElement {
   const st = o.state === 'match' || o.state === 'bot' ? 'game' : o.state === 'menu' ? '' : 'away';
   const hd = head(o.skin || 's1', 40);
   hd.append(h('span', { class: `st ${st}` }));
+  const kit = o.state === 'queue' || o.state === 'match' || o.state === 'ban' ? `, ${kitName(o.kit)}` : '';
   return h('li', { class: 'friend' }, hd,
-    h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `@${o.username} · ${STATE_TEXT[o.state] ?? 'Online'}`)));
+    h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `@${o.username} · ${STATE_TEXT[o.state] ?? 'Online'}${kit}`)));
 }
 
 register({
@@ -55,7 +63,15 @@ register({
     lobby.connect();
     const u = account.user!;
     const s = settings.s;
-    const last = s.lastMode === 'bot' ? `Bot duel · ${BOT_LEVELS[s.botLevel]?.name ?? 'Normal'}` : 'Quick Duel · Sword';
+    // Kit and map preselected from last time (section 20).
+    const kits = queueKits();
+    const kitLabel = s.lastMode === 'bot' || kits.length === 1 ? KITS[s.lastMode === 'bot' ? s.lastKit : kits[0]!].name : `${kits.length} kits`;
+    const last = s.lastMode === 'bot' ? `Bot duel · ${BOT_LEVELS[s.botLevel]?.name ?? 'Normal'} · ${kitLabel}` : `Quick Duel · ${kitLabel}`;
+    const botMap = DUEL_MAPS.includes(s.botMap) ? s.botMap : null;
+    const shownMap = mapInfo(s.lastMode === 'bot' ? botMap ?? s.lastMap : s.lastMap);
+    const mapLine = s.lastMode === 'bot'
+      ? botMap ? `Map: ${shownMap.name}, ${shownMap.theme.toLowerCase()}` : 'Map: random'
+      : 'Map: each player bans one, then random';
 
     // Hero: my character on a stone block, drawn live by the 3D view.
     const stage3d = h('div', { class: 'me3d', role: 'img', 'aria-label': 'Your character on a stone block. Drag to turn.' });
@@ -69,12 +85,12 @@ register({
       h('span', { class: 'sub' }, 'Starts your last mode', h('br'), last, ' ', kbd('Enter')));
     playBtn.addEventListener('click', () => playLast());
     const playcard = h('div', { class: 'card playcard' },
-      h('div', { class: 'banner', style: 'background-image:url(/assets/map-cloudstep.jpg)' },
+      h('div', { class: 'banner', style: `background-image:url(${shownMap.img})` },
         h('div', { class: 'in' },
           h('div', { class: 'col', style: 'gap:8px' }, h('span', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' }, 'First to 3'), h('span', { class: 'pill' }, '1v1')), h('h2', null, s.lastMode === 'bot' ? 'Bot duel' : 'Quick Duel')),
-          h('img', { class: 'kitart', src: '/assets/items3d/sword.png', alt: '' }))),
+          h('img', { class: 'kitart px', src: `/assets/items/${KIT_ART[s.lastMode === 'bot' ? s.lastKit : kits[0]!]}.png`, alt: '' }))),
       h('div', { class: 'pbody' }, h('div', { class: 'forge' }, playBtn), facts, lastFive,
-        h('div', { class: 'row between small' }, h('span', { class: 'muted' }, 'Map: Cloudstep, sky islands'), btn('More ways to play', { cls: 'ghost sm', onClick: () => nav.go('play') }))));
+        h('div', { class: 'row between small' }, h('span', { class: 'muted' }, mapLine), btn('More ways to play', { cls: 'ghost sm', onClick: () => nav.go('play') }))));
 
     const drawFacts = () => {
       clear(facts);
@@ -86,7 +102,7 @@ register({
         facts.append(
           h('div', { class: 'fact' }, icon('clock'), h('div', { class: 't' }, h('b', null, est === null ? 'Bot ready now' : `About ${est} s`), h('span', null, est === null ? 'Nobody else online' : 'Bot offer after 15 s'))),
           h('div', { class: 'fact' }, h('span', { class: 'live' }), h('div', { class: 't' }, h('b', null, `${waiting.length} waiting`),
-            h('span', { class: 'row', style: 'gap:6px' }, waiting.length ? h('span', { class: 'heads' }, ...waiting.slice(0, 3).map((w) => h('img', { src: `/assets/heads/h${(w.skin || 's1').slice(1)}.png`, alt: w.nick }))) : null, 'Sword duels'))),
+            h('span', { class: 'row', style: 'gap:6px' }, waiting.length ? h('span', { class: 'heads' }, ...waiting.slice(0, 3).map((w) => h('img', { src: `/assets/heads/h${(w.skin || 's1').slice(1)}.png`, alt: w.nick }))) : null, waiting.length ? [...new Set(waiting.map((w) => KITS[isKit(w.kit) ? w.kit : 'sword'].short))].join(', ') : 'For a duel'))),
         );
       }
       facts.append(h('div', { class: 'fact' }, item('sword', 'ico'), h('div', { class: 't' }, h('b', null, `${u.stats.wins}W ${u.stats.losses}L`), h('span', null, 'Duels against people'))));
@@ -171,8 +187,8 @@ function activity(ico: string, kind: string, title: string, sub: string, go: () 
 
 addSearch(() => account.user ? [
   { label: 'Home', hint: 'Main menu', icon: 'swords', run: () => nav.reset('home') },
-  { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword 1v1 pvp', run: () => { queue.start(); nav.go('play'); } },
-  ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: 'Training against a computer player', icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i }) })),
+  { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => { queue.start(); nav.go('play'); } },
+  ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Training against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
   { label: 'Profile', hint: 'Stats and match history', icon: 'head', keywords: 'stats history wins', run: () => nav.go('profile') },
   { label: 'Rules and privacy', hint: 'What is allowed and what we keep', icon: 'lock', run: () => nav.go('rules') },
 ] : []);

@@ -5,7 +5,9 @@
  * Units inside the model are skin pixels; the whole model is scaled 0.9375/16 like Minecraft's player renderer.
  */
 import * as THREE from 'three';
-import { itemGeometry, pixelTexture } from './textures.ts';
+import { pixelTexture } from './textures.ts';
+import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
+import type { ItemId, UseKind } from '../../../shared/src/config/game.ts';
 
 const PI = Math.PI;
 
@@ -55,6 +57,14 @@ function geo(): Record<string, THREE.BufferGeometry> {
   return GEO;
 }
 
+/** The right arm's box (the first-person bare hand uses it too). */
+export function armGeometry(): THREE.BufferGeometry {
+  return geo()['rarm']!;
+}
+
+/** HumanoidModel.ArmPose: what each arm is doing. */
+export type ArmPose = 'empty' | 'item' | 'block' | 'bow';
+
 export interface Pose {
   /** Head look, degrees (pitch > 0 looks down). */
   headPitch: number;
@@ -67,7 +77,8 @@ export interface Pose {
   crouch: boolean;
   /** Ticks alive, for the breathing sway. */
   age: number;
-  holding: boolean;
+  right: ArmPose;
+  left: ArmPose;
 }
 
 type Ang = [number, number, number];
@@ -82,9 +93,25 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
   A['larm']![0] = Math.cos(ls * 0.6662) * 2 * la * 0.5;
   A['rleg']![0] = Math.cos(ls * 0.6662) * 1.4 * la;
   A['lleg']![0] = Math.cos(ls * 0.6662 + PI) * 1.4 * la;
-  if (p.holding) {
-    A['rarm']![0] = A['rarm']![0] * 0.5 - PI / 10;
-    A['rarm']![1] = 0;
+  // poseRightArm and poseLeftArm.
+  const hx0 = A['head']![0], hy0 = A['head']![1];
+  for (const [side, pose] of [['r', p.right], ['l', p.left]] as const) {
+    const arm = A[side === 'r' ? 'rarm' : 'larm']!;
+    const k = side === 'r' ? 1 : -1;
+    if (pose === 'item') {
+      arm[0] = arm[0] * 0.5 - PI / 10;
+      arm[1] = 0;
+    } else if (pose === 'block') {
+      arm[0] = arm[0] * 0.5 - 0.9424779;
+      arm[1] = -k * (PI / 6);
+    }
+  }
+  if (p.right === 'bow' || p.left === 'bow') {
+    const extra = p.right === 'bow' ? 0 : -0.4;
+    A['rarm']![1] = -0.1 + hy0 + extra;
+    A['larm']![1] = 0.1 + hy0 + (p.right === 'bow' ? 0.4 : 0);
+    A['rarm']![0] = -PI / 2 + hx0;
+    A['larm']![0] = -PI / 2 + hx0;
   }
   if (p.attack > 0) {
     const f = p.attack;
@@ -121,20 +148,21 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
   return { A, P };
 }
 
-/** Minecraft's third-person hold for a sword (ItemInHandLayer + the handheld display transform), in arm space. */
-function heldMatrix(): THREE.Matrix4 {
+/**
+ * Minecraft's third-person hold (PlayerModel.translateToHand with the slim-arm half pixel, ItemInHandLayer's turn
+ * and offset, then the item's thirdperson display transform), in the arm's space. Units are skin pixels.
+ */
+function heldMatrix(id: ItemId, left: boolean, blocking: boolean): THREE.Matrix4 {
   const d = (deg: number) => (deg * PI) / 180;
-  const D3 = new THREE.Matrix4().makeScale(1, -1, -1);
-  const m = new THREE.Matrix4().makeTranslation(0.5, 0, 0);
+  const k = left ? -1 : 1;
+  const D3 = new THREE.Matrix4().makeScale(1, -1, -1); // Minecraft's y-down model space into ours
+  const kind = heldKind(id);
+  const m = new THREE.Matrix4().makeTranslation(0.5 * k, 0, 0);
   m.multiply(D3)
     .multiply(new THREE.Matrix4().makeRotationX(d(-90)))
     .multiply(new THREE.Matrix4().makeRotationY(d(180)))
-    .multiply(new THREE.Matrix4().makeTranslation(1, 2, -10))
-    // handheld thirdperson_righthand: rotation (0, -90, 55), translation (0, 4, 0.5), scale 0.85
-    .multiply(new THREE.Matrix4().makeTranslation(0, 4, 0.5))
-    .multiply(new THREE.Matrix4().makeRotationY(d(-90)))
-    .multiply(new THREE.Matrix4().makeRotationZ(d(55)))
-    .multiply(new THREE.Matrix4().makeScale(0.85, 0.85, 0.85));
+    .multiply(new THREE.Matrix4().makeTranslation(k, 2, -10))
+    .multiply(displayMatrix(kind === 'shield' && blocking ? THIRD_PERSON_BLOCKING : THIRD_PERSON[kind], left, 1));
   return m;
 }
 
@@ -156,17 +184,15 @@ export class PlayerModel {
   private parts: Record<string, THREE.Group> = {};
   private mat: THREE.MeshLambertMaterial;
   private itemMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private item: THREE.Mesh | null = null;
+  /** Item meshes in the right (main) and left (off) hand, and what they show. */
+  private items: [{ id: ItemId | null; mesh: THREE.Mesh | null }, { id: ItemId | null; mesh: THREE.Mesh | null }] = [{ id: null, mesh: null }, { id: null, mesh: null }];
   // animation state (Minecraft keeps these per entity)
   limbSwing = 0;
   limbAmount = 0;
   bodyYaw = 0;
   deathTicks = 0;
 
-  private readonly holding: boolean;
-
-  constructor(skin: string, holding: string | null = 'sword') {
-    this.holding = !!holding;
+  constructor(skin: string, holding: ItemId | null = 'diamond_sword') {
     this.mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5 });
     void pixelTexture(`/assets/skins/${skin}.png`).then((t) => {
       this.mat.map = t;
@@ -188,14 +214,7 @@ export class PlayerModel {
       model.add(grp);
     }
     this.root.add(model);
-    if (holding) {
-      void itemGeometry(holding).then((ig) => {
-        this.item = new THREE.Mesh(ig, this.itemMat);
-        this.item.matrixAutoUpdate = false;
-        this.item.matrix.copy(heldMatrix());
-        this.parts['rarm']!.add(this.item);
-      });
-    }
+    this.setItems(holding, null);
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -PI / 2;
     this.shadow.renderOrder = 1;
@@ -206,6 +225,27 @@ export class PlayerModel {
       this.mat.map = t;
       this.mat.needsUpdate = true;
     });
+  }
+
+  /** What the player holds in the main (right) and off (left) hand. */
+  setItems(main: ItemId | null, off: ItemId | null): void {
+    for (const [i, id] of [[0, main], [1, off]] as const) {
+      const slot = this.items[i]!;
+      if (slot.id === id) continue;
+      slot.id = id;
+      if (slot.mesh) {
+        slot.mesh.parent?.remove(slot.mesh);
+        slot.mesh = null;
+      }
+      if (!id) continue;
+      void heldGeometry(id).then((g) => {
+        if (slot.id !== id) return;
+        slot.mesh = new THREE.Mesh(g, this.itemMat);
+        slot.mesh.matrixAutoUpdate = false;
+        slot.mesh.matrix.copy(heldMatrix(id, i === 1, false));
+        this.parts[i === 0 ? 'rarm' : 'larm']!.add(slot.mesh);
+      });
+    }
   }
 
   /** Advance the walk animation by `ticks` for a horizontal move of `dist` blocks per tick (LivingEntity.walkAnimation). */
@@ -219,7 +259,7 @@ export class PlayerModel {
   /**
    * Place and pose the model. yaw/pitch in degrees (Minecraft's), hurt 0..1 for the red flash, dead for the fall.
    */
-  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean }): void {
+  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean }): void {
     this.root.visible = o.visible;
     this.shadow.visible = o.visible;
     if (!o.visible) return;
@@ -235,7 +275,19 @@ export class PlayerModel {
     else this.deathTicks = 0;
     const fall = Math.min(1, Math.sqrt(Math.max(0, (this.deathTicks - 1) / 20) * 1.6));
     this.root.rotation.z = (fall * PI) / 2;
-    const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, holding: this.holding });
+    // PlayerRenderer.getArmPose: a raised shield blocks, a drawn bow takes both arms, anything else is just held.
+    const pose = (i: 0 | 1): ArmPose => {
+      if (!this.items[i]!.id) return 'empty';
+      const u = o.using ?? 'none';
+      if (u !== 'none' && !!o.useOff === (i === 1)) return u === 'shield' ? 'block' : u === 'bow' ? 'bow' : 'item';
+      return 'item';
+    };
+    const right = pose(0), left = pose(1);
+    for (const [i, ps] of [[0, right], [1, left]] as const) {
+      const it = this.items[i]!;
+      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block'));
+    }
+    const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left });
     for (const k of Object.keys(this.parts)) {
       const a = A[k]!, p = P[k]!, g = this.parts[k]!;
       // Minecraft angles and pivots (y down from the neck) -> ours; slim arms sit half a pixel lower.

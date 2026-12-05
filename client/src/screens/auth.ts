@@ -350,7 +350,7 @@ reg({
         'Log out other devices or delete your account at any time in Settings, Account. Deleting removes your name, password, settings and questions.'),
       sec('Credits',
         'Art: every texture, character, item, icon and the logo is drawn for this game in code. Nothing is taken from Minecraft.',
-        'Sounds: Kenney (kenney.nl), RPG Audio and Interface Sounds packs, public domain (CC0).',
+        'Sounds: Kenney (kenney.nl), RPG Audio, Interface Sounds and Sci-fi Sounds packs, public domain (CC0).',
         'Fonts: Chakra Petch by Cadson Demak and Inter by Rasmus Andersson, SIL Open Font License 1.1.',
         '3D: three.js, MIT License.'),
       btn('Back', { cls: 'wide', onClick: () => nav.back() })));

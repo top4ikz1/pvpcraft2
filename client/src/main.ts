@@ -122,7 +122,7 @@ async function start(): Promise<void> {
   const resume = resumableMatch();
   if (resume) {
     nav.reset('home');
-    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent });
+    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit });
     return;
   }
   nav.reset(settings.s.setupDone ? 'home' : 'setup');

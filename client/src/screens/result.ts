@@ -12,24 +12,31 @@ import { lobby } from '../net/lobby.ts';
 import { heldMatch, holdMatch } from '../game/hosts.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { engine } from '../game/engine.ts';
-import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
+import { mapInfo } from '../game/map-info.ts';
+import { KIT_ART } from './play.ts';
+import { BOT_LEVELS, KITS, weaponStats } from '../../../shared/src/config/game.ts';
 import type { ResultData } from './game.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
 function tipFor(d: ResultData): string {
   const s = d.stats[d.me]!, o = d.stats[1 - d.me]!;
   const acc = s.swings ? s.hits / s.swings : 0;
+  const kit = KITS[d.kit];
+  const main = kit.hotbar[0]?.[0];
+  const w = main ? weaponStats(main) : null;
+  const shield = kit.offhand?.[0] === 'shield';
   if (d.forfeit && d.winner === d.me) return 'Your opponent left, so the win is yours. Press Queue again for your next duel.';
   if (d.forfeit) return 'Leaving during a duel gives your opponent the win. Leaving between matches costs nothing.';
   if (s.swings >= 8 && acc < 0.4) return `You landed ${s.hits} of ${s.swings} swings. Wait until the charge bar under the crosshair is full: early swings do a fraction of the damage.`;
   if (s.crits === 0 && s.hits >= 6) return 'No critical hits this time. Jump, and swing while falling with a full charge, for 1.5x damage.';
   if (s.sprintHits < 2 && s.hits >= 6) return 'Sprint into your hits: a fully charged sprinting hit knocks the opponent back much further.';
   if (o.longestCombo >= 4) return `They hit you ${o.longestCombo} times in a row once. Strafe sideways after taking a hit to break their rhythm.`;
-  if (s.damageTaken > s.damageDealt * 1.3) return 'You took more damage than you dealt. Step back while your sword charges, then step in to hit.';
+  if (shield && s.blocked === 0 && s.damageTaken > 15) return 'Your shield blocked nothing. Hold right mouse to raise it when they swing; an axe hit knocks it down for a few seconds.';
+  if (s.damageTaken > s.damageDealt * 1.3) return 'You took more damage than you dealt. Step back while your weapon charges, then step in to hit.';
   if (d.winner === d.me && d.kind === 'online') return 'Clean win. Press Queue again for your next duel.';
   if (d.winner === d.me && (d.level ?? 0) >= BOT_LEVELS.length - 1) return 'You beat the hardest bot. Queue for a player next.';
   if (d.winner === d.me) return 'Clean win. Try the next bot level, or queue for a player.';
-  return 'Keep your crosshair on their chest while you strafe: the sword reaches 3 blocks.';
+  return `Keep your crosshair on their chest while you strafe: the ${w ? w.name.toLowerCase() : 'weapon'} reaches ${w ? w.reach : 3} blocks.`;
 }
 
 register({
@@ -51,7 +58,7 @@ register({
 
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
       h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
-      h('div', null, h('div', { class: 'sub' }, item('sword'), `Sword duel · Cloudstep · ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
+      h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${KITS[d.kit].name} duel · ${mapInfo(d.map).name} · ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
         d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
       h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
         h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44)),
@@ -78,7 +85,9 @@ register({
       stat('target', 'Accuracy', `${acc}%`, `${s.hits} of ${s.swings} swings`),
       stat('fire', 'Longest combo', String(s.longestCombo), 'hits in a row'),
       stat('bolt', 'Critical hits', String(s.crits), 'falling, 90%+ charge'),
-      stat('swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
+      KITS[d.kit].offhand?.[0] === 'shield' || s.blocked
+        ? stat('shield', 'Hits blocked', String(s.blocked), 'with your shield', true)
+        : stat('swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
       stat('check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
 
     const tip = h('div', { class: 'card row', style: 'align-items:flex-start;gap:12px' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/star.png', alt: '' })),
@@ -110,7 +119,7 @@ register({
         online?.rematch();
         return;
       }
-      nav.replace('game', { mode: d.kind, level: d.level ?? 1 });
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1, kit: d.kit, map: d.map });
     };
     rem.addEventListener('click', doRematch);
     drawRem();
@@ -122,7 +131,7 @@ register({
           const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin };
           leftForGame = true;
           holdMatch(null);
-          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent });
+          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent, kit: d.kit, map: d.map });
           return;
         }
         drawRem();

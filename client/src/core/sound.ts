@@ -10,6 +10,9 @@ const FILES = [
   'hit', 'hit-strong', 'crit', 'swing1', 'swing2', 'death', 'hurt', 'step0', 'step1', 'step2', 'step3', 'step4', 'step5',
   'ui-hover', 'ui-click', 'ui-back', 'ui-toggle', 'ui-open', 'ui-close', 'ui-error', 'match-found', 'count', 'fight',
   'round-win', 'round-lose', 'victory', 'defeat',
+  // stage 3: items, shields, blocks and blasts
+  'shield-up', 'block', 'shield-break', 'bow-draw', 'bow-shoot', 'arrow-land', 'place', 'break', 'stagger', 'throw', 'eat',
+  'heal', 'potion', 'bucket', 'crystal-place', 'crystal-tick', 'wind-burst', 'explosion', 'smash',
 ] as const;
 export type SoundName = (typeof FILES)[number];
 

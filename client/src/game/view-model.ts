@@ -1,54 +1,99 @@
 /**
- * The sword in first person, placed with Minecraft's numbers (ItemInHandRenderer and the handheld item model):
- * arm offset (0.56, -0.52, -0.72), the swing curve, the 1.9 cooldown dip (the sword lowers after a swing and rises
- * as the charge returns, height = charge cubed), the arm lagging behind fast turns, and view bobbing. Drawn in its
- * own pass with a fixed 70 degree view so it never clips into walls (as in Minecraft).
+ * The hands in first person, placed with Minecraft's numbers (ItemInHandRenderer): the main hand at
+ * (0.56, -0.52, -0.72) and the off-hand mirrored on the left, the swing curve, the 1.9 cooldown dip (the item lowers
+ * after a swing and rises as the charge returns, height = charge cubed), the lower-and-raise when the held item
+ * changes, the bow draw with its shake at full pull, eating (the food bobs up to the mouth), the shield raised,
+ * the bare arm when the hand is empty, the arm lagging behind fast turns, and view bobbing. Drawn in its own pass
+ * with a fixed 70 degree view so it never clips into walls (as in Minecraft).
  */
 import * as THREE from 'three';
-import { itemGeometry } from './textures.ts';
+import { APPLE, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { pixelTexture } from './textures.ts';
+import { armGeometry } from './player-model.ts';
+import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
 
 const D = Math.PI / 180;
 const SWING_TICKS = 6;
 
+interface Hand {
+  /** The item drawn now (it changes only once the hand is down, as in Minecraft). */
+  shown: ItemId | null;
+  want: ItemId | null;
+  mesh: THREE.Mesh | null;
+  loading: ItemId | null;
+  height: number;
+  oHeight: number;
+  sinceSwing: number;
+}
+
+export interface HandState { charge: number; swung: boolean; yaw: number; pitch: number; main: ItemId | null; off: ItemId | null; using: UseKind; useOff: boolean; useTicks: number }
+
 export class ViewModel {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 10);
-  private root = new THREE.Group();
+  private mainRoot = new THREE.Group();
+  private offRoot = new THREE.Group();
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private mesh: THREE.Mesh | null = null;
-  private height = 1;
-  private oHeight = 1;
-  private sinceSwing = 99;
+  private skinMat = new THREE.MeshLambertMaterial({ alphaTest: 0.5 });
+  private arm: THREE.Mesh;
+  private hands: [Hand, Hand] = [this.hand(), this.hand()];
   private xBob = 0;
   private yBob = 0;
   private oxBob = 0;
   private oyBob = 0;
   private first = true;
+  private use: { kind: UseKind; off: boolean; ticks: number } = { kind: 'none', off: false, ticks: 0 };
   visible = true;
   private m = new THREE.Matrix4();
   private t = new THREE.Matrix4();
 
-  constructor() {
-    this.root.matrixAutoUpdate = false;
-    this.scene.add(this.root);
+  constructor(skin: string) {
+    for (const r of [this.mainRoot, this.offRoot]) {
+      r.matrixAutoUpdate = false;
+      this.scene.add(r);
+    }
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.15));
     const key = new THREE.DirectionalLight(0xfff3e0, 1.1);
     key.position.set(-0.3, 1, 0.6);
     this.scene.add(key);
-    void itemGeometry('sword').then((g) => {
-      this.mesh = new THREE.Mesh(g, this.mat);
-      this.mesh.matrixAutoUpdate = false;
-      this.root.add(this.mesh);
+    this.arm = new THREE.Mesh(armGeometry(), this.skinMat);
+    this.arm.matrixAutoUpdate = false;
+    this.setSkin(skin);
+  }
+
+  private hand(): Hand {
+    return { shown: null, want: null, mesh: null, loading: null, height: 0, oHeight: 0, sinceSwing: 99 };
+  }
+
+  setSkin(skin: string): void {
+    void pixelTexture(`/assets/skins/${skin || 's1'}.png`).then((t) => {
+      this.skinMat.map = t;
+      this.skinMat.needsUpdate = true;
     });
   }
 
+  /** Swing a hand for an item use (throwing, placing, pouring); attacks come in through tick(). */
+  swingHand(off: boolean): void {
+    this.hands[off ? 1 : 0].sinceSwing = 0;
+  }
+
   /** Once per game tick. `charge` is getAttackStrengthScale(1.0): (attack ticker + 1) / cooldown, 0..1. */
-  tick(o: { charge: number; swung: boolean; yaw: number; pitch: number }): void {
-    this.oHeight = this.height;
+  tick(o: HandState): void {
+    const [main, off] = this.hands;
+    main.want = o.main;
+    off.want = o.off;
+    // tickHeldItem: the hand sinks when the item changes and rises again with the new one; the main hand also
+    // follows the attack charge.
     const f = Math.max(0, Math.min(1, o.charge));
-    this.height += Math.max(-0.4, Math.min(0.4, f * f * f - this.height));
-    if (o.swung) this.sinceSwing = 0;
-    else this.sinceSwing++;
+    for (const [i, h] of [[0, main], [1, off]] as const) {
+      h.oHeight = h.height;
+      const same = h.want === h.shown;
+      const target = same ? (i === 0 ? f * f * f : 1) : 0;
+      h.height += Math.max(-0.4, Math.min(0.4, target - h.height));
+      if (!same && h.height < 0.1) h.shown = h.want;
+      h.sinceSwing = o.swung && i === 0 ? 0 : h.sinceSwing + 1;
+    }
+    this.use = { kind: o.using, off: o.useOff, ticks: o.useTicks };
     if (this.first) {
       this.xBob = this.oxBob = o.pitch;
       this.yBob = this.oyBob = o.yaw;
@@ -58,41 +103,142 @@ export class ViewModel {
     this.oyBob = this.yBob;
     this.xBob += (o.pitch - this.xBob) * 0.5;
     this.yBob += (o.yaw - this.yBob) * 0.5;
+    for (const [i, h] of [[0, main], [1, off]] as const) this.load(h, i === 1 ? this.offRoot : this.mainRoot);
   }
 
-  /** Place the sword for this frame. `bob` is the shared hurt-tilt and bobbing matrix (also used by the world camera). */
+  /** Make sure the mesh for the shown item is in its hand (geometry loads once per item). */
+  private load(h: Hand, root: THREE.Group): void {
+    const id = h.shown;
+    if (h.loading === id && (h.mesh || !id)) return;
+    h.loading = id;
+    if (h.mesh) {
+      root.remove(h.mesh);
+      h.mesh = null;
+    }
+    if (!id) return;
+    void heldGeometry(id).then((g) => {
+      if (h.loading !== id) return;
+      h.mesh = new THREE.Mesh(g, this.mat);
+      h.mesh.matrixAutoUpdate = false;
+      root.add(h.mesh);
+    });
+  }
+
+  /** Place the hands for this frame. `bob` is the shared hurt-tilt and bobbing matrix (also used by the world camera). */
   render(alpha: number, bob: THREE.Matrix4, yaw: number, pitch: number, aspect: number): void {
-    this.root.visible = this.visible;
-    if (!this.mesh || !this.visible) return;
+    this.mainRoot.visible = this.offRoot.visible = this.visible;
+    if (!this.visible) return;
     this.camera.aspect = aspect;
-    const m = this.m.copy(bob);
-    const t = this.t;
-    // Arm lag: the item trails the view by a tenth of the difference.
+    const base = new THREE.Matrix4().copy(bob);
+    // Arm lag: the hands trail the view by a tenth of the difference.
     const xb = this.oxBob + (this.xBob - this.oxBob) * alpha;
     const yb = this.oyBob + (this.yBob - this.oyBob) * alpha;
-    m.multiply(t.makeRotationX((pitch - xb) * 0.1 * D));
-    m.multiply(t.makeRotationY((yaw - yb) * 0.1 * D));
-    const p = this.sinceSwing < SWING_TICKS ? Math.min(1, (this.sinceSwing + alpha) / SWING_TICKS) : 0;
-    const equip = 1 - (this.oHeight + (this.height - this.oHeight) * alpha);
+    base.multiply(this.t.makeRotationX((pitch - xb) * 0.1 * D));
+    base.multiply(this.t.makeRotationY((yaw - yb) * 0.1 * D));
+    this.place(0, base, alpha);
+    this.place(1, base, alpha);
+  }
+
+  private place(i: 0 | 1, base: THREE.Matrix4, alpha: number): void {
+    const h = this.hands[i]!;
+    const root = i === 0 ? this.mainRoot : this.offRoot;
+    const k = i === 0 ? 1 : -1; // right hand +1, left hand -1
+    const m = this.m.copy(base);
+    const t = this.t;
+    const equip = 1 - (h.oHeight + (h.height - h.oHeight) * alpha);
+    const p = h.sinceSwing < SWING_TICKS ? Math.min(1, (h.sinceSwing + alpha) / SWING_TICKS) : 0;
     const sq = Math.sqrt(p);
-    // renderArmWithItem: swing offset, then applyItemArmTransform and applyItemArmAttackTransform (right hand).
-    m.multiply(t.makeTranslation(-0.4 * Math.sin(sq * Math.PI), 0.2 * Math.sin(sq * Math.PI * 2), -0.2 * Math.sin(p * Math.PI)));
-    m.multiply(t.makeTranslation(0.56, -0.52 + equip * -0.6, -0.72));
-    const f = Math.sin(p * p * Math.PI);
-    m.multiply(t.makeRotationY((45 + f * -20) * D));
-    const f1 = Math.sin(sq * Math.PI);
-    m.multiply(t.makeRotationZ(f1 * -20 * D));
-    m.multiply(t.makeRotationX(f1 * -80 * D));
-    m.multiply(t.makeRotationY(-45 * D));
-    // item/handheld "firstperson_righthand": translation (1.13, 3.2, 1.13)/16, rotation (0, -90, 25), scale 0.68.
-    m.multiply(t.makeTranslation(1.13 / 16, 3.2 / 16, 1.13 / 16));
-    m.multiply(t.makeRotationFromEuler(new THREE.Euler(0, -90 * D, 25 * D, 'XYZ')));
-    m.multiply(t.makeScale(0.68 / 16, 0.68 / 16, 0.68 / 16));
-    this.root.matrix.copy(m);
-    this.root.matrixWorldNeedsUpdate = true;
+    if (!h.shown) {
+      if (this.arm.parent !== root && i === 0) root.add(this.arm);
+      if (h.mesh) h.mesh.visible = false;
+      if (i === 1) return; // Minecraft shows only the main arm when a hand is empty
+      // renderPlayerArm
+      m.multiply(t.makeTranslation(k * (-0.3 * Math.sin(sq * Math.PI) + 0.64), 0.4 * Math.sin(sq * Math.PI * 2) - 0.6 + equip * -0.6, -0.4 * Math.sin(p * Math.PI) - 0.72));
+      m.multiply(t.makeRotationY(k * 45 * D));
+      m.multiply(t.makeRotationY(k * Math.sin(sq * Math.PI) * 70 * D));
+      m.multiply(t.makeRotationZ(k * Math.sin(p * p * Math.PI) * -20 * D));
+      m.multiply(t.makeTranslation(k * -1, 3.6, 3.5));
+      m.multiply(t.makeRotationZ(k * 120 * D));
+      m.multiply(t.makeRotationX(200 * D));
+      m.multiply(t.makeRotationY(k * -135 * D));
+      m.multiply(t.makeTranslation(k * 5.6, 0, 0));
+      // The arm part at its pivot (slim arm: -5, 2.5, 0 pixels) with the idle sway of 0.1, in Minecraft's
+      // y-down model space; our arm box is y-up, hence the half turn about x.
+      m.multiply(t.makeTranslation(-5 / 16, 2.5 / 16, 0));
+      m.multiply(t.makeRotationZ(0.1));
+      m.multiply(t.makeScale(1 / 16, 1 / 16, 1 / 16));
+      m.multiply(t.makeRotationX(Math.PI));
+      this.arm.visible = true;
+      this.arm.matrix.copy(m);
+      this.arm.matrixWorldNeedsUpdate = true;
+      root.matrix.identity();
+      return;
+    }
+    if (i === 0 && this.arm.parent === root) root.remove(this.arm);
+    if (!h.mesh) return;
+    h.mesh.visible = true;
+    const kind = heldKind(h.shown);
+    const using = this.use.kind !== 'none' && this.use.off === (i === 1) ? this.use : null;
+    let disp = FIRST_PERSON[kind];
+    if (using && (using.kind === 'bow')) {
+      // Bow pulled: applyItemArmTransform, then the draw pose, the shake at full pull and the stretch.
+      m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
+      m.multiply(t.makeTranslation(k * -0.2785682, 0.18344387, 0.15731531));
+      m.multiply(t.makeRotationX(-13.935 * D));
+      m.multiply(t.makeRotationY(k * 35.3 * D));
+      m.multiply(t.makeRotationZ(k * -9.785 * D));
+      const f8 = Math.max(0, using.ticks + alpha - 1);
+      let f12 = f8 / 20;
+      f12 = Math.min(1, (f12 * f12 + f12 * 2) / 3);
+      if (f12 > 0.1) m.multiply(t.makeTranslation(0, Math.sin((f8 - 0.1) * 1.3) * (f12 - 0.1) * 0.004, 0));
+      m.multiply(t.makeTranslation(0, 0, f12 * 0.04));
+      m.multiply(t.makeScale(1, 1, 1 + f12 * 0.2));
+      m.multiply(t.makeRotationY(k * -45 * D));
+    } else if (using && using.kind === 'eat') {
+      // applyEatTransform: the food bobs, then moves to the mouth over the 32 ticks of eating.
+      const left = APPLE.eatTicks - using.ticks - alpha + 1;
+      const f1 = left / APPLE.eatTicks;
+      if (f1 < 0.8) m.multiply(t.makeTranslation(0, Math.abs(Math.cos((left / 4) * Math.PI) * 0.1), 0));
+      const f3 = 1 - Math.pow(Math.max(0, f1), 27);
+      m.multiply(t.makeTranslation(f3 * 0.6 * k, f3 * -0.5, 0));
+      m.multiply(t.makeRotationY(k * f3 * 90 * D));
+      m.multiply(t.makeRotationX(f3 * 10 * D));
+      m.multiply(t.makeRotationZ(k * f3 * 30 * D));
+      m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
+    } else if (using && using.kind === 'shield') {
+      // Blocking: applyItemArmTransform only; the shield's own blocking display brings it in front.
+      m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
+      // Raising takes 5 ticks (the shield blocks from then on): slide it in over those ticks.
+      const r = Math.min(1, (using.ticks + alpha) / 5);
+      disp = lerpDisplay(FIRST_PERSON.shield, FIRST_PERSON_BLOCKING, r);
+    } else {
+      // Not using: swing offset, applyItemArmTransform, applyItemArmAttackTransform.
+      m.multiply(t.makeTranslation(k * -0.4 * Math.sin(sq * Math.PI), 0.2 * Math.sin(sq * Math.PI * 2), -0.2 * Math.sin(p * Math.PI)));
+      m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
+      const f = Math.sin(p * p * Math.PI);
+      m.multiply(t.makeRotationY(k * (45 + f * -20) * D));
+      const f1 = Math.sin(sq * Math.PI);
+      m.multiply(t.makeRotationZ(k * f1 * -20 * D));
+      m.multiply(t.makeRotationX(f1 * -80 * D));
+      m.multiply(t.makeRotationY(k * -45 * D));
+    }
+    m.multiply(displayMatrix(disp, i === 1));
+    h.mesh.matrix.copy(m);
+    h.mesh.matrixWorldNeedsUpdate = true;
+    root.matrix.identity();
   }
 
   dispose(): void {
     this.mat.dispose();
+    this.skinMat.dispose();
   }
+}
+
+function lerpDisplay(a: { rot: number[]; tr: number[]; sc: number }, b: { rot: number[]; tr: number[]; sc: number }, f: number) {
+  const l = (x: number, y: number) => x + (y - x) * f;
+  return {
+    rot: [l(a.rot[0]!, b.rot[0]!), l(a.rot[1]!, b.rot[1]!), l(a.rot[2]!, b.rot[2]!)] as [number, number, number],
+    tr: [l(a.tr[0]!, b.tr[0]!), l(a.tr[1]!, b.tr[1]!), l(a.tr[2]!, b.tr[2]!)] as [number, number, number],
+    sc: l(a.sc, b.sc),
+  };
 }

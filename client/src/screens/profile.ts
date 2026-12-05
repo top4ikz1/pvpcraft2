@@ -9,6 +9,8 @@ import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { errText } from './auth.ts';
+import { KIT_ART } from './play.ts';
+import { isKit } from '../../../shared/src/config/game.ts';
 
 register({
   id: 'profile', title: 'Profile', layout: 'menu', nav: 'profile', auth: true,
@@ -73,7 +75,7 @@ register({
       for (const r of show) {
         list.append(h('div', { class: 'match' },
           h('span', { class: `r ${r.won ? 'w' : 'l'}` }, r.won ? 'W' : 'L'),
-          item('sword', 'k'),
+          item(isKit(r.kit) ? KIT_ART[r.kit] : 'sword', 'k'),
           h('span', { class: 'who' }, h('b', null, r.opponent), r.bot ? botTag() : null, r.forfeit ? h('span', { class: 'tiny muted' }, ' left early') : null),
           h('span', { class: 'num sc' }, `${r.score[0]}-${r.score[1]}`),
           h('span', { class: 'tiny muted' }, `${r.accuracy}% acc · ${r.dealt.toFixed(0)} dmg · ${fmtTime(r.durationS)}`),

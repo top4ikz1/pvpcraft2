@@ -29,9 +29,19 @@ OpenGameArt. Only the sounds the game uses were copied, under clear names:
 | count, fight | Interface Sounds | tick_002.ogg, bong_001.ogg |
 | round-win, round-lose | Interface Sounds | maximize_006.ogg, minimize_006.ogg |
 | victory, defeat | Interface Sounds | confirmation_004.ogg, error_008.ogg |
+| shield-up | RPG Audio | beltHandle1.ogg |
+| block, shield-break | RPG Audio | doorClose_2.ogg, doorClose_4.ogg |
+| bow-draw, bow-shoot, throw | RPG Audio | creak1.ogg, drawKnife2.ogg, drawKnife3.ogg |
+| arrow-land, place, break | RPG Audio | bookPlace2.ogg, bookPlace1.ogg, doorClose_1.ogg |
+| stagger | RPG Audio | cloth4.ogg |
+| eat, heal | Interface Sounds | scratch_001.ogg, maximize_002.ogg |
+| potion, bucket | Interface Sounds | glass_004.ogg, drop_002.ogg |
+| crystal-place, crystal-tick | Interface Sounds | glass_001.ogg, tick_004.ogg |
+| wind-burst, explosion, smash | Sci-fi Sounds | lowFrequency_explosion_001.ogg, explosionCrunch_002.ogg, impactMetal_003.ogg |
 
 - RPG Audio: https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip (Kenney, CC0)
 - Interface Sounds: https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip (Kenney, CC0)
+- Sci-fi Sounds: https://opengameart.org/sites/default/files/sci-fi_sounds.zip (Kenney, CC0)
 
 ## Fonts
 

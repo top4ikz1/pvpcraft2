@@ -242,11 +242,13 @@ export class Lobby extends DurableObject<Env> {
         const list = Array.isArray(m.kits) ? m.kits : [m.kit];
         const kits = KIT_ORDER.filter((k) => list.includes(k));
         if (!kits.length) kits.push('sword');
+        // Changing the kits ticked while waiting keeps your place (section 20). During a map ban it changes nothing.
+        if (a.state === 'ban') break;
+        if (a.state !== 'queue') a.since = Date.now();
         a.state = 'queue';
         a.kits = kits;
         a.kit = kits[0]!;
         a.last = typeof m.last === 'string' && DUEL_MAPS.includes(m.last) ? m.last : a.last ?? '';
-        a.since = Date.now();
         a.switchable = false;
         this.setAtt(ws, a);
         await this.tryMatch(ws, a);

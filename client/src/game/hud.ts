@@ -1,22 +1,39 @@
 /**
  * The fair match display (sections 23, 26), built from the approved HUD mockup: score and round with pips and the
- * round timer, the opponent's name and health, ping, crosshair with the charge bar, hit marker, combo counter,
- * Minecraft hearts, and the hotbar with each slot's key. Banners for the countdown, rounds and the result, the death
- * recap, a Tab scoreboard, and notices when someone's connection drops. Every part follows its HUD setting.
+ * round timer, the opponent's name and health with their shield and cooldown hints, ping, crosshair with the charge
+ * bar, hit marker, combo counter, Minecraft hearts with golden absorption hearts, and the hotbar with each slot's key,
+ * item counts and cooldowns, plus the off-hand slot (F). The held item's name shows for a moment when it changes.
+ * Banners for the countdown, rounds and the result, the death recap, a Tab scoreboard, and notices when someone's
+ * connection drops. In training the bow shows its draw meter (section 8). Every part follows its HUD setting.
  */
 import { h, clear, botTag, kbd, fmtTime, item, append } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
-import { KITS, DUEL, BODY } from '../../../shared/src/config/game.ts';
-import type { Duel, RoundRecap } from '../../../shared/src/sim/duel.ts';
+import { DUEL, BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, weaponStats, type ItemId } from '../../../shared/src/config/game.ts';
+import { charge, type Duel, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
+import { mainItem, blocking } from '../../../shared/src/sim/state.ts';
 import type { Who } from './hosts.ts';
+
+/** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
+function cooldownOf(p: PlayerState, id: ItemId | null): number {
+  switch (id) {
+    case 'wind_charge': return p.windCd / WIND.cooldownTicks;
+    case 'healing_potion': return p.potionCd / POTION.cooldownTicks;
+    case 'crystal': return p.crystalCd / CRYSTAL.cooldownTicks;
+    case 'shield': return p.shieldCd / SHIELD.axeDisableTicks;
+    default: return 0;
+  }
+}
+
+interface SlotEl { root: HTMLElement; img: HTMLImageElement; n: HTMLElement; cd: HTMLElement; key: string }
 
 const HEART = '1,0 3,0 3,1 4,1 4,0 6,0 6,1 7,1 7,3 6,3 6,4 5,4 5,5 4,5 4,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1';
 const HALF = '1,0 3,0 3,1 3.5,1 3.5,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1';
 
-function heartSvg(kind: 'full' | 'half' | 'empty'): string {
-  const bg = kind === 'full' ? '#ff4655' : '#3a1418';
-  const fill = kind === 'half' ? `<polygon points="${HALF}" fill="#ff4655"/>` : '';
-  const shine = kind === 'full' ? '<rect x="1" y="1" width="1" height="1" fill="#ffb1b7"/>' : '';
+function heartSvg(kind: 'full' | 'half' | 'empty', gold = false): string {
+  const on = gold ? '#ffc53d' : '#ff4655';
+  const bg = kind === 'full' ? on : '#3a1418';
+  const fill = kind === 'half' ? `<polygon points="${HALF}" fill="${on}"/>` : '';
+  const shine = kind === 'full' ? `<rect x="1" y="1" width="1" height="1" fill="${gold ? '#fff1b8' : '#ffb1b7'}"/>` : '';
   return `<svg viewBox="-1 -1 9 8" aria-hidden="true"><polygon points="${HEART}" fill="${bg}" stroke="#1a0608" stroke-width="1" stroke-linejoin="miter" paint-order="stroke"/>${fill}${shine}</svg>`;
 }
 
@@ -36,6 +53,18 @@ export class Hud {
   private comboEl = h('div', { class: 'combo' });
   private hearts = h('div', { class: 'hearts', role: 'img' });
   private bar6 = h('div', { class: 'bar6' });
+  private offEl = h('div', { class: 'offh' });
+  private slots: SlotEl[] = [];
+  private offSlot: SlotEl | null = null;
+  private itemName = h('div', { class: 'iname' });
+  private itemNameTimer: ReturnType<typeof setTimeout> | null = null;
+  private hints = h('div', { class: 'hints' });
+  private plateHints = h('div', { class: 'phints' });
+  private plateCharge = h('i');
+  private mineEl = h('div', { class: 'mine' });
+  private mineFill = h('i');
+  private bowEl = h('div', { class: 'bowm' });
+  private bowFill = h('i');
   private plateEl = h('div', { class: 'plate' });
   private plateBar = h('i');
   /** Spawn protection (section 13): shown on my screen and on the opponent's name plate while it lasts. */
@@ -59,20 +88,22 @@ export class Hud {
         h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
         h('div', { class: 'mid' }, this.roundTxt, this.pips),
         h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts)),
-      h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp),
+      h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp, this.hints),
       this.pingEl,
-      h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.protEl, this.comboEl,
-      h('div', { class: 'bottom' }, this.hearts, this.bar6),
+      h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
+      h('div', { class: 'bottom' }, this.itemName, this.hearts, h('div', { class: 'hbrow' }, this.offEl, this.bar6)),
       this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl);
     this.chargeEl.append(this.chargeFill);
-    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null), h('div', { class: 'hp' }, this.plateBar));
+    this.mineEl.append(this.mineFill);
+    this.bowEl.append(this.bowFill);
+    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), this.plateHints, h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null), h('div', { class: 'hp' }, this.plateBar), h('div', { class: 'pch', title: 'Their attack charge' }, this.plateCharge));
     this.setWho(who);
-    this.drawHotbar(0);
+    this.buildHotbar();
     parent.append(this.root);
     this.applySettings();
     this.unsub = settings.on(() => {
       this.applySettings();
-      this.drawHotbar(Number(this.last['slot'] ?? 0));
+      this.buildHotbar();
     });
   }
 
@@ -103,14 +134,66 @@ export class Hud {
     this.root.classList.toggle('noflash', s.noFlash);
   }
 
-  private drawHotbar(slot: number): void {
+  /** The six hotbar slots and the off-hand slot; their contents are filled in by update(). */
+  private buildHotbar(): void {
     clear(this.bar6);
+    clear(this.offEl);
     const keys = settings.s.keys;
-    KITS.sword.hotbar.forEach((w, i) => {
+    const mk = (key: string): SlotEl => {
+      const img = item('sword');
+      img.style.visibility = 'hidden';
+      const n = h('span', { class: 'n num' });
+      const cd = h('span', { class: 'cd' });
+      const root = h('div', { class: 'slot' }, h('span', { class: 'k' }, key), img, n, cd);
+      return { root, img, n, cd, key: '' };
+    };
+    this.slots = [];
+    for (let i = 0; i < 6; i++) {
       const k = keys[`slot${i + 1}` as 'slot1'];
-      this.bar6.append(h('div', { class: `slot${i === slot ? ' on' : ''}`, title: w ? 'Diamond Sword' : 'Empty' },
-        h('span', { class: 'k' }, k ? keyName(k) : ''), w ? item('sword') : null));
-    });
+      const sl = mk(k ? keyName(k) : '');
+      this.slots.push(sl);
+      this.bar6.append(sl.root);
+    }
+    this.offSlot = mk(keys.swap ? keyName(keys.swap) : '');
+    this.offSlot.root.classList.add('off');
+    this.offSlot.root.title = `Off-hand (${keys.swap ? keyName(keys.swap) : 'F'} swaps it with the held item)`;
+    this.offEl.append(this.offSlot.root);
+    for (const k of Object.keys(this.last)) if (k.startsWith('sl') || k === 'slot' || k === 'held') delete this.last[k];
+  }
+
+  /** One slot's picture, count and cooldown sweep. */
+  private fillSlot(sl: SlotEl, id: ItemId | null, label: string, cd: number, sel: boolean): void {
+    const key = `${id}:${label}:${sel}`;
+    if (sl.key !== key) {
+      sl.key = key;
+      if (id) {
+        sl.img.src = `/assets/items/${ITEMS[id].sprite}.png`;
+        sl.img.style.visibility = '';
+        sl.root.title = ITEMS[id].name;
+      } else {
+        sl.img.style.visibility = 'hidden';
+        sl.root.title = 'Empty';
+      }
+      sl.n.textContent = id ? label : '';
+      sl.root.classList.toggle('on', sel);
+    }
+    const c = Math.round(Math.max(0, Math.min(1, cd)) * 40) / 40;
+    if (sl.cd.dataset['v'] !== String(c)) {
+      sl.cd.dataset['v'] = String(c);
+      sl.cd.style.height = `${c * 100}%`;
+    }
+  }
+
+  /** The held item's name above the hotbar for a moment after it changes (as in Minecraft). */
+  private showItemName(id: ItemId | null): void {
+    if (this.itemNameTimer) clearTimeout(this.itemNameTimer);
+    if (!id) {
+      this.itemName.classList.remove('on');
+      return;
+    }
+    this.itemName.textContent = ITEMS[id].name;
+    this.itemName.classList.add('on');
+    this.itemNameTimer = setTimeout(() => this.itemName.classList.remove('on'), 1500);
   }
 
   private set(k: string, v: string | number | boolean): boolean {
@@ -120,8 +203,74 @@ export class Hud {
   }
 
   /** Per frame; touches the page only when something changed. */
-  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; hurt: boolean; myProtected: boolean; oppProtected: boolean }): void {
+  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; hurt: boolean; myProtected: boolean; oppProtected: boolean; self: PlayerState; them: PlayerState; bow: number | null }): void {
     const me = this.me, opp = 1 - me;
+    // Hotbar: what each slot holds, counts (arrows on the bow), cooldown sweeps; then the off-hand.
+    const p = o.self;
+    // Stacks show their count when above 1; the bow shows the arrows left (limited arrows, section 6).
+    const label = (id: ItemId | null, n: number) => (id === 'bow' ? String(p.arrows) : n > 1 ? String(n) : '');
+    for (let i = 0; i < 6; i++) {
+      const st = p.inv[i]!;
+      const id = st.n > 0 ? st.id : null;
+      this.fillSlot(this.slots[i]!, id, label(id, st.n), cooldownOf(p, id), i === p.slot);
+    }
+    const offId = p.off.n > 0 ? p.off.id : null;
+    if (this.offSlot) this.fillSlot(this.offSlot, offId, label(offId, p.off.n), cooldownOf(p, offId), false);
+    const held = mainItem(p);
+    if (this.set('held', `${held}`)) {
+      if (this.last['heldInit']) this.showItemName(held);
+      this.last['heldInit'] = true;
+    }
+    // Breaking a placed block: progress under the crosshair.
+    const mine = Math.round(p.mineProg * 20) / 20;
+    if (this.set('mine', mine)) {
+      this.mineEl.classList.toggle('on', mine > 0);
+      this.mineFill.style.width = `${mine * 100}%`;
+    }
+    // The bow's draw meter (training only, section 8).
+    const bow = o.bow === null ? -1 : Math.round(o.bow * 40) / 40;
+    if (this.set('bow', bow)) {
+      this.bowEl.classList.toggle('on', bow >= 0);
+      this.bowEl.classList.toggle('full', bow >= 1);
+      this.bowFill.style.width = `${Math.max(0, bow) * 100}%`;
+    }
+    // Absorption from golden apples: gold hearts after the red ones.
+    const abs = Math.ceil(p.absorption);
+    // What everyone may see about the opponent (section 26): shield raised or knocked down, item cooldowns, and
+    // their attack charge on the name plate.
+    const t = o.them;
+    const chips: string[] = [];
+    const hasShield = t.off.id === 'shield' || t.inv.some((s) => s.id === 'shield');
+    if (hasShield && t.shieldCd > 0) chips.push(`shield-down:${(t.shieldCd / 20).toFixed(1)}`);
+    else if (blocking(t)) chips.push('shield-up');
+    else if (t.using === 'shield') chips.push('shield-raising');
+    for (const [id, cd] of [['wind_charge', t.windCd], ['healing_potion', t.potionCd], ['crystal', t.crystalCd]] as const) {
+      if (cd > 0) chips.push(`${id}:${(cd / 20).toFixed(1)}`);
+    }
+    if (t.using === 'bow') chips.push('bow');
+    if (t.using === 'eat') chips.push('eat');
+    const hk = chips.join('|');
+    if (this.set('hints', hk)) {
+      for (const el of [this.hints, this.plateHints]) {
+        clear(el);
+        for (const c of chips) {
+          const [k, v] = c.split(':');
+          const chip = (img: string, text: string, cls = '') => h('span', { class: `chip ${cls}` }, h('img', { src: `/assets/items/${img}.png`, alt: '' }), text);
+          if (k === 'shield-down') el.append(chip('shield', `Shield down ${v} s`, 'bad'));
+          else if (k === 'shield-up') el.append(chip('shield', 'Blocking', 'up'));
+          else if (k === 'shield-raising') el.append(chip('shield', 'Raising shield'));
+          else if (k === 'bow') el.append(chip('bow', 'Drawing'));
+          else if (k === 'eat') el.append(chip('golden-apple', 'Eating'));
+          else if (k && k in ITEMS) el.append(chip(ITEMS[k as ItemId].sprite, `${v} s`));
+        }
+      }
+    }
+    const tw = weaponStats(mainItem(t));
+    const tc = Math.round(charge(t, tw.cooldownTicks) * 20) / 20;
+    if (this.set('tch', tc)) {
+      this.plateCharge.style.width = `${tc * 100}%`;
+      this.plateCharge.parentElement?.classList.toggle('full', tc >= 1);
+    }
     if (this.set('mp', o.myProtected)) this.protEl.classList.toggle('on', o.myProtected);
     if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('prot', o.oppProtected);
     if (this.set('ys', d.score[me]!)) this.youPts.textContent = String(d.score[me]);
@@ -156,16 +305,17 @@ export class Hud {
       this.chargeEl.classList.toggle('ready', c > 0.9);
       this.chargeFill.style.width = `${c * 100}%`;
     }
-    const hk = `${Math.ceil(o.myHealth)}:${o.myAlive}`;
-    if (this.set('hearts', hk)) {
+    const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}`;
+    if (this.set('hearts', heartsKey)) {
       const v = Math.max(0, Math.ceil(o.myHealth));
       let html = '';
       for (let i = 0; i < 10; i++) html += heartSvg(v >= (i + 1) * 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty');
-      this.hearts.innerHTML = `${html}<span class="v num">${v}</span>`;
-      this.hearts.setAttribute('aria-label', `Health ${v} of 20`);
+      for (let i = 0; i < Math.ceil(abs / 2); i++) html += heartSvg(abs >= (i + 1) * 2 ? 'full' : 'half', true);
+      this.hearts.innerHTML = `${html}<span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
+      this.hearts.setAttribute('aria-label', `Health ${v} of 20${abs > 0 ? `, plus ${abs} absorption` : ''}`);
       this.hearts.classList.toggle('low', v > 0 && v <= 4);
     }
-    if (this.set('slot', o.slot)) this.drawHotbar(o.slot);
+    void o.slot;
     if (this.set('hurt', o.hurt) && o.hurt && !settings.s.noFlash) {
       this.vig.classList.remove('on');
       void this.vig.offsetWidth;
@@ -219,7 +369,8 @@ export class Hud {
       this.recapEl.classList.remove('on');
       return;
     }
-    const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : `${killer} with a ${r.weapon || 'hit'}`;
+    const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava'
+      : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in your own crystal blast' : `${killer} with ${article(r.weapon || 'hit')}`;
     this.recapEl.append(
       h('div', { class: 'h' }, 'You died'),
       h('div', { class: 'row', style: 'gap:8px' }, h('img', { class: 'ico s', src: `/assets/ui/${r.cause === 'hit' ? 'swords' : 'heart'}.png`, alt: '' }), h('span', null, how)),
@@ -260,7 +411,13 @@ export class Hud {
 
   dispose(): void {
     this.unsub();
-    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer]) if (t) clearTimeout(t);
+    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer]) if (t) clearTimeout(t);
     this.root.remove();
   }
+}
+
+/** "a Diamond Sword", "an Axe", "Crystal" (no article for the crystal blast). */
+function article(w: string): string {
+  if (w === 'Crystal') return 'a crystal blast';
+  return /^[AEIOU]/i.test(w) ? `an ${w}` : `a ${w}`;
 }

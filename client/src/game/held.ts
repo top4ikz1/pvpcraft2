@@ -1,0 +1,116 @@
+/**
+ * Items in hand, shared by the first-person view and the player model: the 3D shape of each item and Minecraft's
+ * display transforms for it (the item model's "display" block: firstperson and thirdperson, right and left hand).
+ * Flat items are their 16x16 sprite pushed out into a thin slab; a block (planks) is a small cube. Shapes are in
+ * pixels with the centre at 0, as Minecraft's item models are before their -0.5 offset.
+ */
+import * as THREE from 'three';
+import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
+import { itemGeometry, loadImage } from './textures.ts';
+
+export interface Display { rot: [number, number, number]; tr: [number, number, number]; sc: number }
+
+export type HeldKind = 'handheld' | 'generated' | 'bow' | 'block' | 'shield';
+
+export function heldKind(id: ItemId): HeldKind {
+  if (id === 'planks') return 'block';
+  if (id === 'shield') return 'shield';
+  if (id === 'bow') return 'bow';
+  return ITEMS[id].weapon ? 'handheld' : 'generated';
+}
+
+/**
+ * Minecraft's values (item/generated, item/handheld, item/bow, block/block). The shield is our flat sprite, not
+ * Minecraft's shield model, so its numbers are our own: held on the forearm, its face outwards.
+ */
+export const FIRST_PERSON: Record<HeldKind, Display> = {
+  handheld: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
+  generated: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
+  bow: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
+  block: { rot: [0, 45, 0], tr: [0, 0, 0], sc: 0.4 },
+  shield: { rot: [0, 12, 4], tr: [1, 1, -1], sc: 0.82 },
+};
+/** First person, shield raised: closer to the middle and higher, covering part of the view. */
+export const FIRST_PERSON_BLOCKING: Display = { rot: [0, 6, -3], tr: [-5.5, 4.5, -1.5], sc: 0.82 };
+
+export const THIRD_PERSON: Record<HeldKind, Display> = {
+  handheld: { rot: [0, -90, 55], tr: [0, 4, 0.5], sc: 0.85 },
+  generated: { rot: [0, 0, 0], tr: [0, 3, 1], sc: 0.55 },
+  bow: { rot: [-80, 260, -40], tr: [-1, -2, 2.5], sc: 0.9 },
+  block: { rot: [75, 45, 0], tr: [0, 2.5, 0], sc: 0.375 },
+  shield: { rot: [0, 0, 0], tr: [0, 1, 1], sc: 0.85 },
+};
+/** Third person, shield raised: turned to face forward. */
+export const THIRD_PERSON_BLOCKING: Display = { rot: [0, 0, 0], tr: [0, 1, 1], sc: 0.85 };
+
+const D = Math.PI / 180;
+
+/**
+ * ItemTransform.apply: translate (pixels), rotate X then Y then Z, scale; the left hand mirrors x, y-rotation and
+ * z-rotation. `unit` is the size of a pixel in the space it goes into: 1/16 in first person (blocks), 1 inside the
+ * player model (which works in pixels).
+ */
+export function displayMatrix(d: Display, left: boolean, unit = 1 / 16): THREE.Matrix4 {
+  const k = left ? -1 : 1;
+  const m = new THREE.Matrix4().makeTranslation(k * d.tr[0] * unit, d.tr[1] * unit, d.tr[2] * unit);
+  m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(d.rot[0] * D, k * d.rot[1] * D, k * d.rot[2] * D, 'XYZ')));
+  // Shapes are in pixels: a pixel's size goes into the scale.
+  m.multiply(new THREE.Matrix4().makeScale(d.sc * unit, d.sc * unit, d.sc * unit));
+  return m;
+}
+
+const cache = new Map<ItemId, Promise<THREE.BufferGeometry>>();
+
+export function heldGeometry(id: ItemId): Promise<THREE.BufferGeometry> {
+  let p = cache.get(id);
+  if (!p) {
+    p = id === 'planks' ? blockGeometry('planks') : itemGeometry(ITEMS[id].sprite);
+    cache.set(id, p);
+  }
+  return p;
+}
+
+/** A 16-pixel cube coloured pixel by pixel from one atlas tile (one material for every held item). */
+async function blockGeometry(tile: string): Promise<THREE.BufferGeometry> {
+  const [im, meta] = await Promise.all([loadImage('/assets/atlas.png'), fetch('/assets/atlas.json').then((r) => r.json() as Promise<{ cols: number; tiles: string[] }>)]);
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  const i = Math.max(0, meta.tiles.indexOf(tile));
+  g.drawImage(im, (i % meta.cols) * 16, Math.floor(i / meta.cols) * 16, 16, 16, 0, 0, 16, 16);
+  const px = g.getImageData(0, 0, 16, 16).data;
+  const lin = (v: number) => Math.pow(v / 255, 2.2);
+  const pos: number[] = [], col: number[] = [], nrm: number[] = [];
+  // Each face: origin corner, the u and v directions across it (16 pixels each), and its normal.
+  const faces: [number[], number[], number[], number[]][] = [
+    [[-8, 8, 8], [1, 0, 0], [0, 0, -1], [0, 1, 0]], // top
+    [[-8, -8, -8], [1, 0, 0], [0, 0, 1], [0, -1, 0]], // bottom
+    [[-8, 8, 8], [1, 0, 0], [0, -1, 0], [0, 0, 1]], // front
+    [[8, 8, -8], [-1, 0, 0], [0, -1, 0], [0, 0, -1]], // back
+    [[8, 8, 8], [0, 0, -1], [0, -1, 0], [1, 0, 0]], // right
+    [[-8, 8, -8], [0, 0, 1], [0, -1, 0], [-1, 0, 0]], // left
+  ];
+  for (const [o, u, v, n] of faces) {
+    // Wind each pixel's two triangles so they face along the normal (u x v points in or out depending on the face).
+    const cr = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const out = cr[0]! * n[0]! + cr[1]! * n[1]! + cr[2]! * n[2]! > 0;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const k = (y * 16 + x) * 4;
+        const rgb = [lin(px[k]!), lin(px[k + 1]!), lin(px[k + 2]!)];
+        const at = (a: number, b: number) => [0, 1, 2].map((j) => o[j]! + u[j]! * a + v[j]! * b);
+        const a = at(x, y), b = at(x + 1, y), cc = at(x + 1, y + 1), d = at(x, y + 1);
+        for (const q of out ? [a, b, cc, a, cc, d] : [a, cc, b, a, d, cc]) {
+          pos.push(q[0]!, q[1]!, q[2]!);
+          col.push(rgb[0]!, rgb[1]!, rgb[2]!);
+          nrm.push(n[0]!, n[1]!, n[2]!);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return geo;
+}

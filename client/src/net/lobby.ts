@@ -1,16 +1,26 @@
 /**
- * The lobby connection: who is online and what they do, the Quick Duel queue, the "a human is ready" switch offer,
- * the activity feed, region and ping (sections 19, 20, 34). It reconnects by itself with a growing pause and says
- * when the server cannot be reached (section 4: offer offline bots).
+ * The lobby connection: who is online and what they do, the Quick Duel queue with the kits ticked, the map ban, the
+ * "a human is ready" switch offer, the activity feed, region and ping (sections 16, 19, 20, 34). It reconnects by
+ * itself with a growing pause and says when the server cannot be reached (section 4: offer offline bots).
  */
 import { socketUrl } from '../core/api.ts';
 import { setStatus } from '../core/ui.ts';
 import { note } from '../core/errors.ts';
+import { settings } from '../core/settings.ts';
+import { KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
 
 export interface OnlineEntry { username: string; nick: string; skin: string; state: string; kit: string; since: number }
 export interface FeedItem { at: number; kind: 'duel'; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
-export interface Matched { matchId: string; kit: string; map: string; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
+export interface Matched { matchId: string; kit: string; map: string; bans?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
 export interface Offer { nick: string; username: string; skin: string }
+/** Two players found each other: each may ban one map (section 16). */
+export interface BanStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string } }
+
+/** The kits this player queues for: the ticked ones, in the usual order, never none. */
+export function queueKits(): KitId[] {
+  const ticked = KIT_ORDER.filter((k) => settings.s.queueKits.includes(k));
+  return ticked.length ? ticked : [settings.s.lastKit];
+}
 
 type Msg =
   | { t: 'hello'; region: string; regionName: string; feed: FeedItem[]; online: OnlineEntry[]; waiting: Record<string, number>; est: number | null }
@@ -18,6 +28,9 @@ type Msg =
   | { t: 'feed'; item: FeedItem }
   | { t: 'matched' } & Matched
   | { t: 'offer' } & Offer
+  | { t: 'ban' } & BanStart
+  | { t: 'banned'; id: string; who: 'opponent' }
+  | { t: 'requeue'; reason: string }
   | { t: 'error'; error: string };
 
 type Listener = () => void;
@@ -41,6 +54,9 @@ class Lobby {
   onMatched: ((m: Matched) => void) | null = null;
   onOffer: ((o: Offer) => void) | null = null;
   onError: ((e: string) => void) | null = null;
+  onBan: ((b: BanStart) => void) | null = null;
+  onBanned: ((id: string) => void) | null = null;
+  onRequeue: ((reason: string) => void) | null = null;
   queued = false;
 
   on(f: Listener): () => void {
@@ -108,7 +124,7 @@ class Lobby {
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.ping(), 15_000);
       // Re-join the queue after a reconnect.
-      if (this.queued) this.send({ t: 'queue', kit: 'sword' });
+      if (this.queued) this.sendQueue();
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
@@ -175,6 +191,16 @@ class Lobby {
       case 'offer':
         this.onOffer?.(m);
         break;
+      case 'ban':
+        this.onBan?.(m);
+        break;
+      case 'banned':
+        this.onBanned?.(m.id);
+        break;
+      case 'requeue':
+        this.queued = true;
+        this.onRequeue?.(m.reason);
+        break;
       case 'error':
         this.onError?.(m.error);
         break;
@@ -188,9 +214,18 @@ class Lobby {
     return true;
   }
 
+  private sendQueue(): boolean {
+    return this.send({ t: 'queue', kits: queueKits(), last: settings.s.lastMap });
+  }
+
   queue(): boolean {
-    this.queued = this.send({ t: 'queue', kit: 'sword' });
+    this.queued = this.sendQueue();
     return this.queued;
+  }
+
+  /** Ban one map, or none (null). */
+  ban(id: string, map: string | null): void {
+    this.send({ t: 'ban', id, map });
   }
 
   cancel(): void {

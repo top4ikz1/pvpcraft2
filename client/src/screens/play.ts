@@ -1,17 +1,21 @@
 /**
- * Play and Queue (sections 19, 20, 26, 28): Quick Duel first and largest, the kit preview with its healing rule,
- * the map, who else is waiting, an estimated wait, Cancel, warm-up while waiting, and the bot offer after 15 s.
- * Bot duels (the training bot, 4 levels) sit below. Other modes, map bans and custom lobbies come in later stages.
+ * Play and Queue (sections 7 to 9, 16, 19, 20, 26, 28): Quick Duel first and largest with every kit. Pick a kit to
+ * see its preview (hotbar, off-hand, armor and its healing rule) and tick every kit you are happy to play: the first
+ * match found wins. Kit and map are preselected from last time and change without leaving the queue. Maps can be
+ * starred as favorites; the map is banned and drawn once a player is found. Who else is waiting, an estimated wait,
+ * Cancel, warm-up while waiting, and the bot offer after 15 s. Bot duels (4 levels) use the same kit and any arena.
  */
-import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable, item } from '../core/dom.ts';
+import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable } from '../core/dom.ts';
 import { register, nav, errorBox, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
-import { lobby } from '../net/lobby.ts';
+import { lobby, queueKits } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
-import { BOT_LEVELS, KITS, ARMOR, WEAPONS } from '../../../shared/src/config/game.ts';
+import { mapInfo, mapsInOrder, isFav, toggleFav } from '../game/map-info.ts';
+import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
+import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
 import { sound } from '../core/sound.ts';
 
 const BOT_TEXT = [
@@ -21,27 +25,127 @@ const BOT_TEXT = [
   'Fast reactions, steady aim, sprint resets and crit jumps.',
 ];
 
+/** The picture on each kit's tile: its signature item. */
+export const KIT_ART: Record<KitId, string> = {
+  sword: 'sword', axe_shield: 'axe', mace_spear: 'mace', uhc: 'bow', pot: 'healing-potion', smp: 'golden-apple', crystal: 'crystal', nethop: 'sword-netherite',
+};
+
+const HEALING: Record<Kit['healing'], string> = {
+  none: 'None during a round',
+  apples: 'Golden apples only',
+  potions: 'Healing potions, 3 s apart',
+  apples_regen: 'Golden apples, slow regeneration',
+  apples_potions: 'Golden apples and potions',
+};
+
 register({
   id: 'play', title: 'Play', layout: 'menu', nav: 'play', auth: true,
   render(ctx) {
     void showMenuWorld();
     lobby.connect();
-    const kit = KITS.sword, sword = WEAPONS.diamond_sword;
 
-    // Kit preview: the hotbar, armor and the healing rule (section 9: show the rule on the kit preview).
-    const hotbar = h('div', { class: 'row', style: 'gap:4px' }, ...kit.hotbar.map((w, i) => h('span', { class: `mslot${i === 0 ? ' on' : ' empty'}`, title: w ? sword.name : 'Empty' }, h('span', { class: 'k' }, String(i + 1)), w ? item('sword') : null)));
-    const kitInfo = h('div', { class: 'kitinfo' },
-      h('div', { class: 'kit on', role: 'radio', 'aria-checked': 'true' }, h('span', { class: 'art' }, h('img', { src: '/assets/items3d/sword.png', alt: '' })), h('span', { class: 'nm' }, 'Sword')),
-      h('div', { class: 'col', style: 'gap:8px;min-width:0' }, hotbar,
+    // ------------------------------------------------------------------ kits
+    let kit: KitId = settings.s.lastKit;
+    const grid = h('div', { class: 'kitgrid', role: 'radiogroup', 'aria-label': 'Kit' });
+    const preview = h('div', { class: 'kitprev' });
+    const queueLine = h('span', { class: 'r' });
+    /** Re-send the queue with the new kits, keeping the place (section 20: change without leaving the queue). */
+    const requeue = () => {
+      if (queue.state === 'queued') lobby.queue();
+    };
+    const setTicks = (list: KitId[]) => {
+      settings.set('queueKits', KIT_ORDER.filter((k) => list.includes(k)));
+      requeue();
+    };
+    const drawKits = () => {
+      clear(grid);
+      const ticked = queueKits();
+      for (const id of KIT_ORDER) {
+        const k = KITS[id];
+        const on = id === kit, tick = ticked.includes(id);
+        const tile = h('button', { class: `kt${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: k.rule },
+          h('img', { src: `/assets/items/${KIT_ART[id]}.png`, alt: '', draggable: 'false' }),
+          h('span', { class: 'nm' }, k.name),
+          k.casual ? h('span', { class: 'cas' }, 'Casual') : null);
+        tile.addEventListener('click', () => {
+          if (kit === id) return;
+          kit = id;
+          settings.set('lastKit', id);
+          // The kit you pick is always one you queue for.
+          if (!settings.s.queueKits.includes(id)) setTicks([...queueKits(), id]);
+          sound.ui('toggle');
+          drawKits();
+        });
+        const box = h('button', { class: `ktick${tick ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(tick), 'aria-label': `Queue for ${k.name}`, title: tick ? `Queueing for ${k.name}. Click to stop.` : `Also queue for ${k.name}` }, tick ? icon('check', 's') : null);
+        box.addEventListener('click', () => {
+          const now = queueKits();
+          if (tick && now.length === 1) {
+            toast('Queue for at least one kit.', 'info');
+            return;
+          }
+          setTicks(tick ? now.filter((x) => x !== id) : [...now, id]);
+          sound.ui('toggle');
+          drawKits();
+        });
+        grid.append(h('div', { class: 'ktcell' }, tile, box));
+      }
+      const names = ticked.map((k) => KITS[k].short);
+      queueLine.textContent = ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+      drawPreview();
+      drawQueue();
+      drawBotKit();
+    };
+
+    const drawPreview = () => {
+      clear(preview);
+      const k = KITS[kit];
+      const slot = (st: [string, number] | null, key: string, sel: boolean) => {
+        const it = st ? ITEMS[st[0] as keyof typeof ITEMS] : null;
+        return h('span', { class: `mslot${sel ? ' on' : ''}${it ? '' : ' empty'}`, title: it ? it.name : 'Empty' },
+          h('span', { class: 'k' }, key),
+          it ? h('img', { class: 'px', src: `/assets/items/${it.sprite}.png`, alt: '', draggable: 'false' }) : null,
+          it && st![0] === 'bow' ? h('span', { class: 'n' }, String(k.arrows)) : it && st![1] > 1 ? h('span', { class: 'n' }, String(st![1])) : null);
+      };
+      const bar = h('div', { class: 'row kbar', style: 'gap:4px' }, ...k.hotbar.map((st, i) => slot(st, String(i + 1), i === 0)));
+      if (k.offhand) bar.append(h('span', { class: 'offsep', title: 'Off-hand: F swaps it with your hand' }, 'F'), slot(k.offhand, '', false));
+      const a = ARMOR[k.armor];
+      const armorText = [`blocks ${Math.round(a.reduction * 100)}%`, a.speedMul > 1 ? `${Math.round((a.speedMul - 1) * 100)}% faster` : '', a.knockbackResist ? `${Math.round(a.knockbackResist * 100)}% less knockback` : ''].filter(Boolean).join(', ');
+      const main = k.hotbar[0]?.[0];
+      const w = main ? weaponStats(main) : null;
+      preview.append(
+        h('div', { class: 'row between wrap', style: 'gap:8px' },
+          h('div', { class: 'row', style: 'gap:8px' }, h('h3', null, k.name), k.casual ? h('span', { class: 'cas' }, 'Casual only: never ranked') : null),
+          h('span', { class: 'tiny dim' }, 'Same kit for both players')),
+        bar,
         h('div', { class: 'rules3' },
-          rule('heart', 'Healing', 'None during a round'),
+          rule('heart', 'Healing', HEALING[k.healing]),
           rule('check', 'Reset', 'Everything restored between rounds'),
-          rule('lock', 'Armor', `${ARMOR.iron.name}: blocks ${Math.round(ARMOR.iron.reduction * 100)}%`)),
-        h('div', { class: 'tiny dim' }, `${sword.name}: ${sword.damage} damage, ${(sword.cooldownTicks / 20).toFixed(1)} s to full charge, ${sword.reach} blocks reach. Same kit for both players.`)));
+          rule('lock', 'Armor', `${a.name}: ${armorText}`)),
+        h('div', { class: 'small muted' }, k.rule),
+        h('div', { class: 'tiny dim' }, w ? `${w.name}: ${w.damage} damage, ${(w.cooldownTicks / 20).toFixed(2).replace(/0$/, '')} s to full charge, ${w.reach} blocks reach.` : ''));
+    };
 
-    const mapTile = h('div', { class: 'map', style: 'background-image:url(/assets/map-cloudstep.jpg)' }, h('div', { class: 't' }, h('b', null, 'Cloudstep'), h('span', null, 'Sky islands, mirrored for fairness. Watch the edges.')));
+    // ------------------------------------------------------------------ maps (favorites; the map itself is banned and drawn)
+    const mapRow = h('div', { class: 'mapstrip' });
+    const drawMaps = () => {
+      clear(mapRow);
+      for (const id of mapsInOrder()) {
+        const m = mapInfo(id);
+        const fav = isFav(id);
+        const star = h('button', { class: `star${fav ? ' on' : ''}`, type: 'button', 'aria-pressed': String(fav), 'aria-label': fav ? `Remove ${m.name} from favorites` : `Add ${m.name} to favorites`, title: fav ? 'Favorite: listed first, and random bot duels use favorites' : 'Add to favorites' }, fav ? '★' : '☆');
+        star.addEventListener('click', () => {
+          toggleFav(id);
+          sound.ui('toggle');
+          drawMaps();
+          drawBotMaps();
+        });
+        mapRow.append(h('div', { class: 'map', style: `background-image:url(${m.img})` }, star,
+          id === settings.s.lastMap ? h('span', { class: 'tag' }, 'Last played') : null,
+          h('div', { class: 't' }, h('b', null, m.name), h('span', null, m.blurb))));
+      }
+    };
 
-    // Queue panel.
+    // ------------------------------------------------------------------ queue panel
     const qpanel = h('div', { class: 'queue' });
     const waitList = h('div');
     const est = h('div', { class: 'est' });
@@ -49,38 +153,44 @@ register({
     findBtn.addEventListener('click', () => find());
     const limitMsg = h('div');
     const find = () => {
-      if (queue.state === 'queued') return;
+      if (queue.state !== 'idle') return;
       sound.ui('click');
       if (!queue.start()) toast("Can't reach the game server. Try a bot duel.", 'bad');
     };
     const botNow = toggle(settings.s.fillBotNow, (v) => settings.set('fillBotNow', v), 'Offer a bot right away');
-    const draw = () => {
+    const drawQueue = () => {
       clear(qpanel);
       clear(waitList);
       const me = account.user!.username;
+      const mine = queueKits();
       const waiting = lobby.online.filter((o) => o.state === 'queue' && o.username !== me);
-      for (const w of waiting.slice(0, 5)) waitList.append(h('div', { class: 'wait' }, head(w.skin || 's1', 36), h('div', { class: 'who' }, h('b', null, w.nick), h('span', null, `@${w.username} · waiting ${fmtTime((Date.now() - w.since) / 1000)}`))));
+      for (const w of waiting.slice(0, 5)) {
+        const theirs = KITS[w.kit as KitId]?.name ?? 'Sword';
+        waitList.append(h('div', { class: 'wait' }, head(w.skin || 's1', 36), h('div', { class: 'who' }, h('b', null, w.nick), h('span', null, `${theirs} · waiting ${fmtTime((Date.now() - w.since) / 1000)}`))));
+      }
       if (!waiting.length) waitList.append(h('div', { class: 'small muted', style: 'padding:6px 0' }, queue.state === 'queued' ? 'Only you right now.' : 'Nobody is waiting right now.'));
       clear(est);
       const e = lobby.est;
       est.append(icon('clock'), h('div', { class: 'col', style: 'gap:0' }, h('b', null, !lobby.connected ? 'Offline' : e === null ? 'No one else online' : `About ${e} s`), h('span', { class: 'tiny muted' }, e === null ? 'A bot duel is offered at once.' : 'No human after 15 s? You get a bot offer.')));
-      qpanel.append(h('div', { class: 'ph', style: 'margin-bottom:0' }, h('span', { class: 'itile sm' }, icon('people')), h('h3', null, 'Waiting now'), h('span', { class: 'meta' }, 'Sword')), waitList, est, limitMsg);
+      qpanel.append(h('div', { class: 'ph', style: 'margin-bottom:0' }, h('span', { class: 'itile sm' }, icon('people')), h('h3', null, 'Waiting now'), h('span', { class: 'meta' }, mine.length === 1 ? KITS[mine[0]!].short : `${mine.length} kits`)), waitList, est, limitMsg);
       if (!lobby.connected) {
         qpanel.append(errorBox(lobby.problem || "Can't reach the game server. Bot duels still work.", () => lobby.refresh()));
         disable(findBtn, 'Not connected to the game server');
       } else disable(findBtn, null);
-      if (queue.state === 'queued') {
+      if (queue.state === 'ban') {
+        qpanel.append(h('div', { class: 'qstate col' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', { class: 'h' }, 'Player found: banning maps'))));
+      } else if (queue.state === 'queued') {
         const s = queue.waitedS;
         const box = h('div', { class: 'qstate col' },
           h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', { class: 'h' }, 'Looking for a player')), h('b', { class: 'num' }, fmtTime(s))),
           h('div', { class: 'row wrap', style: 'gap:8px' },
-            btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup' }) }),
+            btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
             btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
         if (queue.offerBot) {
           box.append(h('div', { class: 'botoffer' },
             h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'No one yet. Play a bot while you wait?')),
             h('div', { class: 'tiny muted' }, 'If a person queues before round 1 ends, you can switch to them.'),
-            btn(`Bot duel: ${BOT_LEVELS[settings.s.botLevel]!.name}`, { cls: 'primary sm', onClick: () => startBotFromQueue() })));
+            btn(`Bot duel: ${BOT_LEVELS[settings.s.botLevel]!.name}, ${KITS[kit].name}`, { cls: 'primary sm', onClick: () => startBotFromQueue(kit) })));
         }
         qpanel.append(box);
       } else {
@@ -88,9 +198,8 @@ register({
           h('label', { class: 'row small muted', style: 'gap:8px;justify-content:space-between' }, h('span', null, 'Offer a bot right away'), botNow));
       }
     };
-    ctx.cleanup(lobby.on(draw));
-    ctx.cleanup(queue.on(draw));
-    draw();
+    ctx.cleanup(lobby.on(drawQueue));
+    ctx.cleanup(queue.on(drawQueue));
     if (ctx.params['autoQueue'] && queue.state === 'idle') find();
 
     // Free daily limit (section 41): say so before anyone queues.
@@ -99,7 +208,7 @@ register({
       limitMsg.append(errorBox(`Today's free server time is almost used up. Online duels come back at ${new Date(st.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Bot duels always work.`));
     }, () => {});
 
-    // Bot duels (the training bot).
+    // ------------------------------------------------------------------ bot duels
     let level = settings.s.botLevel;
     const levels = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Bot level' });
     const levelText = h('div', { class: 'small muted' });
@@ -117,20 +226,54 @@ register({
       });
       levelText.textContent = BOT_TEXT[level] ?? '';
     };
+    const botKit = h('span', { class: 'row', style: 'gap:6px' });
+    const drawBotKit = () => {
+      clear(botKit);
+      botKit.append(h('img', { class: 'px ico', src: `/assets/items/${KIT_ART[kit]}.png`, alt: '' }), h('b', null, KITS[kit].name), h('span', { class: 'muted' }, '(pick above)'));
+    };
+    const botMaps = h('div', { class: 'mapchips', role: 'radiogroup', 'aria-label': 'Bot duel map' });
+    const drawBotMaps = () => {
+      clear(botMaps);
+      const cur = settings.s.botMap === 'random' || DUEL_MAPS.includes(settings.s.botMap) ? settings.s.botMap : 'random';
+      const favs = settings.s.favMaps.filter((m) => DUEL_MAPS.includes(m));
+      const opts: [string, string][] = [['random', favs.length ? 'Random favorite' : 'Random'], ...mapsInOrder().map((id): [string, string] => [id, mapInfo(id).name])];
+      for (const [id, label] of opts) {
+        const b = h('button', { class: `chipbtn${cur === id ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(cur === id) }, id !== 'random' && isFav(id) ? '★ ' : '', label);
+        b.addEventListener('click', () => {
+          settings.set('botMap', id);
+          sound.ui('toggle');
+          drawBotMaps();
+        });
+        botMaps.append(b);
+      }
+    };
     drawLevels();
+    drawMaps();
+    drawBotMaps();
+    drawKits();
+
+    const playBot = () => {
+      settings.set('lastMode', 'bot');
+      nav.go('game', { mode: 'bot', level, kit, map: settings.s.botMap });
+    };
 
     ctx.root.append(
       h('section', { class: 'card qd marks' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk br' }),
-        h('div', null,
+        h('div', { style: 'min-width:0' },
           h('div', { class: 'row', style: 'gap:var(--s3)' }, h('span', { class: 'itile' }, icon('swords')), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, 'Quick Duel'), h('span', { class: 'small muted' }, '1v1 against a person, first to 3 rounds'))),
-          h('div', { class: 'sub' }, icon('chest', 's'), 'Kit', h('span', { class: 'r' }, kit.rule)), kitInfo,
-          h('div', { class: 'sub' }, icon('search', 's'), 'Map', h('span', { class: 'r' }, 'More maps and map bans come with the next update')), mapTile),
+          h('div', { class: 'sub' }, icon('chest', 's'), 'Kit', queueLine),
+          h('div', { class: 'tiny dim', style: 'margin:-4px 0 8px' }, 'Pick a kit to see it. Tick every kit you are happy to play: the first match found wins.'),
+          grid, preview,
+          h('div', { class: 'sub' }, icon('search', 's'), 'Map', h('span', { class: 'r' }, 'When a player is found, each bans one map; then random, never your last')), mapRow),
         qpanel),
       h('section', { class: 'card botcard' },
         h('div', { class: 'row wrap', style: 'gap:var(--s3)' }, h('span', { class: 'itile' }, icon('target')),
           h('div', { class: 'col', style: 'gap:0;flex:1;min-width:200px' }, h('h2', null, 'Bot duel ', botTag()), h('span', { class: 'small muted' }, 'Practice against a computer player on this computer. First to 3. Never changes ranked tiers.')),
-          btn('Play bot duel', { cls: 'primary', icon: 'swords', onClick: () => { settings.set('lastMode', 'bot'); nav.go('game', { mode: 'bot', level }); } })),
-        levels, levelText),
+          btn('Play bot duel', { cls: 'primary', icon: 'swords', onClick: playBot })),
+        levels, levelText,
+        h('div', { class: 'row wrap', style: 'gap:var(--s4)' },
+          h('div', { class: 'row small', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Kit'), botKit),
+          h('div', { class: 'row small wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Map'), botMaps))),
     );
   },
   onKey(e) {
@@ -151,9 +294,9 @@ function rule(ico: string, k: string, v: string): HTMLElement {
   return h('div', { class: 'rl' }, icon(ico, 's'), h('span', { class: 'k' }, k), h('span', { class: 'v' }, v));
 }
 
-/** Accept the bot offer: play a bot duel and stay open to a human for round 1 (section 20). */
-function startBotFromQueue(): void {
+/** Accept the bot offer: play a bot duel in the kit picked and stay open to a human for round 1 (section 20). */
+function startBotFromQueue(kit: KitId): void {
   queue.cancel();
   settings.set('lastMode', 'quickduel');
-  nav.go('game', { mode: 'bot', level: settings.s.botLevel, switchable: true });
+  nav.go('game', { mode: 'bot', level: settings.s.botLevel, switchable: true, kit, map: settings.s.botMap });
 }

@@ -3,9 +3,10 @@
  * explanation, preview and reset for each). Settings are saved in the browser at once and synced to the account.
  */
 import { api, getToken } from './api.ts';
+import { isKit, type KitId } from '../../../shared/src/config/game.ts';
 
 export type Action =
-  | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack'
+  | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
   | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard';
 
 export const ACTIONS: { id: Action; label: string }[] = [
@@ -16,7 +17,11 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'jump', label: 'Jump' },
   { id: 'sneak', label: 'Sneak' },
   { id: 'sprint', label: 'Sprint key (optional)' },
-  { id: 'attack', label: 'Attack' },
+  { id: 'attack', label: 'Attack (hold to break a placed block)' },
+  { id: 'use', label: 'Use or block (shield, bow, eat, place)' },
+  { id: 'useAlt', label: 'Use or block, second key (for trackpads)' },
+  { id: 'swap', label: 'Swap with the off-hand' },
+  { id: 'potion', label: 'Throw a healing potion at your feet' },
   { id: 'slot1', label: 'Hotbar slot 1' },
   { id: 'slot2', label: 'Hotbar slot 2' },
   { id: 'slot3', label: 'Hotbar slot 3' },
@@ -28,7 +33,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
 
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sneak: 'ShiftLeft', sprint: '',
-  attack: 'Mouse0', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
+  attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
   scoreboard: 'Tab',
 };
 
@@ -40,7 +45,22 @@ export interface Settings {
   setupDone: boolean;
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
-  lastKit: 'sword';
+  /** The kit shown on the Play screen and used for bot duels (section 20: preselected from last time). */
+  lastKit: KitId;
+  /** Kits ticked for the Quick Duel queue (section 19: tick several, the first to fill wins). */
+  queueKits: string[];
+  /** The map of the last duel (section 16: Quick Duel never repeats it straight away). */
+  lastMap: string;
+  /** Bot duel map: a map id or 'random'. */
+  botMap: string;
+  /** Favorite maps (section 16): starred maps are listed first, and a random bot duel map comes from them. */
+  favMaps: string[];
+  /** Contextual tips (section 12): on or off, and which were shown already. */
+  tips: boolean;
+  tipsSeen: string[];
+  tutorialDone: boolean;
+  /** Best result per lesson id (section 12: measurable goals). */
+  lessons: Record<string, number>;
   botLevel: number;
   fillBotNow: boolean;
   // controls
@@ -90,6 +110,7 @@ function guessQuality(): Quality {
 export function defaults(): Settings {
   return {
     v: 1, skin: '', setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, fillBotNow: false,
+    queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: guessQuality(), renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
@@ -129,6 +150,7 @@ export const DEFS: Def[] = [
   { key: 'toggleSprint', tab: 'controls', label: 'Toggle sprint', help: 'Sprint stays on while you walk forward. The sprint key turns it off and on.', type: 'toggle' },
   { key: 'toggleSneak', tab: 'controls', label: 'Toggle sneak', help: 'Press sneak once to start, again to stop, instead of holding it.', type: 'toggle' },
   { key: 'invertY', tab: 'controls', label: 'Invert looking up and down', help: 'Moving the mouse up looks down.', type: 'toggle', advanced: true },
+  { key: 'tips', tab: 'controls', label: 'Tips while you play', help: 'Short tips the first time something happens in a match, each shown once.', type: 'toggle' },
   { key: 'holdAttack', tab: 'controls', label: 'Hold to attack when charged (training only)', help: 'In training and bot practice, holding attack swings each time the charge is full. Never in matches against people.', type: 'toggle', advanced: true },
 
   { key: 'quality', tab: 'video', label: 'Graphics', help: 'Low is made for school Chromebooks. High draws sharper and farther with more particles.', type: 'choice',
@@ -261,6 +283,12 @@ function merge(p: Partial<Settings>): Settings {
     if (v !== undefined && typeof v === typeof d[k]) out[k] = v;
   }
   out['keys'] = { ...DEFAULT_KEYS, ...((p.keys as Record<string, string> | undefined) ?? {}) };
+  if (!isKit(out['lastKit'])) out['lastKit'] = 'sword';
+  for (const k of ['queueKits', 'favMaps', 'tipsSeen'] as const) {
+    const v = out[k];
+    out[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 64) : d[k];
+  }
+  if (!out['lessons'] || typeof out['lessons'] !== 'object' || Array.isArray(out['lessons'])) out['lessons'] = {};
   return out as unknown as Settings;
 }
 

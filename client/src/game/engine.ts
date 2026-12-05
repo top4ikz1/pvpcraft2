@@ -41,7 +41,7 @@ class Engine {
   showWorld = true;
   private last = 0;
   private running = false;
-  private world: { id: string; mesh: WorldMeshes; map: MapDef } | null = null;
+  private world: { id: string; mesh: WorldMeshes; map: MapDef; own: boolean } | null = null;
   private worldGroup = new THREE.Group();
   readonly dynamic = new THREE.Group();
   private sky: THREE.Mesh | null = null;
@@ -267,21 +267,30 @@ class Engine {
     void this.lastFrameMs;
   }
 
-  /** Show a map (built once and kept). */
-  async setMap(id: string): Promise<MapDef> {
-    if (this.world?.id === id) return this.world.map;
-    const make = MAPS[id] ?? MAPS['cloudstep']!;
-    const map = make();
+  /**
+   * Show a map. With only an id the engine makes and keeps its own copy (the menus). A duel passes its own map so
+   * the blocks players place and break, and the water they pour, show up (see worldChanged).
+   */
+  async setMap(id: string, given?: MapDef): Promise<MapDef> {
+    if (given ? this.world?.map === given : this.world?.id === id && this.world.own) return this.world!.map;
+    const map = given ?? (MAPS[id] ?? MAPS['cloudstep']!)();
     const atlas = await loadAtlas();
+    // Another call may have finished while the atlas loaded.
+    if (given ? this.world?.map === given : this.world?.id === id && this.world.own) return this.world!.map;
     const mesh = buildWorld(map.world, atlas);
     if (this.world) {
       this.worldGroup.remove(this.world.mesh.group);
       this.world.mesh.dispose();
     }
-    this.world = { id, mesh, map };
+    this.world = { id: map.id, mesh, map, own: !given };
     this.worldGroup.add(mesh.group);
     this.buildSky(map);
     return map;
+  }
+
+  /** Cells of the shown map changed (placed, broken, water flowing, the round's reset): draw them again. */
+  worldChanged(cells: [number, number, number][]): void {
+    if (cells.length) this.world?.mesh.update(cells);
   }
 
   get map(): MapDef | null {
@@ -296,7 +305,7 @@ class Engine {
     const g = new THREE.SphereGeometry(300, 24, 12);
     const pos = g.getAttribute('position');
     const cols: number[] = [];
-    const below = hor.clone().lerp(new THREE.Color(0x6f8fc9), 0.6);
+    const below = hor.clone().lerp(new THREE.Color(map.below === 'lava' ? 0x3a1410 : 0x6f8fc9), 0.6);
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) / 300;
       const c = y >= 0 ? hor.clone().lerp(top, Math.pow(y, 0.55)) : hor.clone().lerp(below, Math.min(1, -y * 2.2));

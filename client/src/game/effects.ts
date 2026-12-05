@@ -1,7 +1,9 @@
 /**
- * Hit feedback (sections 5, 23): Minecraft-style square particles (critical stars, damage sparks, the sweep),
- * floating damage numbers, and the camera effects (shake on critical hits, a blink of hit-stop on big hits).
- * Every effect follows its setting and the Low preset's particle budget; reduced motion turns the shake off.
+ * Hit feedback (sections 5, 23, 24): Minecraft-style square particles (critical stars, damage sparks, the sweep,
+ * wood chips off a shield, the shield-break shatter, the mace shockwave, wind bursts, crystal blasts, potion
+ * splashes, food crumbs, block bits and water), floating damage numbers, and the camera effects (shake on critical
+ * hits and close blasts, a blink of hit-stop on big hits). Every effect follows its setting and the Low preset's
+ * particle budget; reduced motion turns the shake off.
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
@@ -96,6 +98,99 @@ export class Effects {
       const l = 4 + Math.random() * 3;
       return { x: x + dx * 1.1, y: y + (Math.random() - 0.5) * 0.2, z: z + dz * 1.1, vx: dx * 0.02, vy: 0, vz: dz * 0.02, life: l, max: l, r: 0.95, g: 0.95, b: 1, size: 0.07, grav: 0 };
     });
+  }
+
+  /** A spray of square bits: n of them, in colour c (with a little variation), flying out at `speed`. */
+  private spray(x: number, y: number, z: number, n: number, c: [number, number, number], o: { speed?: number; up?: number; life?: number; size?: number; grav?: number; spread?: number } = {}): void {
+    const sp = o.speed ?? 0.12, up = o.up ?? 0.1, life = o.life ?? 14, size = o.size ?? 0.09, grav = o.grav ?? 0.03, spread = o.spread ?? 0.3;
+    this.add(n, () => {
+      const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.8);
+      const l = life * (0.6 + Math.random() * 0.6);
+      const k = 0.8 + Math.random() * 0.35;
+      return {
+        x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * spread, z: z + (Math.random() - 0.5) * spread,
+        vx: Math.cos(a) * v, vy: up * (0.3 + Math.random()), vz: Math.sin(a) * v, life: l, max: l,
+        r: Math.min(1, c[0] * k), g: Math.min(1, c[1] * k), b: Math.min(1, c[2] * k), size: size * (0.7 + Math.random() * 0.6), grav,
+      };
+    });
+  }
+
+  /** A shield stops a hit: wood chips off its face. */
+  shieldBlock(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 10, [0.55, 0.38, 0.2], { speed: 0.1, up: 0.12, life: 12, size: 0.08 });
+    this.spray(x, y, z, 4, [0.75, 0.76, 0.8], { speed: 0.14, up: 0.1, life: 8, size: 0.06 });
+  }
+
+  /** An axe disables the shield (section 24: shield-break shatter): a big burst of planks and iron. */
+  shieldBreak(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 28, [0.58, 0.4, 0.21], { speed: 0.22, up: 0.18, life: 20, size: 0.12, spread: 0.5 });
+    this.spray(x, y, z, 12, [0.8, 0.82, 0.86], { speed: 0.26, up: 0.16, life: 14, size: 0.08, spread: 0.4 });
+    this.spray(x, y, z, 8, [1, 1, 1], { speed: 0.3, up: 0.05, life: 5, size: 0.14, grav: 0 });
+  }
+
+  /** The mace lands (section 24: mace shockwave): a ring of dust running out along the ground. */
+  shockwave(x: number, y: number, z: number, strong: boolean): void {
+    const n = strong ? 40 : 24;
+    this.add(n, () => {
+      const a = Math.random() * Math.PI * 2, v = (strong ? 0.32 : 0.22) * (0.85 + Math.random() * 0.3);
+      const l = 10 + Math.random() * 6;
+      const g = 0.62 + Math.random() * 0.2;
+      return { x: x + Math.cos(a) * 0.3, y: y + 0.1 + Math.random() * 0.2, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * v, vy: 0.02 + Math.random() * 0.04, vz: Math.sin(a) * v, life: l, max: l, r: g, g: g * 0.95, b: g * 0.88, size: 0.14, grav: 0.004 };
+    });
+    this.spray(x, y + 0.3, z, strong ? 14 : 8, [1, 0.95, 0.75], { speed: 0.12, up: 0.25, life: 10, size: 0.08 });
+  }
+
+  /** A wind charge bursts: pale swirling puffs. */
+  windBurst(x: number, y: number, z: number): void {
+    this.add(26, () => {
+      const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.3) * 1.4, v = 0.18 + Math.random() * 0.12;
+      const l = 8 + Math.random() * 8;
+      const w = 0.85 + Math.random() * 0.15;
+      return { x, y, z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v, vz: Math.sin(a) * Math.cos(e) * v, life: l, max: l, r: w * 0.86, g: w * 0.9, b: w, size: 0.2, grav: -0.002 };
+    });
+  }
+
+  /** A crystal goes off: a white flash, fire-coloured sparks and a cloud of smoke (Minecraft's explosion look). */
+  explosion(x: number, y: number, z: number): void {
+    this.spray(x, y + 0.5, z, 12, [1, 1, 0.92], { speed: 0.35, up: 0.2, life: 5, size: 0.4, grav: 0, spread: 1 });
+    this.spray(x, y + 0.5, z, 30, [1, 0.6, 0.2], { speed: 0.4, up: 0.3, life: 12, size: 0.14, spread: 1.2 });
+    this.add(40, () => {
+      const a = Math.random() * Math.PI * 2, v = 0.06 + Math.random() * 0.12;
+      const l = 24 + Math.random() * 20;
+      const g = 0.35 + Math.random() * 0.3;
+      return { x: x + (Math.random() - 0.5) * 3, y: y + Math.random() * 2.5, z: z + (Math.random() - 0.5) * 3, vx: Math.cos(a) * v, vy: 0.02 + Math.random() * 0.05, vz: Math.sin(a) * v, life: l, max: l, r: g, g, b: g, size: 0.45, grav: -0.002 };
+    });
+  }
+
+  /** A healing potion breaks at someone's feet: red-pink drops and glass. */
+  splash(x: number, y: number, z: number): void {
+    this.spray(x, y + 0.2, z, 26, [0.97, 0.22, 0.3], { speed: 0.16, up: 0.2, life: 16, size: 0.09, spread: 0.6 });
+    this.spray(x, y + 0.2, z, 8, [0.85, 0.9, 1], { speed: 0.2, up: 0.16, life: 10, size: 0.06 });
+  }
+
+  /** Eating: bits of golden apple at the mouth. */
+  crumbs(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 5, [0.98, 0.8, 0.25], { speed: 0.05, up: 0.06, life: 12, size: 0.07, spread: 0.2 });
+  }
+
+  /** Health coming back (golden apple, potion, regeneration): small red hearts' worth of sparkles rising. */
+  heal(x: number, y: number, z: number): void {
+    this.spray(x, y + 1, z, 6, [1, 0.35, 0.45], { speed: 0.03, up: 0.08, life: 18, size: 0.08, grav: -0.004, spread: 0.8 });
+  }
+
+  /** A block placed or broken: bits of it. */
+  bits(x: number, y: number, z: number, c: [number, number, number], n = 12): void {
+    this.spray(x, y, z, n, c, { speed: 0.1, up: 0.15, life: 16, size: 0.1, spread: 0.8 });
+  }
+
+  /** Water poured or picked up: blue drops. */
+  water(x: number, y: number, z: number): void {
+    this.spray(x, y + 0.5, z, 14, [0.3, 0.5, 0.95], { speed: 0.1, up: 0.16, life: 14, size: 0.08, spread: 0.7 });
+  }
+
+  /** A missed mace smash: dust kicked up around the one who missed. */
+  stagger(x: number, y: number, z: number): void {
+    this.spray(x, y + 0.1, z, 10, [0.7, 0.66, 0.6], { speed: 0.08, up: 0.06, life: 14, size: 0.12, grav: 0.005, spread: 0.6 });
   }
 
   /** A puff of white smoke where a player fell (Minecraft's death poof). */
