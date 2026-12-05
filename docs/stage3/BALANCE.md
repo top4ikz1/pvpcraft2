@@ -1,0 +1,80 @@
+# Balance report (stage 3, nothing changed yet)
+
+Spec section 6: "Build a headless simulator and bot-vs-bot tests that report win rate and time to kill per matchup.
+Target 15 to 30 seconds for an even duel, and no kit above about 55% in mirrored-skill tests of mixed-kit modes. Show
+me the report before changing numbers."
+
+No number in the game has been changed because of this report. Two questions for you are at the end.
+
+## How it was measured
+
+- `tools/balance.ts`: bots of the same level (Easy, Normal and Hard taking turns) play full first-to-3 duels with the
+  real game simulation, on all three duel arenas (Cloudstep, Frostforge, Vine Court), both spawns.
+- Every kit against itself and against every other kit: 36 pairings x 3 arenas x 8 duels = 864 duels, about 3,500
+  rounds. Every duel finished (none stopped at the 12-minute limit).
+- Time to kill = seconds from "Fight" to the round's kill. "A match" = the fighting time of the whole first-to-3 match,
+  countdowns not included.
+- Raw numbers: `docs/stage3/balance.json` (and `balance-<what-if>.json`). Rerun: `node --experimental-transform-types
+  --no-warnings tools/balance.ts 8`.
+- Limits: bots are the measuring stick, so this measures the kits as bots play them. Each mixed matchup below is 24
+  duels, so a single cell can move by about 10 points between runs; the per-kit totals (168 duels each) are steadier.
+
+## 1. Time to kill, same kit on both sides (every mode in the game today)
+
+| Kit | Median per round | Fighting time per match (first to 3) | Cloudstep / Frostforge / Vine Court (per round) | What the bots used |
+|---|---|---|---|---|
+| Sword | 6.5 s | 27.8 s | 5.5 / 6.8 / 7.2 s | - |
+| Axe and Shield | 6.3 s | 29.3 s | 5.8 / 6.3 / 6.9 s | 22 blocks |
+| Mace and Spear | 6.8 s | 31.9 s | 6.8 / 7.0 / 7.1 s | 378 wind charges, 141 smashes |
+| UHC Lite | 8.9 s | 35.0 s | 7.4 / 9.8 / 9.6 s | 395 arrows, 98 apples |
+| Pot Lite | 8.4 s | 35.3 s | 7.1 / 9.1 / 9.1 s | 314 potions |
+| SMP Simple | 6.3 s | 29.3 s | 5.0 / 9.3 / 6.6 s | 103 wind charges, 64 apples |
+| Crystal Lite | 6.5 s | 30.4 s | 5.3 / 6.5 / 7.2 s | 46 crystals, 31 kills by blast |
+| NethOP Lite | 7.3 s | 32.3 s | 6.4 / 9.0 / 7.3 s | 301 potions, 51 apples |
+
+Bot level barely changes it (Sword: 6.5 s Easy, 6.5 s Normal, 6.7 s Hard), because both sides are the same level.
+
+What this means:
+- If "15 to 30 seconds for an even duel" means **one kill** (one round), every kit is about 2 to 4 times too fast.
+- If it means **the whole duel** (first to 3), every kit is inside the target or just above it (28 to 35 s).
+
+## 2. Mixed kits (one kit against another)
+
+Section 7 says kits are "equal for both sides", and Quick Duel, ranked and bot duels always use the same kit for both
+players. There is no mixed-kit mode in the game, so this table matters only if one is added later.
+
+Win rate of the kit on the left against the kit on top (same bot level on both sides):
+
+| vs | Sword | Axe | Mace | UHC | Pot | SMP | Crystal | NethOP |
+|---|---|---|---|---|---|---|---|---|
+| Sword | - | 67% | 46% | 62% | 0% | 46% | 71% | 4% |
+| Axe | 33% | - | 42% | 79% | 8% | 58% | 75% | 8% |
+| Mace | 54% | 58% | - | 83% | 21% | 58% | 50% | 8% |
+| UHC | 38% | 21% | 17% | - | 8% | 33% | 75% | 4% |
+| Pot | 100% | 92% | 79% | 92% | - | 96% | 92% | 58% |
+| SMP | 54% | 42% | 42% | 67% | 4% | - | 42% | 8% |
+| Crystal | 29% | 25% | 50% | 25% | 8% | 58% | - | 12% |
+| NethOP | 96% | 92% | 92% | 96% | 42% | 92% | 88% | - |
+
+Overall: Pot 86.9%, NethOP 85.1%, Mace 47.6%, Axe 43.5%, Sword 42.3%, SMP 36.9%, Crystal 29.8%, UHC 28.0%.
+Pot and NethOP are far above the 55% line: 6 potions of 6 HP every 3 s outheal any kit without potions.
+
+## 3. What-if runs (changed inside the simulator only, not in the game)
+
+| What if | Per round (Sword / Pot / NethOP) | Per match (Sword / Pot / NethOP) | Mixed win rate Pot / NethOP | Other effects |
+|---|---|---|---|---|
+| Today | 6.5 / 8.4 / 7.3 s | 27.8 / 35.3 / 32.3 s | 86.9% / 85.1% | - |
+| Armor blocks twice as much | 7.8 / 13.6 / 11.1 s | 36.2 / 54.2 / 53.3 s | 88.7% / 95.8% | all kits about 20% slower; healing kits get even stronger; SMP rises to 60.7% |
+| Potions 5 s apart (not 3 s) | 6.5 / 7.8 / 6.9 s | 27.8 / 32.3 / 32.5 s | 81.5% / 80.4% | only Pot and NethOP change |
+| Potions heal 4 HP (not 6) | 6.5 / 7.7 / 7.0 s | 27.8 / 31.9 / 34.9 s | 75.0% / 81.5% | only Pot and NethOP change |
+
+None of the single changes brings Pot or NethOP near 55% in mixed duels; a mixed mode would need both potion changes or
+fewer potions. Making rounds last 15 to 30 s would take much bigger changes than doubling armor (for example lower
+weapon damage across the board), and the section 6 starting damage table would change with it.
+
+## Questions for you
+
+1. "15 to 30 seconds for an even duel": does that mean one round (one kill) or the whole first-to-3 duel? Read as the
+   whole duel, the game is on target now. Read as one round, every kit needs to be about 3 times slower.
+2. Should any number change now? Since every mode uses the same kit on both sides, the mixed-kit numbers above do not
+   affect any mode that exists. Nothing changes until you say which.

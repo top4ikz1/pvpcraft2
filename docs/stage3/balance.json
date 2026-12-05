@@ -1,0 +1,474 @@
+{
+  "at": "2026-12-05T20:06:07.404Z",
+  "whatIf": null,
+  "duelsPerPairingPerMap": 8,
+  "levels": [
+    1,
+    2,
+    3
+  ],
+  "seconds": 74,
+  "mirror": [
+    {
+      "kit": "sword",
+      "medianRoundS": 6.5,
+      "medianMatchFightS": 27.8,
+      "meanRoundS": 6.4,
+      "perMap": {
+        "cloudstep": 5.5,
+        "frostforge": 6.8,
+        "vine_court": 7.2
+      },
+      "perLevel": {
+        "1": 6.5,
+        "2": 6.5,
+        "3": 6.7
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 107
+      },
+      "uses": {}
+    },
+    {
+      "kit": "axe_shield",
+      "medianRoundS": 6.3,
+      "medianMatchFightS": 29.3,
+      "meanRoundS": 6.4,
+      "perMap": {
+        "cloudstep": 5.8,
+        "frostforge": 6.3,
+        "vine_court": 6.9
+      },
+      "perLevel": {
+        "1": 6.2,
+        "2": 6.5,
+        "3": 6.1
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 123,
+        "lava": 1
+      },
+      "uses": {
+        "blocked": 22
+      }
+    },
+    {
+      "kit": "mace_spear",
+      "medianRoundS": 6.8,
+      "medianMatchFightS": 31.9,
+      "meanRoundS": 7.3,
+      "perMap": {
+        "cloudstep": 6.8,
+        "frostforge": 7,
+        "vine_court": 7.1
+      },
+      "perLevel": {
+        "1": 7.8,
+        "2": 7,
+        "3": 6.5
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 100
+      },
+      "uses": {
+        "wind": 378,
+        "smash": 141
+      }
+    },
+    {
+      "kit": "uhc",
+      "medianRoundS": 8.9,
+      "medianMatchFightS": 35,
+      "meanRoundS": 9,
+      "perMap": {
+        "cloudstep": 7.4,
+        "frostforge": 9.8,
+        "vine_court": 9.6
+      },
+      "perLevel": {
+        "1": 8.3,
+        "2": 9.2,
+        "3": 9.3
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 101,
+        "void": 1,
+        "lava": 1
+      },
+      "uses": {
+        "shoot": 395,
+        "eat": 98,
+        "blocked": 8
+      }
+    },
+    {
+      "kit": "pot",
+      "medianRoundS": 8.4,
+      "medianMatchFightS": 35.3,
+      "meanRoundS": 8.2,
+      "perMap": {
+        "cloudstep": 7.1,
+        "frostforge": 9.1,
+        "vine_court": 9.1
+      },
+      "perLevel": {
+        "1": 8.2,
+        "2": 8.3,
+        "3": 9.1
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 103
+      },
+      "uses": {
+        "potion": 314
+      }
+    },
+    {
+      "kit": "smp",
+      "medianRoundS": 6.3,
+      "medianMatchFightS": 29.3,
+      "meanRoundS": 7.3,
+      "perMap": {
+        "cloudstep": 5,
+        "frostforge": 9.3,
+        "vine_court": 6.6
+      },
+      "perLevel": {
+        "1": 6.3,
+        "2": 6.7,
+        "3": 5.7
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 105
+      },
+      "uses": {
+        "wind": 103,
+        "eat": 64,
+        "blocked": 26
+      }
+    },
+    {
+      "kit": "crystal",
+      "medianRoundS": 6.5,
+      "medianMatchFightS": 30.4,
+      "meanRoundS": 6.4,
+      "perMap": {
+        "cloudstep": 5.3,
+        "frostforge": 6.5,
+        "vine_court": 7.2
+      },
+      "perLevel": {
+        "1": 6.4,
+        "2": 6.4,
+        "3": 6.7
+      },
+      "unfinished": 0,
+      "causes": {
+        "blast": 31,
+        "hit": 127,
+        "lava": 1
+      },
+      "uses": {
+        "crystal": 46
+      }
+    },
+    {
+      "kit": "nethop",
+      "medianRoundS": 7.3,
+      "medianMatchFightS": 32.3,
+      "meanRoundS": 8.1,
+      "perMap": {
+        "cloudstep": 6.4,
+        "frostforge": 9,
+        "vine_court": 7.3
+      },
+      "perLevel": {
+        "1": 7.5,
+        "2": 6.8,
+        "3": 7.8
+      },
+      "unfinished": 0,
+      "causes": {
+        "hit": 102
+      },
+      "uses": {
+        "potion": 301,
+        "eat": 51
+      }
+    }
+  ],
+  "mixed": [
+    {
+      "kit": "sword",
+      "winRate": 0.423,
+      "duels": 168
+    },
+    {
+      "kit": "axe_shield",
+      "winRate": 0.435,
+      "duels": 168
+    },
+    {
+      "kit": "mace_spear",
+      "winRate": 0.476,
+      "duels": 168
+    },
+    {
+      "kit": "uhc",
+      "winRate": 0.28,
+      "duels": 168
+    },
+    {
+      "kit": "pot",
+      "winRate": 0.869,
+      "duels": 168
+    },
+    {
+      "kit": "smp",
+      "winRate": 0.369,
+      "duels": 168
+    },
+    {
+      "kit": "crystal",
+      "winRate": 0.298,
+      "duels": 168
+    },
+    {
+      "kit": "nethop",
+      "winRate": 0.851,
+      "duels": 168
+    }
+  ],
+  "matchups": [
+    {
+      "a": "sword",
+      "b": "axe_shield",
+      "winA": 0.667,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.5
+    },
+    {
+      "a": "sword",
+      "b": "mace_spear",
+      "winA": 0.458,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7
+    },
+    {
+      "a": "sword",
+      "b": "uhc",
+      "winA": 0.625,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.3
+    },
+    {
+      "a": "sword",
+      "b": "pot",
+      "winA": 0,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.7
+    },
+    {
+      "a": "sword",
+      "b": "smp",
+      "winA": 0.458,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.3
+    },
+    {
+      "a": "sword",
+      "b": "crystal",
+      "winA": 0.708,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.5
+    },
+    {
+      "a": "sword",
+      "b": "nethop",
+      "winA": 0.042,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.2
+    },
+    {
+      "a": "axe_shield",
+      "b": "mace_spear",
+      "winA": 0.417,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.8
+    },
+    {
+      "a": "axe_shield",
+      "b": "uhc",
+      "winA": 0.792,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7
+    },
+    {
+      "a": "axe_shield",
+      "b": "pot",
+      "winA": 0.083,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.7
+    },
+    {
+      "a": "axe_shield",
+      "b": "smp",
+      "winA": 0.583,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.5
+    },
+    {
+      "a": "axe_shield",
+      "b": "crystal",
+      "winA": 0.75,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.3
+    },
+    {
+      "a": "axe_shield",
+      "b": "nethop",
+      "winA": 0.083,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.2
+    },
+    {
+      "a": "mace_spear",
+      "b": "uhc",
+      "winA": 0.833,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.3
+    },
+    {
+      "a": "mace_spear",
+      "b": "pot",
+      "winA": 0.208,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.7
+    },
+    {
+      "a": "mace_spear",
+      "b": "smp",
+      "winA": 0.583,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.3
+    },
+    {
+      "a": "mace_spear",
+      "b": "crystal",
+      "winA": 0.5,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.6
+    },
+    {
+      "a": "mace_spear",
+      "b": "nethop",
+      "winA": 0.083,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7
+    },
+    {
+      "a": "uhc",
+      "b": "pot",
+      "winA": 0.083,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.8
+    },
+    {
+      "a": "uhc",
+      "b": "smp",
+      "winA": 0.333,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.8
+    },
+    {
+      "a": "uhc",
+      "b": "crystal",
+      "winA": 0.75,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.2
+    },
+    {
+      "a": "uhc",
+      "b": "nethop",
+      "winA": 0.042,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.7
+    },
+    {
+      "a": "pot",
+      "b": "smp",
+      "winA": 0.958,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7
+    },
+    {
+      "a": "pot",
+      "b": "crystal",
+      "winA": 0.917,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.2
+    },
+    {
+      "a": "pot",
+      "b": "nethop",
+      "winA": 0.583,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 7.5
+    },
+    {
+      "a": "smp",
+      "b": "crystal",
+      "winA": 0.417,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.6
+    },
+    {
+      "a": "smp",
+      "b": "nethop",
+      "winA": 0.083,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.5
+    },
+    {
+      "a": "crystal",
+      "b": "nethop",
+      "winA": 0.125,
+      "duels": 24,
+      "unfinished": 0,
+      "medianRoundS": 6.4
+    }
+  ]
+}
