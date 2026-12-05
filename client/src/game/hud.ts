@@ -38,6 +38,8 @@ export class Hud {
   private bar6 = h('div', { class: 'bar6' });
   private plateEl = h('div', { class: 'plate' });
   private plateBar = h('i');
+  /** Spawn protection (section 13): shown on my screen and on the opponent's name plate while it lasts. */
+  private protEl = h('div', { class: 'prot', role: 'status' }, 'Spawn protection: ends when you attack');
   private bannerEl = h('div', { class: 'hbanner', role: 'status', 'aria-live': 'polite' });
   private recapEl = h('div', { class: 'recap' });
   private noticeEl = h('div', { class: 'notice', role: 'status' });
@@ -59,11 +61,11 @@ export class Hud {
         h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts)),
       h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp),
       this.pingEl,
-      h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.comboEl,
+      h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.protEl, this.comboEl,
       h('div', { class: 'bottom' }, this.hearts, this.bar6),
       this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl);
     this.chargeEl.append(this.chargeFill);
-    this.plateEl.append(h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null), h('div', { class: 'hp' }, this.plateBar));
+    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null), h('div', { class: 'hp' }, this.plateBar));
     this.setWho(who);
     this.drawHotbar(0);
     parent.append(this.root);
@@ -118,8 +120,10 @@ export class Hud {
   }
 
   /** Per frame; touches the page only when something changed. */
-  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; hurt: boolean }): void {
+  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; hurt: boolean; myProtected: boolean; oppProtected: boolean }): void {
     const me = this.me, opp = 1 - me;
+    if (this.set('mp', o.myProtected)) this.protEl.classList.toggle('on', o.myProtected);
+    if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('prot', o.oppProtected);
     if (this.set('ys', d.score[me]!)) this.youPts.textContent = String(d.score[me]);
     if (this.set('ts', d.score[opp]!)) this.themPts.textContent = String(d.score[opp]);
     const secs = d.phase === 'fight' ? Math.max(0, (d.tick - this.roundStartTick) / 20) : d.phase === 'countdown' ? 0 : -1;

@@ -299,6 +299,15 @@ describe('online duel', () => {
     for (const ws of [la, lb, ca2.ws, cb.ws]) ws.close();
   }, 60_000);
 
+  it('a lobby connection that floods messages is closed', async () => {
+    const u = await newUser('flood');
+    const ws = await open(`${WS}/ws/lobby?ticket=${await ticket(u.token)}&v=${PROTOCOL_VERSION}`);
+    await waitFor(ws, lobbyMsg('hello'));
+    const cl = closed(ws);
+    for (let i = 0; i < 100; i++) ws.send(JSON.stringify({ t: 'cancel' }));
+    expect((await cl).code).toBe(4008);
+  });
+
   it('a player who is not in the match cannot join it', async () => {
     const { matchId, la, lb } = await queuePair();
     const c = await newUser('intruder');

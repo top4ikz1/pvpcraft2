@@ -4,7 +4,7 @@
  * The weapon table is the spec's (section 6), which deliberately differs from Minecraft for balance.
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;

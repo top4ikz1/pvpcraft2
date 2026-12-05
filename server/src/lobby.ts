@@ -68,6 +68,8 @@ export class Lobby extends DurableObject<Env> {
   private pendingRequests = 0;
   private offers = new Map<WebSocket, { from: WebSocket; expires: number }>();
   private waits: number[] = [];
+  /** Messages per connection in the current second (section 41: everything rate-limited). */
+  private flood = new Map<WebSocket, { at: number; n: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -193,6 +195,15 @@ export class Lobby extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     this.countSelf(1 / 20);
     if (typeof raw !== 'string' || raw.length > 2000) return;
+    // A player sends a few messages a second at most (queue, cancel, ping); beyond 20 they are dropped, and a
+    // flood closes the connection.
+    const now = Date.now();
+    let f = this.flood.get(ws);
+    if (!f || now - f.at > 1000) this.flood.set(ws, (f = { at: now, n: 0 }));
+    if (++f.n > 20) {
+      if (f.n > 60) ws.close(4008, 'Too many messages');
+      return;
+    }
     let m: { t?: string; kit?: string; s?: string; on?: boolean; accept?: boolean };
     try {
       m = JSON.parse(raw) as typeof m;
@@ -314,6 +325,7 @@ export class Lobby extends DurableObject<Env> {
       /* already closed */
     }
     this.offers.delete(ws);
+    this.flood.delete(ws);
     if (this.pendingRequests > 0) {
       this.addUsage({ requests: this.pendingRequests });
       this.pendingRequests = 0;
@@ -323,6 +335,7 @@ export class Lobby extends DurableObject<Env> {
 
   override async webSocketError(ws: WebSocket): Promise<void> {
     this.offers.delete(ws);
+    this.flood.delete(ws);
     this.broadcast();
   }
 

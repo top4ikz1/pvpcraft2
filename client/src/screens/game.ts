@@ -392,6 +392,8 @@ register({
       hud.update(host.duel, {
         myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w), slot: input.slot,
         oppHealth: o.health, ping: host.ping, hurt: hurt > 0,
+        myProtected: host.duel.phase === 'fight' && host.duel.players[host.me]!.protectedTicks > 0,
+        oppProtected: host.duel.phase === 'fight' && host.duel.players[host.opp]!.protectedTicks > 0,
       });
       // Countdown numbers.
       const d = host.duel;

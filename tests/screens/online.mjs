@@ -11,9 +11,12 @@
  *  7. Both accounts' match history has the right rows.
  *
  * Needs the dev API (8790) and dev client (5190). Screenshots go to tests/screens/out/online-*.png.
+ * Against the live server: API=https://pvpcraft2-api.trybanme.workers.dev APP=http://127.0.0.1:5192 with the
+ * "pvpcraft2-final-client-live" launch configuration (a development client that talks to the live API).
+ * The two test accounts are deleted at the end.
  */
 import { chromium } from 'playwright-core';
-const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
+const API = process.env.API ?? 'http://127.0.0.1:8790', APP = process.env.APP ?? 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const fails = [];
@@ -156,6 +159,7 @@ check(await waitFor(A, () => window.__pvp.nav.id === 'home', null, 8000), 'A is 
 check(await waitFor(B, () => window.__pvp.nav.id === 'result', null, 8000), 'B goes to the result screen');
 const rb2 = await B.page.evaluate(() => ({ big: document.querySelector('.rbanner .big')?.textContent, note: document.querySelector('.rbanner')?.textContent ?? '' }));
 check(rb2.big === 'VICTORY' && rb2.note.includes('Your opponent left the match.'), 'B wins by forfeit and is told the opponent left');
+check((await B.page.evaluate(() => document.body.innerText)).includes('Your opponent left, so the win is yours.'), 'the tip on the result screen fits a forfeit win');
 
 // ------------------------------------------------------------------ 6. bot duel switch to a person
 await B.page.evaluate(() => window.__pvp.nav.reset('home'));
@@ -197,5 +201,9 @@ check(pvpB.filter((r) => r.won).length >= 1, 'B history has the forfeit win');
 check(A.errors.length === 0, `no page errors for A${A.errors.length ? `: ${A.errors.slice(0, 3).join(' | ')}` : ''}`);
 check(B.errors.length === 0, `no page errors for B${B.errors.length ? `: ${B.errors.slice(0, 3).join(' | ')}` : ''}`);
 await browser.close();
+for (const p of [A, B]) {
+  const r = await fetch(`${API}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${p.token}` }, body: JSON.stringify({ password: 'online-test-pass' }) });
+  check(r.ok, `test account ${p.username} deleted`);
+}
 console.log(fails.length ? `${fails.length} failed` : 'All online checks passed.');
 if (fails.length) process.exitCode = 1;

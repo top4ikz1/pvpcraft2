@@ -34,6 +34,8 @@ export interface PlayerState extends Mover {
   lastAttackerTick: number;
   voidTicks: number;
   swingTick: number; // tick of the last swing, for the arm animation
+  /** Spawn protection left, in ticks (section 13): hits do nothing until it runs out or this player attacks. */
+  protectedTicks: number;
 }
 
 export interface Stats {
@@ -117,7 +119,7 @@ export class Duel {
       onGround: true, sneaking: false, sprinting: false, hCollision: false, fallDistance: 0,
       jumpDelay: 0, sprintTrigger: 0, prevForward: false, armor: KITS[this.kit].armor,
       health: BODY.maxHealth, alive: true, attackTicker: 100, hurtTime: 0, invulnerableTime: 0, lastHurt: 0,
-      slot: 0, lastAttacker: -1, lastAttackerTick: -9999, voidTicks: 0, swingTick: -100,
+      slot: 0, lastAttacker: -1, lastAttackerTick: -9999, voidTicks: 0, swingTick: -100, protectedTicks: DUEL.spawnProtectTicks,
     };
   }
 
@@ -217,6 +219,7 @@ export class Duel {
       const p = this.players[a]!, i = inp[a]!;
       p.slot = Math.max(0, Math.min(5, i.slot | 0));
       if (!i.attack || !p.alive || locked) continue;
+      p.protectedTicks = 0; // spawn protection ends the moment you attack (section 13)
       const w = weaponOf(this.kit, p.slot);
       const ch = charge(p, w);
       p.attackTicker = 0;
@@ -235,6 +238,7 @@ export class Duel {
     }
     for (const h of hits) {
       const att = this.players[h.a]!, tgt = this.players[h.v]!;
+      if (tgt.protectedTicks > 0) continue; // still spawn-protected: the hit does nothing
       const { dealt, full } = this.hurt(h.v, h.raw, h.a, true);
       if (dealt <= 0) continue;
       if (full) knockback(tgt, COMBAT.baseKnockback, att.x - tgt.x, att.z - tgt.z);
@@ -267,6 +271,7 @@ export class Duel {
       p.attackTicker++;
       if (p.hurtTime > 0) p.hurtTime--;
       if (p.invulnerableTime > 0) p.invulnerableTime--;
+      if (p.protectedTicks > 0 && !locked) p.protectedTicks--;
       if (!p.alive) continue;
       const r = stepMovement(this.world, p, inp[k]!, locked);
       if (r.fallDamage > 0 && !locked) {

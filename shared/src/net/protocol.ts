@@ -121,7 +121,7 @@ function writePlayer(w: Writer, p: PlayerState): void {
   w.f32(p.x).f32(p.y).f32(p.z).f32(p.vx).f32(p.vy).f32(p.vz).f32(p.yaw).f32(p.pitch)
     .u8(flags).f32(p.health).u16(Math.min(65535, p.attackTicker)).u8(p.hurtTime).u8(p.invulnerableTime).f32(p.lastHurt)
     .u8(p.slot).f32(p.fallDistance).u8(p.jumpDelay).u8(p.sprintTrigger).u32(Math.max(0, p.swingTick)).u16(Math.min(65535, p.voidTicks))
-    .i8(p.lastAttacker);
+    .i8(p.lastAttacker).u8(Math.min(255, Math.max(0, p.protectedTicks)));
 }
 
 function readPlayer(r: Reader, armor: PlayerState['armor']): PlayerState {
@@ -129,13 +129,13 @@ function readPlayer(r: Reader, armor: PlayerState['armor']): PlayerState {
   const f = r.u8();
   const health = r.f32(), attackTicker = r.u16(), hurtTime = r.u8(), invulnerableTime = r.u8(), lastHurt = r.f32();
   const slot = r.u8(), fallDistance = r.f32(), jumpDelay = r.u8(), sprintTrigger = r.u8(), swingTick = r.u32(), voidTicks = r.u16();
-  const lastAttacker = r.i8();
+  const lastAttacker = r.i8(), protectedTicks = r.u8();
   return {
     x, y, z, vx, vy, vz, yaw, pitch,
     onGround: (f & 1) !== 0, sneaking: (f & 2) !== 0, sprinting: (f & 4) !== 0, alive: (f & 8) !== 0,
     hCollision: (f & 16) !== 0, prevForward: (f & 32) !== 0,
     health, attackTicker, hurtTime, invulnerableTime, lastHurt, slot, fallDistance, jumpDelay, sprintTrigger,
-    swingTick, voidTicks, armor, lastAttacker, lastAttackerTick: 0,
+    swingTick, voidTicks, armor, lastAttacker, lastAttackerTick: 0, protectedTicks,
   };
 }
 

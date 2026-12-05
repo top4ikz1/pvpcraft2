@@ -105,6 +105,9 @@ function faceOff(d: Duel): void {
   place(b, 24, 24, 180);
   for (let i = 0; i < 5; i++) d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
   d.players[0].attackTicker = 100;
+  // The combat tests start after spawn protection (tested on its own below).
+  d.players[0].protectedTicks = 0;
+  d.players[1].protectedTicks = 0;
 }
 const swing = (target = 1, extra: Partial<DuelInput> = {}): DuelInput => ({ ...IDLE, yaw: 0, attack: true, target, viewTick: 0, ...extra });
 
@@ -179,6 +182,33 @@ describe('combat', () => {
     const r = hurt(1, 100, 0, true);
     expect(r.dealt).toBe(COMBAT.maxHitDamage);
     expect(d.players[1].health).toBe(6);
+  });
+
+  it('spawn protection: hits do nothing at the start of a fight', () => {
+    const d = duelInFight();
+    faceOff(d);
+    d.players[1].protectedTicks = DUEL.spawnProtectTicks;
+    d.step([swing(1, { viewTick: d.tick }), null]);
+    expect(d.players[1].health).toBe(20);
+  });
+
+  it('spawn protection ends the moment you attack', () => {
+    const d = duelInFight();
+    faceOff(d);
+    d.players[1].protectedTicks = DUEL.spawnProtectTicks;
+    // B swings at nothing: B's protection is gone, so A's next hit counts.
+    d.step([null, { ...IDLE, yaw: 180, attack: true, target: -1 }]);
+    expect(d.players[1].protectedTicks).toBe(0);
+    d.step([swing(1, { viewTick: d.tick }), null]);
+    expect(d.players[1].health).toBeCloseTo(20 - 5.6, 5);
+  });
+
+  it('spawn protection runs out after 3 s of fighting, not during the countdown', () => {
+    const d = duelInFight();
+    expect(d.players[0].protectedTicks).toBe(DUEL.spawnProtectTicks);
+    for (let i = 0; i < DUEL.spawnProtectTicks; i++) d.step([null, null]);
+    expect(d.players[0].protectedTicks).toBe(0);
+    expect(d.players[1].protectedTicks).toBe(0);
   });
 
   it('cannot hit beyond 3 blocks', () => {

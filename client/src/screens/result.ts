@@ -19,11 +19,15 @@ import type { ResultData } from './game.ts';
 function tipFor(d: ResultData): string {
   const s = d.stats[d.me]!, o = d.stats[1 - d.me]!;
   const acc = s.swings ? s.hits / s.swings : 0;
+  if (d.forfeit && d.winner === d.me) return 'Your opponent left, so the win is yours. Press Queue again for your next duel.';
+  if (d.forfeit) return 'Leaving during a duel gives your opponent the win. Leaving between matches costs nothing.';
   if (s.swings >= 8 && acc < 0.4) return `You landed ${s.hits} of ${s.swings} swings. Wait until the charge bar under the crosshair is full: early swings do a fraction of the damage.`;
   if (s.crits === 0 && s.hits >= 6) return 'No critical hits this time. Jump, and swing while falling with a full charge, for 1.5x damage.';
   if (s.sprintHits < 2 && s.hits >= 6) return 'Sprint into your hits: a fully charged sprinting hit knocks the opponent back much further.';
   if (o.longestCombo >= 4) return `They hit you ${o.longestCombo} times in a row once. Strafe sideways after taking a hit to break their rhythm.`;
   if (s.damageTaken > s.damageDealt * 1.3) return 'You took more damage than you dealt. Step back while your sword charges, then step in to hit.';
+  if (d.winner === d.me && d.kind === 'online') return 'Clean win. Press Queue again for your next duel.';
+  if (d.winner === d.me && (d.level ?? 0) >= BOT_LEVELS.length - 1) return 'You beat the hardest bot. Queue for a player next.';
   if (d.winner === d.me) return 'Clean win. Try the next bot level, or queue for a player.';
   return 'Keep your crosshair on their chest while you strafe: the sword reaches 3 blocks.';
 }
