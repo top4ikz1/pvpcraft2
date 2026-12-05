@@ -1,0 +1,25 @@
+{
+ "cols": 8,
+ "rows": 3,
+ "tiles": [
+  "grass_top",
+  "grass_side",
+  "dirt",
+  "stone",
+  "stone_bricks",
+  "polished",
+  "log_side",
+  "log_top",
+  "planks",
+  "leaves",
+  "birch_side",
+  "birch_top",
+  "birch_leaves",
+  "sand",
+  "water",
+  "snow",
+  "tall_grass",
+  "flower_red",
+  "flower_yellow"
+ ]
+}

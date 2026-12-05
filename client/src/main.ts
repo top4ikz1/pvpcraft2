@@ -1,0 +1,133 @@
+/**
+ * PvPCraft 2 start-up: styles, the error boundary, global keys (Esc always works, / opens search), menu sounds,
+ * the saved login, the lobby connection, and the first screen. An unfinished online match is rejoined after a
+ * page refresh (section 41: 30 s to come back).
+ */
+import './styles/ds.css';
+import './styles/app.css';
+import { installErrorBoundary, note } from './core/errors.ts';
+import { setAuthLostHandler } from './core/api.ts';
+import { account } from './core/account.ts';
+import { settings } from './core/settings.ts';
+import { sound } from './core/sound.ts';
+import { nav, popup, searchOpen, closeSearch, openSearch } from './core/ui.ts';
+import { lobby } from './net/lobby.ts';
+import { resumableMatch } from './game/hosts.ts';
+import './net/queue.ts';
+import './screens/auth.ts';
+import './screens/home.ts';
+import './screens/play.ts';
+import './screens/game.ts';
+import './screens/result.ts';
+import './screens/profile.ts';
+import './screens/settings.ts';
+import './screens/setup.ts';
+
+installErrorBoundary();
+
+// ---------------------------------------------------------------- look settings that apply everywhere
+function applyLook(): void {
+  const s = settings.s;
+  const b = document.body;
+  b.classList.toggle('reduced', s.reducedMotion);
+  b.classList.toggle('noflash', s.noFlash);
+  b.dataset['cb'] = s.colorblind;
+  document.documentElement.style.setProperty('--gui', String(s.guiScale));
+}
+applyLook();
+settings.on((_, ch) => {
+  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale'].includes(k))) applyLook();
+});
+
+// ---------------------------------------------------------------- the login ending elsewhere
+setAuthLostHandler((msg) => {
+  lobby.disconnect();
+  account.drop();
+  nav.reset('login', { msg });
+});
+account.on((u) => {
+  if (u) lobby.connect();
+  else lobby.disconnect();
+});
+
+// ---------------------------------------------------------------- keys: Esc always works, / searches
+addEventListener('keydown', (e) => {
+  sound.unlock();
+  if (e.defaultPrevented) return;
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+  if (e.key === 'Escape') {
+    if (searchOpen()) {
+      closeSearch();
+      e.preventDefault();
+      return;
+    }
+    if (popup.open) {
+      popup.cancel();
+      e.preventDefault();
+      return;
+    }
+    if (nav.key(e)) {
+      e.preventDefault();
+      return;
+    }
+    if (typing) (e.target as HTMLElement).blur();
+    nav.back();
+    e.preventDefault();
+    return;
+  }
+  if (searchOpen() || popup.open) return;
+  if (e.key === '/' && !typing && account.user && nav.def?.layout === 'menu') {
+    e.preventDefault();
+    openSearch();
+    return;
+  }
+  if (typing && e.key !== 'Enter') return;
+  if (nav.key(e)) e.preventDefault();
+});
+
+// Menu sounds: a soft tick on hover, a click on press (section 22). Never inside a match.
+addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+let lastHover: Element | null = null;
+addEventListener('mouseover', (e) => {
+  const b = (e.target as Element | null)?.closest?.('.btn, .nav, .tab, .card.hover, .lvlbtn, .skin, .choice');
+  if (!b || b === lastHover || nav.id === 'game') return;
+  lastHover = b;
+  if (!(b as HTMLButtonElement).disabled) sound.ui('hover');
+});
+addEventListener('click', (e) => {
+  const b = (e.target as Element | null)?.closest?.('.btn');
+  if (b && !(b as HTMLButtonElement).disabled && nav.id !== 'game') sound.ui('click');
+}, { capture: true });
+
+// Save settings before the page closes.
+addEventListener('pagehide', () => void settings.flush());
+
+// ---------------------------------------------------------------- start
+async function start(): Promise<void> {
+  let ok = false;
+  try {
+    ok = await account.restore();
+  } catch {
+    // The server could not be reached: log in screen with the offline training offer.
+    note('restore failed: offline');
+    nav.reset('login', { offline: true });
+    return;
+  }
+  if (!ok) {
+    nav.reset('login');
+    return;
+  }
+  lobby.connect();
+  const resume = resumableMatch();
+  if (resume) {
+    nav.reset('home');
+    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent });
+    return;
+  }
+  nav.reset(settings.s.setupDone ? 'home' : 'setup');
+}
+
+// Development builds expose the screen manager so the automated screen tests can visit every screen.
+if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby } });
+
+void start();

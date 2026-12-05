@@ -1,0 +1,628 @@
+/**
+ * The duel screen (sections 5, 10, 13, 20, 23, 41): first-person view, the opponent as a blocky character holding
+ * the sword, the HUD, hit feedback and sound. Runs online matches, bot duels, warm-up while queued and offline
+ * training. Esc opens the pause menu (Resume, Settings, Controls, Leave); online matches keep running behind it.
+ */
+import * as THREE from 'three';
+import { h, btn, clear, botTag, kbd, fmtTime } from '../core/dom.ts';
+import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
+import { api } from '../core/api.ts';
+import { account } from '../core/account.ts';
+import { settings, keyName } from '../core/settings.ts';
+import { sound, type SoundName } from '../core/sound.ts';
+import { note } from '../core/errors.ts';
+import { engine } from '../game/engine.ts';
+import { stopMenuWorld } from '../game/menu-scene.ts';
+import { PlayerModel } from '../game/player-model.ts';
+import { ViewModel } from '../game/view-model.ts';
+import { Effects } from '../game/effects.ts';
+import { Hud } from '../game/hud.ts';
+import { Input } from '../game/input.ts';
+import { LocalHost, OnlineHost, holdMatch, rememberMatch, type Host, type Who } from '../game/hosts.ts';
+import { lobby } from '../net/lobby.ts';
+import { queue } from '../net/queue.ts';
+import { settingsPanel } from './settings.ts';
+import { charge, weaponOf, type DuelEvent, type DuelInput, type RoundRecap } from '../../../shared/src/sim/duel.ts';
+import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
+import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
+import { BODY, BOT_LEVELS } from '../../../shared/src/config/game.ts';
+import type { MatchResult } from '../../../shared/src/net/protocol.ts';
+
+export interface RoundRow { winner: number; secs: number; hpLeft: number }
+
+/** What the result screen gets. */
+export interface ResultData {
+  kind: 'online' | 'bot' | 'warmup' | 'training';
+  me: number;
+  winner: number;
+  score: [number, number];
+  who: [Who, Who];
+  stats: MatchResult['stats'];
+  rounds: RoundRow[];
+  durationS: number;
+  forfeit: boolean;
+  level?: number;
+  matchId?: string;
+  region?: string;
+}
+
+const D = Math.PI / 180;
+
+register({
+  id: 'game', title: 'Duel', layout: 'full',
+  render(ctx) {
+    const p = ctx.params;
+    const mode = (p['mode'] as ResultData['kind']) ?? 'bot';
+    const level = Math.max(0, Math.min(3, Number(p['level'] ?? settings.s.botLevel) || 0));
+    if (mode !== 'training' && !account.user) {
+      nav.reset('login');
+      return;
+    }
+    const root = ctx.root;
+    root.classList.add('game');
+    const me: Who = account.user
+      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, bot: false, connected: true }
+      : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', bot: false, connected: true };
+
+    if (!engine.init()) {
+      root.append(h('div', { class: 'gcard card' }, h('h2', null, '3D graphics are off in this browser'),
+        h('p', { class: 'muted' }, 'This browser could not start WebGL, so the duel cannot be drawn. Turn on hardware acceleration in the browser settings, or try another browser.'),
+        btn('Back', { onClick: () => nav.back() })));
+      return;
+    }
+    stopMenuWorld();
+    engine.showWorld = true;
+
+    // ------------------------------------------------------------------ host
+    let host: Host;
+    if (mode === 'online') {
+      const opp = p['opponent'] as { nick?: string; username?: string; skin?: string } | undefined;
+      const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', bot: false, connected: true }];
+      host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who);
+      rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null });
+    } else {
+      host = new LocalHost(mode, mode === 'warmup' ? 0 : level, me);
+      host.paused = true; // until the first click
+    }
+    const online = host instanceof OnlineHost ? host : null;
+
+    // ------------------------------------------------------------------ scene pieces
+    const layer = h('div', { class: 'glayer' });
+    root.append(layer);
+    const hud = new Hud(root, host.who, host.me, !!online);
+    const fx = new Effects(layer);
+    const vm = new ViewModel();
+    const removeView = engine.addView({ scene: vm.scene, camera: vm.camera, el: root });
+    const model = new PlayerModel(host.who[host.opp]!.skin);
+    let oppSkin = host.who[host.opp]!.skin;
+    engine.dynamic.add(model.root, model.shadow);
+    const input = new Input();
+    const catcher = h('div', { class: 'catcher', 'aria-hidden': 'true' });
+    root.prepend(catcher);
+    input.attach(catcher);
+
+    const cam = engine.camera;
+    const baseFov = cam.fov;
+    let fovMod = 1, oFovMod = 1;
+    let eyeH: number = BODY.eye, oEyeH: number = BODY.eye;
+    let bob = 0, oBob = 0, walkDist = 0, oWalkDist = 0, nextStep = 1;
+    let hurtDir = 0;
+    let oppWalk = 0, oppNext = 1;
+    let lastOpp = { x: 0, y: 0, z: 0 };
+    let age = 0;
+    let started = false;
+    let ended = false;
+    let lastCount = -1;
+    let roundStartTick = 0;
+    const rounds: RoundRow[] = [];
+    const bobM = new THREE.Matrix4();
+    const tmpM = new THREE.Matrix4();
+    const tmpV = new THREE.Vector3();
+    const camQ = new THREE.Quaternion();
+    let switchOpen = mode === 'bot' && !!p['switchable'];
+
+    // Start the camera at my spawn, looking where the spawn faces.
+    {
+      const s = host.self();
+      input.yaw = s.yaw;
+      input.pitch = 0;
+    }
+
+    // ------------------------------------------------------------------ controls -> inputs
+    host.sample = (): DuelInput => {
+      const self = host.self();
+      const w = weaponOf('sword', input.slot);
+      const ch = charge(self, w);
+      const base = input.sample(mode !== 'online', ch >= 1);
+      let target = -1;
+      if (base.attack) target = aim(base.yaw, base.pitch, w.reach);
+      return { ...base, target, viewTick: host.viewTick() };
+    };
+
+    function aim(yaw: number, pitch: number, reach: number): number {
+      const o = host.pose(host.opp);
+      if (!o.alive) return -1;
+      const s = host.self();
+      const ox = s.x, oy = s.y + eyeHeight(s), oz = s.z;
+      const [dx, dy, dz] = lookVector(yaw, pitch);
+      const d = rayBox(ox, oy, oz, dx, dy, dz, boxAt(o.x, o.y, o.z, o.sneaking ? BODY.sneakHeight : BODY.height));
+      if (d < 0 || d > reach) return -1;
+      if (rayBlock(host.duel.world, ox, oy, oz, dx, dy, dz, d) < d) return -1;
+      return host.opp;
+    }
+
+    host.onTick = ({ swung }) => {
+      const s = host.self();
+      const w = weaponOf('sword', input.slot);
+      vm.tick({ charge: Math.min(1, (s.attackTicker + 1) / w.cooldownTicks), swung, yaw: input.yaw, pitch: input.pitch });
+      if (swung && online) host.duel.stats[host.me]!.swings++;
+      if (swung) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, s.x, s.y, s.z, 0.55);
+      // View bobbing and footsteps (Minecraft: bob eases 40% a tick towards the step speed, max 0.1).
+      oBob = bob;
+      oWalkDist = walkDist;
+      const dist = Math.hypot(s.vx, s.vz);
+      bob += ((s.onGround && host.duel.players[host.me]!.alive ? Math.min(0.1, dist) : 0) - bob) * 0.4;
+      if (s.onGround) walkDist += dist * 0.6;
+      if (walkDist > nextStep && s.onGround && dist > 0.01) {
+        nextStep = Math.floor(walkDist) + 1;
+        if (!s.sneaking) sound.play(`step${Math.floor(Math.random() * 6)}` as SoundName, 'steps', { vol: 0.5, rate: 0.95 + Math.random() * 0.1 });
+      }
+      oFovMod = fovMod;
+      const target = s.sprinting ? 1 + 0.15 * settings.s.fovFx : 1;
+      fovMod += (target - fovMod) * 0.5;
+      oEyeH = eyeH;
+      eyeH += (eyeHeight(s) - eyeH) * 0.5;
+      age++;
+    };
+
+    // ------------------------------------------------------------------ sounds placed in the world
+    function playAt(name: SoundName, x: number, y: number, z: number, vol = 1, cat: 'combat' | 'steps' = 'combat'): void {
+      const c = cam.position;
+      const dx = x - c.x, dz = z - c.z;
+      const dist = Math.hypot(dx, y - c.y, dz);
+      const fall = Math.max(0.15, 1 - dist / 24);
+      const r = input.yaw * D;
+      const right = dx * -Math.cos(r) + dz * -Math.sin(r);
+      sound.play(name, cat, { vol: vol * fall, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, right / Math.max(1, dist))) : 0, rate: 0.95 + Math.random() * 0.1 });
+    }
+
+    // ------------------------------------------------------------------ events from the duel
+    host.onEvent = (e: DuelEvent) => {
+      const meI = host.me, oppI = host.opp;
+      switch (e.t) {
+        case 'swing': {
+          if (online) host.duel.stats[e.p]!.swings++;
+          const o = host.pose(e.p);
+          if (e.p !== meI) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, o.x, o.y + 1.4, o.z, 0.55);
+          break;
+        }
+        case 'hit': {
+          if (online) {
+            // The server keeps the real totals (they come with the result); this tally feeds the Tab scoreboard.
+            const sa = host.duel.stats[e.a]!, sv = host.duel.stats[e.v]!;
+            sa.hits++;
+            sa.damageDealt += e.dmg;
+            sv.damageTaken += e.dmg;
+            sa.combo++;
+            sv.combo = 0;
+          }
+          const strong = e.crit || e.sprint;
+          playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
+          if (e.crit) playAt('crit', e.x, e.y, e.z, 0.8);
+          fx.hit(e.x, e.y, e.z, e.dmg);
+          if (e.crit) fx.crit(e.x, e.y, e.z);
+          else if (!e.sprint && e.dmg >= 4) {
+            const a = host.pose(e.a);
+            fx.sweep(a.x, a.y + 1.0, a.z, a.yaw);
+          }
+          fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
+          if (e.a === meI) {
+            hud.hitMarker(e.crit);
+            hud.combo(host.duel.stats[meI]!.combo);
+            if (e.crit || e.dmg >= 6) fx.hitStop(e.crit ? 70 : 45);
+            if (e.crit) fx.kick(0.6);
+          }
+          if (e.v === meI) {
+            hud.combo(0);
+            sound.play('hurt', 'combat', { vol: 0.8 });
+            const a = host.pose(e.a), s = host.self();
+            hurtDir = (Math.atan2(a.z - s.z, a.x - s.x) * 180) / Math.PI - input.yaw;
+            if (e.dmg >= 5) fx.kick(0.35);
+          }
+          break;
+        }
+        case 'env':
+          if (e.p === meI) {
+            sound.play('hurt', 'combat', { vol: 0.7 });
+            hurtDir = 0;
+          }
+          break;
+        case 'death': {
+          const o = host.pose(e.p);
+          playAt('death', o.x, o.y + 1, o.z, 1);
+          fx.poof(o.x, o.y, o.z);
+          break;
+        }
+        case 'phase':
+          if (e.phase === 'countdown') {
+            lastCount = -1;
+            hud.recap(null, '');
+          } else if (e.phase === 'fight') {
+            roundStartTick = host.duel.tick;
+            hud.roundStartTick = roundStartTick;
+            hud.banner('FIGHT', '', 'fight', 900);
+            sound.play('fight', 'combat', { vol: 0.8 });
+          }
+          break;
+        case 'round': {
+          const won = e.winner === meI;
+          hud.banner(e.winner === -1 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST', `${e.score[meI]} - ${e.score[oppI]}`, won ? 'win' : 'lose', 2600);
+          sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
+          const mine: RoundRecap = e.recap[meI]!;
+          if (mine.cause) hud.recap(mine, mine.killedBy >= 0 ? host.who[mine.killedBy]!.nick : 'Your opponent');
+          rounds.push({ winner: e.winner, secs: Math.max(0, (host.duel.tick - roundStartTick) / 20), hpLeft: Math.max(0, host.duel.players[meI]!.health) });
+          if (switchOpen) {
+            switchOpen = false;
+            lobby.switchable(false);
+            if (offerOpen) popup.closeAll();
+          }
+          break;
+        }
+        case 'end':
+          finish(e.winner, e.score);
+          break;
+      }
+    };
+
+    // ------------------------------------------------------------------ the end of the match
+    function finish(winner: number, score: [number, number]): void {
+      if (ended) return;
+      ended = true;
+      const won = winner === host.me;
+      hud.recap(null, '');
+      hud.banner(won ? 'VICTORY' : 'DEFEAT', `${score[host.me]} - ${score[host.opp]}`, won ? 'win' : 'lose', 0);
+      sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
+      rememberMatch(null);
+      if (online) {
+        // The result message carries the stats; it arrives with the end of the match.
+        const go = () => {
+          if (ctx.gone) return;
+          const r = online.result;
+          if (!r) return void setTimeout(go, 300);
+          holdMatch(online);
+          handedOff = true;
+          nav.replace('result', { data: resultData(r.winner, r.score, r.stats, r.durationS, r.forfeit) });
+        };
+        setTimeout(go, 2400);
+        return;
+      }
+      const local = host as LocalHost;
+      const d = host.duel;
+      const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon }));
+      const durationS = Math.round((Date.now() - local.startedAt) / 1000);
+      if (mode === 'bot' && account.user) {
+        const body = { id: local.id, level: local.level, botName: host.who[1].nick, won, score: [score[0], score[1]], stats: stats[0], durationS };
+        api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
+      }
+      setTimeout(() => {
+        if (ctx.gone) return;
+        nav.replace('result', { data: resultData(winner, score, stats, durationS, false) });
+      }, 2400);
+    }
+
+    function resultData(winner: number, score: [number, number], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
+      return {
+        kind: mode, me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
+        level: host instanceof LocalHost ? host.level : undefined, matchId: online?.matchId, region: online?.region,
+      };
+    }
+
+    // ------------------------------------------------------------------ the frame
+    let handedOff = false;
+    const unFrame = engine.on((dt) => {
+      if (ctx.gone) return;
+      host.frame(dt * 1000);
+      draw(dt);
+    });
+
+    function draw(dt: number): void {
+      const s = host.self();
+      const a = host.alpha;
+      const pos = host.myPos();
+      const alive = host.duel.players[host.me]!.alive;
+      const eye = oEyeH + (eyeH - oEyeH) * a;
+      const yaw = input.yaw, pitch = input.pitch;
+      // Camera: position, look, then hurt tilt and view bobbing as in Minecraft's bobHurt and bobView.
+      bobM.identity();
+      const hurt = host.duel.players[host.me]!.hurtTime;
+      if (hurt > 0 && alive && settings.s.tilt > 0) {
+        let f = Math.max(0, hurt - a) / 10;
+        f = Math.sin(f * f * f * f * Math.PI);
+        bobM.multiply(tmpM.makeRotationY(-hurtDir * D));
+        bobM.multiply(tmpM.makeRotationZ(-f * 14 * settings.s.tilt * D));
+        bobM.multiply(tmpM.makeRotationY(hurtDir * D));
+      }
+      if (settings.s.viewBob && !settings.s.reducedMotion) {
+        const wd = -(oWalkDist + (walkDist - oWalkDist) * a);
+        const b = oBob + (bob - oBob) * a;
+        bobM.multiply(tmpM.makeTranslation(Math.sin(wd * Math.PI) * b * 0.5, -Math.abs(Math.cos(wd * Math.PI) * b), 0));
+        bobM.multiply(tmpM.makeRotationZ(Math.sin(wd * Math.PI) * b * 3 * D));
+        bobM.multiply(tmpM.makeRotationX(Math.abs(Math.cos(wd * Math.PI - 0.2) * b) * 5 * D));
+      }
+      const deadDrop = alive ? 0 : 1.2;
+      tmpV.set(pos.x + fx.shake.x, pos.y + eye - deadDrop + fx.shake.y, pos.z);
+      camQ.setFromEuler(new THREE.Euler(-pitch * D, Math.PI - yaw * D, 0, 'YXZ'));
+      tmpM.compose(tmpV, camQ, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().copy(bobM).invert());
+      tmpM.decompose(cam.position, cam.quaternion, tmpV);
+      cam.fov = settings.s.fov * (oFovMod + (fovMod - oFovMod) * a);
+      cam.updateProjectionMatrix();
+      vm.visible = alive && started;
+      vm.render(a, bobM, yaw, pitch, innerWidth / Math.max(1, innerHeight));
+
+      // Opponent.
+      const o = host.pose(host.opp);
+      if (!fx.holding) {
+        const moved = Math.hypot(o.x - lastOpp.x, o.z - lastOpp.z);
+        const ticks = Math.max(0.001, dt * 20);
+        model.walk(Math.min(1, moved / ticks), ticks);
+        if (o.onGround && o.alive) {
+          oppWalk += moved * 0.6;
+          if (oppWalk > oppNext && moved > 0.001) {
+            oppNext = Math.floor(oppWalk) + 1;
+            if (!o.sneaking) playAt(`step${Math.floor(Math.random() * 6)}` as SoundName, o.x, o.y, o.z, 0.5, 'steps');
+          }
+        }
+        lastOpp = { x: o.x, y: o.y, z: o.z };
+        const ground = groundBelow(o.x, o.y, o.z);
+        model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true });
+      }
+      fx.frame(dt, cam);
+
+      // Name plate over the opponent's head.
+      tmpV.set(o.x, o.y + (o.sneaking ? BODY.sneakHeight : BODY.height) + 0.35, o.z).project(cam);
+      const onScreen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.2 && Math.abs(tmpV.y) < 1.2 && o.alive;
+      hud.plate((tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight, onScreen);
+
+      // HUD.
+      const w = weaponOf('sword', input.slot);
+      hud.update(host.duel, {
+        myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w), slot: input.slot,
+        oppHealth: o.health, ping: host.ping, hurt: hurt > 0,
+      });
+      // Countdown numbers.
+      const d = host.duel;
+      if (d.phase === 'countdown') {
+        const n = Math.ceil(d.phaseTicks / 20);
+        if (n !== lastCount) {
+          lastCount = n;
+          if (n <= 3 && n > 0) {
+            hud.banner(String(n), `Round ${d.round}`, 'count', 900);
+            sound.play('count', 'combat', { vol: 0.7 });
+          } else if (n > 3) hud.banner(`Round ${d.round}`, d.round === 1 ? 'First to 3 rounds' : `${d.score[host.me]} - ${d.score[host.opp]}`, 'count', 0);
+        }
+      }
+      drawNotice();
+      if (boardOpen) hud.board(true, host.duel, host.ping);
+    }
+
+    function groundBelow(x: number, y: number, z: number): number {
+      const w = host.duel.world;
+      for (let yy = Math.floor(y); yy > Math.floor(y) - 8; yy--) if (w.solid(Math.floor(x), yy - 1, Math.floor(z))) return yy;
+      return -99;
+    }
+
+    // ------------------------------------------------------------------ notices (connection, warm-up)
+    let lastStateKey = '';
+    function drawNotice(): void {
+      if (online) {
+        if (online.opponentAway && !ended) {
+          const left = Math.max(0, Math.ceil((online.opponentAway - Date.now()) / 1000));
+          hud.notice(`${host.who[host.opp]!.nick} lost connection. ${left} s for them to come back, or you win.`, 'bad');
+        } else hud.notice(null);
+        const key = `${online.state}`;
+        if (key !== lastStateKey || online.state === 'reconnecting') {
+          lastStateKey = key;
+          drawOverlay();
+        }
+      } else if (mode === 'warmup') {
+        hud.notice(queue.state === 'queued' ? `Warm-up · looking for a player ${fmtTime(queue.waitedS)}` : 'Warm-up');
+      } else if (switchOpen) {
+        hud.notice('Bot duel · if a person joins the queue before round 1 ends, you can switch to them');
+      } else hud.notice(null);
+    }
+
+    // ------------------------------------------------------------------ overlays: start, pause, connection
+    const overlay = h('div', { class: 'gover' });
+    root.append(overlay);
+    let view: 'start' | 'pause' | 'none' | 'conn' = 'start';
+    let pauseTab: 'menu' | 'settings' | 'controls' = 'menu';
+    let boardOpen = false;
+
+    input.onScoreboard = (show) => {
+      boardOpen = show;
+      hud.board(show, host.duel, host.ping);
+    };
+
+    input.onLock = (st) => {
+      if (st === 'locked') {
+        started = true;
+        view = 'none';
+        if (host instanceof LocalHost && !offerOpen) host.paused = false;
+        drawOverlay();
+      } else if (!ended) {
+        view = view === 'conn' ? 'conn' : 'pause';
+        pauseTab = 'menu';
+        if (host instanceof LocalHost) host.paused = true;
+        drawOverlay();
+      }
+    };
+
+    function resume(): void {
+      sound.unlock();
+      input.lock();
+    }
+
+    function controlsList(): HTMLElement {
+      const k = settings.s.keys;
+      const row = (label: string, key: string) => h('div', { class: 'ck' }, h('span', null, label), kbd(key));
+      return h('div', { class: 'ckeys' },
+        row('Move', `${keyName(k.forward)} ${keyName(k.left)} ${keyName(k.back)} ${keyName(k.right)}`),
+        row('Sprint', k.sprint ? keyName(k.sprint) : `Double-tap ${keyName(k.forward)}`),
+        row('Jump', keyName(k.jump)), row('Sneak', keyName(k.sneak)), row('Attack', keyName(k.attack)),
+        row('Scoreboard', keyName(k.scoreboard)), row('Menu', 'Esc'));
+    }
+
+    function drawOverlay(): void {
+      clear(overlay);
+      overlay.className = 'gover';
+      if (online && (online.state === 'connecting' || online.state === 'reconnecting' || online.state === 'failed')) {
+        overlay.classList.add('on');
+        const st = online.state;
+        if (st === 'failed') {
+          overlay.append(h('div', { class: 'gcard card' }, h('h2', null, 'The match ended'), h('p', { class: 'muted' }, online.failReason),
+            btn('Back to Home', { cls: 'primary', key: 'Enter', onClick: () => leaveTo('home') })));
+          rememberMatch(null);
+          input.unlock();
+          return;
+        }
+        const left = Math.max(0, Math.ceil((online.reconnectUntil - Date.now()) / 1000));
+        overlay.append(h('div', { class: 'gcard card' },
+          h('div', { class: 'row', style: 'gap:12px' }, h('span', { class: 'spin' }), h('h2', null, st === 'connecting' ? 'Joining the duel' : 'Reconnecting')),
+          h('p', { class: 'muted' }, st === 'connecting'
+            ? `Connecting to the match server${online.region ? ` in ${online.region}` : ''}.`
+            : `The connection dropped. Trying again for ${left} s; after that the match counts as a loss.`),
+          btn('Leave', { cls: 'ghost', onClick: () => void askLeave() })));
+        return;
+      }
+      if (view === 'none' || ended) return;
+      overlay.classList.add('on');
+      if (view === 'start') {
+        const what = mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : `${BOT_LEVELS[level]!.name} bot`;
+        overlay.append(h('div', { class: 'gcard card start' },
+          h('div', { class: 'row', style: 'gap:10px' }, h('img', { class: 'ico', src: '/assets/ui/swords.png', alt: '' }), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, 'Sword duel'), h('span', { class: 'muted small' }, what, mode !== 'online' ? ' ' : '', mode !== 'online' ? botTag() : null))),
+          controlsList(),
+          h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
+          h('div', { class: 'tiny dim' }, mode === 'online' ? 'The countdown runs already. First to 3 rounds.' : 'First to 3 rounds. Bot duels never change ranked tiers.')));
+        return;
+      }
+      // Pause menu.
+      const tabs = h('div', { class: 'tabs' });
+      for (const [id, label] of [['menu', 'Menu'], ['settings', 'Settings'], ['controls', 'Controls']] as const) {
+        const b = h('button', { class: `tab${pauseTab === id ? ' on' : ''}`, type: 'button' }, label);
+        b.addEventListener('click', () => {
+          pauseTab = id;
+          sound.ui('toggle');
+          drawOverlay();
+        });
+        tabs.append(b);
+      }
+      let body: HTMLElement;
+      if (pauseTab === 'menu') {
+        body = h('div', { class: 'col', style: 'gap:10px' },
+          h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
+          h('div', { class: 'small muted' }, online ? 'The duel keeps running while this menu is open.' : 'The duel is paused.'),
+          btn(mode === 'warmup' ? 'Leave warm-up' : 'Leave duel', { cls: 'danger', onClick: () => void askLeave() }));
+      } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
+      overlay.append(h('div', { class: `gcard card pause${pauseTab === 'menu' ? '' : ' wide'}` },
+        h('div', { class: 'row between' }, h('h2', null, online ? 'Menu' : 'Paused'), tabs), body));
+    }
+
+    async function askLeave(): Promise<void> {
+      const text = online
+        ? online.state === 'ended' ? 'The match is over.' : 'Leaving now counts as a loss for this match.'
+        : mode === 'warmup' ? 'You stay in the queue.' : 'This bot duel will not be saved.';
+      const ok = await confirmBox(online ? 'Leave the duel?' : mode === 'warmup' ? 'Leave warm-up?' : 'Leave the bot duel?', text, 'Leave', true);
+      if (!ok) return;
+      if (online && online.state !== 'ended') {
+        online.leave();
+        toast('You left the duel. It counts as a loss.', 'info');
+      }
+      leaveTo(mode === 'warmup' ? 'play' : 'home');
+    }
+
+    function leaveTo(where: 'home' | 'play'): void {
+      rememberMatch(null);
+      if (where === 'play') {
+        nav.reset('home');
+        nav.go('play');
+      } else if (!account.user) nav.reset('login');
+      else nav.reset('home');
+    }
+
+    // ------------------------------------------------------------------ queue and the human-switch offer
+    let offerOpen = false;
+    if (mode === 'warmup' || switchOpen) {
+      queue.onMatch = (m) => {
+        note('matched during a bot duel');
+        host.dispose();
+        nav.replace('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent });
+      };
+    }
+    if (switchOpen) {
+      lobby.switchable(true);
+      lobby.onOffer = (o) => {
+        if (!switchOpen) return lobby.answerOffer(false);
+        offerOpen = true;
+        input.unlock();
+        if (host instanceof LocalHost) host.paused = true;
+        const timer = setTimeout(() => popup.cancel(), 5000);
+        popup.show({
+          title: 'A player is ready',
+          body: h('div', { class: 'col', style: 'gap:8px' }, h('div', { class: 'row', style: 'gap:10px' }, h('img', { src: `/assets/heads/h${(o.skin || 's1').slice(1)}.png`, alt: '', width: 40, height: 40 }), h('b', null, o.nick), h('span', { class: 'muted small' }, `@${o.username}`)),
+            h('span', { class: 'muted' }, 'Switch to a Sword duel against them now? This bot duel ends without counting.')),
+          actions: [
+            { label: 'Keep playing the bot', cls: 'ghost', run: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(false); } },
+            { label: 'Switch to player', cls: 'primary', key: 'Enter', run: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(true); } },
+          ],
+          cancel: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(false); },
+        });
+      };
+    }
+    lobby.state(mode === 'online' ? 'match' : mode === 'warmup' ? 'warmup' : mode === 'bot' ? 'bot' : 'training');
+
+    if (online) {
+      online.onChange = () => {
+        hud.setMe(online.me);
+        hud.setWho(online.who);
+        if (oppSkin !== online.who[online.opp]!.skin) {
+          oppSkin = online.who[online.opp]!.skin;
+          model.setSkin(oppSkin);
+        }
+        drawOverlay();
+      };
+    }
+    // Keep the rejoin note fresh so a refresh can come back (section 41).
+    const keep = setInterval(() => {
+      if (online && !ended && online.state !== 'failed') rememberMatch({ matchId: online.matchId, region: online.region, opponent: online.who[online.opp] });
+    }, 4000);
+
+    drawOverlay();
+    // Development builds let the automated duel test read the match (never in the released game).
+    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud } });
+
+    ctx.cleanup(() => {
+      unFrame();
+      clearInterval(keep);
+      removeView();
+      input.detach();
+      hud.dispose();
+      fx.dispose();
+      vm.dispose();
+      engine.dynamic.remove(model.root, model.shadow);
+      model.dispose();
+      cam.fov = baseFov;
+      cam.updateProjectionMatrix();
+      if (!handedOff) host.dispose();
+      queue.onMatch = null;
+      lobby.onOffer = null;
+      if (switchOpen) lobby.switchable(false);
+      // Warm-up keeps the queue place on the server; anything else is back in the menus.
+      if (queue.state !== 'queued') lobby.state('menu');
+    });
+  },
+  onKey(e) {
+    // Esc inside the duel is handled by the pause menu (pointer lock); never step back out of a match by accident.
+    if (e.key === 'Escape') return true;
+    return false;
+  },
+});

@@ -1,0 +1,166 @@
+/**
+ * After the match (sections 13, 20, C8): the result banner and score, the rounds, damage dealt and taken, accuracy,
+ * longest combo, critical and sprint hits, one useful tip, then a large Rematch button (R), Queue again and Main
+ * menu. An online rematch needs both players; the next fight starts within seconds of the second vote.
+ */
+import { h, btn, clear, botTag, head, kbd, fmtTime, disable, item } from '../core/dom.ts';
+import { register, nav } from '../core/ui.ts';
+import { account } from '../core/account.ts';
+import { sound } from '../core/sound.ts';
+import { queue } from '../net/queue.ts';
+import { lobby } from '../net/lobby.ts';
+import { heldMatch, holdMatch } from '../game/hosts.ts';
+import { showMenuWorld } from '../game/menu-scene.ts';
+import { engine } from '../game/engine.ts';
+import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
+import type { ResultData } from './game.ts';
+
+/** One tip from the numbers (section 13: "one useful tip"). */
+function tipFor(d: ResultData): string {
+  const s = d.stats[d.me]!, o = d.stats[1 - d.me]!;
+  const acc = s.swings ? s.hits / s.swings : 0;
+  if (s.swings >= 8 && acc < 0.4) return `You landed ${s.hits} of ${s.swings} swings. Wait until the charge bar under the crosshair is full: early swings do a fraction of the damage.`;
+  if (s.crits === 0 && s.hits >= 6) return 'No critical hits this time. Jump, and swing while falling with a full charge, for 1.5x damage.';
+  if (s.sprintHits < 2 && s.hits >= 6) return 'Sprint into your hits: a fully charged sprinting hit knocks the opponent back much further.';
+  if (o.longestCombo >= 4) return `They hit you ${o.longestCombo} times in a row once. Strafe sideways after taking a hit to break their rhythm.`;
+  if (s.damageTaken > s.damageDealt * 1.3) return 'You took more damage than you dealt. Step back while your sword charges, then step in to hit.';
+  if (d.winner === d.me) return 'Clean win. Try the next bot level, or queue for a player.';
+  return 'Keep your crosshair on their chest while you strafe: the sword reaches 3 blocks.';
+}
+
+register({
+  id: 'result', title: 'Result', layout: 'full',
+  render(ctx) {
+    const d = ctx.params['data'] as ResultData | undefined;
+    if (!d) {
+      nav.reset(account.user ? 'home' : 'login');
+      return;
+    }
+    void showMenuWorld();
+    if (engine.renderer) engine.showWorld = true;
+    const me = d.me, opp = 1 - me;
+    const won = d.winner === me;
+    const online = d.kind === 'online' ? heldMatch() : null;
+    const s = d.stats[me]!;
+    const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
+    const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `Bot duel · ${BOT_LEVELS[d.level ?? 1]!.name}`;
+
+    const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
+      h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
+      h('div', null, h('div', { class: 'sub' }, item('sword'), `Sword duel · Cloudstep · ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
+        d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
+      h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
+        h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44)),
+      d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers')) : null);
+
+    const rounds = h('div', { class: 'rounds' });
+    d.rounds.forEach((r, i) => {
+      const w = r.winner === me;
+      rounds.append(h('div', { class: `rd ${w ? 'w' : 'l'}` }, h('span', { class: 'wl' }, w ? 'W' : 'L'), h('span', null, `Round ${i + 1}`),
+        h('span', { class: 'hp' }, h('img', { src: '/assets/ui/heart.png', alt: '' }), w ? `${Math.ceil(r.hpLeft)} left` : '0'), h('span', { class: 'tm' }, fmtTime(r.secs))));
+    });
+    if (!d.rounds.length) rounds.append(h('div', { class: 'muted small' }, 'No rounds were finished.'));
+
+    const left = h('div', { class: 'card col marks', style: 'gap:10px' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk tr' }),
+      h('div', { class: 'row between' }, h('span', { class: 'h', style: 'font-size:16px' }, 'vs ', d.who[opp]!.nick), d.who[opp]!.bot ? botTag() : h('span', { class: 'tiny muted' }, `@${d.who[opp]!.username}`)),
+      h('div', { class: 'ph', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
+      rounds);
+
+    const stat = (ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: 'card stat' },
+      h('span', { class: 'itile' }, isItem ? item(ico, 'ico') : h('img', { class: 'ico', src: `/assets/ui/${ico}.png`, alt: '' })),
+      h('div', null, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v), h('div', { class: 't' }, t)));
+    const stats = h('div', { class: 'stats' },
+      stat('sword', 'Damage dealt', s.damageDealt.toFixed(1), `taken ${s.damageTaken.toFixed(1)}`, true),
+      stat('target', 'Accuracy', `${acc}%`, `${s.hits} of ${s.swings} swings`),
+      stat('fire', 'Longest combo', String(s.longestCombo), 'hits in a row'),
+      stat('bolt', 'Critical hits', String(s.crits), 'falling, 90%+ charge'),
+      stat('swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
+      stat('check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
+
+    const tip = h('div', { class: 'card row', style: 'align-items:flex-start;gap:12px' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/star.png', alt: '' })),
+      h('div', null, h('div', { class: 'h', style: 'font-size:15px;margin-bottom:2px' }, 'One tip'), h('span', { class: 'muted' }, tipFor(d))));
+
+    // Actions.
+    const remLabel = h('span', { class: 'pill rstate' });
+    const rem = h('button', { class: 'btn primary rem', type: 'button' }, h('img', { class: 'ico', src: '/assets/ui/swords.png', alt: '' }), h('span', null, 'Rematch'), remLabel, kbd('R'));
+    const drawRem = () => {
+      clear(remLabel);
+      if (d.kind !== 'online') {
+        remLabel.append(d.kind === 'warmup' ? 'Same bot' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`);
+        return;
+      }
+      if (!online || !online.connected || online.who[opp]!.connected === false || d.forfeit) {
+        remLabel.append('Not available');
+        disable(rem, d.forfeit ? 'The match ended early, so there is no rematch.' : 'Your opponent has left.');
+        return;
+      }
+      const [a, b] = [online.votes[me], online.votes[opp]];
+      if (b) remLabel.append(head(d.who[opp]!.skin, 22), `${d.who[opp]!.nick} is ready`);
+      else if (a) remLabel.append('Waiting for ', d.who[opp]!.nick);
+      else remLabel.append('Both players must agree');
+      if (a) disable(rem, 'Waiting for your opponent');
+    };
+    const doRematch = () => {
+      sound.ui('click');
+      if (d.kind === 'online') {
+        online?.rematch();
+        return;
+      }
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1 });
+    };
+    rem.addEventListener('click', doRematch);
+    drawRem();
+    if (online) {
+      online.onInfo = (m) => {
+        if (ctx.gone) return;
+        if (m.kind === 'rematch' && m.next) {
+          // Both agreed: straight into the new match (C8: next fight within seconds).
+          const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin };
+          leftForGame = true;
+          holdMatch(null);
+          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent });
+          return;
+        }
+        drawRem();
+      };
+      online.onChange = () => !ctx.gone && drawRem();
+    }
+    let leftForGame = false;
+
+    const again = btn(d.kind === 'online' || d.kind === 'warmup' ? 'Queue again' : 'Find a player', {
+      onClick: () => {
+        queue.start();
+        nav.reset('home');
+        nav.go('play');
+      },
+    });
+    if (!account.user) disable(again, 'Log in to play people online.');
+    else if (!lobby.connected) disable(again, "Can't reach the game server right now.");
+    const menu = btn('Main menu', { onClick: () => nav.reset(account.user ? 'home' : 'login') });
+
+    ctx.root.append(h('div', { class: 'rwrap' }, h('div', { class: 'res' },
+      banner, left,
+      h('div', { class: 'col', style: 'gap:12px' }, stats, tip),
+      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), again, menu))));
+
+    ctx.cleanup(() => {
+      if (!leftForGame) holdMatch(null);
+      if (d.kind === 'warmup' && queue.state === 'queued') return;
+    });
+    ctx.root.dataset['rem'] = '1';
+    (ctx.root as HTMLElement & { _rem?: () => void })._rem = doRematch;
+  },
+  onKey(e) {
+    if ((e.key === 'r' || e.key === 'R') && !(e.target instanceof HTMLInputElement)) {
+      const el = document.querySelector<HTMLElement & { _rem?: () => void }>('.screen.full[data-rem]');
+      const b = document.querySelector<HTMLButtonElement>('.btn.rem');
+      if (el?._rem && b && !b.disabled && !b.classList.contains('disabled')) el._rem();
+      return true;
+    }
+    if (e.key === 'Escape') {
+      nav.reset(account.user ? 'home' : 'login');
+      return true;
+    }
+    return false;
+  },
+});

@@ -1,0 +1,445 @@
+/**
+ * Settings (sections 10, 25, 28, 29, 40): Controls, Video, Audio, HUD, Accessibility and Account. Basic shows what
+ * most players need, Advanced shows everything; each setting has a one-line explanation and its own reset.
+ * Changes apply at once (sound plays a sample, the interface resizes live). The same panel opens inside the pause
+ * menu, without the Account tab.
+ */
+import { h, btn, clear, toggle, head, ago } from '../core/dom.ts';
+import { register, nav, popup, confirmBox, toast, errorBox, addSearch } from '../core/ui.ts';
+import { api } from '../core/api.ts';
+import { account, type User } from '../core/account.ts';
+import { settings, DEFS, ACTIONS, PRESETS, DEFAULT_KEYS, keyName, defaults, type Def, type Tab, type Action, type Settings } from '../core/settings.ts';
+import { sound } from '../core/sound.ts';
+import { lobby } from '../net/lobby.ts';
+import { field, errText, codesPanel } from './auth.ts';
+import { showMenuWorld } from '../game/menu-scene.ts';
+import { NICK_RULE, PASSWORD_RULE, SECURITY_QUESTIONS, MIN_ANSWER, checkPassword, cleanNick } from '../../../shared/src/account/rules.ts';
+
+type AnyTab = Tab | 'account';
+const TABS: { id: AnyTab; label: string }[] = [
+  { id: 'controls', label: 'Controls' }, { id: 'video', label: 'Video' }, { id: 'audio', label: 'Audio' },
+  { id: 'hud', label: 'HUD' }, { id: 'access', label: 'Accessibility' }, { id: 'account', label: 'Account' },
+];
+export const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+
+let advanced = localStorage.getItem('pvp2.advanced') === '1';
+
+/** One setting row: label, explanation, control, reset. */
+function row(d: Def): HTMLElement {
+  const s = settings.s;
+  const v = s[d.key];
+  const isDefault = JSON.stringify(v) === JSON.stringify(defaults()[d.key]);
+  let control: HTMLElement;
+  if (d.type === 'toggle') {
+    control = toggle(!!v, (on) => {
+      settings.set(d.key, on as never);
+    }, d.label);
+  } else if (d.type === 'range') {
+    const out = h('span', { class: 'val num' }, d.fmt ? d.fmt(Number(v)) : String(v));
+    const r = h('input', { type: 'range', class: 'range', min: d.min!, max: d.max!, step: d.step!, value: String(v), 'aria-label': d.label });
+    r.addEventListener('input', () => {
+      out.textContent = d.fmt ? d.fmt(Number(r.value)) : r.value;
+      settings.set(d.key, Number(r.value) as never);
+    });
+    r.addEventListener('change', () => {
+      if (d.key === 'volMaster' || d.key === 'volCombat') sound.play('hit', 'combat', { vol: 0.8 });
+      else if (d.key === 'volUi') sound.ui('click');
+      else if (d.key === 'volSteps') sound.play('step2', 'steps', { vol: 0.8 });
+    });
+    control = h('div', { class: 'rangew' }, r, out);
+  } else {
+    control = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': d.label });
+    for (const c of d.choices!) {
+      const b = h('button', { type: 'button', class: v === c.v ? 'on' : '', role: 'radio', 'aria-checked': String(v === c.v) }, c.label);
+      b.addEventListener('click', () => {
+        sound.ui('toggle');
+        if (d.key === 'preset') settings.patch(PRESETS[c.v as Settings['preset']]);
+        else settings.set(d.key, c.v as never);
+      });
+      control.append(b);
+    }
+  }
+  const reset = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${d.label.toLowerCase()} to default` }, 'Reset');
+  if (isDefault) reset.setAttribute('disabled', '');
+  reset.addEventListener('click', () => {
+    sound.ui('back');
+    settings.reset([d.key]);
+  });
+  return h('div', { class: 'srow', 'data-key': d.key },
+    h('div', { class: 'st' }, h('b', null, d.label, d.advanced ? h('span', { class: 'adv' }, 'Advanced') : null), h('span', { class: 'help' }, d.help)),
+    control, reset);
+}
+
+/** Key bindings: click a key, press the new one (Esc cancels, Backspace clears an optional key). */
+function keysBox(inGame: boolean): HTMLElement {
+  const box = h('div', { class: 'keys' });
+  const draw = () => {
+    clear(box);
+    const keys = settings.s.keys;
+    const dupes = new Set<string>();
+    const seen = new Map<string, Action>();
+    for (const a of ACTIONS) {
+      const k = keys[a.id];
+      if (!k) continue;
+      if (seen.has(k)) {
+        dupes.add(a.id);
+        dupes.add(seen.get(k)!);
+      }
+      seen.set(k, a.id);
+    }
+    for (const a of ACTIONS) {
+      const b = h('button', { class: `btn sm keybtn${dupes.has(a.id) ? ' dupe' : ''}`, type: 'button', 'aria-label': `${a.label}: ${keyName(keys[a.id])}. Click to change.` }, keyName(keys[a.id]));
+      b.addEventListener('click', () => listen(a.id, b));
+      box.append(h('div', { class: 'krow' }, h('span', null, a.label), dupes.has(a.id) ? h('span', { class: 'tiny bad' }, 'Same key twice') : null, b));
+    }
+    if (!inGame) {
+      box.append(h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:6px' },
+        btn('Reset all keys', { cls: 'ghost sm', onClick: () => { settings.set('keys', { ...DEFAULT_KEYS }); toast('Keys reset to the defaults.'); } })));
+    }
+  };
+  const listen = (a: Action, b: HTMLButtonElement) => {
+    sound.ui('click');
+    b.textContent = 'Press a key or mouse button';
+    b.classList.add('listening');
+    const done = (code: string | null) => {
+      removeEventListener('keydown', onKey, true);
+      removeEventListener('mousedown', onMouse, true);
+      if (code !== null) settings.set('keys', { ...settings.s.keys, [a]: code });
+      draw();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') return done(null);
+      if (e.code === 'Backspace' && a === 'sprint') return done('');
+      // Keys the browser keeps for itself (section 10: never rely on browser shortcuts).
+      if (['MetaLeft', 'MetaRight', 'F5', 'F11', 'F12'].includes(e.code)) {
+        toast(`${keyName(e.code)} is used by the browser. Pick another key.`, 'bad');
+        return done(null);
+      }
+      done(e.code);
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.target === b && e.button === 0) return; // the click that started listening
+      e.preventDefault();
+      e.stopPropagation();
+      done(`Mouse${e.button}`);
+    };
+    setTimeout(() => {
+      addEventListener('keydown', onKey, true);
+      addEventListener('mousedown', onMouse, true);
+    }, 0);
+  };
+  draw();
+  return box;
+}
+
+/** The settings of one tab. Also used inside the pause menu (`inGame`). */
+export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTMLElement {
+  let tab: AnyTab = start;
+  const wrap = h('div', { class: 'settings' });
+  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const body = h('div', { class: 'sbody' });
+  const advBtn = toggle(advanced, (v) => {
+    advanced = v;
+    localStorage.setItem('pvp2.advanced', v ? '1' : '0');
+    drawBody();
+  }, 'Show advanced settings');
+  const drawTabs = () => {
+    clear(tabs);
+    for (const t of TABS) {
+      if (t.id === 'account' && (o.inGame || !account.user)) continue;
+      if (o.inGame && t.id === 'controls' && start !== 'controls') continue;
+      if (o.inGame && start === 'controls' && t.id !== 'controls') continue;
+      const b = h('button', { class: `tab${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) }, t.label);
+      b.addEventListener('click', () => {
+        tab = t.id;
+        sound.ui('toggle');
+        drawTabs();
+        drawBody();
+      });
+      tabs.append(b);
+    }
+  };
+  const drawBody = () => {
+    clear(body);
+    if (tab === 'account') {
+      body.append(accountPanel());
+      return;
+    }
+    const defs = DEFS.filter((d) => d.tab === tab && (advanced || !d.advanced));
+    const hidden = DEFS.filter((d) => d.tab === tab && d.advanced && !advanced).length;
+    body.append(...defs.map(row));
+    if (hidden) body.append(h('div', { class: 'tiny dim more' }, `${hidden} more in Advanced.`));
+    if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame));
+    if (tab === 'access') body.append(colourPreview());
+  };
+  // Redraw the visible rows when a setting changes (keeps reset buttons and segments right).
+  const unsub = settings.on((_, ch) => {
+    if (!wrap.isConnected) return unsub();
+    if (ch.some((k) => k === 'keys' || k === 'preset' || k === 'quality' || k === 'colorblind' || k === 'sens' || k === 'toggleSprint')) drawBody();
+    else for (const k of ch) {
+      const old = body.querySelector(`.srow[data-key="${k}"]`);
+      const d = DEFS.find((x) => x.key === k);
+      if (old && d && !(document.activeElement instanceof HTMLInputElement && old.contains(document.activeElement))) old.replaceWith(row(d));
+    }
+  });
+  drawTabs();
+  drawBody();
+  wrap.append(h('div', { class: 'row between wrap', style: 'gap:12px' }, tabs, tab === 'account' ? null : h('label', { class: 'row small muted', style: 'gap:8px' }, 'Advanced', advBtn)), body);
+  return wrap;
+}
+
+function colourPreview(): HTMLElement {
+  return h('div', { class: 'cbprev' }, h('span', { class: 'tiny muted' }, 'Preview'),
+    h('span', { class: 'chip you' }, 'You'), h('span', { class: 'chip them' }, 'Opponent'),
+    h('span', { class: 'chip good' }, 'Won'), h('span', { class: 'chip bad' }, 'Lost'));
+}
+
+// ---------------------------------------------------------------------------------------------- account tab
+
+function accountPanel(): HTMLElement {
+  const u = account.user!;
+  const wrap = h('div', { class: 'acctp' });
+
+  // Look: the 8 skins (stage 4 adds the full customization).
+  const skins = h('div', { class: 'skins', role: 'radiogroup', 'aria-label': 'Character look' });
+  const drawSkins = () => {
+    clear(skins);
+    for (const sk of SKINS) {
+      const on = account.skin === sk;
+      const b = h('button', { class: `skin${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `Look ${sk.slice(1)}` }, head(sk, 48));
+      b.addEventListener('click', () => {
+        sound.ui('toggle');
+        settings.set('skin', sk);
+        drawSkins();
+        lobby.refresh();
+      });
+      skins.append(b);
+    }
+  };
+  drawSkins();
+
+  // Nickname.
+  const nick = field('Display name', { id: 'set-nick', value: u.nick, max: 20, rule: `${NICK_RULE}. Your username @${u.username} never changes.` });
+  const nickErr = h('div', { class: 'formerr', role: 'alert' });
+  const nickBtn = btn('Save name', {
+    cls: 'sm', onClick: async () => {
+      nickErr.textContent = '';
+      const v = cleanNick(nick.input.value);
+      if (!v) return void (nickErr.textContent = 'Type a name first.');
+      try {
+        const r = await api<{ user: User }>('POST', '/api/nickname', { nick: v });
+        account.set(r.user);
+        lobby.refresh();
+        toast('Display name saved.', 'good');
+      } catch (e) {
+        nickErr.textContent = errText(e);
+      }
+    },
+  });
+
+  // Password.
+  const oldPw = field('Current password', { id: 'set-old', type: 'password', auto: 'current-password' });
+  const newPw = field('New password', { id: 'set-new', type: 'password', auto: 'new-password', rule: PASSWORD_RULE });
+  const pwErr = h('div', { class: 'formerr', role: 'alert' });
+  const pwBtn = btn('Change password', {
+    cls: 'sm', onClick: async () => {
+      pwErr.textContent = '';
+      const bad = checkPassword(newPw.input.value, u.username);
+      if (bad) return void (pwErr.textContent = bad);
+      try {
+        await api('POST', '/api/password', { old: oldPw.input.value, new: newPw.input.value });
+        oldPw.input.value = newPw.input.value = '';
+        toast('Password changed. Other devices were logged out.', 'good');
+      } catch (e) {
+        pwErr.textContent = errText(e);
+      }
+    },
+  });
+
+  // Devices.
+  const devBox = h('div', { class: 'devs' }, h('span', { class: 'muted small' }, 'Loading devices'));
+  const loadDevices = async () => {
+    try {
+      const r = await api<{ devices: { id: string; name: string; created: number; lastSeen: number; current: boolean }[] }>('GET', '/api/devices');
+      clear(devBox);
+      for (const d of r.devices) {
+        devBox.append(h('div', { class: 'dev' }, h('div', { class: 'col', style: 'gap:0' }, h('b', null, d.name, d.current ? h('span', { class: 'pill green', style: 'margin-left:8px' }, 'This device') : null),
+          h('span', { class: 'tiny muted' }, `Last used ${ago(d.lastSeen)}`)),
+          d.current ? null : btn('Log out', { cls: 'ghost sm', onClick: async () => { await api('POST', '/api/devices/logout', { id: d.id }); await loadDevices(); } })));
+      }
+    } catch (e) {
+      clear(devBox);
+      devBox.append(errorBox(errText(e), () => void loadDevices()));
+    }
+  };
+  void loadDevices();
+  const othersBtn = btn('Log out all other devices', {
+    cls: 'sm', onClick: async () => {
+      try {
+        const r = await api<{ count: number }>('POST', '/api/devices/logout-others', {});
+        toast(r.count ? `Logged out ${r.count} other device${r.count === 1 ? '' : 's'}.` : 'No other devices were logged in.', 'good');
+        await loadDevices();
+      } catch (e) {
+        toast(errText(e), 'bad');
+      }
+    },
+  });
+
+  // Recovery codes.
+  const codesInfo = h('span', { class: 'muted small' }, 'Checking');
+  api<{ left: number }>('GET', '/api/recovery-codes/left').then((r) => (codesInfo.textContent = `${r.left} of 8 codes left.`), () => (codesInfo.textContent = ''));
+  const codesBtn = btn('Make new recovery codes', { cls: 'sm', onClick: () => askPassword('Make new recovery codes', 'Your old codes stop working.', async (pw) => {
+    const r = await api<{ recoveryCodes: string[] }>('POST', '/api/recovery-codes', { password: pw });
+    popup.show({ title: 'Your new recovery codes', body: codesPanel(r.recoveryCodes, u.username, null), actions: [{ label: 'Done', cls: 'primary' }], wide: true });
+    codesInfo.textContent = '8 of 8 codes left.';
+  }) });
+
+  // Security questions.
+  const qBtn = btn(u.hasQuestions ? 'Change security questions' : 'Set security questions', { cls: 'sm', onClick: () => questionsPopup() });
+
+  // Log out and delete.
+  const logoutBtn = btn('Log out', { cls: 'sm', onClick: async () => {
+    lobby.disconnect();
+    await account.logout();
+    nav.reset('login');
+  } });
+  const deleteBtn = btn('Delete account', { cls: 'sm danger', onClick: () => askPassword('Delete your account?', 'This removes your account, stats and history for good. It cannot be undone.', async (pw) => {
+    await api('POST', '/api/account/delete', { password: pw });
+    lobby.disconnect();
+    account.drop();
+    nav.reset('login', { msg: 'Your account was deleted.' });
+  }, 'Delete for good') });
+
+  wrap.append(
+    sect('Look', 'Your character in menus and duels. More looks come with customization.', skins),
+    sect('Display name', 'What others see. Your username stays the same.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, nick.wrap, nickErr, h('div', null, nickBtn))),
+    sect('Password', 'Changing it logs out your other devices.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, oldPw.wrap, newPw.wrap, pwErr, h('div', null, pwBtn))),
+    sect('Devices', 'Where you are logged in.', h('div', { class: 'col', style: 'gap:8px' }, devBox, h('div', null, othersBtn))),
+    sect('Getting back in', 'Recovery codes and security questions let you set a new password if you forget it.', h('div', { class: 'col', style: 'gap:10px' },
+      h('div', { class: 'row wrap', style: 'gap:10px' }, codesBtn, codesInfo),
+      h('div', { class: 'row wrap', style: 'gap:10px' }, qBtn, h('span', { class: 'muted small' }, u.hasQuestions ? 'Questions are set.' : 'Not set yet.')))),
+    sect('Account', `@${u.username}, joined ${new Date(u.created).toLocaleDateString()}.`, h('div', { class: 'row wrap', style: 'gap:10px' }, logoutBtn, deleteBtn,
+      h('a', { class: 'linkbtn small', href: '#rules', onclick: (e: Event) => { e.preventDefault(); nav.go('rules'); } }, 'Rules and privacy'))),
+  );
+  return wrap;
+}
+
+function sect(title: string, sub: string, ...content: Node[]): HTMLElement {
+  return h('section', { class: 'asect' }, h('div', { class: 'ah' }, h('h3', null, title), h('span', { class: 'tiny muted' }, sub)), ...content);
+}
+
+function askPassword(title: string, text: string, run: (pw: string) => Promise<void>, yes = 'Continue'): void {
+  const pw = field('Password', { id: 'ask-pw', type: 'password', auto: 'current-password' });
+  const err = h('div', { class: 'formerr', role: 'alert' });
+  popup.show({
+    title,
+    body: h('div', { class: 'col', style: 'gap:10px' }, h('p', { class: 'muted', style: 'margin:0' }, text), pw.wrap, err),
+    actions: [
+      { label: 'Cancel', cls: 'ghost' },
+      { label: yes, cls: yes === 'Continue' ? 'primary' : 'danger', key: 'Enter', run: async () => {
+        err.textContent = '';
+        if (!pw.input.value) {
+          err.textContent = 'Type your password.';
+          return false;
+        }
+        try {
+          await run(pw.input.value);
+          return true;
+        } catch (e) {
+          err.textContent = errText(e);
+          return false;
+        }
+      } },
+    ],
+  });
+}
+
+export function questionsForm(): { el: HTMLElement; read: () => { q: number; a: string }[] | string } {
+  const pick = (id: string, def: number) => {
+    const s = h('select', { class: 'field', id }, ...SECURITY_QUESTIONS.map((q, i) => h('option', { value: String(i) }, q)));
+    s.value = String(def);
+    return s;
+  };
+  const q1 = pick('sq1', 0), q2 = pick('sq2', 2);
+  const a1 = h('input', { class: 'field', type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: 64, 'aria-label': 'Answer 1' });
+  const a2 = h('input', { class: 'field', type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: 64, 'aria-label': 'Answer 2' });
+  const el = h('div', { class: 'col', style: 'gap:10px' },
+    h('p', { class: 'muted small', style: 'margin:0' }, 'Make the answers up. Nothing about your real life. Answers are stored scrambled and are not case-sensitive.'),
+    h('label', { class: 'fld' }, h('span', { class: 'lbl' }, 'Question 1'), q1, a1),
+    h('label', { class: 'fld' }, h('span', { class: 'lbl' }, 'Question 2'), q2, a2));
+  return {
+    el,
+    read: () => {
+      if (q1.value === q2.value) return 'Pick two different questions.';
+      if (a1.value.trim().length < MIN_ANSWER || a2.value.trim().length < MIN_ANSWER) return `Each answer needs at least ${MIN_ANSWER} characters.`;
+      return [{ q: Number(q1.value), a: a1.value }, { q: Number(q2.value), a: a2.value }];
+    },
+  };
+}
+
+function questionsPopup(): void {
+  const f = questionsForm();
+  const pw = field('Your password', { id: 'sq-pw', type: 'password', auto: 'current-password' });
+  const err = h('div', { class: 'formerr', role: 'alert' });
+  popup.show({
+    title: 'Security questions', wide: true,
+    body: h('div', { class: 'col', style: 'gap:10px' }, f.el, pw.wrap, err),
+    actions: [
+      { label: 'Cancel', cls: 'ghost' },
+      { label: 'Save questions', cls: 'primary', run: async () => {
+        err.textContent = '';
+        const qs = f.read();
+        if (typeof qs === 'string') {
+          err.textContent = qs;
+          return false;
+        }
+        try {
+          const r = await api<{ user: User }>('POST', '/api/security-questions', { password: pw.input.value, questions: qs });
+          account.set(r.user);
+          toast('Security questions saved.', 'good');
+          nav.replace('settings', { tab: 'account' });
+          return true;
+        } catch (e) {
+          err.textContent = errText(e);
+          return false;
+        }
+      } },
+    ],
+  });
+}
+
+register({
+  id: 'settings', title: 'Settings', layout: 'menu', nav: 'settings', auth: true,
+  render(ctx) {
+    void showMenuWorld();
+    const tab = (ctx.params['tab'] as AnyTab) ?? 'controls';
+    ctx.root.append(h('div', { class: 'card setcard' }, settingsPanel(tab)),
+      h('div', { class: 'tiny dim', style: 'margin-top:10px' }, 'Settings save to your account and follow you to any computer. Esc goes back.'));
+    const focusKey = ctx.params['focus'] as string | undefined;
+    if (focusKey) {
+      queueMicrotask(() => {
+        const el = ctx.root.querySelector<HTMLElement>(`.srow[data-key="${focusKey}"]`);
+        el?.scrollIntoView({ block: 'center' });
+        el?.classList.add('flash');
+      });
+    }
+  },
+});
+
+// Every setting can be found with the / search (section 25).
+addSearch(() => account.user ? [
+  ...DEFS.map((d) => ({ label: d.label, hint: `Settings · ${TABS.find((t) => t.id === d.tab)!.label}`, icon: 'gear', keywords: d.help, run: () => {
+    if (d.advanced && !advanced) {
+      advanced = true;
+      localStorage.setItem('pvp2.advanced', '1');
+    }
+    nav.go('settings', { tab: d.tab, focus: d.key });
+  } })),
+  { label: 'Key bindings', hint: 'Settings · Controls', icon: 'gear', keywords: 'keys rebind controls keyboard mouse', run: () => nav.go('settings', { tab: 'controls' }) },
+  { label: 'Change password', hint: 'Settings · Account', icon: 'lock', keywords: 'password security', run: () => nav.go('settings', { tab: 'account' }) },
+  { label: 'Display name', hint: 'Settings · Account', icon: 'head', keywords: 'nickname name', run: () => nav.go('settings', { tab: 'account' }) },
+  { label: 'Character look', hint: 'Settings · Account', icon: 'head', keywords: 'skin look character', run: () => nav.go('settings', { tab: 'account' }) },
+  { label: 'Log out', hint: 'Settings · Account', icon: 'lock', keywords: 'sign out logout', run: () => nav.go('settings', { tab: 'account' }) },
+] : []);

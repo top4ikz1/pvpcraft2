@@ -1,0 +1,162 @@
+/** Small DOM helpers. Text always goes in as text nodes, so nothing a player types can run as code (section 29). */
+
+type Child = Node | string | number | null | undefined | false;
+type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Attrs | null, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
+      else if (k === 'class') el.className = String(v);
+      else if (k === 'style') el.setAttribute('style', String(v));
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, String(v));
+    }
+  }
+  append(el, children);
+  return el;
+}
+
+export function append(el: Element, children: (Child | Child[])[]): void {
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+}
+
+export function clear(el: Element): void {
+  while (el.firstChild) el.firstChild.remove();
+}
+
+/** A 16x16 pixel UI icon (hand-drawn in tools/art/ui_icons.py). */
+export function icon(name: string, cls = ''): HTMLImageElement {
+  return h('img', { class: `ico ${cls}`.trim(), src: `/assets/ui/${name}.png`, alt: '', draggable: 'false' });
+}
+
+export function item(name: string, cls = 'px'): HTMLImageElement {
+  return h('img', { class: cls, src: `/assets/items/${name}.png`, alt: '', draggable: 'false' });
+}
+
+export function head(skin: string, size = 40): HTMLElement {
+  const n = Math.max(1, Math.min(8, Number(skin.replace(/\D/g, '')) || 1));
+  return h('span', { class: 'hd', style: `width:${size}px;height:${size}px` },
+    h('img', { src: `/assets/heads/h${n}.png`, alt: '', style: `width:${size}px;height:${size}px`, draggable: 'false' }));
+}
+
+export function botTag(): HTMLElement {
+  return h('span', { class: 'bot', title: 'Computer player' }, 'BOT');
+}
+
+export function kbd(text: string): HTMLElement {
+  return h('span', { class: 'kbd' }, text);
+}
+
+export function spinner(): HTMLElement {
+  return h('span', { class: 'spin', 'aria-hidden': 'true' });
+}
+
+export function fmtTime(s: number): string {
+  s = Math.max(0, Math.floor(s));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function ago(ms: number): string {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)} m`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
+}
+
+export function num(n: number, digits = 1): string {
+  return (Math.round(n * 10 ** digits) / 10 ** digits).toFixed(digits).replace(/\.0+$/, '');
+}
+
+/** Button with hover, pressed, disabled-with-reason and loading states (section 22). */
+export interface BtnOpts {
+  cls?: string;
+  icon?: string;
+  key?: string;
+  title?: string;
+  onClick?: (b: HTMLButtonElement) => void | Promise<unknown>;
+  type?: 'button' | 'submit';
+}
+
+export function btn(label: string | Node, o: BtnOpts = {}): HTMLButtonElement {
+  const b = h('button', { class: `btn ${o.cls ?? ''}`.trim(), type: o.type ?? 'button', title: o.title ?? null },
+    o.icon ? icon(o.icon, 's') : null, typeof label === 'string' ? h('span', null, label) : label, o.key ? kbd(o.key) : null);
+  if (o.onClick) b.addEventListener('click', () => void runBusy(b, () => o.onClick!(b)));
+  return b;
+}
+
+/** Disable a button with a reason shown on hover and to screen readers. */
+export function disable(b: HTMLButtonElement, reason: string | null): void {
+  b.disabled = !!reason;
+  b.title = reason ?? '';
+  if (reason) b.setAttribute('aria-description', reason);
+  else b.removeAttribute('aria-description');
+}
+
+/** Run an action with the button in its loading state; a second click while it runs does nothing (no double submit). */
+export async function runBusy(b: HTMLButtonElement, fn: () => void | Promise<unknown>): Promise<void> {
+  if (b.dataset['busy'] === '1') return;
+  const r = fn();
+  if (!(r instanceof Promise)) return;
+  b.dataset['busy'] = '1';
+  const wasDisabled = b.disabled;
+  b.disabled = true;
+  const sp = spinner();
+  b.prepend(sp);
+  b.classList.add('loading');
+  try {
+    await r;
+  } catch {
+    /* the caller shows its own error */
+  } finally {
+    sp.remove();
+    b.classList.remove('loading');
+    b.disabled = wasDisabled;
+    delete b.dataset['busy'];
+  }
+}
+
+export function toggle(on: boolean, onChange: (v: boolean) => void, label: string): HTMLButtonElement {
+  const t = h('button', { class: `toggle${on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label });
+  t.addEventListener('click', () => {
+    on = !on;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-checked', String(on));
+    onChange(on);
+  });
+  return t;
+}
+
+export function copyText(text: string): Promise<boolean> {
+  return navigator.clipboard?.writeText(text).then(() => true, () => fallbackCopy(text)) ?? Promise.resolve(fallbackCopy(text));
+}
+
+function fallbackCopy(text: string): boolean {
+  const ta = h('textarea', { style: 'position:fixed;left:-9999px' });
+  ta.value = text;
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
+}
+
+export function download(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
