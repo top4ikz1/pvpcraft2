@@ -20,10 +20,8 @@ Things that are not done, not checked, or only estimated. Updated every stage.
 - A held spear uses the normal holding pose for now; Minecraft 1.21.11 has its own spear pose whose exact numbers were
   not found. The charge pose is built in stage 3.
 - First-person items are deliberately smaller and thinner than Minecraft's (your request).
-- Rankings title thresholds are scaled to 6 kits (conflict C15), waiting for your call.
-- The game icon is not chosen yet. Option D is in the mockups until you pick A to G.
 - The mockup numbers are made-up sample data, not real players or games: levels, coins, quests, ping, waiting
   counts, rewards, and recent duels.
 - Crystal Lite appears in the mockups only as a casual kit tile and an icon. Its rules are open questions for stage 3:
   self-damage, block breaking, and the warning and cooldown times.
-- The mod menu tool list in docs/SPEC_ADDITIONS.md is a proposal waiting for your yes or no. It is built in stage 5.
+- The mod menu tools in docs/SPEC_ADDITIONS.md are approved but not built yet. They are built in stage 5.

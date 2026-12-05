@@ -9,4 +9,4 @@ Not affiliated with Mojang or Microsoft.
 - `docs/stage1/` holds the stage 1 design, the bug study the spec asks for, and the screen mockups.
 - `tools/` holds the scripts that draw the mockup art (Python with Pillow and NumPy).
 
-No game code yet: stage 1 is design only and waits for the owner's approval.
+No game code yet: stage 1 (design only) was approved on 2026-12-04, and stage 2 is next.

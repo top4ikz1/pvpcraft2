@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04: stage 1 approved
+
+You replied "approved" to the stage 1 checklist. That keeps game icon D, the title points scaled to 6 kits (C15) and
+the proposed mod menu tools. Recorded in PROGRESS.md, DESIGN.md, SPEC_ADDITIONS.md and KNOWN_PROBLEMS.md. Stage 2
+starts with the questions the spec asks before coding.
+
 ## 2026-12-04: more detailed UI, game icon, spec additions
 
 Your notes: "the ui looks overall WAY too simple and undetailed", "i want a good icon for the game", "is there anymore

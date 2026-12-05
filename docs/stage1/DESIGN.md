@@ -24,6 +24,7 @@ logo.
 | Wind charges | Off-hand, right-click | See conflict C2. |
 | Menu look | Sleek PvP client | Glassy dark panels over the 3D world, one blue accent, readable fonts, coloured tier badges (the mockups). |
 | How to work | "Follow the prompt and do nothing else unless I ask" | Only what the spec asks, stage by stage; defaults are confirmed at the stage where they matter. |
+| Stage 1 checklist | "approved" (2026-12-04) | The mockups and design are the base for stage 2. Game icon D (3D crest), the C15 title points scaled to 6 kits, and the mod menu tools in docs/SPEC_ADDITIONS.md are accepted as proposed. |
 
 ## 3. Conflicts in the spec and how I resolved them
 
@@ -46,7 +47,7 @@ overrule any of them.
 | C12 | The owner mod menu works "in every mode", including against real players. | As section 42 says: the match becomes unrated, everyone sees an owner badge, and no rating, leaderboard or quest progress changes. |
 | C13 | Team Fight is ranked, but with about 5 players a 3v3 usually needs bots, and bot matches never change tiers (section 19). | Team Fight only changes tiers when every slot is a human. The queue screen says so before the match starts. |
 | C14 | Section 36: seasons last about a week; section 39: themed seasons with rewards. | Weekly seasons (points and the weekly race reset); the theme and its reward set change every 4 weeks. Proposed for stage 8. |
-| C15 | You asked for rankings "exactly like MCTiers". MCTiers' titles assume 8 modes (Combat Grandmaster at 400 of 480 points); we have 6 kits (360 points at most), so Grandmaster could never be reached. | Same points per tier as MCTiers (HT1 60 … LT5 1). Title thresholds scaled to 6 kits: Novice 10, Cadet 15, Specialist 40, Ace 75, Master 190, Grandmaster 300. Your call: keep these, or use MCTiers' numbers unchanged. |
+| C15 | You asked for rankings "exactly like MCTiers". MCTiers' titles assume 8 modes (Combat Grandmaster at 400 of 480 points); we have 6 kits (360 points at most), so Grandmaster could never be reached. | Same points per tier as MCTiers (HT1 60 … LT5 1). Title thresholds scaled to 6 kits: Novice 10, Cadet 15, Specialist 40, Ace 75, Master 190, Grandmaster 300. Approved with stage 1 (2026-12-04). |
 
 ## 4. How it is built
 

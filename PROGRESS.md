@@ -2,7 +2,7 @@
 
 | Stage | What | State |
 |---|---|---|
-| 1 | Study the original; short design, bug list, screen mockups | Done 2026-12-04, waiting for your approval |
+| 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
 | 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Not started |
 | 3 | Combat accuracy pass, all kits, balance report | Not started |
 | 4 | Full customization, effect packs, UI animation | Not started |

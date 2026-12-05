@@ -13,7 +13,7 @@ Nothing else in SPEC.md was removed.
 |---|---|---|
 | Crystal Lite (casual only) | 3: combat accuracy, all kits, balance report | Built with the other kits. All its numbers go in the config file, and bot tests check them. You see the numbers before they change. It has no tier, because it is casual only. Until then it shows in the stage 1 mockups as a casual kit. |
 | Simple versions of other hard modes | Proposed in stage 3, built only after your yes | New kits are built in stage 3. Anything that needs a new mode is built in stage 6 or 7. |
-| Mod menu tools | 5: owner panel and mod menu | The list below is the proposal. Say yes or no to each group now or at stage 5. |
+| Mod menu tools | 5: owner panel and mod menu | The list below was approved with stage 1 (2026-12-04). It is built in stage 5. |
 
 ## Conflict check
 
