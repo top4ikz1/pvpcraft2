@@ -330,7 +330,7 @@ img.ico.l { width: 48px; height: 48px; }
 .nav { gap: var(--s2); }
 .nav.on { color: #fff; }
 .brand img { width: 36px; height: 36px; border-radius: 8px; }
-.brand .wordmark { display: block; flex: none; height: 32px; width: auto; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); }
+.brand .wordmark { display: block; flex: none; height: 25px; width: auto; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); }
 @media (max-width: 1100px) {
   .me, .fan { display: none; }
   .nav img.ico { margin: 0; width: 28px; height: 28px; }

@@ -81,7 +81,7 @@ select.field { appearance: auto; }
 .authwrap { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px 16px; }
 .authbrand { display: flex; align-items: center; gap: 16px; }
 .authbrand img { border-radius: 18px; filter: drop-shadow(0 10px 24px rgba(0,0,0,0.5)); }
-.authbrand .wordmark { display: block; height: 64px; width: auto; margin-bottom: 8px; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
+.authbrand .wordmark { display: block; height: 66px; width: auto; margin-bottom: 6px; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.5)); }
 .authcard { width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 .authcard.wide { width: min(620px, 100%); }
 .offline { width: min(440px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }

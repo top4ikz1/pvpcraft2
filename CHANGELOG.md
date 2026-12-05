@@ -1,16 +1,18 @@
 # Changelog
 
-## 2026-12-05: game name wordmark
+## 2026-12-05: new logo (option C, Crest)
 
-Your note: "the font of the name of the game and the 2 right next to it seems too plain".
+Your notes: "the font of the name of the game and the 2 right next to it seems too plain", then "it looks too bad"
+about the first pixel-letter try.
 
-- The name is no longer plain text with a small blue "2" tag. It is now drawn on a pixel grid (client/src/core/logo.ts):
-  - Stone-white block letters with a blue block edge, a dark outline and a light grain.
-  - A taller gold "2" in the colours of the crest icon.
-- It is original art, not a font and not any Minecraft logo. It is one SVG, so it stays sharp at every size and zoom.
-- It shows on the log in, sign up, forgot password and rules screens (4 px per grid cell) and in the side bar (2 px).
-- Checked with screenshots at 1366x768, 1280x720 and 150% zoom (tests/screens/visit.mjs, tests/screens/logo.mjs):
-  nothing is clipped and there are no console errors.
+- Three options were drawn: A Stone blocks, B Arena, C Crest (docs/stage2/logo/options.png, made by
+  docs/stage2/logo/render.mjs). You picked C.
+- **The logo now:**
+  - "PVPCRAFT" in wide silver capitals with a dark outline and a blue edge.
+  - The "2" sits inside a gold shield shaped like the game icon's frame.
+  - It is drawn in code as one SVG (client/src/core/logo.ts), so it stays sharp at any size and zoom.
+- It shows on the log in, sign up, forgot password and rules screens, and in the side bar.
+- Checked with screenshots at 1366x768, 1280x720 and 150% zoom: nothing is clipped and there are no console errors.
 
 ## 2026-12-04: stage 1 approved
 

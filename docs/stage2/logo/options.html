@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PvPCraft 2 logo options</title>
+<style>
+  @font-face { font-family: 'Chakra Petch'; font-weight: 700; src: url('/assets/fonts/chakra-700.woff2') format('woff2'); }
+  @font-face { font-family: 'Chakra Petch'; font-weight: 600; src: url('/assets/fonts/chakra-600.woff2') format('woff2'); }
+  @font-face { font-family: 'Inter'; font-weight: 100 900; src: url('/assets/fonts/inter-var.woff2') format('woff2'); }
+  html, body { margin: 0; background: #0a0d14; color: #e8eefc; font: 14px Inter, sans-serif; }
+  .page { width: 1240px; padding: 28px; display: flex; flex-direction: column; gap: 22px; }
+  h1 { font: 700 26px 'Chakra Petch'; margin: 0; }
+  .opt { display: grid; grid-template-columns: 820px 1fr; gap: 18px; align-items: stretch; }
+  .name { grid-column: 1 / -1; font: 700 18px 'Chakra Petch'; margin-bottom: -8px; }
+  .name span { color: #9fb0d0; font: 400 14px Inter; margin-left: 8px; }
+  .login { position: relative; height: 210px; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+    background: linear-gradient(rgba(14,18,30,0.55), rgba(14,18,30,0.55)), url('/assets/map-cloudstep.jpg') center 40% / cover; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand > img { width: 88px; height: 88px; border-radius: 18px; filter: drop-shadow(0 10px 24px rgba(0,0,0,0.5)); }
+  .tag { color: #a9b6d3; font: 400 15px Inter; margin-top: 8px; }
+  .side { height: 210px; border-radius: 10px; background: rgba(8,11,18,0.95); border: 1px solid #1d2638; padding: 16px 12px; box-sizing: border-box; width: 212px; }
+  .side .brand { gap: 8px; padding: 2px 8px 16px; }
+  .side .brand > img { width: 36px; height: 36px; border-radius: 8px; filter: none; }
+  .side .nav { height: 40px; display: flex; align-items: center; padding: 0 12px; color: #a9b6d3; font: 600 15px 'Chakra Petch'; }
+  .logo { display: block; }
+</style>
+</head>
+<body>
+<div class="page" id="page">
+  <h1>PvPCraft 2: logo options (left: log in screen, right: side bar)</h1>
+</div>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, ns = NS) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+
+// ------------------------------------------------------------------ A: stone blocks (canvas, our own stone texture)
+const GA = {
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  V: ['#...#', '#...#', '#...#', '#...#', '.#.#.', '.#.#.', '..#..'],
+  C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+};
+function stoneTile(atlas, idx) {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const g = c.getContext('2d'); g.drawImage(atlas, (idx % 8) * 16, Math.floor(idx / 8) * 16, 16, 16, 0, 0, 16, 16);
+  return c;
+}
+function optA(atlas, cell, scale = 1) {
+  // Each grid cell is one stone block (16 texture pixels); the word is drawn big and shown at `cell` CSS px.
+  const T = 16, depth = 10, pad = 4;
+  const cells = []; let x = 0;
+  const word = [...'PVPCRAFT'].map((c) => [c, 'stone']); word.push(['2', 'gold']);
+  for (const [c, kind] of word) {
+    if (c === '2') x += 1;
+    GA[c].forEach((row, r) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') cells.push({ x: x + i, y: r, kind }); });
+    x += 6;
+  }
+  const W = (x - 1) * T + pad * 2, H = 7 * T + depth + pad * 2;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  const stone = stoneTile(atlas, 3);
+  const goldTile = (() => { // our stone tile tinted gold for the 2
+    const c = document.createElement('canvas'); c.width = c.height = 16; const t = c.getContext('2d');
+    t.drawImage(stone, 0, 0); t.globalCompositeOperation = 'multiply'; t.fillStyle = '#ffcf3a'; t.fillRect(0, 0, 16, 16); t.globalCompositeOperation = 'lighter'; t.fillStyle = 'rgba(90,60,0,0.9)'; t.fillRect(0, 0, 16, 16);
+    t.globalCompositeOperation = 'destination-in'; t.drawImage(stone, 0, 0); return c; })();
+  const px = (c) => pad + c.x * T, py = (c) => pad + c.y * T;
+  // outline
+  g.fillStyle = '#07090f';
+  for (const c of cells) g.fillRect(px(c) - 3, py(c) - 3, T + 6, T + depth + 6);
+  // extrusion (the underside of the blocks)
+  for (const c of cells) for (let d = depth; d >= 1; d--) {
+    g.drawImage(c.kind === 'gold' ? goldTile : stone, px(c), py(c) + d);
+    g.fillStyle = c.kind === 'gold' ? `rgba(90,40,0,${0.55 + d * 0.03})` : `rgba(8,14,40,${0.55 + d * 0.03})`;
+    g.fillRect(px(c), py(c) + d, T, T);
+  }
+  // front faces: every block lit from the top left, like a block in the world
+  const has = new Set(cells.map((c) => `${c.x},${c.y}`));
+  for (const c of cells) {
+    g.drawImage(c.kind === 'gold' ? goldTile : stone, px(c), py(c));
+    g.fillStyle = c.kind === 'gold' ? 'rgba(255,214,80,0.18)' : 'rgba(225,232,250,0.22)'; g.fillRect(px(c), py(c), T, T);
+    // one solid letter, not a grid of tiles: light only on the letter's outer top and left edges, shade on the
+    // bottom and right ones
+    if (!has.has(`${c.x},${c.y - 1}`)) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(px(c), py(c), T, 3); }
+    if (!has.has(`${c.x - 1},${c.y}`)) { g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(px(c), py(c), 3, T); }
+    if (!has.has(`${c.x},${c.y + 1}`)) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(px(c), py(c) + T - 3, T, 3); }
+    if (!has.has(`${c.x + 1},${c.y}`)) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(px(c) + T - 3, py(c), 3, T); }
+  }
+  cv.className = 'logo';
+  cv.style.width = `${(W / T) * cell}px`; cv.style.height = `${(H / T) * cell}px`;
+  cv.style.filter = 'drop-shadow(0 6px 12px rgba(0,0,0,0.5))';
+  return cv;
+}
+
+// ------------------------------------------------------------------ B and C: built on the game's own heading font
+function gradient(defs, id, stops) {
+  const lg = el('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+  for (const [o, c] of stops) lg.append(el('stop', { offset: o, 'stop-color': c }));
+  defs.append(lg);
+}
+let uid = 0;
+/** Arena: skewed capitals with a chrome face, a blue extruded edge and a big gold 2 laid over the end. */
+function optB(height) {
+  const id = `b${uid++}`;
+  const svg = el('svg', { class: 'logo' });
+  const defs = el('defs'); svg.append(defs);
+  gradient(defs, `${id}c`, [[0, '#ffffff'], [0.44, '#e9f0ff'], [0.5, '#a9c2f5'], [0.78, '#cfdcfb'], [1, '#f2f6ff']]);
+  gradient(defs, `${id}g`, [[0, '#fff6c8'], [0.44, '#ffd84a'], [0.5, '#f0960f'], [0.8, '#ffbf2e'], [1, '#ffe27a']]);
+  const word = el('text', { id: `${id}w`, x: 0, y: 100, 'font-family': 'Chakra Petch', 'font-weight': 700, 'font-size': 112, 'letter-spacing': -3 }); word.textContent = 'PVPCRAFT';
+  const two = el('text', { id: `${id}t`, x: 0, y: 116, 'font-family': 'Chakra Petch', 'font-weight': 700, 'font-size': 168 }); two.textContent = '2';
+  defs.append(word, two);
+  const g = el('g', { transform: 'skewX(-9)' }); svg.append(g);
+  const layer = (ref, dx, depth, ink, side, face) => {
+    for (let i = depth + 3; i >= 0; i--) g.append(el('use', { href: `#${ref}`, x: dx, y: i, fill: ink, stroke: ink, 'stroke-width': 13, 'stroke-linejoin': 'round' }));
+    for (let i = depth; i >= 1; i--) g.append(el('use', { href: `#${ref}`, x: dx, y: i, fill: side[i > depth / 2 ? 1 : 0] }));
+    g.append(el('use', { href: `#${ref}`, x: dx, y: 0, fill: face }));
+    g.append(el('use', { href: `#${ref}`, x: dx, y: 0, fill: 'none', stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 1.6 }));
+  };
+  return { svg, id, layer, word, two, height };
+}
+async function finishB(o) {
+  // Measure the word with the font loaded, then lay out the 2 just over its end.
+  const probe = el('svg', { width: 2000, height: 300, style: 'position:absolute;left:-9999px' });
+  const t = o.word.cloneNode(true); t.removeAttribute('id'); probe.append(t); document.body.append(probe);
+  const wlen = t.getComputedTextLength(); probe.remove();
+  o.layer(`${o.id}w`, 0, 9, '#060a16', ['#3561d6', '#1d3a92'], `url(#${o.id}c)`);
+  o.layer(`${o.id}t`, wlen + 10, 9, '#0d0700', ['#c76c0a', '#8a4706'], `url(#${o.id}g)`);
+  document.body.append(o.svg);
+  const bb = o.svg.getBBox(); o.svg.remove();
+  const pad = 4;
+  o.svg.setAttribute('viewBox', `${bb.x - pad} ${bb.y - pad} ${bb.width + pad * 2} ${bb.height + pad * 2}`);
+  o.svg.setAttribute('height', o.height);
+  o.svg.setAttribute('width', (o.height * (bb.width + pad * 2)) / (bb.height + pad * 2));
+  o.svg.style.filter = 'drop-shadow(0 6px 12px rgba(0,0,0,0.5))';
+  return o.svg;
+}
+/** Crest: wide-spaced silver capitals and the 2 inside a gold shield like the game icon's frame. */
+async function optC(height) {
+  const id = `c${uid++}`;
+  const svg = el('svg', { class: 'logo' });
+  const defs = el('defs'); svg.append(defs);
+  gradient(defs, `${id}s`, [[0, '#ffffff'], [0.55, '#dfe7f7'], [1, '#9fb2d8']]);
+  gradient(defs, `${id}g`, [[0, '#ffe680'], [0.5, '#ffc22e'], [1, '#d77a0b']]);
+  gradient(defs, `${id}b`, [[0, '#3f74e8'], [1, '#1b3e9e']]);
+  const word = el('text', { id: `${id}w`, x: 0, y: 100, 'font-family': 'Chakra Petch', 'font-weight': 700, 'font-size': 100, 'letter-spacing': 9 }); word.textContent = 'PVPCRAFT';
+  defs.append(word);
+  const probe = el('svg', { width: 2000, height: 300, style: 'position:absolute;left:-9999px' });
+  const t = word.cloneNode(true); t.removeAttribute('id'); probe.append(t); document.body.append(probe);
+  const wlen = t.getComputedTextLength(); probe.remove();
+  const g = el('g'); svg.append(g);
+  for (let i = 7; i >= 0; i--) g.append(el('use', { href: `#${id}w`, y: i, fill: '#05080f', stroke: '#05080f', 'stroke-width': 9, 'stroke-linejoin': 'round' }));
+  for (let i = 5; i >= 1; i--) g.append(el('use', { href: `#${id}w`, y: i, fill: i > 2 ? '#2a3f7a' : '#4a62a6' }));
+  g.append(el('use', { href: `#${id}w`, fill: `url(#${id}s)` }));
+  // Shield: flat top with cut corners, straight sides, a point at the bottom (the icon's frame shape).
+  const sx = wlen + 20, sw = 92, top = 6, mid = 82, bot = 124;
+  const shield = (ins) => `M${sx + 14 + ins},${top + ins} H${sx + sw - 14 - ins} L${sx + sw - ins},${top + 14 + ins} V${mid - ins * 0.4} L${sx + sw / 2},${bot - ins * 1.4} L${sx + ins},${mid - ins * 0.4} V${top + 14 + ins} Z`;
+  g.append(el('path', { d: shield(-5), fill: '#05080f' }));
+  g.append(el('path', { d: shield(0), fill: `url(#${id}g)` }));
+  g.append(el('path', { d: shield(9), fill: `url(#${id}b)` }));
+  g.append(el('path', { d: shield(9), fill: 'none', stroke: 'rgba(255,255,255,0.25)', 'stroke-width': 2 }));
+  const two = el('text', { x: sx + sw / 2, y: 92, 'text-anchor': 'middle', 'font-family': 'Chakra Petch', 'font-weight': 700, 'font-size': 76, fill: '#ffffff', stroke: '#0b1a44', 'stroke-width': 6, 'paint-order': 'stroke', 'stroke-linejoin': 'round' });
+  two.textContent = '2'; g.append(two);
+  document.body.append(svg);
+  const bb = svg.getBBox(); svg.remove();
+  const pad = 4;
+  svg.setAttribute('viewBox', `${bb.x - pad} ${bb.y - pad} ${bb.width + pad * 2} ${bb.height + pad * 2}`);
+  svg.setAttribute('height', height);
+  svg.setAttribute('width', (height * (bb.width + pad * 2)) / (bb.height + pad * 2));
+  svg.style.filter = 'drop-shadow(0 6px 12px rgba(0,0,0,0.5))';
+  return svg;
+}
+
+// ------------------------------------------------------------------ the page
+function row(letter, name, note, big, small) {
+  const o = document.createElement('div'); o.className = 'opt'; o.id = `opt-${letter}`;
+  o.innerHTML = `<div class="name">${letter}. ${name}<span>${note}</span></div>
+    <div class="login"><div class="brand"><img src="/assets/icon-192.png" alt=""><div class="bw"></div></div></div>
+    <div class="side"><div class="brand"><img src="/assets/icon-192.png" alt=""><div class="sw"></div></div>
+      <div class="nav">Play</div><div class="nav">Profile</div></div>`;
+  o.querySelector('.bw').append(big, Object.assign(document.createElement('div'), { className: 'tag', textContent: 'Minecraft-style PvP duels in your browser' }));
+  o.querySelector('.sw').append(small);
+  document.getElementById('page').append(o);
+}
+(async () => {
+  await document.fonts.load('700 40px "Chakra Petch"');
+  await document.fonts.ready;
+  const atlas = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = '/assets/atlas.png'; });
+  row('A', 'Stone blocks', 'Block letters cut from the game\'s own stone texture, with a gold 2', optA(atlas, 8), optA(atlas, 2));
+  row('B', 'Arena', 'Slanted chrome capitals with a blue edge and a big gold 2', await finishB(optB(84)), await finishB(optB(32)));
+  row('C', 'Crest', 'Wide silver capitals, the 2 inside a gold shield like the game icon', await optC(66), await optC(25));
+  document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>
