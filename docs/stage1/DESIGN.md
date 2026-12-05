@@ -48,6 +48,7 @@ overrule any of them.
 | C13 | Team Fight is ranked, but with about 5 players a 3v3 usually needs bots, and bot matches never change tiers (section 19). | Team Fight only changes tiers when every slot is a human. The queue screen says so before the match starts. |
 | C14 | Section 36: seasons last about a week; section 39: themed seasons with rewards. | Weekly seasons (points and the weekly race reset); the theme and its reward set change every 4 weeks. Proposed for stage 8. |
 | C15 | You asked for rankings "exactly like MCTiers". MCTiers' titles assume 8 modes (Combat Grandmaster at 400 of 480 points); we have 6 kits (360 points at most), so Grandmaster could never be reached. | Same points per tier as MCTiers (HT1 60 … LT5 1). Title thresholds scaled to 6 kits: Novice 10, Cadet 15, Specialist 40, Ace 75, Master 190, Grandmaster 300. Approved with stage 1 (2026-12-04). |
+| C16 | Section 29 lets players change their username; section 40 says usernames are fixed and only the display nickname changes. | Your answer (2026-12-04): usernames are fixed; the display nickname can change. The username always shows on the profile and in reports. |
 
 ## 4. How it is built
 
