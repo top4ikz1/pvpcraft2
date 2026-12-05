@@ -23,6 +23,8 @@ export interface View {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   el: HTMLElement;
+  /** Draw above the page (inside cards and panels) instead of in the world canvas behind it. */
+  over?: boolean;
 }
 
 class Engine {
@@ -31,6 +33,10 @@ class Engine {
   readonly camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 400);
   private hooks = new Set<Hook>();
   private views = new Set<View>();
+  /** A see-through canvas above the page for character previews that sit inside cards; made on first use. */
+  private over: THREE.WebGLRenderer | null = null;
+  private overFailed = false;
+  private overDrawn = false;
   /** When false the world is not drawn (a plain screen over the page background). */
   showWorld = true;
   private last = 0;
@@ -115,6 +121,10 @@ class Engine {
     r.setSize(innerWidth, innerHeight, false);
     r.domElement.style.width = '100%';
     r.domElement.style.height = '100%';
+    if (this.over) {
+      this.over.setPixelRatio(Math.max(0.35, ratio));
+      this.over.setSize(innerWidth, innerHeight, false);
+    }
     this.camera.aspect = innerWidth / Math.max(1, innerHeight);
     this.camera.updateProjectionMatrix();
   }
@@ -147,7 +157,8 @@ class Engine {
       r.setScissorTest(false);
       if (this.showWorld) r.render(this.scene, this.camera);
       else r.clear();
-      this.renderViews(r);
+      this.renderViews(r, false);
+      this.renderOver();
       this.measure(dt);
     };
     requestAnimationFrame(loop);
@@ -158,11 +169,52 @@ class Engine {
     return () => this.views.delete(v);
   }
 
-  private renderViews(r: THREE.WebGLRenderer): void {
+  private overlay(): THREE.WebGLRenderer | null {
+    if (this.over || this.overFailed) return this.over;
+    try {
+      const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance', stencil: false });
+      r.outputColorSpace = THREE.SRGBColorSpace;
+      r.setClearColor(0x000000, 0);
+      r.domElement.className = 'gfx-over';
+      r.domElement.setAttribute('aria-hidden', 'true');
+      document.body.append(r.domElement);
+      this.over = r;
+      this.resize();
+    } catch {
+      this.overFailed = true; // then these views draw in the world canvas like the rest
+    }
+    return this.over;
+  }
+
+  /** Character previews above the page: cleared every frame, hidden when there is nothing to draw. */
+  private renderOver(): void {
+    let any = false;
+    for (const v of this.views) if (v.over) any = true;
+    if (!any) {
+      if (this.over && this.overDrawn) {
+        this.over.clear();
+        this.over.domElement.style.display = 'none';
+        this.overDrawn = false;
+      }
+      return;
+    }
+    const o = this.overlay();
+    if (!o) return;
+    o.domElement.style.display = '';
+    o.setScissorTest(false);
+    o.clear();
+    this.renderViews(o, true);
+    this.overDrawn = true;
+  }
+
+  private renderViews(r: THREE.WebGLRenderer, over: boolean): void {
     if (!this.views.size) return;
     const H = innerHeight;
+    // Views asking to be drawn above the page go to the overlay, unless it could not be made.
+    const wantOver = (v: View) => !!v.over && !this.overFailed;
     r.autoClear = false;
     for (const v of this.views) {
+      if (wantOver(v) !== over) continue;
       if (!v.el.isConnected) continue;
       const b = v.el.getBoundingClientRect();
       if (b.width < 2 || b.height < 2 || b.bottom < 0 || b.top > H) continue;

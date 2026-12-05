@@ -418,7 +418,7 @@ export function openSearch(): void {
     clear(list);
     if (!items.length) list.append(h('div', { class: 'empty muted' }, 'Nothing found. Try "duel", "sound" or "keys".'));
     items.forEach((it, i) => {
-      const row = h('button', { class: `res${i === sel ? ' on' : ''}`, type: 'button', role: 'option' }, icon(it.icon, 's'), h('b', null, it.label), h('span', { class: 'dim small' }, it.hint));
+      const row = h('button', { class: `sres${i === sel ? ' on' : ''}`, type: 'button', role: 'option' }, icon(it.icon, 's'), h('b', null, it.label), h('span', { class: 'dim small' }, it.hint));
       row.addEventListener('click', () => run(it));
       list.append(row);
     });

@@ -6,6 +6,8 @@ html, body { overflow: hidden; }
 #app { position: relative; z-index: 1; height: 100%; }
 body:not([data-layout="full"]) #app { zoom: var(--gui, 1); }
 canvas.gfx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+/* Character previews above the page (inside cards) but under popups (z 60+), search and toasts. */
+canvas.gfx-over { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; display: block; pointer-events: none; }
 body.no-gl { background: var(--bg) url(/assets/map-cloudstep.jpg) center / cover; }
 body[data-layout="menu"] #app::before, body[data-layout="auth"] #app::before {
   content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
@@ -70,9 +72,10 @@ select.field { appearance: auto; }
 .searchbox { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); z-index: 70; width: min(560px, calc(100% - 32px)); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .searchbox .field { border: 0; background: transparent; box-shadow: none; height: 40px; font-size: 16px; }
 .results { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
-.res { display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 5px; border: 0; background: transparent; text-align: left; cursor: pointer; }
-.res .dim { text-align: right; }
-.res.on, .res:hover { background: rgba(76,141,255,0.16); }
+/* Search rows (named apart from the result screen's .res layout). */
+.sres { display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 5px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sres .dim { text-align: right; }
+.sres.on, .sres:hover { background: rgba(76,141,255,0.16); }
 .crash-scrim { z-index: 90; }
 .crash { width: min(640px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 22px; }
 .crash .report { max-height: 34vh; overflow: auto; margin: 0; padding: 10px; border-radius: 6px; background: rgba(0,0,0,0.4); font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; color: var(--text-2); }

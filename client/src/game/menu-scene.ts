@@ -111,7 +111,8 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     });
     model.bodyYaw = yaw;
   });
-  const removeView = engine.addView({ scene, camera, el });
+  // Drawn above the page so it shows inside cards (setup, profile), not hidden behind their panels.
+  const removeView = engine.addView({ scene, camera, el, over: true });
   return {
     setSkin: (s) => model.setSkin(s),
     swing: () => (swingT = 0),
