@@ -335,6 +335,17 @@ export class Duel {
     this.events.push({ t: 'end', winner: this.winner, score: [...this.score] });
   }
 
+  /** Mirror the server: copy a snapshot in and remember the poses (clients and test bots use this). */
+  applySnapshot(s: { tick: number; phase: Phase; phaseTicks: number; round: number; score: [number, number]; players: PlayerState[] }): void {
+    this.tick = s.tick;
+    this.phase = s.phase;
+    this.phaseTicks = s.phaseTicks;
+    this.round = s.round;
+    this.score = [s.score[0], s.score[1]];
+    for (let i = 0; i < 2; i++) if (s.players[i]) Object.assign(this.players[i]!, s.players[i]);
+    this.record();
+  }
+
   drain(): DuelEvent[] {
     const e = this.events;
     this.events = [];

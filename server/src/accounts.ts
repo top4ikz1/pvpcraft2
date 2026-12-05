@@ -1,0 +1,583 @@
+/**
+ * Accounts Durable Object (SQLite): users, password hashes, sessions, recovery codes, security questions, settings,
+ * match history (spec sections 29, 40, 43). One instance holds everything; password hashing runs here because a
+ * Durable Object may use 30 s of CPU per request while a plain Worker gets 10 ms on the free plan.
+ */
+import { DurableObject } from 'cloudflare:workers';
+import {
+  checkPassword, checkUsername, cleanNick, MIN_ANSWER, RECOVERY_CODE_COUNT, SECURITY_QUESTIONS,
+} from '../../shared/src/account/rules.ts';
+import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, sameString, sha256 } from './crypto.ts';
+import type { Env } from './env.ts';
+
+export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
+
+export interface PublicUser {
+  id: number;
+  username: string;
+  nick: string;
+  created: number;
+  owner: boolean;
+  hasQuestions: boolean;
+  stats: UserStats;
+}
+
+export interface UserStats {
+  played: number;
+  wins: number;
+  losses: number;
+  botPlayed: number;
+  botWins: number;
+  streak: number;
+  bestStreak: number;
+  damageDealt: number;
+  damageTaken: number;
+  hits: number;
+  swings: number;
+  crits: number;
+  longestCombo: number;
+}
+
+export interface HistoryRow {
+  id: string;
+  ended: number;
+  kit: string;
+  map: string;
+  opponent: string;
+  bot: boolean;
+  won: boolean;
+  score: [number, number];
+  forfeit: boolean;
+  dealt: number;
+  taken: number;
+  accuracy: number;
+  longestCombo: number;
+  durationS: number;
+}
+
+export interface MatchRecord {
+  id: string;
+  kit: string;
+  map: string;
+  players: { uid: number; name: string; bot: boolean }[];
+  winner: number;
+  score: [number, number];
+  forfeit: boolean;
+  durationS: number;
+  stats: { swings: number; hits: number; damageDealt: number; damageTaken: number; crits: number; longestCombo: number }[];
+}
+
+const DAY = 86_400_000;
+const SESSION_IDLE_MS = 90 * DAY;
+const TICKET_MS = 60_000;
+
+/**
+ * Migrations run in order, once each, inside one transaction. They only ever add tables or columns, so an update can
+ * never wipe progress (section 43). Never edit or reorder an applied migration; append a new one.
+ */
+const MIGRATIONS: string[] = [
+  `CREATE TABLE users (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+     nick TEXT NOT NULL,
+     pw_hash TEXT NOT NULL,
+     pw_salt TEXT NOT NULL,
+     created INTEGER NOT NULL,
+     settings TEXT NOT NULL DEFAULT '{}',
+     q1 TEXT, a1 TEXT, q2 TEXT, a2 TEXT, q_salt TEXT,
+     owner INTEGER NOT NULL DEFAULT 0,
+     deleted INTEGER NOT NULL DEFAULT 0,
+     stats TEXT NOT NULL DEFAULT '{}'
+   );
+   CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, device TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+   CREATE INDEX sessions_user ON sessions(user_id);
+   CREATE TABLE recovery (user_id INTEGER NOT NULL, code_hash TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX recovery_user ON recovery(user_id);
+   CREATE TABLE tickets (ticket TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
+   CREATE TABLE attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL);
+   CREATE TABLE matches (id TEXT PRIMARY KEY, ended INTEGER NOT NULL, kit TEXT NOT NULL, map TEXT NOT NULL, data TEXT NOT NULL);
+   CREATE TABLE user_matches (user_id INTEGER NOT NULL, match_id TEXT NOT NULL, ended INTEGER NOT NULL, row TEXT NOT NULL);
+   CREATE INDEX user_matches_user ON user_matches(user_id, ended);
+   CREATE TABLE log (at INTEGER NOT NULL, user_id INTEGER, kind TEXT NOT NULL, detail TEXT NOT NULL);`,
+];
+
+function emptyStats(): UserStats {
+  return { played: 0, wins: 0, losses: 0, botPlayed: 0, botWins: 0, streak: 0, bestStreak: 0, damageDealt: 0, damageTaken: 0, hits: 0, swings: 0, crits: 0, longestCombo: 0 };
+}
+
+type UserRow = {
+  id: number; username: string; nick: string; pw_hash: string; pw_salt: string; created: number; settings: string;
+  q1: string | null; a1: string | null; q2: string | null; a2: string | null; q_salt: string | null; owner: number; deleted: number; stats: string;
+};
+
+export class Accounts extends DurableObject<Env> {
+  private sql: SqlStorage;
+  private calls = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    ctx.blockConcurrencyWhile(async () => this.migrate());
+  }
+
+  private migrate(): void {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    const row = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'schema'").toArray()[0];
+    let version = row ? Number(row.v) : 0;
+    while (version < MIGRATIONS.length) {
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(MIGRATIONS[version]!);
+        version++;
+        this.sql.exec("INSERT INTO meta (k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(version));
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /** Count requests to this object; every 25 the total goes to the Lobby's daily usage counter. */
+  private tally(): void {
+    if (++this.calls < 25) return;
+    const n = this.calls + 1;
+    this.calls = 0;
+    this.ctx.waitUntil(this.env.LOBBY.getByName('main').addUsage({ requests: n }).catch(() => undefined));
+  }
+
+  /** Fixed-window rate limit. Returns seconds to wait, or 0 if allowed. Counts the attempt. */
+  private limited(key: string, max: number, windowMs: number): number {
+    const now = Date.now();
+    const r = this.sql.exec<{ count: number; window_start: number }>('SELECT count, window_start FROM attempts WHERE key = ?', key).toArray()[0];
+    if (!r || now - r.window_start > windowMs) {
+      this.sql.exec('INSERT INTO attempts (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, window_start = excluded.window_start', key, now);
+      return 0;
+    }
+    if (r.count >= max) return Math.ceil((r.window_start + windowMs - now) / 1000);
+    this.sql.exec('UPDATE attempts SET count = count + 1 WHERE key = ?', key);
+    return 0;
+  }
+  /**
+   * Limits per network address are generous because a whole class can share one school address. Local testing
+   * raises them further with RATE_SCALE in .dev.vars (never set in production).
+   */
+  private ipScale(): number {
+    return Math.max(1, Number(this.env.RATE_SCALE ?? 1) || 1);
+  }
+  private clearLimit(key: string): void {
+    this.sql.exec('DELETE FROM attempts WHERE key = ?', key);
+  }
+  private tooMany(retryS: number): { ok: false; status: number; error: string; retryS: number } {
+    return { ok: false, status: 429, error: `Too many tries. Wait ${retryS > 90 ? `${Math.ceil(retryS / 60)} minutes` : `${retryS} seconds`} and try again.`, retryS };
+  }
+  private log(userId: number | null, kind: string, detail: string): void {
+    this.sql.exec('INSERT INTO log (at, user_id, kind, detail) VALUES (?, ?, ?, ?)', Date.now(), userId, kind, detail);
+  }
+
+  private userByName(username: string): UserRow | undefined {
+    return this.sql.exec<UserRow>('SELECT * FROM users WHERE username = ? AND deleted = 0', username).toArray()[0];
+  }
+  private userById(id: number): UserRow | undefined {
+    return this.sql.exec<UserRow>('SELECT * FROM users WHERE id = ? AND deleted = 0', id).toArray()[0];
+  }
+  private pub(u: UserRow): PublicUser {
+    return {
+      id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
+      hasQuestions: !!u.q1, stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
+    };
+  }
+
+  private async newSession(userId: number, device: string): Promise<string> {
+    const token = randomToken();
+    const now = Date.now();
+    this.sql.exec('INSERT INTO sessions (token_hash, user_id, device, created, last_seen) VALUES (?, ?, ?, ?, ?)', await sha256(token), userId, device.slice(0, 80) || 'Browser', now, now);
+    return token;
+  }
+
+  private async newRecoveryCodes(userId: number): Promise<string[]> {
+    this.sql.exec('DELETE FROM recovery WHERE user_id = ?', userId);
+    const codes: string[] = [];
+    for (let i = 0; i < RECOVERY_CODE_COUNT; i++) {
+      const c = recoveryCode();
+      codes.push(c);
+      this.sql.exec('INSERT INTO recovery (user_id, code_hash) VALUES (?, ?)', userId, await sha256(normalizeCode(c)));
+    }
+    return codes;
+  }
+
+  /** Session token → user. Updates last-seen at most once a minute. */
+  async auth(token: string): Promise<R<{ user: PublicUser; sessionHash: string }>> {
+    if (!token || token.length > 100) return { ok: false, status: 401, error: 'Please log in.' };
+    const h = await sha256(token);
+    const s = this.sql.exec<{ user_id: number; last_seen: number }>('SELECT user_id, last_seen FROM sessions WHERE token_hash = ?', h).toArray()[0];
+    if (!s || Date.now() - s.last_seen > SESSION_IDLE_MS) {
+      if (s) this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', h);
+      return { ok: false, status: 401, error: 'Your login has ended. Please log in again.' };
+    }
+    const u = this.userById(s.user_id);
+    if (!u) return { ok: false, status: 401, error: 'Please log in.' };
+    if (Date.now() - s.last_seen > 60_000) this.sql.exec('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', Date.now(), h);
+    return { ok: true, user: this.pub(u), sessionHash: h };
+  }
+
+  // ---------------------------------------------------------------- register and log in
+
+  async register(username: string, password: string, device: string, ip: string): Promise<R<{ token: string; user: PublicUser; recoveryCodes: string[] }>> {
+    this.tally();
+    username = String(username ?? '').trim();
+    password = String(password ?? '');
+    const bad = checkUsername(username) ?? checkPassword(password, username);
+    if (bad) return { ok: false, status: 400, error: bad };
+    const wait = this.limited(`reg:${ip}`, 30 * this.ipScale(), 3_600_000);
+    if (wait) return this.tooMany(wait);
+    if (this.sql.exec('SELECT 1 FROM users WHERE username = ?', username).toArray().length)
+      return { ok: false, status: 409, error: 'That username is taken. Try another.' };
+    const salt = randomToken(16);
+    const hash = await pbkdf2(password, salt);
+    // Owner rights are bound in stage 5 with the owner code (a Cloudflare secret); every account starts as a player.
+    this.sql.exec('INSERT INTO users (username, nick, pw_hash, pw_salt, created) VALUES (?, ?, ?, ?, ?)', username, username, hash, salt, Date.now());
+    const u = this.userByName(username)!;
+    const codes = await this.newRecoveryCodes(u.id);
+    const token = await this.newSession(u.id, device);
+    this.log(u.id, 'register', '');
+    return { ok: true, token, user: this.pub(u), recoveryCodes: codes };
+  }
+
+  async login(username: string, password: string, device: string, ip: string): Promise<R<{ token: string; user: PublicUser }>> {
+    this.tally();
+    username = String(username ?? '').trim();
+    password = String(password ?? '');
+    if (!username || !password) return { ok: false, status: 400, error: 'Enter your username and password.' };
+    const w1 = this.limited(`login-ip:${ip}`, 120 * this.ipScale(), 900_000);
+    if (w1) return this.tooMany(w1);
+    const key = `login:${username.toLowerCase()}`;
+    const r = this.sql.exec<{ count: number; window_start: number }>('SELECT count, window_start FROM attempts WHERE key = ?', key).toArray()[0];
+    if (r && Date.now() - r.window_start < 900_000 && r.count >= 6) return this.tooMany(Math.ceil((r.window_start + 900_000 - Date.now()) / 1000));
+    const u = this.userByName(username);
+    const hash = await pbkdf2(password, u?.pw_salt ?? 'no-such-user-salt');
+    if (!u || !sameString(hash, u.pw_hash)) {
+      this.limited(key, 6, 900_000);
+      return { ok: false, status: 401, error: 'Wrong username or password.' };
+    }
+    this.clearLimit(key);
+    const token = await this.newSession(u.id, device);
+    this.log(u.id, 'login', device.slice(0, 80));
+    return { ok: true, token, user: this.pub(u) };
+  }
+
+  async logout(token: string): Promise<R<object>> {
+    this.tally();
+    this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', await sha256(token));
+    return { ok: true };
+  }
+
+  async me(token: string): Promise<R<{ user: PublicUser; settings: Record<string, unknown> }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const u = this.userById(a.user.id)!;
+    return { ok: true, user: a.user, settings: JSON.parse(u.settings) as Record<string, unknown> };
+  }
+
+  async saveSettings(token: string, settings: unknown): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const s = JSON.stringify(settings ?? {});
+    if (s.length > 16_000) return { ok: false, status: 413, error: 'Settings are too large.' };
+    const w = this.limited(`settings:${a.user.id}`, 60, 60_000);
+    if (w) return this.tooMany(w);
+    this.sql.exec('UPDATE users SET settings = ? WHERE id = ?', s, a.user.id);
+    return { ok: true };
+  }
+
+  async setNick(token: string, nick: string): Promise<R<{ user: PublicUser }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const n = cleanNick(String(nick ?? ''));
+    if (!n) return { ok: false, status: 400, error: 'Nickname: 1 to 20 characters.' };
+    const w = this.limited(`nick:${a.user.id}`, 10, 3_600_000);
+    if (w) return this.tooMany(w);
+    this.sql.exec('UPDATE users SET nick = ? WHERE id = ?', n, a.user.id);
+    this.log(a.user.id, 'nick', n);
+    return { ok: true, user: this.pub(this.userById(a.user.id)!) };
+  }
+
+  async changePassword(token: string, oldPw: string, newPw: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const u = this.userById(a.user.id)!;
+    const w = this.limited(`pw:${u.id}`, 6, 900_000);
+    if (w) return this.tooMany(w);
+    if (!sameString(await pbkdf2(String(oldPw ?? ''), u.pw_salt), u.pw_hash)) return { ok: false, status: 401, error: 'Your current password is wrong.' };
+    const bad = checkPassword(String(newPw ?? ''), u.username);
+    if (bad) return { ok: false, status: 400, error: bad };
+    const salt = randomToken(16);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', u.id, a.sessionHash);
+    this.log(u.id, 'password', 'changed');
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- devices
+
+  async devices(token: string): Promise<R<{ devices: { id: string; name: string; created: number; lastSeen: number; current: boolean }[] }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const rows = this.sql.exec<{ token_hash: string; device: string; created: number; last_seen: number }>('SELECT token_hash, device, created, last_seen FROM sessions WHERE user_id = ? ORDER BY last_seen DESC', a.user.id).toArray();
+    return {
+      ok: true,
+      devices: rows.map((r) => ({ id: r.token_hash.slice(0, 16), name: r.device, created: r.created, lastSeen: r.last_seen, current: r.token_hash === a.sessionHash })),
+    };
+  }
+
+  async logoutDevice(token: string, id: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const rows = this.sql.exec<{ token_hash: string }>('SELECT token_hash FROM sessions WHERE user_id = ?', a.user.id).toArray();
+    const hit = rows.find((r) => r.token_hash.slice(0, 16) === String(id));
+    if (!hit) return { ok: false, status: 404, error: 'That device is already logged out.' };
+    this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', hit.token_hash);
+    return { ok: true };
+  }
+
+  async logoutOthers(token: string): Promise<R<{ count: number }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const n = this.sql.exec('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', a.user.id, a.sessionHash).rowsWritten;
+    return { ok: true, count: n };
+  }
+
+  async deleteAccount(token: string, password: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const u = this.userById(a.user.id)!;
+    const w = this.limited(`del:${u.id}`, 5, 900_000);
+    if (w) return this.tooMany(w);
+    if (!sameString(await pbkdf2(String(password ?? ''), u.pw_salt), u.pw_hash)) return { ok: false, status: 401, error: 'Wrong password.' };
+    // Keep nothing personal: the username is freed, settings, questions and sessions are removed.
+    this.sql.exec("UPDATE users SET deleted = 1, username = ?, nick = 'Deleted player', pw_hash = '', settings = '{}', q1 = NULL, a1 = NULL, q2 = NULL, a2 = NULL WHERE id = ?", `deleted_${u.id}_${randomToken(6)}`, u.id);
+    this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+    this.sql.exec('DELETE FROM recovery WHERE user_id = ?', u.id);
+    this.sql.exec('DELETE FROM user_matches WHERE user_id = ?', u.id);
+    this.log(u.id, 'delete', '');
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- recovery
+
+  async newCodes(token: string, password: string): Promise<R<{ recoveryCodes: string[] }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const u = this.userById(a.user.id)!;
+    const w = this.limited(`codes:${u.id}`, 5, 900_000);
+    if (w) return this.tooMany(w);
+    if (!sameString(await pbkdf2(String(password ?? ''), u.pw_salt), u.pw_hash)) return { ok: false, status: 401, error: 'Wrong password.' };
+    this.log(u.id, 'recovery-codes', 'new set');
+    return { ok: true, recoveryCodes: await this.newRecoveryCodes(u.id) };
+  }
+
+  async codesLeft(token: string): Promise<R<{ left: number }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const n = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM recovery WHERE user_id = ? AND used = 0', a.user.id).one().n;
+    return { ok: true, left: n };
+  }
+
+  async setQuestions(token: string, password: string, qs: { q: number; a: string }[]): Promise<R<{ user: PublicUser }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const u = this.userById(a.user.id)!;
+    const w = this.limited(`setq:${u.id}`, 5, 900_000);
+    if (w) return this.tooMany(w);
+    if (!sameString(await pbkdf2(String(password ?? ''), u.pw_salt), u.pw_hash)) return { ok: false, status: 401, error: 'Wrong password.' };
+    if (!Array.isArray(qs) || qs.length !== 2) return { ok: false, status: 400, error: 'Pick two questions.' };
+    const [x, y] = qs as [{ q: number; a: string }, { q: number; a: string }];
+    if (x.q === y.q || !SECURITY_QUESTIONS[x.q] || !SECURITY_QUESTIONS[y.q]) return { ok: false, status: 400, error: 'Pick two different questions.' };
+    const ax = normalizeAnswer(String(x.a ?? '')), ay = normalizeAnswer(String(y.a ?? ''));
+    if (ax.length < MIN_ANSWER || ay.length < MIN_ANSWER) return { ok: false, status: 400, error: `Each answer needs at least ${MIN_ANSWER} letters or numbers.` };
+    if (ax === ay) return { ok: false, status: 400, error: 'Use two different answers.' };
+    const salt = randomToken(16);
+    this.sql.exec('UPDATE users SET q1 = ?, a1 = ?, q2 = ?, a2 = ?, q_salt = ? WHERE id = ?', String(x.q), await pbkdf2(ax, salt + ':1'), String(y.q), await pbkdf2(ay, salt + ':2'), salt, u.id);
+    this.log(u.id, 'security-questions', 'set');
+    return { ok: true, user: this.pub(this.userById(u.id)!) };
+  }
+
+  async recoverWithCode(username: string, code: string, newPw: string, device: string, ip: string): Promise<R<{ token: string; user: PublicUser; codesLeft: number }>> {
+    this.tally();
+    username = String(username ?? '').trim();
+    const w1 = this.limited(`rec-ip:${ip}`, 30 * this.ipScale(), 3_600_000);
+    if (w1) return this.tooMany(w1);
+    const w2 = this.limited(`rec:${username.toLowerCase()}`, 6, 3_600_000);
+    if (w2) return this.tooMany(w2);
+    const u = this.userByName(username);
+    const h = await sha256(normalizeCode(String(code ?? '')));
+    const row = u ? this.sql.exec<{ rowid: number }>('SELECT rowid FROM recovery WHERE user_id = ? AND code_hash = ? AND used = 0', u.id, h).toArray()[0] : undefined;
+    if (!u || !row) return { ok: false, status: 401, error: 'That code does not match this username, or it was already used.' };
+    const bad = checkPassword(String(newPw ?? ''), u.username);
+    if (bad) return { ok: false, status: 400, error: bad };
+    this.sql.exec('UPDATE recovery SET used = 1 WHERE rowid = ?', row.rowid);
+    const salt = randomToken(16);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+    this.clearLimit(`rec:${username.toLowerCase()}`);
+    this.log(u.id, 'recover', 'recovery code');
+    const left = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM recovery WHERE user_id = ? AND used = 0', u.id).one().n;
+    return { ok: true, token: await this.newSession(u.id, device), user: this.pub(this.userById(u.id)!), codesLeft: left };
+  }
+
+  async questionsFor(username: string, ip: string): Promise<R<{ questions: [number, number] }>> {
+    this.tally();
+    const w = this.limited(`q-ip:${ip}`, 60 * this.ipScale(), 3_600_000);
+    if (w) return this.tooMany(w);
+    const u = this.userByName(String(username ?? '').trim());
+    if (!u || !u.q1 || !u.q2) return { ok: false, status: 404, error: 'This account has no security questions. Use a recovery code instead.' };
+    return { ok: true, questions: [Number(u.q1), Number(u.q2)] };
+  }
+
+  async recoverWithQuestions(username: string, answers: string[], newPw: string, device: string, ip: string): Promise<R<{ token: string; user: PublicUser }>> {
+    this.tally();
+    username = String(username ?? '').trim();
+    const w1 = this.limited(`recq-ip:${ip}`, 30 * this.ipScale(), 3_600_000);
+    if (w1) return this.tooMany(w1);
+    const w2 = this.limited(`recq:${username.toLowerCase()}`, 5, 3_600_000);
+    if (w2) return this.tooMany(w2);
+    const u = this.userByName(username);
+    if (!u || !u.q_salt || !u.a1 || !u.a2) return { ok: false, status: 401, error: 'Those answers do not match.' };
+    const [a1, a2] = Array.isArray(answers) ? answers : [];
+    const ok1 = sameString(await pbkdf2(normalizeAnswer(String(a1 ?? '')), u.q_salt + ':1'), u.a1);
+    const ok2 = sameString(await pbkdf2(normalizeAnswer(String(a2 ?? '')), u.q_salt + ':2'), u.a2);
+    if (!ok1 || !ok2) return { ok: false, status: 401, error: 'Those answers do not match.' };
+    const bad = checkPassword(String(newPw ?? ''), u.username);
+    if (bad) return { ok: false, status: 400, error: bad };
+    const salt = randomToken(16);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
+    this.clearLimit(`recq:${username.toLowerCase()}`);
+    this.log(u.id, 'recover', 'security questions');
+    return { ok: true, token: await this.newSession(u.id, device), user: this.pub(this.userById(u.id)!) };
+  }
+
+  // ---------------------------------------------------------------- sockets and matches
+
+  /** Short single-use ticket for opening a WebSocket, so the login token never goes in a URL. */
+  async ticket(token: string): Promise<R<{ ticket: string }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const t = randomToken(18);
+    this.sql.exec('DELETE FROM tickets WHERE expires < ?', Date.now());
+    this.sql.exec('INSERT INTO tickets (ticket, user_id, expires) VALUES (?, ?, ?)', t, a.user.id, Date.now() + TICKET_MS);
+    return { ok: true, ticket: t };
+  }
+
+  async redeem(ticket: string): Promise<R<{ user: PublicUser }>> {
+    this.tally();
+    const r = this.sql.exec<{ user_id: number; expires: number }>('SELECT user_id, expires FROM tickets WHERE ticket = ?', String(ticket ?? '')).toArray()[0];
+    if (!r || r.expires < Date.now()) return { ok: false, status: 401, error: 'Please log in again.' };
+    this.sql.exec('DELETE FROM tickets WHERE ticket = ?', ticket);
+    const u = this.userById(r.user_id);
+    if (!u) return { ok: false, status: 401, error: 'Please log in again.' };
+    return { ok: true, user: this.pub(u) };
+  }
+
+  /** Called by a Match when it ends (and by the browser for its own bot duels via botResult). */
+  async recordMatch(m: MatchRecord): Promise<void> {
+    this.tally();
+    if (this.sql.exec('SELECT 1 FROM matches WHERE id = ?', m.id).toArray().length) return;
+    const now = Date.now();
+    this.sql.exec('INSERT INTO matches (id, ended, kit, map, data) VALUES (?, ?, ?, ?, ?)', m.id, now, m.kit, m.map, JSON.stringify(m));
+    const anyBot = m.players.some((p) => p.bot);
+    m.players.forEach((p, i) => {
+      if (p.bot || p.uid <= 0) return;
+      const u = this.userById(p.uid);
+      if (!u) return;
+      const o = m.players[1 - i]!;
+      const s = m.stats[i]!;
+      const won = m.winner === i;
+      const row: HistoryRow = {
+        id: m.id, ended: now, kit: m.kit, map: m.map, opponent: o.name, bot: o.bot, won,
+        score: i === 0 ? m.score : [m.score[1], m.score[0]], forfeit: m.forfeit,
+        dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
+        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
+      };
+      this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
+      const st: UserStats = { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) };
+      if (anyBot) {
+        st.botPlayed++;
+        if (won) st.botWins++;
+      } else {
+        st.played++;
+        if (won) {
+          st.wins++;
+          st.streak = Math.max(1, st.streak + 1);
+        } else {
+          st.losses++;
+          st.streak = 0;
+        }
+        st.bestStreak = Math.max(st.bestStreak, st.streak);
+      }
+      st.damageDealt = Math.round((st.damageDealt + s.damageDealt) * 10) / 10;
+      st.damageTaken = Math.round((st.damageTaken + s.damageTaken) * 10) / 10;
+      st.hits += s.hits;
+      st.swings += s.swings;
+      st.crits += s.crits;
+      st.longestCombo = Math.max(st.longestCombo, s.longestCombo);
+      this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
+    });
+  }
+
+  /** A duel against an in-browser bot, reported by the browser. Bot results never change anything ranked. */
+  async botResult(token: string, r: { id: string; level: number; botName: string; won: boolean; score: [number, number]; stats: MatchRecord['stats'][number]; durationS: number }): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const w = this.limited(`bot:${a.user.id}`, 40, 3_600_000);
+    if (w) return this.tooMany(w);
+    const s = r?.stats;
+    if (!s || typeof r.id !== 'string' || r.id.length > 40) return { ok: false, status: 400, error: 'Bad result.' };
+    const clamp = (v: unknown, hi: number) => Math.max(0, Math.min(hi, Number(v) || 0));
+    const stats = { swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500) };
+    const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
+    await this.recordMatch({
+      id: `bot-${a.user.id}-${r.id}`, kit: 'sword', map: 'cloudstep',
+      players: [{ uid: a.user.id, name: a.user.nick, bot: false }, { uid: 0, name: String(r.botName).slice(0, 24), bot: true }],
+      winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600),
+      stats: [stats, { swings: 0, hits: 0, damageDealt: stats.damageTaken, damageTaken: stats.damageDealt, crits: 0, longestCombo: 0 }],
+    });
+    return { ok: true };
+  }
+
+  async history(token: string): Promise<R<{ rows: HistoryRow[] }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const rows = this.sql.exec<{ row: string }>('SELECT row FROM user_matches WHERE user_id = ? ORDER BY ended DESC LIMIT 50', a.user.id).toArray();
+    return { ok: true, rows: rows.map((r) => JSON.parse(r.row) as HistoryRow) };
+  }
+
+  /** Delete logs and spent records older than 30 days (section 43). Called by the daily alarm. */
+  async cleanup(): Promise<void> {
+    const cut = Date.now() - 30 * DAY;
+    this.sql.exec('DELETE FROM log WHERE at < ?', cut);
+    this.sql.exec('DELETE FROM tickets WHERE expires < ?', Date.now());
+    this.sql.exec('DELETE FROM attempts WHERE window_start < ?', Date.now() - DAY);
+    this.sql.exec('DELETE FROM sessions WHERE last_seen < ?', Date.now() - SESSION_IDLE_MS);
+  }
+
+  override async alarm(): Promise<void> {
+    await this.cleanup();
+    await this.ctx.storage.setAlarm(Date.now() + DAY);
+  }
+
+  async ensureAlarm(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + DAY);
+  }
+}

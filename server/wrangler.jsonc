@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "pvpcraft2-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "Accounts" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "MATCH", "class_name": "Match" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Lobby", "Match"] }],
+  "vars": {
+    "CLIENT_ORIGINS": "http://localhost:5190"
+  },
+  "dev": { "port": 8790, "ip": "127.0.0.1" }
+}

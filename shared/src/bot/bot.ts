@@ -99,14 +99,29 @@ export class Bot {
       inp.sprintKey = false;
     }
 
-    // Do not walk off the island: stop and sneak if there is no ground ahead.
+    // Do not walk off the island: drop any part of the movement (forward, back or sideways) that leads to a drop.
     const r = (this.yaw * Math.PI) / 180;
-    const ax = p.x - Math.sin(r) * 1.2, az = p.z + Math.cos(r) * 1.2;
-    let ground = false;
-    for (let y = Math.floor(p.y) - 1; y >= Math.floor(p.y) - 4; y--) if (d.world.solid(Math.floor(ax), y, Math.floor(az))) ground = true;
-    if (!ground && p.onGround) {
-      inp.forward = Math.min(inp.forward, 0);
-      inp.sneak = true;
+    const fx = -Math.sin(r), fz = Math.cos(r); // forward
+    const sx = Math.cos(r), sz = Math.sin(r); // left (Minecraft's +strafe)
+    const groundAt = (x: number, z: number) => {
+      for (let y = Math.floor(p.y) - 1; y >= Math.floor(p.y) - 3; y--) if (d.world.solid(Math.floor(x), y, Math.floor(z))) return true;
+      return false;
+    };
+    const look = 1.4;
+    if (inp.forward !== 0 && !groundAt(p.x + fx * look * inp.forward, p.z + fz * look * inp.forward)) {
+      inp.forward = 0;
+      inp.sprintKey = false;
+    }
+    if (inp.strafe !== 0 && !groundAt(p.x + sx * look * inp.strafe, p.z + sz * look * inp.strafe)) {
+      this.strafeDir = -this.strafeDir;
+      inp.strafe = 0;
+    }
+    // Knocked towards an edge: walk back towards the middle of the island and sneak at the lip.
+    if (p.onGround && !groundAt(p.x + p.vx * 4, p.z + p.vz * 4)) {
+      const cx = d.world.sx / 2 - p.x, cz = d.world.sz / 2 - p.z;
+      const back = cx * fx + cz * fz;
+      inp.forward = back > 0 ? 1 : -1;
+      inp.sneak = !groundAt(p.x + p.vx * 2, p.z + p.vz * 2);
       inp.sprintKey = false;
     }
 
