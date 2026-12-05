@@ -52,7 +52,7 @@ Movement, knockback, sprint resets, jump resets, strafing, combos, hit timing an
 
 ## 6. Weapons and items
 Keep: Sword, Axe, Shield, Spear, Mace, Bow, Wind Charge, golden apple, simple healing potions, a few blocks and a water bucket (only in kits that list them).
-Remove: Twin Daggers, Double Axe, Maul, Scythe, orbital strikes, Railgun, OMC MK1, crystals, elytra, and anything else fantasy-like or input-heavy.
+Remove: Twin Daggers, Double Axe, Maul, Scythe, orbital strikes, Railgun, OMC MK1, full-speed crystal PvP (crystals come back only as the Crystal Lite kit in section 7), elytra, and anything else fantasy-like or input-heavy.
 
 Starting values (20 HP). Put ALL numbers in one config file:
 | Weapon | Damage | Cooldown | Reach | Role |
@@ -74,6 +74,8 @@ These are starting points, not proof of balance. Build a headless simulator and 
 - UHC Lite: sword, axe, shield, bow, 8 arrows, 3 golden apples, a few blocks, 1 water bucket. No natural regeneration.
 - Pot Lite: sword, iron armor, healing potions used with ONE key that throws at your feet, with a cooldown. No inventory refilling.
 - SMP Simple: sword, axe, shield, armor, 2 golden apples, 3 wind charges.
+- Crystal Lite (casual only; added 2026-12-04): sword, armor, and a crystal tool where ONE button places and detonates a crystal at the aimed spot. It has a visible warning, a long cooldown, and follows the rule that no single hit can take a full-health player below 6 HP. No hotbar swapping or fast clicking. This replaces the full removal of crystals; full-speed crystal PvP stays out.
+- Any other hard Minecraft or MCTiers mode is offered only as a simple version like this. Propose these to me before building them. (added 2026-12-04)
 Maximum 6 hotbar slots. Number keys 1 to 6, plus an on-screen hotbar that shows each key.
 
 ## 8. Kit and weapon details (defaults)
@@ -350,6 +352,7 @@ Each has a profile card, skin, favorite kit and map, original chat lines, and yo
 - Admin: ban, kick, mute, reset password, view reports, give or remove items, coins and ranks, announcements, events, live match list, spectating, server stats, action log.
 - Mod menu, usable by the owner in every mode: fly, speed, god mode, noclip, teleport, spawn items and bots, hitboxes and debug info, live physics and damage changes, time control in training, freecam, one-click reset to defaults. Searchable, with keybinds.
 - While a mod is active, show everyone a visible owner badge and do not change ratings, leaderboards or quest progress for that match.
+- Mod menu: include as many useful tools as possible and propose more to me. It stays owner-only, checked by the server, with the owner badge and no effect on ratings, leaderboards or quests. (added 2026-12-04)
 
 ## 43. Identity, safety and upkeep (defaults)
 - Propose an original logo, loading screens and short, confident, friendly text for my approval.
