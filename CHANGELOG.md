@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05: stage 2 approved
+
+You replied "Approved" to the stage 2 checklist. Spawn protection stays at 3 s. Stage 3 starts: the combat
+accuracy pass, all kits and the balance report.
+
 ## 2026-12-05: stage 2 is live (first playable)
 
 Play at https://pvpcraft2-final.trybanme.workers.dev. Everything stage 2 asks for is built and checked; the list

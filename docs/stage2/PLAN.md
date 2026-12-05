@@ -1,5 +1,7 @@
 # Stage 2 plan: first playable
 
+**Approved 2026-12-05.**
+
 Spec section 46, stage 2: "First playable: full accounts, main menu and design system, online Sword duels with
 rounds, a training bot, core hit effects and sound, Chromebook performance."
 

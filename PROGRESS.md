@@ -3,8 +3,8 @@
 | Stage | What | State |
 |---|---|---|
 | 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
-| 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live 2026-12-05; waiting for your OK |
-| 3 | Combat accuracy pass, all kits, balance report | Not started |
+| 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live; approved 2026-12-05 |
+| 3 | Combat accuracy pass, all kits, balance report | In progress |
 | 4 | Full customization, effect packs, UI animation | Not started |
 | 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Not started |
 | 6 | Team Fight and Last One Standing | Not started |
