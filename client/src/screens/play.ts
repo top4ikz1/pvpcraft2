@@ -263,7 +263,7 @@ register({
       const b = best(l.id);
       const met = b !== null && b >= l.goal;
       const el = h('button', { class: 'lesson', type: 'button' },
-        h('span', { class: 'hd' }, h('img', { src: `/assets/items/${KIT_ART[l.kit]}.png`, alt: '' }), KITS[l.kit].name),
+        h('span', { class: 'lk' }, h('img', { src: `/assets/items/${KIT_ART[l.kit]}.png`, alt: '' }), KITS[l.kit].name),
         h('b', null, l.title), h('span', { class: 'g' }, l.goalText),
         h('span', { class: `bs${met ? ' met' : ''}` }, b === null ? 'Not tried yet' : met ? `✓ Goal met · best ${b}` : `Best ${b}`));
       el.addEventListener('click', () => {
