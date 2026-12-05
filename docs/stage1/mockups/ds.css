@@ -198,3 +198,135 @@ h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
 .main > * { animation: rise .5s var(--ease) both; }
 .main > *:nth-child(2) { animation-delay: .05s; } .main > *:nth-child(3) { animation-delay: .1s; } .main > *:nth-child(4) { animation-delay: .15s; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ------------------------------------------------------------------------------------------------------------
+   v3 (2026-12-04, owner: "WAY too simple and undetailed"): pixel craft on the glass. Hand-drawn 16x16 pixel icons
+   (img/ui), metal tier crests, Minecraft-style bevelled slots and item tooltips, an XP bar, currency and reward
+   chips, panel headers with icon tiles, pixel corner marks on panels, a stepped-corner Play button. Detail comes
+   from art and real game information, not extra boxes. */
+:root {
+  --r-card: 6px; --r-btn: 6px;
+  --xp: #8fe04a; --xp-lo: #4f9a1f;
+  --tip-bg: rgba(14, 9, 30, 0.96);
+  --mark: rgba(160, 196, 255, 0.55);
+  --dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1' fill='%23ffffff' fill-opacity='.035'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23ffffff' fill-opacity='.025'/%3E%3C/svg%3E");
+  --step: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px),
+    0 6px, 3px 6px, 3px 3px, 6px 3px);
+}
+img.ico { width: 32px; height: 32px; image-rendering: pixelated; flex: none; display: block; }
+img.ico.s { width: 16px; height: 16px; }
+img.ico.l { width: 48px; height: 48px; }
+.card { background-image: var(--dither), var(--glass); background-size: 4px 4px, auto; }
+/* pixel corner marks: four small L shapes, like a frame around an item */
+.marks > .mk { position: absolute; width: 10px; height: 10px; pointer-events: none; border: 0 solid var(--mark); z-index: 1; }
+.marks > .mk.tl { top: 4px; left: 4px; border-top-width: 2px; border-left-width: 2px; }
+.marks > .mk.tr { top: 4px; right: 4px; border-top-width: 2px; border-right-width: 2px; }
+.marks > .mk.bl { bottom: 4px; left: 4px; border-bottom-width: 2px; border-left-width: 2px; }
+.marks > .mk.br { bottom: 4px; right: 4px; border-bottom-width: 2px; border-right-width: 2px; }
+
+/* panel header: icon tile, title, meta on the right, then a pixel dotted rule */
+.ph { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); margin-bottom: var(--s3);
+  background: linear-gradient(90deg, rgba(255,255,255,0.14) 50%, transparent 0) bottom left / 4px 1px repeat-x; }
+.ph h3 { font-size: 17px; }
+.ph .meta { margin-left: auto; color: var(--text-2); font: 600 13px var(--head); display: flex; align-items: center; gap: 6px; }
+.itile { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 4px;
+  background: linear-gradient(180deg, #24304a, #161e2f); box-shadow: inset 2px 2px 0 rgba(255,255,255,0.08), inset -2px -2px 0 rgba(0,0,0,0.35), 0 0 0 1px rgba(0,0,0,0.4); }
+.itile.sm { width: 28px; height: 28px; }
+.itile.sm img.ico { width: 16px; height: 16px; }
+
+/* Minecraft-style bevelled slot: dark top-left edge, light bottom-right edge */
+.mslot { position: relative; display: grid; place-items: center; width: 56px; height: 56px; flex: none;
+  background: #151b2a; border-radius: 2px;
+  box-shadow: inset 3px 3px 0 rgba(0,0,0,0.55), inset -3px -3px 0 rgba(255,255,255,0.09), 0 0 0 1px rgba(0,0,0,0.6); }
+.mslot img { width: 40px; height: 40px; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.45)); }
+.mslot .k { position: absolute; top: 3px; left: 6px; font: 700 11px var(--head); color: var(--text-3); }
+.mslot .n { position: absolute; right: 4px; bottom: 1px; font: 700 14px var(--head); color: #fff; text-shadow: 2px 2px 0 #2b2b2b; }
+.mslot.on { background: #1d2a44; box-shadow: inset 3px 3px 0 rgba(0,0,0,0.45), inset -3px -3px 0 rgba(255,255,255,0.1), 0 0 0 2px var(--accent-hi), 0 0 18px rgba(76,141,255,0.45); }
+.mslot.empty::after { content: ''; width: 18px; height: 18px; opacity: 0.18; background: var(--text-3);
+  clip-path: polygon(40% 0, 60% 0, 60% 40%, 100% 40%, 100% 60%, 60% 60%, 60% 100%, 40% 100%, 40% 60%, 0 60%, 0 40%, 40% 40%); }
+
+/* item tooltip in the style of Minecraft's: near-black violet box with a glowing inner frame */
+.mctip { position: relative; padding: 10px 12px; background: var(--tip-bg); border-radius: 3px; color: #fff;
+  box-shadow: 0 0 0 2px #0a0614, inset 0 0 0 2px #3c1f8c, inset 0 0 0 3px rgba(120, 80, 255, 0.25), 0 16px 40px rgba(0,0,0,0.5);
+  font: 500 14px/1.5 var(--body); }
+.mctip .tn { font: 700 16px var(--head); color: #7ff3e2; }
+.mctip .tg { color: #8f8fb8; font-size: 13px; }
+.mctip .ta { color: #7fb2ff; }
+.mctip .tb { color: #c7c7d9; }
+
+/* XP level: Minecraft-like green segmented bar with the level number */
+.lvl { display: inline-flex; align-items: center; gap: 8px; }
+.lvl .n { font: 700 18px var(--head); color: var(--xp); text-shadow: 2px 2px 0 #1b3a0a, -1px -1px 0 #1b3a0a, 1px -1px 0 #1b3a0a, -1px 1px 0 #1b3a0a; }
+.xpbar { position: relative; height: 10px; min-width: 90px; border-radius: 2px; background: #0b1209;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.8), 0 0 0 1px rgba(143,224,74,0.18); overflow: hidden; }
+.xpbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #c6ff8a, var(--xp) 45%, var(--xp-lo)); }
+.xpbar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,0.55) calc(10% - 1px) 10%); }
+/* segmented progress (quests): blocks you fill */
+.segs { display: flex; gap: 3px; }
+.segs i { flex: 1; height: 10px; border-radius: 1px; background: rgba(255,255,255,0.08); box-shadow: inset 0 1px 0 rgba(0,0,0,0.5); }
+.segs i.on { background: linear-gradient(180deg, #9cc2ff, var(--accent) 55%, var(--accent-lo)); box-shadow: 0 0 8px rgba(76,141,255,0.5); }
+
+/* currency and reward chips */
+.cur { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(36,46,70,0.9), rgba(22,29,45,0.9)); border: 1px solid var(--line-2);
+  font: 700 14px var(--head); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cur img.ico { width: 16px; height: 16px; }
+.rw { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 5px; border-radius: 3px;
+  background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); font: 700 13px var(--head); white-space: nowrap; }
+.rw img.ico { width: 16px; height: 16px; }
+.rw.coin { color: #ffd76a; } .rw.xp { color: #b5f07a; } .rw.item { color: #d9c2ff; }
+.icobtn { position: relative; display: grid; place-items: center; width: 36px; height: 34px; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(36,46,70,0.9), rgba(22,29,45,0.9)); border: 1px solid var(--line-2); cursor: pointer; }
+.icobtn img.ico { width: 16px; height: 16px; }
+.count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  display: grid; place-items: center; background: var(--bad); color: #fff; font: 700 11px var(--head); box-shadow: 0 0 0 2px var(--bg); }
+
+/* tier crest image + label */
+.cb { display: inline-flex; align-items: center; gap: 6px; font: 700 13px var(--head); white-space: nowrap; }
+.cb img { width: 24px; height: 28px; image-rendering: pixelated; flex: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
+.cb.l img { width: 48px; height: 56px; }
+.cb.s img { width: 12px; height: 14px; }
+.cb.t1 { color: var(--t1); } .cb.t2 { color: var(--t2); } .cb.t3 { color: var(--t3); } .cb.t4 { color: var(--t4); } .cb.t5 { color: var(--t5); }
+
+/* heads: stacks and status */
+.heads { display: flex; }
+.heads img { width: 26px; height: 26px; border-radius: 4px; background: #222c42; box-shadow: 0 0 0 2px #10172a; margin-left: -6px; }
+.heads img:first-child { margin-left: 0; }
+.hd { position: relative; flex: none; width: 40px; height: 40px; border-radius: 5px; background: radial-gradient(circle at 50% 30%, #2e3a56, #161d2c);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); display: grid; place-items: center; }
+.hd img { width: 40px; height: 40px; }
+.hd .st { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 2px; background: var(--good); box-shadow: 0 0 0 2px #0e1422; }
+.hd .st.game { background: var(--accent); } .hd .st.away { background: var(--gold); } .hd .st.off { background: #4a5468; }
+
+/* Minecraft name tag over a character */
+.nametag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; background: rgba(0,0,0,0.42); color: #fff;
+  font: 600 15px var(--head); border-radius: 2px; }
+
+/* stepped-corner primary button (the Play button) */
+.forge { filter: drop-shadow(0 10px 26px rgba(76,141,255,0.45)); }
+.forge .btn.primary { clip-path: var(--step); border-radius: 0; border: 0;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.35), inset 3px 0 0 rgba(255,255,255,0.18), inset 0 -4px 0 rgba(0,0,0,0.28), inset -3px 0 0 rgba(0,0,0,0.15); }
+.kbd { display: inline-grid; place-items: center; height: 24px; padding: 0 7px; border-radius: 3px; background: rgba(0,0,0,0.28);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,0.35); color: rgba(255,255,255,0.9); font: 700 12px var(--head); }
+
+/* topbar cluster and the side bar's account card */
+.acct { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; justify-content: flex-end; }
+.party { display: flex; gap: 4px; padding: 3px; border-radius: 4px; background: rgba(0,0,0,0.25); border: 1px solid var(--line); }
+.party .ps { width: 28px; height: 28px; border-radius: 3px; display: grid; place-items: center; background: #1b2336; }
+.party .ps img { width: 28px; height: 28px; }
+.party .ps.add { border: 1px dashed rgba(255,255,255,0.2); background: transparent; }
+.party .ps.add img { width: 16px; height: 16px; opacity: 0.6; image-rendering: pixelated; }
+.me { display: flex; align-items: center; gap: var(--s2); padding: var(--s2); border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--line); margin: var(--s2) 0; }
+.me .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fan { font-size: 11px; color: var(--text-3); padding: 2px var(--s2) 0; }
+.nav img.ico { width: 32px; height: 32px; margin-left: -4px; }
+.nav { gap: var(--s2); }
+.nav.on { color: #fff; }
+.brand img { width: 36px; height: 36px; border-radius: 8px; }
+.brand .v { display: inline-grid; place-items: center; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 3px; background: var(--accent); color: #fff; font: 700 12px var(--head); vertical-align: 2px; }
+@media (max-width: 1100px) {
+  .me, .fan, .side .brand .v { display: none; }
+  .nav img.ico { margin: 0; width: 28px; height: 28px; }
+}

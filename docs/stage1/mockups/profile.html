@@ -4,25 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PvPCraft 2 mockup: Profile</title>
+<link rel="icon" href="img/icon/icon-D.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="ds.css">
 <style>
-  .head { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: var(--s5); align-items: end; padding: var(--s5); border-radius: 14px; overflow: hidden; background: linear-gradient(120deg, #1b2c55, #121826 55%), #121826; border: 1px solid var(--line); }
-  .head::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.025) 0 12px, transparent 12px 24px); }
-  .head > * { position: relative; }
-  .head img { height: 150px; image-rendering: pixelated; margin: -8px 0 -24px; }
-  .tiers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s3); }
-  .tk { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: var(--s4) var(--s2); }
-  .tk .ic { height: 34px; display: flex; } .tk .ic img { width: 30px; image-rendering: pixelated; margin: 0 -5px; }
-  .grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--s4); margin-top: var(--s4); }
-  .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
-  .kv .v { font: 700 22px var(--head); }
-  .match { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
-  .match:first-of-type { border-top: 0; }
-  .wl { font: 700 12px var(--head); padding: 3px 0; border-radius: 5px; text-align: center; }
-  .wl.w { background: rgba(76,141,255,0.2); color: #b9d2ff; } .wl.l { background: rgba(255,90,95,0.16); color: #ffb3b5; }
-  @media (max-width: 1100px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .head { grid-template-columns: 90px minmax(0, 1fr); } .head img { height: 120px; } .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  ul { list-style: none; margin: 0; padding: 0; }
+  /* profile banner: your banner pattern (made in the banner builder), character, name, title, badges */
+  .head { position: relative; display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 22px; align-items: end; padding: 18px 24px 18px; border-radius: 8px; overflow: hidden;
+    background: linear-gradient(100deg, rgba(27,44,85,0.96), rgba(18,24,38,0.9) 60%), url(img/blocks/stone_bricks.png) 0 0 / 48px 48px; image-rendering: pixelated;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08), 0 18px 50px rgba(0,0,0,0.4); }
+  .head::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 44%;
+    background: repeating-linear-gradient(135deg, rgba(76,141,255,0.10) 0 10px, transparent 10px 20px); -webkit-mask: linear-gradient(90deg, #000, transparent); mask: linear-gradient(90deg, #000, transparent); }
+  .head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: repeating-linear-gradient(90deg, var(--accent-hi) 0 12px, transparent 12px 16px); opacity: 0.6; }
+  .head > * { position: relative; z-index: 1; }
+  .head img.me3d { height: 170px; margin: -6px 0 -18px; image-rendering: auto; filter: drop-shadow(0 10px 10px rgba(0,0,0,0.5)); }
+  .head h1 { font-size: 34px; }
+  .clan { font: 700 15px var(--head); color: #9fc0ff; }
+  .pos { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(217,139,78,0.22), rgba(217,139,78,0.05)); box-shadow: inset 0 0 0 1px rgba(217,139,78,0.4); }
+  .pos b { font: 700 15px var(--head); }
+  .region { display: inline-grid; place-items: center; height: 22px; padding: 0 7px; border-radius: 3px; background: #1e5b3a; color: #b9f5d2; font: 700 12px var(--head); }
+  .badges { display: flex; gap: 6px; margin-top: 10px; }
+  .badges .mslot { width: 38px; height: 38px; }
+  .badges .mslot img { width: 16px; height: 16px; filter: none; }
+
+  .tabsrow { display: flex; align-items: center; gap: 12px; margin: 16px 0 12px; }
+  .tiers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .tk { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 12px 8px 12px; }
+  .tk .art { height: 40px; display: flex; align-items: center; justify-content: center; }
+  .tk .art img { height: 40px; filter: drop-shadow(0 3px 3px rgba(0,0,0,0.5)); }
+  .tk .art img + img { margin-left: -16px; }
+  .tk .nm { font: 600 13px var(--head); }
+  .tk .tl { font: 700 18px var(--head); }
+  .tk .bar { width: 100%; height: 6px; }
+  .tk .pk { font-size: 11px; color: var(--text-3); }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .kv > div { display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 4px; background: rgba(0,0,0,0.22); }
+  .kv .v { font: 700 20px/1.1 var(--head); }
+  .kv .k { font-size: 12px; color: var(--text-3); }
+  .match { display: grid; grid-template-columns: 24px 30px minmax(0, 1fr) 22px auto 40px; gap: 10px; align-items: center; padding: 7px 0; font-size: 14px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.08) 50%, transparent 0) top left / 4px 1px repeat-x; }
+  .match:first-of-type { background: none; }
+  .match .r { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 2px; font: 700 11px var(--head); color: #fff; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.18), inset -2px -2px 0 rgba(0,0,0,0.3); }
+  .match .r.w { background: #2f9e62; } .match .r.l { background: #b8333a; }
+  .match img.h { width: 30px; height: 30px; border-radius: 3px; background: #222c42; }
+  .match img.k { width: 22px; height: 22px; image-rendering: pixelated; }
+  .match .d { font: 700 13px var(--head); text-align: right; }
+  @media (max-width: 1100px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .head { grid-template-columns: 90px minmax(0, 1fr); } .head img.me3d { height: 120px; } .head .acts { grid-column: 1 / -1; } .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
@@ -30,49 +59,58 @@
   <nav class="side" data-active="profile" aria-label="Main"></nav>
   <main class="main">
     <section class="head">
-      <img src="img/chars/c1.png" alt="Studyer's character">
-      <div class="col" style="gap:4px">
-        <div class="row" style="gap:10px"><h1 style="font-size:32px">Studyer</h1><span class="pill blue">Shield Wall</span></div>
-        <div class="muted small">@studyer · joined 4 December 2026 · clan <b style="color:var(--text)">[NITE]</b></div>
-        <div class="row" style="margin-top:6px"><span class="pill">Overall #6 of 14</span><span class="pill">Combat Specialist · 41 points</span><span class="pill">Season 1 · week 1</span></div>
+      <img class="me3d" src="img/chars/c1.png" alt="Studyer's character">
+      <div class="col" style="gap:6px">
+        <div class="row" style="gap:10px"><h1>Studyer</h1><span class="clan">[NITE]</span><span class="lvl"><span class="n">14</span></span><span class="region">EU</span></div>
+        <div class="row" style="gap:10px"><span class="pos"><span class="cb t3"><img src="img/ui/crest-3l.png" alt=""></span><b>#6 Overall</b><span class="small muted">Combat Specialist · 41 points</span></span><span class="pill blue">Shield Wall</span></div>
+        <div class="muted small">@studyer · joined 4 December 2026 · Season 1, week 1</div>
+        <div class="badges" aria-label="Showcased badges">
+          <span class="mslot" title="First win"><img class="ico" src="img/ui/check.png" alt=""></span>
+          <span class="mslot" title="5 wins in a row"><img class="ico" src="img/ui/fire.png" alt=""></span>
+          <span class="mslot" title="68% accuracy in a duel"><img class="ico" src="img/ui/target.png" alt=""></span>
+          <span class="mslot" title="10 critical hits in one duel"><img class="ico" src="img/ui/bolt.png" alt=""></span>
+          <span class="mslot" title="Reached a tier"><img class="ico" src="img/ui/trophy.png" alt=""></span>
+          <span class="mslot empty" title="Showcase slot"></span>
+        </div>
       </div>
-      <div class="row"><button class="btn">Edit profile</button><button class="btn ghost">Share code</button></div>
+      <div class="row acts"><button class="btn"><img class="ico s" src="img/ui/tunic.png" alt="">Edit profile</button><button class="btn ghost">Share code</button></div>
     </section>
 
-    <div class="row between" style="margin:var(--s5) 0 var(--s3)">
+    <div class="tabsrow">
       <div class="tabs" role="tablist"><button class="tab on">Overview</button><button class="tab">History</button><button class="tab">Statistics</button><button class="tab">Achievements</button><button class="tab">Replays</button></div>
+      <span class="grow" style="flex:1"></span><span class="small muted">Peak tiers count for points, as on MCTiers</span>
     </div>
 
     <div class="tiers">
-      <div class="card tk"><span class="ic"><img src="img/items/sword.png" alt=""></span><span class="small">Sword</span><span class="tier t3 lg">LT3</span><span class="tiny muted">72% to HT3</span></div>
-      <div class="card tk"><span class="ic"><img src="img/items/axe.png" alt=""><img src="img/items/shield.png" alt=""></span><span class="small">Axe and Shield</span><span class="tier ht t2 lg">HT2</span><span class="tiny muted">best HT2</span></div>
-      <div class="card tk"><span class="ic"><img src="img/items/mace.png" alt=""><img src="img/items/spear.png" alt=""></span><span class="small">Mace and Spear</span><span class="tier none lg">--</span><span class="tiny muted">2 placements left</span></div>
-      <div class="card tk"><span class="ic"><img src="img/items/golden-apple.png" alt=""></span><span class="small">UHC Lite</span><span class="tier ht t4 lg">HT4</span><span class="tiny muted">31% to LT3</span></div>
-      <div class="card tk"><span class="ic"><img src="img/items/healing-potion.png" alt=""></span><span class="small">Pot Lite</span><span class="tier t5 lg">LT5</span><span class="tiny muted">just placed</span></div>
-      <div class="card tk"><span class="ic"><img src="img/items/sword-netherite.png" alt=""><img src="img/items/axe-netherite.png" alt=""></span><span class="small">SMP Simple</span><span class="tier none lg">--</span><span class="tiny muted">not played yet</span></div>
+      <div class="card tk marks"><span class="mk tl"></span><span class="art"><img src="img/items3d/sword.png" alt=""></span><span class="nm">Sword</span><span class="cb l t3"><img src="img/ui/crest-3l.png" alt=""></span><span class="tl" style="color:var(--t3)">LT3</span><div class="bar"><i style="width:72%;background:linear-gradient(90deg,#a85f2c,var(--t3))"></i></div><span class="pk">72% to HT3 · 6 points</span></div>
+      <div class="card tk marks"><span class="mk tl"></span><span class="art"><img src="img/items3d/axe.png" alt=""><img src="img/items3d/shield.png" alt=""></span><span class="nm">Axe and Shield</span><span class="cb l t2"><img src="img/ui/crest-2h.png" alt=""></span><span class="tl" style="color:var(--t2)">HT2</span><div class="bar"><i style="width:40%;background:linear-gradient(90deg,#9aa6b8,var(--t2))"></i></div><span class="pk">peak HT2 · 30 points</span></div>
+      <div class="card tk"><span class="art"><img src="img/items3d/mace.png" alt=""><img src="img/items3d/spear.png" alt=""></span><span class="nm">Mace and Spear</span><span class="cb l"><img src="img/ui/crest-none.png" alt=""></span><span class="tl dim">--</span><div class="segs" style="width:100%"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div><span class="pk">2 placement matches left</span></div>
+      <div class="card tk"><span class="art"><img src="img/items3d/golden-apple.png" alt=""><img src="img/items3d/bow.png" alt=""></span><span class="nm">UHC Lite</span><span class="cb l t4"><img src="img/ui/crest-4h.png" alt=""></span><span class="tl" style="color:var(--t4)">HT4</span><div class="bar"><i style="width:31%;background:linear-gradient(90deg,#2c8f80,var(--t4))"></i></div><span class="pk">31% to LT3 · 4 points</span></div>
+      <div class="card tk"><span class="art"><img src="img/items3d/healing-potion.png" alt=""></span><span class="nm">Pot Lite</span><span class="cb l t5"><img src="img/ui/crest-5l.png" alt=""></span><span class="tl" style="color:var(--t5)">LT5</span><div class="bar"><i style="width:8%;background:linear-gradient(90deg,#5d6a80,var(--t5))"></i></div><span class="pk">just placed · 1 point</span></div>
+      <div class="card tk"><span class="art"><img src="img/items3d/sword-netherite.png" alt=""><img src="img/items3d/axe-netherite.png" alt=""></span><span class="nm">SMP Simple</span><span class="cb l"><img src="img/ui/crest-none.png" alt=""></span><span class="tl dim">--</span><div class="segs" style="width:100%"><i></i><i></i><i></i><i></i><i></i></div><span class="pk">not played yet</span></div>
     </div>
 
     <div class="grid2">
       <div class="card col">
-        <div class="row between"><h3>This week</h3><div class="tabs" style="padding:2px"><button class="tab on" style="height:28px">vs players</button><button class="tab" style="height:28px">vs bots</button></div></div>
+        <div class="ph" style="margin-bottom:0"><span class="itile sm"><img class="ico" src="img/ui/star.png" alt=""></span><h3>This week</h3><span class="meta"><span class="tabs" style="padding:2px"><button class="tab on" style="height:26px">vs players</button><button class="tab" style="height:26px">vs bots</button></span></span></div>
         <div class="kv">
-          <div><div class="label">Wins</div><div class="v">23</div></div>
-          <div><div class="label">Losses</div><div class="v">14</div></div>
-          <div><div class="label">Accuracy</div><div class="v">64%</div></div>
-          <div><div class="label">Best combo</div><div class="v">7</div></div>
+          <div><img class="ico" src="img/ui/trophy.png" alt=""><div><div class="v">23</div><div class="k">wins</div></div></div>
+          <div><img class="ico" src="img/ui/heart.png" alt=""><div><div class="v">14</div><div class="k">losses</div></div></div>
+          <div><img class="ico" src="img/ui/target.png" alt=""><div><div class="v">64%</div><div class="k">accuracy</div></div></div>
+          <div><img class="ico" src="img/ui/fire.png" alt=""><div><div class="v">7</div><div class="k">best combo</div></div></div>
         </div>
-        <svg viewBox="0 0 400 90" width="100%" height="90" preserveAspectRatio="none" role="img" aria-label="Rating over the last 7 days, rising">
-          <polyline points="0,70 60,64 120,68 180,50 240,44 300,30 360,22 400,18" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
-          <polyline points="0,70 60,64 120,68 180,50 240,44 300,30 360,22 400,18 400,90 0,90" fill="rgba(76,141,255,0.12)" stroke="none"/>
+        <svg viewBox="0 0 400 80" width="100%" height="80" preserveAspectRatio="none" role="img" aria-label="Rating over the last 7 days, rising">
+          <polyline points="0,62 60,56 120,60 180,44 240,38 300,26 360,18 400,14" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+          <polyline points="0,62 60,56 120,60 180,44 240,38 300,26 360,18 400,14 400,80 0,80" fill="rgba(76,141,255,0.12)" stroke="none"/>
         </svg>
         <div class="tiny dim">Rating, last 7 days · all kits</div>
       </div>
       <div class="card">
-        <h3 style="margin-bottom:6px">Recent duels</h3>
-        <div class="match"><span class="wl w">WIN</span><span>vs Kestrel <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Sword</span><span class="num">3-1</span></div>
-        <div class="match"><span class="wl l">LOSS</span><span>vs Mira <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Axe</span><span class="num">2-3</span></div>
-        <div class="match"><span class="wl w">WIN</span><span>vs tomas_b <span class="tier t4" style="height:18px;min-width:30px;font-size:10px">LT4</span></span><span class="muted small">UHC</span><span class="num">3-0</span></div>
-        <div class="match"><span class="wl w">WIN</span><span>vs Mira <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></span><span class="muted small">Sword</span><span class="num">3-2</span></div>
+        <div class="ph"><span class="itile sm"><img class="ico" src="img/ui/swords.png" alt=""></span><h3>Recent duels</h3><span class="meta">See all</span></div>
+        <div class="match"><span class="r w">W</span><img class="h" src="img/chars/h5.png" alt=""><span>Kestrel <span class="cb t3 s"><img src="img/ui/crest-3h.png" alt="">HT3</span></span><img class="k" src="img/items/sword.png" alt="Sword"><span class="num">3-1</span><span class="d good">+18</span></div>
+        <div class="match"><span class="r l">L</span><img class="h" src="img/chars/h3.png" alt=""><span>Mira <span class="cb t3 s"><img src="img/ui/crest-3h.png" alt="">HT3</span></span><img class="k" src="img/items/axe.png" alt="Axe"><span class="num">2-3</span><span class="d bad">-11</span></div>
+        <div class="match"><span class="r w">W</span><img class="h" src="img/chars/h6.png" alt=""><span>tomas_b <span class="cb t4 s"><img src="img/ui/crest-4l.png" alt="">LT4</span></span><img class="k" src="img/items/golden-apple.png" alt="UHC"><span class="num">3-0</span><span class="d good">+9</span></div>
+        <div class="match"><span class="r w">W</span><img class="h" src="img/chars/h3.png" alt=""><span>Mira <span class="cb t3 s"><img src="img/ui/crest-3h.png" alt="">HT3</span></span><img class="k" src="img/items/sword.png" alt="Sword"><span class="num">3-2</span><span class="d good">+21</span></div>
       </div>
     </div>
   </main>

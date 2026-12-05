@@ -20,10 +20,11 @@
 - `docs/stage1/BUGS_IN_ORIGINAL.md`: problems found in the first PvPCraft.
 - `docs/stage1/RESEARCH.md`: how Minecraft holds items and poses players, and how MCTiers ranks players, with
   sources.
-- `docs/stage1/mockups/`: design system, logo proposal, main menu, play screen, HUD, kit preview, result screen,
+- `docs/stage1/mockups/`: design system with the detail layer (pixel icons, tier crests, slots, tooltip, XP bar), game icon options A to G, main menu, play screen, HUD, kit preview, result screen,
   profile, rankings (built like MCTiers); screenshots at 1366x768, 1280x720 and 1280x720 with 150% zoom in `docs/stage1/mockups/shots/`.
 - Art in Minecraft's style, all made in code (`tools/art/`, driven by `tools/make_mock_art.py`): item icons, 16x16
   block textures, 3D characters with slim arms holding their kit with Minecraft's hold numbers, each in a different
   pose, heads, 3D renders of a landscape, the duel arena,
   three maps and a first-person duel, and the style sheet (3D blocks and items, a character turnaround, three effects).
+- `docs/SPEC_ADDITIONS.md`: your 2026-12-04 additions (Crystal Lite, simple versions of hard modes, mod menu tools), where they fit in the build order, and the proposed mod menu tools.
 - Design canvas with every screen and the test checklist: https://claude.ai/artifact/U9VsABLm6TJLaEJ9w7EDCn

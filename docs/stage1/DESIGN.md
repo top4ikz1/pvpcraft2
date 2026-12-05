@@ -100,6 +100,14 @@ uses"). The spec sets armor only, so weapons follow the MCTiers-style kit each m
 
 Material changes the look only; damage stays as in section 6 so kits stay equal.
 
+**Crystal Lite (your addition, 2026-12-04; see docs/SPEC_ADDITIONS.md):**
+- A casual-only kit: a sword, armor, and a crystal tool. One button places a crystal at the spot you aim at and sets it
+  off.
+- It has a visible warning, a long cooldown, and the 14 HP rule.
+- It is built in stage 3. In the mockups it shows on the Play screen with a "Casual" tag. In Ranked it is greyed out,
+  with the reason "Casual only".
+- Its tool is an original pixel crystal on an iron base, not Minecraft's end crystal.
+
 ## 6. Minecraft feel and look
 
 - **Movement (Java per-tick values):** gravity 0.08, vertical drag 0.98, ground friction 0.6 x 0.91, jump 0.42,
@@ -147,8 +155,44 @@ Material changes the look only; damage stays as in section 6 so kits stay equal.
   - Points per tier and the title ladder are shown on the page.
   - Each kit counts your best tier ever (peak), as on MCTiers.
 
+- **More detail (your note, 2026-12-04: "WAY too simple and undetailed"):** every menu screen now carries more game
+  art and real game information. Each screen still has one obvious main button.
+  - **Top right on every menu screen:** region and ping, your level with an XP bar, coins, your party (you plus open
+    places), and notifications.
+  - **Side bar:** pixel icons, your account card with level, and the line "Unofficial fan project" (spec section 2).
+  - **Home:**
+    - your character on a stone block, with a Minecraft name tag, your title and what you wear
+    - the Play card with the map's picture, your tier and progress in that kit, the wait time, who is waiting, and
+      your last 5 duels
+    - quests with segment bars, coin and XP rewards, and when they renew
+    - friends grouped as Playing and Online, with what they are doing
+    - an activity feed with icons and times
+  - **Play:**
+    - kit tiles with 3D item art, your tier crest and how many are waiting for each kit
+    - map tiles with a one-line description
+    - the queue panel with who is waiting
+    - mode cards with their items, player counts and wait times
+    - a custom-lobby code typed into slots
+  - **Kit preview:**
+    - a Minecraft-style hotbar
+    - an item tooltip in Minecraft's style
+    - a bar for each stat: damage, cooldown, reach
+    - three rule tiles: healing, reset, armor
+  - **Result:**
+    - a Victory banner with the score and both heads
+    - rating change drawn on the tier bar
+    - each round with the hearts left and the time
+    - stats with icons
+    - one tip
+    - rewards: coins, XP, level, quests
+  - **Profile:**
+    - a banner with your clan, level, region, overall place and showcased badges
+    - a crest per kit with progress and points
+    - recent duels with heads, kit, score and rating change
+
 The mockups (main menu, play screen, HUD, kit preview, result screen, profile, rankings), the design system and the
-logo proposal are linked from the stage 1 handover.
+game icon options are linked from the stage 1 handover. The HUD stays as it was, because section 26 asks for exactly
+those elements and no clutter. It only gained the tier crest on the name plate, a ping icon and a shield icon.
 
 ## 8. Design system (for every screen)
 
@@ -158,10 +202,22 @@ logo proposal are linked from the stage 1 handover.
 - **Tier badges:** HT is filled, LT is outlined. Tier 1 gold, 2 silver, 3 bronze, 4 teal, 5 slate.
 - **Type:** Chakra Petch (headings, numbers, buttons; squared, game-like) and Inter (body). Both are SIL Open Font
   License fonts, self-hosted and trimmed to the characters used.
-- **Spacing:** 4, 8, 12, 16, 24, 32, 48. Corner radius 10 (cards), 8 (buttons), 999 (pills).
+- **Spacing:** 4, 8, 12, 16, 24, 32, 48. Corner radius 6 (cards, buttons), 999 (pills).
 - **Motion:** 120 to 180 ms ease-out for UI; nothing bouncy. Reduced motion turns movement into fades.
 - **Shared parts:** primary, secondary and ghost buttons; cards; tabs; toggles; sliders; pills; one popup style; toasts
   in the top-right corner.
+- **Detail layer (2026-12-04):**
+  - **Pixel icons:** 24 hand-drawn 16x16 icons in the item style, shown at 2x (tools/art/ui_icons.py).
+  - **Tier crests:** gold, silver, bronze, teal and iron for tiers 1 to 5. Two chevrons mean High, one means Low.
+  - **Slots and tooltips:** Minecraft-style bevelled slots, and an item tooltip that is a dark violet box with a
+    glowing frame.
+  - **Bars and chips:** a green segmented XP bar, segment bars for quests, coin and reward chips.
+  - **Panels:** panel headers with an icon tile and a dotted pixel rule, small pixel corner marks on some panels, and
+    a faint 4-pixel dither on panels.
+  - **Play button:** stepped pixel corners with a bevel, like a block.
+  - **Corners:** radius 6 for cards and buttons.
+- **Game icon:** seven options drawn in code (docs/stage1/review/icon-options.png and icon-options-2.png). D, a 3D gold
+  crest with crossed diamond swords, is in the mockups until you pick.
 
 ## 9. Stage plan
 

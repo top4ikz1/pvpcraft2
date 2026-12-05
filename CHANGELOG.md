@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-04: more detailed UI, game icon, spec additions
+
+Your notes: "the ui looks overall WAY too simple and undetailed", "i want a good icon for the game", "is there anymore
+or better icons", plus three rules for SPEC.md.
+
+- **SPEC.md:** your three rules are added word for word: Crystal Lite (casual only), simple versions of other hard
+  modes, and more mod menu tools.
+  - The remove list now says "full-speed crystal PvP" instead of "crystals". Nothing else was removed.
+  - Build-order fit, the conflict check and the proposed mod menu tools are in docs/SPEC_ADDITIONS.md.
+- **Game icon:** seven options drawn in code, A to G. D (3D crest) is in the mockups until you pick. It is also the
+  browser-tab icon of every mockup page.
+- **New pixel art in code:** 24 menu icons in the item style, ten tier crests (gold, silver, bronze, teal, iron;
+  chevrons for High and Low), a Crystal Lite tool, your character on a stone block, and the weekly boss's head.
+- **Design system detail layer:**
+  - Minecraft-style slots and item tooltip
+  - XP bar, segment bars, coin and reward chips
+  - panel headers with icon tiles, pixel corner marks, a dither texture
+  - a stepped-corner Play button
+- **Home, Play, Kit preview, Result and Profile rebuilt with more art and real information.** Rankings got the pixel
+  icons and crests.
+  - Every menu screen has region and ping, level and XP, coins, your party and notifications at the top.
+  - The side bar has your account card and the "Unofficial fan project" line.
+  - Crystal Lite shows on the Play screen as casual only.
+- The HUD stays uncluttered (section 26). It only gained the crest, a ping icon and a shield icon.
+- Screenshots of every screen at 1366x768, 1280x720 and 853x480 (1280x720 at 150% zoom), checked for overlap and
+  clipping.
+
 ## 2026-12-04: holds, poses, mace and rankings (your feedback: weird mace, same pose for everyone, research Minecraft and MCTiers)
 
 - Research written up in docs/stage1/RESEARCH.md, with sources. It covers Minecraft's hold numbers per item, its player

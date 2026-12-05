@@ -4,23 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PvPCraft 2 mockup: Kit preview</title>
+<link rel="icon" href="img/icon/icon-D.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="ds.css">
 <style>
-  .pop { position: absolute; z-index: 6; inset: 32px 48px; max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 260px minmax(0, 1fr); background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,0.55); overflow: hidden; }
-  .left { position: relative; background: radial-gradient(120% 80% at 50% 90%, #1d2a48, #0e1320 70%); display: grid; place-items: end center; padding-bottom: 28px; }
-  .left img.char { height: 300px; }
+  .pop { position: absolute; z-index: 6; inset: 28px 40px; max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 270px minmax(0, 1fr);
+    background-image: var(--dither), linear-gradient(180deg, #151c2c, #0f1521); background-size: 4px 4px, auto;
+    border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 30px 80px rgba(0,0,0,0.55); overflow: hidden; }
+  .left { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 0 22px;
+    background: radial-gradient(90% 60% at 50% 78%, #24386a, #0e1320 72%); border-right: 1px solid var(--line); }
+  .left::before { content: ''; position: absolute; inset: 0; background: url(img/blocks/stone_bricks.png) 0 0 / 32px 32px; opacity: 0.06; image-rendering: pixelated; }
+  .left img.char { position: relative; height: 290px; filter: drop-shadow(0 14px 12px rgba(0,0,0,0.55)); }
+  .left .base { position: relative; width: 180px; height: 26px; margin-top: -14px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(110,163,255,0.55), rgba(76,141,255,0.15) 60%, transparent); }
   .left .turn { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; }
-  .right { padding: var(--s5) var(--s6); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s4); }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font: 600 11px var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); padding: 0 0 6px; }
-  td { padding: 7px 0; border-top: 1px solid var(--line); }
-  td.num { font-size: 15px; }
-  .rule { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3); border-radius: 10px; background: var(--raised); border: 1px solid var(--line); }
-  .rule svg { width: 20px; height: 20px; flex: none; color: var(--accent-hi); margin-top: 1px; }
-  .slots { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  @media (max-width: 1100px) { .pop { inset: 12px; grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .left { min-height: 260px; } .left img.char { height: 220px; } .right { overflow: visible; padding: var(--s4); } }
+  .left .dots { position: relative; display: flex; gap: 6px; margin-top: 14px; }
+  .left .dots i { width: 8px; height: 8px; border-radius: 2px; background: rgba(255,255,255,0.2); }
+  .left .dots i.on { background: var(--accent-hi); box-shadow: 0 0 8px var(--accent); }
+
+  .right { padding: 22px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .head { display: flex; align-items: flex-start; gap: 14px; }
+  .head .tierbox { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 6px; background: rgba(217,139,78,0.08); border: 1px solid rgba(217,139,78,0.3); }
+  .head .tierbox .bar { width: 110px; height: 6px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 4px; }
+  .head .tierbox .bar i { display: block; height: 100%; background: linear-gradient(90deg, #a85f2c, var(--t3)); }
+
+  .hotbar { position: relative; display: flex; align-items: center; gap: 0; padding: 4px; width: max-content; border-radius: 3px;
+    background: #0b0f18; box-shadow: 0 0 0 1px rgba(255,255,255,0.1), 0 8px 24px rgba(0,0,0,0.4); }
+  .hotbar .mslot { border-radius: 0; }
+  .hotbar .gap { width: 14px; }
+  .tipwrap { position: relative; flex: 1; min-width: 0; max-width: 300px; }
+  .tipwrap::before { content: ''; position: absolute; left: -6px; top: 50%; margin-top: -6px; width: 12px; height: 12px; background: var(--tip-bg); transform: rotate(45deg); box-shadow: -2px 2px 0 0 #3c1f8c; z-index: 1; }
+  .items { display: flex; flex-direction: column; }
+  .it { display: grid; grid-template-columns: 44px 120px repeat(3, minmax(0, 1fr)); align-items: center; gap: 12px; padding: 9px 0;
+    background: linear-gradient(90deg, rgba(255,255,255,0.1) 50%, transparent 0) top left / 4px 1px repeat-x; }
+  .it:first-child { background: none; }
+  .it .mslot { width: 44px; height: 44px; }
+  .it .mslot img { width: 30px; height: 30px; }
+  .it .nm b { display: block; font: 600 15px var(--head); }
+  .it .nm span { font-size: 12px; color: var(--text-3); }
+  .st { display: flex; flex-direction: column; gap: 4px; }
+  .st .top { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); }
+  .st .top b { font: 700 14px var(--head); color: var(--text); }
+  .pips { display: flex; gap: 2px; }
+  .pips i { flex: 1; height: 7px; border-radius: 1px; background: rgba(255,255,255,0.08); }
+  .pips i.on { background: linear-gradient(180deg, #ffd27a, #e0a334); }
+  .pips.b i.on { background: linear-gradient(180deg, #9cc2ff, var(--accent)); }
+  .pips.g i.on { background: linear-gradient(180deg, #c6ff8a, #6cbf2e); }
+  .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .rules .r { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 4px; background: rgba(0,0,0,0.25); border: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+  .rules .r b { display: block; color: var(--text); font: 600 14px var(--head); }
+  @media (max-width: 1100px) { .pop { inset: 10px; grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .left { min-height: 280px; } .left img.char { height: 210px; } .right { overflow: visible; padding: 16px; }
+    .it { grid-template-columns: 44px minmax(0, 1fr); } .it .st { grid-column: span 1; } .rules { grid-template-columns: minmax(0, 1fr); } .tipwrap { display: none; } }
 </style>
 </head>
 <body>
@@ -32,49 +67,70 @@
   <section class="pop" role="dialog" aria-label="Kit preview: Mace and Spear">
     <div class="left">
       <div class="turn"><span class="pill">Drag to turn</span><span class="pill blue">Medium armor</span></div>
-      <img class="char" src="img/chars/c2.png" alt="Character holding the kit's mace">
+      <img class="char" src="img/chars/c2.png" alt="Character swinging the kit's mace">
+      <div class="base"></div>
+      <div class="dots" aria-label="View 1 of 4"><i class="on"></i><i></i><i></i><i></i></div>
     </div>
     <div class="right">
-      <div class="row between">
-        <div><div class="label">Kit preview</div><h1>Mace and Spear</h1></div>
-        <div class="row"><span class="tier t3 lg">LT3</span><a class="btn ghost sm" href="play.html" aria-label="Close">Back <span class="key">Esc</span></a></div>
-      </div>
-      <div class="small muted" style="margin-top:-8px">Space your opponent with the spear, then jump on a wind charge and smash with the mace. Both sides always get the same kit.</div>
-
-      <div>
-        <div class="row between" style="margin-bottom:8px"><span class="label">Your hotbar · click two slots to swap</span><span class="tiny muted">Saved for this kit</span></div>
-        <div class="slots">
-          <div class="slot on"><span class="k">1</span><img src="img/items/spear.png" alt="Spear"></div>
-          <div class="slot"><span class="k">2</span><img src="img/items/mace.png" alt="Mace"></div>
-          <div class="slot"><span class="k">3</span></div>
-          <div class="slot"><span class="k">4</span></div>
-          <div class="slot"><span class="k">5</span></div>
-          <div class="slot"><span class="k">6</span></div>
-          <span class="dim" style="margin:0 6px">|</span>
-          <div class="slot" title="Off-hand"><span class="k">F</span><img src="img/items/wind-charge.png" alt="Wind charges"><span class="n">5</span></div>
-          <span class="tiny muted" style="max-width:190px">Off-hand: right-click with the spear or mace throws a wind charge.</span>
+      <div class="head">
+        <span class="itile" style="width:56px;height:56px"><img src="img/items3d/mace.png" alt="" style="width:50px"></span>
+        <div class="col" style="gap:2px;flex:1;min-width:0">
+          <span class="small muted">Kit preview</span>
+          <h1>Mace and Spear</h1>
         </div>
+        <div class="tierbox"><span class="cb l t3"><img src="img/ui/crest-3l.png" alt=""></span>
+          <div class="col" style="gap:0"><b class="h" style="color:var(--t3);font-size:18px">LT3</b><span class="tiny muted">72% to HT3</span><div class="bar"><i style="width:72%"></i></div></div></div>
+        <a class="btn ghost sm" href="play.html" aria-label="Close">Back <span class="key">Esc</span></a>
+      </div>
+      <div class="small muted" style="margin-top:-6px">Space your opponent with the spear, then jump on a wind charge and smash with the mace. Both players always get the same kit.</div>
+
+      <div style="position:relative">
+        <div class="row between" style="margin-bottom:8px"><span class="h" style="font-size:14px">Your hotbar <span class="muted" style="font-weight:500">· click two slots to swap</span></span><span class="tiny muted row" style="gap:4px"><img class="ico s" src="img/ui/check.png" alt="">Saved for this kit</span></div>
+        <div class="row" style="gap:18px;align-items:center">
+          <div class="hotbar">
+            <span class="mslot on"><span class="k">1</span><img src="img/items/spear.png" alt="Spear"></span>
+            <span class="mslot"><span class="k">2</span><img src="img/items/mace.png" alt="Mace"></span>
+            <span class="mslot empty"><span class="k">3</span></span>
+            <span class="mslot empty"><span class="k">4</span></span>
+            <span class="mslot empty"><span class="k">5</span></span>
+            <span class="mslot empty"><span class="k">6</span></span>
+            <span class="gap"></span>
+            <span class="mslot" title="Off-hand"><span class="k">F</span><img src="img/items/wind-charge.png" alt="Wind charges"><span class="n">5</span></span>
+          </div>
+          <div class="tipwrap"><div class="mctip">
+            <div class="tn">Diamond Spear <span class="tg" style="font:500 12px var(--body)">slot 1</span></div>
+            <div class="ta">6 Attack Damage · 0.8 s Cooldown</div>
+            <div class="ta">3.75 Reach <span class="tb">· sprint hits x1.15</span></div>
+          </div></div>
+        </div>
+        <div class="tiny muted" style="margin-top:6px">F is the off-hand: right-click with the spear or mace throws a wind charge.</div>
       </div>
 
-      <div class="rule">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>
-        <div><b>Healing:</b> none during a round. Health, items and cooldowns reset between rounds.</div>
+      <div class="items">
+        <div class="it"><span class="mslot"><img src="img/items/spear.png" alt=""></span><div class="nm"><b>Spear</b><span>Keep them at range</span></div>
+          <div class="st"><div class="top">Damage <b>6</b></div><div class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="st"><div class="top">Cooldown <b>0.8 s</b></div><div class="pips b"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div>
+          <div class="st"><div class="top">Reach <b>3.75</b></div><div class="pips g"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div></div>
+        <div class="it"><span class="mslot"><img src="img/items/mace.png" alt=""></span><div class="nm"><b>Mace</b><span>Smash from above</span></div>
+          <div class="st"><div class="top">Damage <b>5, smash up to 12</b></div><div class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i><i class="on" style="opacity:.45"></i></div></div>
+          <div class="st"><div class="top">Cooldown <b>1.1 s</b></div><div class="pips b"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="st"><div class="top">Reach <b>3</b></div><div class="pips g"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div></div>
+        <div class="it"><span class="mslot"><img src="img/items/wind-charge.png" alt=""><span class="n">5</span></span><div class="nm"><b>Wind charge</b><span>Launch up, or push</span></div>
+          <div class="st"><div class="top">Per round <b>5</b></div><div class="pips g"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div>
+          <div class="st"><div class="top">Cooldown <b>0.5 s</b></div><div class="pips b"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+          <div class="st"><div class="top">Use <b>right-click</b></div><div class="tiny muted">from the off-hand</div></div></div>
       </div>
 
-      <table>
-        <thead><tr><th>Item</th><th>Damage</th><th>Cooldown</th><th>Reach</th><th>Role</th></tr></thead>
-        <tbody>
-          <tr><td>Spear</td><td class="num">6</td><td class="num">0.8 s</td><td class="num">3.75</td><td class="muted">Spacing; sprint hits x1.15; weaker up close</td></tr>
-          <tr><td>Mace</td><td class="num">5</td><td class="num">1.1 s</td><td class="num">3</td><td class="muted">Fall smash, whole hit capped at 12</td></tr>
-          <tr><td>Wind charge</td><td class="num">-</td><td class="num">0.5 s</td><td class="num">thrown</td><td class="muted">Launches you (or them); 5 per round</td></tr>
-          <tr><td>Medium armor</td><td colspan="4" class="muted">16% less damage taken, 5% faster movement</td></tr>
-        </tbody>
-      </table>
-      <div class="tiny dim">Starting values from the build rules; stage 3 tunes them with bot-vs-bot tests and shows you the report first.</div>
+      <div class="rules">
+        <div class="r"><img class="ico" src="img/ui/heart.png" alt=""><div><b>No healing</b>during a round</div></div>
+        <div class="r"><img class="ico" src="img/ui/clock.png" alt=""><div><b>Full reset</b>health and items each round</div></div>
+        <div class="r"><img class="ico" src="img/ui/tunic.png" alt=""><div><b>Medium armor</b>16% less damage, 5% faster</div></div>
+      </div>
+      <div class="tiny dim">Starting values from the build rules. Stage 3 tunes them with bot-vs-bot tests and shows you the report first.</div>
 
-      <div class="row" style="margin-top:auto;padding-top:var(--s2)">
-        <a class="btn primary" href="hud.html" style="flex:1;min-height:52px;font-size:18px">Duel with this kit</a>
-        <button class="btn">Practice vs bot</button>
+      <div class="row" style="margin-top:auto;padding-top:4px;gap:12px">
+        <div class="forge" style="flex:1"><a class="btn primary" href="hud.html" style="width:100%;min-height:54px;font-size:19px;gap:10px"><img class="ico" src="img/ui/swords.png" alt="">Duel with this kit</a></div>
+        <button class="btn" style="min-height:54px"><img class="ico s" src="img/ui/target.png" alt="">Practice vs bot</button>
       </div>
     </div>
   </section>

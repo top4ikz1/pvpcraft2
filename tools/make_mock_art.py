@@ -6,6 +6,7 @@ Uses the tools/art package (textures, item sprites, ray tracer, worlds, player m
 - blocks3d/*.png      the blocks as lit 3D cubes
 - items/*.png         16x16 item sprites at 64 px, plus items/block.png (a planks cube)
 - items3d/*.png       the weapons as 3D extruded models (kit cards, home)
+- chars/hero.png      your character on a stone plinth (home); chars/h-boss.png the weekly boss bot's head
 - chars/c1..c8.png    posed 3D characters holding their kit; chars/h1..h8.png their heads; chars/turn0..3.png a turntable
 - scene-menu.png      menu background: a modern-lit block landscape with water, 3D clouds, shadows and plants
 - scene-arena.png     the duel arena seen from a player
@@ -25,7 +26,7 @@ from art import render as R, worlds as Wd, models as M, textures as T
 from art.icons import all_sprites
 
 OUT = sys.argv[1]
-PARTS = set(sys.argv[2:]) or {'blocks', 'items', 'chars', 'busts', 'menu', 'arena', 'hud', 'maps', 'fx'}
+PARTS = set(sys.argv[2:]) or {'blocks', 'items', 'chars', 'busts', 'hero', 'menu', 'arena', 'hud', 'maps', 'fx'}
 for d in ('chars', 'blocks', 'blocks3d', 'items', 'items3d'):
     os.makedirs(f'{OUT}/{d}', exist_ok=True)
 SP = all_sprites()
@@ -329,8 +330,22 @@ def part_fx():
     save(im, 'fx-shockwave.png')
 
 
+def part_hero():
+    """Home screen: your character standing on a stone block, like a statue on a plinth, plus the weekly boss bot."""
+    I3 = np.eye(3)
+    f = [TEX['polished']] * 6
+    plinth = [R.Box((0, -0.5, 0), I3, (0.5, 0.5, 0.5), f)]
+    im = R.render_ortho(R.Models(char_models(0) + plinth), 30, 14, 200, sun=KEY, ss=3)
+    save(im, 'chars/hero.png')
+    boss = dict(LOOKS[6])
+    boss.update(top='8a929e', top2='5d6572', legs='4a515c', hair='5a5f68')
+    hb = M.head_boxes(boss, seed=77)
+    save(R.render_ortho(R.Models(hb), 32, 16, 120, sun=(-0.3, 0.7, 0.85), ss=3, size=96, pad=0.02, shadows=False),
+         'chars/h-boss.png')
+
+
 t0 = time.time()
-for name in ('blocks', 'items', 'chars', 'busts', 'menu', 'arena', 'hud', 'maps', 'fx'):
+for name in ('blocks', 'items', 'chars', 'busts', 'hero', 'menu', 'arena', 'hud', 'maps', 'fx'):
     if name in PARTS:
         print(name)
         globals()['part_' + name]()
