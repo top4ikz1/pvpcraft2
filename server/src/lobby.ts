@@ -11,6 +11,7 @@ export interface LobbyUser {
   uid: number;
   username: string;
   nick: string;
+  skin: string;
   state: 'menu' | 'queue' | 'bot' | 'match' | 'warmup' | 'training';
   kit: string;
   since: number;
@@ -124,11 +125,12 @@ export class Lobby extends DurableObject<Env> {
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
     const att: LobbyUser = {
-      uid: user.id, username: user.username, nick: user.nick, state: 'menu', kit: 'sword', since: Date.now(), switchable: false,
+      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, state: 'menu', kit: 'sword', since: Date.now(), switchable: false,
       cont: req.headers.get('X-Cont') ?? '', lon: Number(req.headers.get('X-Lon') ?? 0),
     };
     server.serializeAttachment(att);
-    server.send(JSON.stringify({ t: 'hello', you: att, feed: this.feed(), online: this.online(), waiting: this.waiting(), est: this.estimate() }));
+    const region = regionFor(att.cont, att.lon);
+    server.send(JSON.stringify({ t: 'hello', you: att, region, regionName: REGION_NAMES[region], feed: this.feed(), online: this.online(), waiting: this.waiting(), est: this.estimate() }));
     this.broadcast();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -154,13 +156,13 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** One entry per person (several tabs count once). Bots are never listed: they are not online humans. */
-  private online(): Pick<LobbyUser, 'username' | 'nick' | 'state' | 'kit' | 'since'>[] {
+  private online(): Pick<LobbyUser, 'username' | 'nick' | 'skin' | 'state' | 'kit' | 'since'>[] {
     const seen = new Map<number, LobbyUser>();
     for (const { a } of this.sockets()) {
       const prev = seen.get(a.uid);
       if (!prev || (prev.state === 'menu' && a.state !== 'menu')) seen.set(a.uid, a);
     }
-    return [...seen.values()].map((a) => ({ username: a.username, nick: a.nick, state: a.state, kit: a.kit, since: a.since }));
+    return [...seen.values()].map((a) => ({ username: a.username, nick: a.nick, skin: a.skin, state: a.state, kit: a.kit, since: a.since }));
   }
 
   private waiting(): Record<string, number> {
@@ -255,7 +257,7 @@ export class Lobby extends DurableObject<Env> {
     const q = this.att(queued);
     if (!q) return;
     this.offers.set(botPlayer, { from: queued, expires: Date.now() + 6000 });
-    botPlayer.send(JSON.stringify({ t: 'offer', nick: q.nick, username: q.username }));
+    botPlayer.send(JSON.stringify({ t: 'offer', nick: q.nick, username: q.username, skin: q.skin }));
   }
 
   private async tryMatch(ws: WebSocket, a: LobbyUser): Promise<void> {
@@ -286,7 +288,7 @@ export class Lobby extends DurableObject<Env> {
     try {
       await stub.init({
         id, kit: a.kit, map: 'cloudstep', region,
-        players: [{ uid: a.uid, username: a.username, nick: a.nick }, { uid: b.uid, username: b.username, nick: b.nick }],
+        players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin }],
       });
     } catch (e) {
       const msg = JSON.stringify({ t: 'error', error: 'Could not start the match. You are still in the queue.' });
@@ -300,7 +302,7 @@ export class Lobby extends DurableObject<Env> {
       me.since = now;
       me.switchable = false;
       this.setAtt(ws, me);
-      ws.send(JSON.stringify({ t: 'matched', matchId: id, kit: me.kit, map: 'cloudstep', region, regionName: REGION_NAMES[region], opponent: { username: opp.username, nick: opp.nick } }));
+      ws.send(JSON.stringify({ t: 'matched', matchId: id, kit: me.kit, map: 'cloudstep', region, regionName: REGION_NAMES[region], opponent: { username: opp.username, nick: opp.nick, skin: opp.skin } }));
     }
   }
 

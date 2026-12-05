@@ -20,7 +20,7 @@ export interface MatchConfig {
   kit: 'sword' | string;
   map: string;
   region: string;
-  players: { uid: number; username: string; nick: string }[];
+  players: { uid: number; username: string; nick: string; skin?: string }[];
 }
 
 interface Slot {
@@ -106,7 +106,7 @@ export class Match extends DurableObject<Env> {
     slot.droppedAt = null;
     const welcome: Welcome = {
       you: idx, matchId: cfg.id, map: cfg.map, kit: 'sword', tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
-      players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, bot: false, connected: !!this.slots[i]!.ws || i === idx })),
+      players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, skin: p.skin ?? 's1', bot: false, connected: !!this.slots[i]!.ws || i === idx })),
     };
     server.send(jsonMsg(S2C.Welcome, welcome));
     if (this.result) server.send(jsonMsg(S2C.Info, { kind: 'result', result: this.result, votes: this.votes } satisfies InfoMsg));

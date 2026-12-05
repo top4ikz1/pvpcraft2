@@ -163,7 +163,7 @@ export interface Welcome {
   map: string;
   kit: 'sword';
   tick: number;
-  players: { name: string; nick: string; bot: boolean; connected: boolean }[];
+  players: { name: string; nick: string; skin: string; bot: boolean; connected: boolean }[];
   region: string;
 }
 

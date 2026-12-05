@@ -12,6 +12,16 @@ import type { Env } from './env.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
+const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+/** The look a player picked in setup or Settings, or one chosen from their id until they pick. */
+export function skinOf(id: number, settings: string): string {
+  try {
+    const s = (JSON.parse(settings) as { skin?: unknown }).skin;
+    if (typeof s === 'string' && SKINS.includes(s)) return s;
+  } catch { /* fall through */ }
+  return SKINS[id % SKINS.length]!;
+}
+
 export interface PublicUser {
   id: number;
   username: string;
@@ -19,6 +29,8 @@ export interface PublicUser {
   created: number;
   owner: boolean;
   hasQuestions: boolean;
+  /** Premade look s1..s8 (stage 2); uploaded skins arrive with stage 4. */
+  skin: string;
   stats: UserStats;
 }
 
@@ -181,7 +193,7 @@ export class Accounts extends DurableObject<Env> {
   private pub(u: UserRow): PublicUser {
     return {
       id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
-      hasQuestions: !!u.q1, stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
+      hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings), stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
     };
   }
 
