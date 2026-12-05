@@ -45,19 +45,21 @@ for (const [i, kit] of kits.entries()) {
     };
   });
   const t0 = Date.now();
-  let shot = false, fightAt = 0, rightUntil = 0, lastUse = 0;
+  let shot = false, fightAt = 0, rightUntil = 0, lastUse = 0, placing = 0;
   while (Date.now() - t0 < (SECS + 7) * 1000) {
-    const st = await page.evaluate(() => {
+    const down = placing > Date.now();
+    const st = await page.evaluate((down) => {
       const g = window.__game;
       if (!g || window.__pvp.nav.id !== 'game') return { done: true };
       const d = g.host.duel, me = g.host.self(), o = g.host.pose(1);
       const dx = o.x - me.x, dz = o.z - me.z, dy = o.y + 1.2 - (me.y + 1.62);
       const dist = Math.hypot(dx, dz);
       g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
-      g.input.pitch = (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
+      // Placing a crystal: look at the ground between the two players.
+      g.input.pitch = down ? 50 : (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
       const inv = me.inv.map((s) => (s.n > 0 ? s.id : null));
       return { done: false, phase: d.phase, dist, hp: me.health, ticker: me.attackTicker, inv, off: me.off.n > 0 ? me.off.id : null, slot: me.slot, oppUsing: o.using };
-    });
+    }, down);
     if (st.done) break;
     if (st.phase === 'fight') {
       if (!fightAt) fightAt = Date.now();
@@ -68,7 +70,7 @@ for (const [i, kit] of kits.entries()) {
         if ((kit === 'pot' || kit === 'nethop') && st.hp <= 12 && st.inv.includes('healing_potion')) { await page.keyboard.press('KeyR'); lastUse = now; }
         else if (apple >= 0 && st.hp <= 10) { await page.keyboard.press(`Digit${apple + 1}`); await page.mouse.down({ button: 'right' }); rightUntil = now + 1900; lastUse = now; }
         else if (st.off === 'shield' && st.dist < 4 && Math.random() < 0.25) { await page.mouse.down({ button: 'right' }); rightUntil = now + 600; lastUse = now; }
-        else if (st.off === 'crystal' && st.dist < 3.6 && st.dist > 1.6) { await page.evaluate(() => { window.__game.input.pitch = 35; }); await page.mouse.down({ button: 'right' }); rightUntil = now + 120; lastUse = now; }
+        else if (st.off === 'crystal' && st.dist < 3.6 && st.dist > 1.6) { placing = now + 250; await page.mouse.down({ button: 'right' }); rightUntil = now + 250; lastUse = now; }
         else if (st.off === 'wind_charge' && st.dist > 4 && st.dist < 9) { await page.mouse.down({ button: 'right' }); rightUntil = now + 120; lastUse = now; }
       }
       if (rightUntil && now >= rightUntil) {

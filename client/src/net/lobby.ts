@@ -237,8 +237,9 @@ class Lobby {
     this.send({ t: 'state', s });
   }
 
-  switchable(on: boolean): void {
-    this.send({ t: 'switchable', on });
+  /** Open (or close) a bot duel in this kit to a human who queues for it (section 20). */
+  switchable(on: boolean, kit?: KitId): void {
+    this.send({ t: 'switchable', on, kit });
   }
 
   answerOffer(accept: boolean): void {

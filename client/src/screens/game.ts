@@ -779,7 +779,7 @@ register({
       };
     }
     if (switchOpen) {
-      lobby.switchable(true);
+      lobby.switchable(true, kit);
       lobby.onOffer = (o) => {
         if (!switchOpen) return lobby.answerOffer(false);
         offerOpen = true;

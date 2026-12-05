@@ -276,6 +276,8 @@ export class Lobby extends DurableObject<Env> {
       }
       case 'switchable':
         a.switchable = !!m.on && a.state === 'bot';
+        // The bot duel's kit: a human who queues for it can take the bot's place.
+        if (a.switchable && typeof m.kit === 'string' && (KIT_ORDER as string[]).includes(m.kit)) a.kit = m.kit as KitId;
         this.setAtt(ws, a);
         if (a.switchable) {
           const other = this.sockets().find((s) => s.a.state === 'queue' && s.a.uid !== a.uid && (s.a.kits ?? [s.a.kit]).includes(a.kit as KitId));

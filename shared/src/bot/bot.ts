@@ -135,14 +135,32 @@ export class Bot {
     // ---- pick what to do next
     if (this.mode === 'fight') this.pickMode(d, p, o, view, dist);
 
+    let out: DuelInput;
     switch (this.mode) {
-      case 'eat': return this.eat(d, p, inp, aimYaw, aimPitch, dist);
-      case 'bow': return this.bow(d, p, inp, view, dist);
-      case 'launch': return this.launch(d, p, inp, aimYaw, aimPitch, dist);
-      case 'crystal': return this.crystal(d, p, inp, aimYaw, aimPitch);
-      case 'wind': return this.wind(d, p, inp, view);
-      default: return this.fight(d, p, inp, view, aimYaw, aimPitch, dist);
+      case 'eat': out = this.eat(d, p, inp, aimYaw, aimPitch, dist); break;
+      case 'bow': out = this.bow(d, p, inp, view, dist); break;
+      case 'launch': out = this.launch(d, p, inp, aimYaw, aimPitch, dist); break;
+      case 'crystal': out = this.crystal(d, p, inp, aimYaw, aimPitch); break;
+      case 'wind': out = this.wind(d, p, inp, view); break;
+      default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist);
     }
+    this.climb(d, p, out);
+    return out;
+  }
+
+  /**
+   * Walking into a block: jump up it when it is one block high, as a player would (Vine Court's middle platform);
+   * slide along a taller wall or pillar instead of pushing into it.
+   */
+  private climb(d: Duel, p: PlayerState, inp: DuelInput): void {
+    if (!p.hCollision || !p.onGround || inp.sneak || (inp.forward === 0 && inp.strafe === 0)) return;
+    const r = (inp.yaw * Math.PI) / 180;
+    const dx = -Math.sin(r) * inp.forward + Math.cos(r) * inp.strafe, dz = Math.cos(r) * inp.forward + Math.sin(r) * inp.strafe;
+    const len = Math.hypot(dx, dz) || 1;
+    const x = Math.floor(p.x + (dx / len) * 0.7), z = Math.floor(p.z + (dz / len) * 0.7), y = Math.floor(p.y + 0.01);
+    const solid = (yy: number) => isSolidBlock(d.world.get(x, yy, z));
+    if (solid(y) && !solid(y + 1) && !solid(y + 2)) inp.jump = true;
+    else if (solid(y) && inp.strafe === 0) inp.strafe = this.strafeDir;
   }
 
   private pickMode(d: Duel, p: PlayerState, o: PlayerState, view: Seen, dist: number): void {
