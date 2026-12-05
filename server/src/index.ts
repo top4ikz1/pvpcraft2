@@ -5,6 +5,7 @@
 import { PROTOCOL_VERSION } from '../../shared/src/config/game.ts';
 import { SECURITY_QUESTIONS, USERNAME_RULE, PASSWORD_RULE } from '../../shared/src/account/rules.ts';
 import type { Env } from './env.ts';
+import { sameString } from './crypto.ts';
 
 export { Accounts } from './accounts.ts';
 export { Lobby } from './lobby.ts';
@@ -69,6 +70,17 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
     case 'GET /api/status': {
       const st = await env.LOBBY.getByName('main').status();
       return json({ ok: true, version: PROTOCOL_VERSION, ...st });
+    }
+    case 'POST /api/maintenance/bookmark':
+    case 'POST /api/maintenance/restore': {
+      // Backup restore (section 43). Off unless the RESTORE_KEY secret is set; a wrong or missing key looks the same
+      // as a route that does not exist.
+      if (!env.RESTORE_KEY || env.RESTORE_KEY.length < 24 || !sameString(req.headers.get('X-Restore-Key') ?? '', env.RESTORE_KEY)) return json({ ok: false, error: 'Not found' }, 404);
+      if (route.endsWith('/bookmark')) return out(await acc.bookmarkNow());
+      const at = typeof b['at'] === 'string' ? Date.parse(b['at']) : NaN;
+      const bookmark = typeof b['bookmark'] === 'string' && b['bookmark'] ? b['bookmark'] : null;
+      if (!bookmark && !Number.isFinite(at)) return json({ ok: false, error: 'Send "at" (a time such as 2026-12-05T14:00:00Z) or "bookmark".' }, 400);
+      return out(await acc.restoreTo(Number.isFinite(at) ? at : null, bookmark));
     }
     case 'GET /api/rules':
       return json({ ok: true, username: USERNAME_RULE, password: PASSWORD_RULE, questions: SECURITY_QUESTIONS });

@@ -8,6 +8,8 @@ export interface Env {
   MATCH: DurableObjectNamespace<Match>;
   /** Comma-separated origins allowed to call the API (the Pages site and local dev). */
   CLIENT_ORIGINS: string;
+  /** Maintenance only: set as a secret just for a backup restore, then deleted (docs/DEPLOY.md). Unset = route off. */
+  RESTORE_KEY?: string;
   /** Local testing only (.dev.vars): multiplies the per-address rate limits. */
   RATE_SCALE?: string;
 }

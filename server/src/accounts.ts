@@ -363,6 +363,29 @@ export class Accounts extends DurableObject<Env> {
     return { ok: true, count: n };
   }
 
+  // ------------------------------------------------------------ backups (section 43)
+  // Cloudflare keeps 30 days of this database's history (point-in-time recovery of SQLite-backed Durable Objects).
+  // These two are reached only through the maintenance route, which is off unless RESTORE_KEY is set (docs/DEPLOY.md).
+
+  /** A bookmark for this moment: write it down before a risky change to come back to exactly here. */
+  async bookmarkNow(): Promise<R<{ bookmark: string }>> {
+    return { ok: true, bookmark: await this.ctx.storage.getCurrentBookmark() };
+  }
+
+  /** Put the whole database back to a time in the last 30 days (or a bookmark). The answer's `undo` reverses it. */
+  async restoreTo(at: number | null, bookmark: string | null): Promise<R<{ restoredTo: string; undo: string }>> {
+    let target: string;
+    try {
+      target = bookmark ?? (await this.ctx.storage.getBookmarkForTime(at ?? Date.now()));
+    } catch (e) {
+      return { ok: false, status: 400, error: `There is no backup for that time (the last 30 days only): ${String(e)}` };
+    }
+    const undo = await this.ctx.storage.onNextSessionRestoreBookmark(target);
+    // The restore happens when the object restarts: restart just after this answer is sent.
+    setTimeout(() => this.ctx.abort('restore from backup'), 100);
+    return { ok: true, restoredTo: target, undo };
+  }
+
   async deleteAccount(token: string, password: string): Promise<R<object>> {
     this.tally();
     const a = await this.auth(token);

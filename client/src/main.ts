@@ -13,6 +13,7 @@ import { sound } from './core/sound.ts';
 import { nav, popup, searchOpen, closeSearch, openSearch } from './core/ui.ts';
 import { lobby } from './net/lobby.ts';
 import { resumableMatch } from './game/hosts.ts';
+import { engine } from './game/engine.ts';
 import './net/queue.ts';
 import './screens/auth.ts';
 import './screens/home.ts';
@@ -128,6 +129,6 @@ async function start(): Promise<void> {
 }
 
 // Development builds expose the screen manager so the automated screen tests can visit every screen.
-if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby } });
+if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby, engine } });
 
 void start();
