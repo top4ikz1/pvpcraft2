@@ -209,13 +209,17 @@ register({
           const strong = e.crit || e.sprint;
           playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
           if (e.crit) playAt('crit', e.x, e.y, e.z, 0.8);
-          fx.hit(e.x, e.y, e.z, e.dmg);
-          if (e.crit) fx.crit(e.x, e.y, e.z);
-          else if (!e.sprint && e.dmg >= 4) {
+          // Particles and the number sit on the player who was hit. When that is me they would be inside the camera,
+          // so my own hits taken show on the hearts, the tilt and the red edge instead.
+          if (e.v !== meI) {
+            fx.hit(e.x, e.y, e.z, e.dmg);
+            if (e.crit) fx.crit(e.x, e.y, e.z);
+            fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
+          }
+          if (!e.crit && !e.sprint && e.dmg >= 4) {
             const a = host.pose(e.a);
             fx.sweep(a.x, a.y + 1.0, a.z, a.yaw);
           }
-          fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
           if (e.a === meI) {
             hud.hitMarker(e.crit);
             hud.combo(host.duel.stats[meI]!.combo);
@@ -418,6 +422,8 @@ register({
         if (online.opponentAway && !ended) {
           const left = Math.max(0, Math.ceil((online.opponentAway - Date.now()) / 1000));
           hud.notice(`${host.who[host.opp]!.nick} lost connection. ${left} s for them to come back, or you win.`, 'bad');
+        } else if (online.state === 'playing' && !host.who[host.opp]!.connected && !ended) {
+          hud.notice(`Waiting for ${host.who[host.opp]!.nick} to join`);
         } else hud.notice(null);
         const key = `${online.state}`;
         if (key !== lastStateKey || online.state === 'reconnecting') {
@@ -551,6 +557,8 @@ register({
 
     // ------------------------------------------------------------------ queue and the human-switch offer
     let offerOpen = false;
+    // The lobby must hear "bot duel" before "can switch": it only accepts the switch during a bot duel.
+    lobby.state(mode === 'online' ? 'match' : mode === 'warmup' ? 'warmup' : mode === 'bot' ? 'bot' : 'training');
     if (mode === 'warmup' || switchOpen) {
       queue.onMatch = (m) => {
         note('matched during a bot duel');
@@ -578,7 +586,6 @@ register({
         });
       };
     }
-    lobby.state(mode === 'online' ? 'match' : mode === 'warmup' ? 'warmup' : mode === 'bot' ? 'bot' : 'training');
 
     if (online) {
       online.onChange = () => {
@@ -588,6 +595,8 @@ register({
           oppSkin = online.who[online.opp]!.skin;
           model.setSkin(oppSkin);
         }
+        // The result can arrive without the end event (the opponent forfeited): it ends the match all the same.
+        if (online.state === 'ended' && online.result && !ended) finish(online.result.winner, online.result.score);
         drawOverlay();
       };
     }

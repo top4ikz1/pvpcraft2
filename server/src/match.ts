@@ -99,7 +99,6 @@ export class Match extends DurableObject<Env> {
         /* gone */
       }
     }
-    const wasDropped = slot.droppedAt !== null;
     slot.ws = server;
     slot.queue = [];
     slot.ack = 0;
@@ -110,7 +109,9 @@ export class Match extends DurableObject<Env> {
     };
     server.send(jsonMsg(S2C.Welcome, welcome));
     if (this.result) server.send(jsonMsg(S2C.Info, { kind: 'result', result: this.result, votes: this.votes } satisfies InfoMsg));
-    if (wasDropped) this.sendTo(1 - idx, jsonMsg(S2C.Info, { kind: 'opponentBack' } satisfies InfoMsg));
+    // Tell the other player this one is here: after a drop, and also on the first join, so the player who joined
+    // first does not keep thinking the opponent is away for the whole match.
+    this.sendTo(1 - idx, jsonMsg(S2C.Info, { kind: 'opponentBack' } satisfies InfoMsg));
     if (!this.timer && !this.ended && this.slots.every((s) => s.ws)) this.start();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -190,6 +191,16 @@ export class Match extends DurableObject<Env> {
     this.ended = true;
     this.stopLoop();
     const duel = this.duel!;
+    // A forfeit happens between ticks: send its end event and a last snapshot before the loop is gone.
+    const events: DuelEvent[] = duel.drain();
+    if (events.length) {
+      for (let i = 0; i < 2; i++) {
+        const s = this.slots[i]!;
+        if (!s.ws) continue;
+        this.sendTo(i, writeSnap({ tick: duel.tick, phase: duel.phase, phaseTicks: duel.phaseTicks, round: duel.round, score: duel.score, ack: s.ack, players: duel.players }));
+        this.sendTo(i, jsonMsg(S2C.Events, events));
+      }
+    }
     const cfg = this.cfg!;
     const durationS = Math.round((Date.now() - this.startedAt) / 1000);
     const result: MatchResult = {

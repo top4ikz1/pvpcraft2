@@ -303,7 +303,8 @@ export class OnlineHost extends Host {
         this.snaps = [];
         this.clockOff = null;
         if (this.state !== 'ended') this.state = 'playing';
-        this.opponentAway = this.who[this.opp]!.connected ? null : Date.now() + NET.reconnectGraceMs;
+        // Before the first tick the opponent has simply not joined yet: that is waiting, not a lost connection.
+        this.opponentAway = this.who[this.opp]!.connected || w.tick === 0 ? null : Date.now() + NET.reconnectGraceMs;
         this.pred = clonePlayer(this.duel.players[this.me]!);
         if (this.pingTimer) clearInterval(this.pingTimer);
         this.pingTimer = setInterval(() => this.sendPing(), NET.pingEveryMs);

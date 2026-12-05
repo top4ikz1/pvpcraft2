@@ -85,6 +85,16 @@ export class Input {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  /** Leave pointer lock; if the browser no longer holds it, report that at once. */
+  private release(): void {
+    if (document.pointerLockElement === this.el) document.exitPointerLock();
+    else if (this.locked) {
+      this.locked = false;
+      this.releaseAll();
+      this.onLock?.('unlocked');
+    }
+  }
+
   private bound(code: string): Action | null {
     const keys = settings.s.keys;
     for (const a in keys) if (keys[a as Action] === code) return a as Action;
@@ -93,7 +103,12 @@ export class Input {
 
   private key(e: KeyboardEvent, down: boolean): void {
     if (!this.locked || !this.enabled) return;
-    if (e.code === 'Escape') return; // the browser leaves pointer lock; the screen opens the pause menu
+    if (e.code === 'Escape') {
+      // Normally the browser takes Esc to leave pointer lock and this never runs. If the key does reach the page,
+      // leave the lock here so the pause menu still opens.
+      if (down) this.release();
+      return;
+    }
     const a = this.bound(e.code);
     // Keep the page from scrolling or moving focus while playing.
     if (a || e.code === 'Tab' || e.code === 'Space') e.preventDefault();
