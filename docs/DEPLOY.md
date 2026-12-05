@@ -1,0 +1,124 @@
+# Deploy, update, roll back, back up (sections 41, 43, 46)
+
+PvPCraft 2 runs on two Cloudflare Workers on the free plan:
+
+| What | Worker | Address |
+|---|---|---|
+| The game (the files players download) | `pvpcraft2-final` | https://pvpcraft2-final.trybanme.workers.dev |
+| The server (accounts, lobby, matches) | `pvpcraft2-api` | https://pvpcraft2-api.trybanme.workers.dev |
+
+The game is served as static files (Cloudflare's "static assets", which is what Cloudflare Pages now runs on). The
+server keeps its data in three Durable Objects with the SQLite backend: `Accounts`, `Lobby` and one `Match` per
+duel. Nothing here needs a paid feature.
+
+All commands are typed in PowerShell, in the project folder (the one with `package.json`) unless a step
+says otherwise.
+
+## One-time setup on a new computer
+
+1. Install Node.js 24 or newer from nodejs.org.
+2. Open PowerShell in the project folder.
+3. Install the project's packages: `npm install`
+4. Log in to Cloudflare: `npx wrangler login`. A browser page opens; click **Allow**.
+5. Check: `npx wrangler whoami` shows your account.
+
+## Update the live game
+
+Always the server first, then the game, so a new game page never talks to an old server.
+
+1. Check the code: `npm run typecheck` and `npm test`. Both must pass.
+2. Deploy the server:
+   1. `cd server`
+   2. `npx wrangler deploy`
+   3. `cd ..`
+3. Build the game: `npm run build`. It reads the server address from `client\.env.production`.
+4. Deploy the game:
+   1. `cd client`
+   2. `npx wrangler deploy`
+   3. `cd ..`
+5. Open https://pvpcraft2-final.trybanme.workers.dev, log in and play a bot duel.
+6. Optional full check: `node tests/live/site.mjs` (signs up two test players, plays, and deletes them again).
+
+When an update changes the network version (`PROTOCOL_VERSION` in `shared/src/config/game.ts`), players who still
+have the old page open are told "A new version is out. Reload the page." Deploy the game right after the server so
+the reload gets the new one.
+
+Each deploy prints a "Current Version ID". Keep it with the date if you want to roll back to exactly that version.
+
+## Roll back (undo an update)
+
+Roll back the part that broke. If both broke, roll back the game first, then the server.
+
+**With commands:**
+
+1. `cd client` (the game) or `cd server` (the server).
+2. List the versions: `npx wrangler deployments list`. The newest is at the bottom.
+3. Roll back to the version before: `npx wrangler rollback <version id> --message "why"`. Without an id it goes
+   back one version.
+4. `cd ..`
+
+**In the dashboard:**
+
+1. Go to dash.cloudflare.com and log in.
+2. Open **Workers & Pages** and click `pvpcraft2-final` (the game) or `pvpcraft2-api` (the server).
+3. Open the **Deployments** tab.
+4. Find the version that worked, open its menu and choose **Rollback**, then confirm.
+
+Tried on the live game on 2026-12-05: a rollback to the previous version and back again, each live within seconds.
+
+**Limit:** the server cannot be rolled back past an update that changed its Durable Object classes (the
+`migrations` list in `server/wrangler.jsonc`). Cloudflare refuses that rollback. Fix forward instead.
+
+## Keeping player data safe
+
+- Accounts, settings, stats and match history live in the `Accounts` Durable Object. Deploying new code never
+  wipes it.
+- Durable Object classes are only ever added. Never remove a class or a line from `migrations` in
+  `server/wrangler.jsonc`: a `deleted_classes` migration erases that class's data for good.
+- Database changes inside the code are numbered steps (`MIGRATIONS` in `server/src/accounts.ts`) that run once
+  each and only add tables or columns, so an update never loses old rows. Never edit or reorder a step that already
+  ran on the live server; add a new one at the end.
+
+## Backups and restoring them (section 43)
+
+Cloudflare keeps 30 days of history for every SQLite Durable Object (point-in-time recovery), so no separate backup
+job is needed. The game can put the accounts database back to any moment in the last 30 days. The restore route is
+switched off: it only works while a restore key exists, and you create that key only when you need it.
+
+**To restore:**
+
+1. Decide the time to go back to, in UTC, for example `2026-12-05T14:00:00Z` (a minute before the problem).
+2. Make a long random key and copy it (PowerShell):
+   ```
+   $key = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 40 | ForEach-Object { [char]$_ }); $key
+   ```
+3. Give it to the server as a secret: `cd server`, then `npx wrangler secret put RESTORE_KEY`. Paste the key when
+   asked.
+4. Restore:
+   ```
+   Invoke-RestMethod -Method Post -Uri https://pvpcraft2-api.trybanme.workers.dev/api/maintenance/restore -Headers @{ 'X-Restore-Key' = $key } -ContentType 'application/json' -Body '{"at":"2026-12-05T14:00:00Z"}'
+   ```
+   The answer has `undo`: copy it somewhere. It is a bookmark of the moment just before the restore.
+5. Wait 10 seconds, open the game and check that the accounts look right.
+6. If the restore made things worse, go back with the `undo` bookmark:
+   ```
+   Invoke-RestMethod -Method Post -Uri https://pvpcraft2-api.trybanme.workers.dev/api/maintenance/restore -Headers @{ 'X-Restore-Key' = $key } -ContentType 'application/json' -Body '{"bookmark":"<the undo value>"}'
+   ```
+7. Switch the route off again: `npx wrangler secret delete RESTORE_KEY` (type `y` to confirm), then `cd ..`.
+8. Check that it is off: the bookmark command below now answers 404.
+
+To save a bookmark of "right now" before a risky update (it works only while the key exists):
+`Invoke-RestMethod -Method Post -Uri https://pvpcraft2-api.trybanme.workers.dev/api/maintenance/bookmark -Headers @{ 'X-Restore-Key' = $key }`
+
+A restore puts back everything in the accounts database at once (all players), and players are logged out of
+sessions made after that moment. Matches in progress are not affected.
+
+Tried on the live server on 2026-12-05, before any player had joined: a test account made after the chosen time
+was gone after the restore, came back with the `undo` bookmark, and was gone again after a second restore. The key
+was then deleted and the route answered 404.
+
+## Local development
+
+1. Start the server: launch configuration `pvpcraft2-final-api` (http://127.0.0.1:8790).
+2. Start the game: launch configuration `pvpcraft2-final-client` (http://127.0.0.1:5190).
+3. Tests: `npm test`, then the screen tests in `tests/screens/` and the speed tests in `tests/perf/`.

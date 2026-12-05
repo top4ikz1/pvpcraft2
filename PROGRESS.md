@@ -3,7 +3,7 @@
 | Stage | What | State |
 |---|---|---|
 | 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
-| 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Not started |
+| 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live 2026-12-05; waiting for your OK |
 | 3 | Combat accuracy pass, all kits, balance report | Not started |
 | 4 | Full customization, effect packs, UI animation | Not started |
 | 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Not started |
@@ -28,3 +28,22 @@
   three maps and a first-person duel, and the style sheet (3D blocks and items, a character turnaround, three effects).
 - `docs/SPEC_ADDITIONS.md`: your 2026-12-04 additions (Crystal Lite, simple versions of hard modes, mod menu tools), where they fit in the build order, and the proposed mod menu tools.
 - Design canvas with every screen and the test checklist: https://claude.ai/artifact/U9VsABLm6TJLaEJ9w7EDCn
+
+## Stage 2 deliverables
+
+- **Play it:** https://pvpcraft2-final.trybanme.workers.dev (game server: https://pvpcraft2-api.trybanme.workers.dev).
+- `docs/stage2/PLAN.md`: every stage 2 rule from the spec, ticked after it was run and checked, with the partial
+  items and the decisions made while building.
+- `docs/stage2/CHECKLIST.md`: what to try, step by step.
+- `docs/stage2/NUMBERS.md`: speed (frame time with a slowed CPU, first download, slow connections) and the
+  free-plan budget, with what could not be measured here.
+- `docs/DEPLOY.md`: deploy, update, roll back, back up and restore, click by click.
+- `CREDITS.md`: every sound, font and library and its license.
+- Code: `shared/` (simulation, bot, protocol, config), `server/` (Worker and Durable Objects), `client/` (the game).
+- Tests:
+  - `npm test`: 26 unit tests of movement, combat, rounds and spawn protection.
+  - `tests/online/`: 10 server tests (accounts, recovery, queue, full duel, reconnect, flood limit).
+  - `tests/screens/`: every screen at three sizes, a bot duel, and two browsers playing online.
+  - `tests/live/site.mjs`: the live site through its real screens.
+  - `tests/perf/`: the speed tests.
+

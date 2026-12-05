@@ -1,0 +1,11 @@
+{
+  // The game itself: the production build (client/dist) served as static files by Cloudflare (Workers static
+  // assets, which Cloudflare now uses for Pages). Build first: npm run build. Deploy: cd client && npx wrangler deploy
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "pvpcraft2-final",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

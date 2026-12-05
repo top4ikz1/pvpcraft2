@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-12-05: stage 2 is live (first playable)
+
+Play at https://pvpcraft2-final.trybanme.workers.dev. Everything stage 2 asks for is built and checked; the list
+with notes is docs/stage2/PLAN.md and the test checklist is docs/stage2/CHECKLIST.md.
+
+- **Online play, tested with two real browsers on the live server:**
+  - a full first-to-3 duel with the right score on both result screens;
+  - Rematch starts the next fight in 0.7 s;
+  - refreshing mid-match puts you back in the same match in about 2 s;
+  - Leave gives the other player the win;
+  - a bot duel offered while waiting switches to a person who arrives;
+  - match history records it all.
+- **Fixes found by testing:**
+  - the first player in a match now hears when the opponent joins (before, Rematch was blocked);
+  - a forfeit now reaches the winner;
+  - the bot switch offer arrives;
+  - Esc always opens the pause menu;
+  - your own hits taken no longer draw particles inside your camera;
+  - character previews show inside cards;
+  - search rows are laid out again;
+  - the result screen lines up at 150% zoom;
+  - the tip after a win by the opponent leaving now says so (it suggested the next bot level).
+- **Spawn protection (section 13):** at the start of each fight you cannot be hit for up to 3 s, and it ends the
+  moment you swing. "Spawn protection" shows on your screen and "Protected" over the opponent. Falls and the void
+  still hurt. The spec gives no length; 3 s can be changed.
+- **Lobby flood limit:** a connection that sends more than 20 messages a second has them dropped, and a flood
+  closes it (section 41: everything rate-limited).
+- **Credits:** CREDITS.md and the Rules and privacy page list every sound (Kenney, CC0), font (OFL) and library
+  (MIT).
+- **Backups (section 43):** the accounts database keeps 30 days of history. A restore route (off unless you set a
+  key) puts it back to any moment, with an undo. Tried on the live server before anyone joined.
+- **Speed (section 4):** docs/stage2/NUMBERS.md.
+  - With the CPU slowed 4x to 6x, a match frame needs about 4.5 ms in the median; 60 FPS allows 16.7 ms.
+  - The first visit downloads 373 kB; Home shows in 3.7 s on a slow 1.6 Mbps connection.
+  - 60 FPS on a real Chromebook is not measured: there is none here.
+- **Deploy guide:** docs/DEPLOY.md has deploy, update, roll back (tried on the live game) and restore, click by
+  click.
+
 ## 2026-12-05: new logo (option C, Crest)
 
 Your notes: "the font of the name of the game and the 2 right next to it seems too plain", then "it looks too bad"

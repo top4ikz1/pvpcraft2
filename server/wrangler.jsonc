@@ -12,7 +12,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Lobby", "Match"] }],
   "vars": {
-    "CLIENT_ORIGINS": "http://localhost:5190"
+    "CLIENT_ORIGINS": "https://pvpcraft2-final.trybanme.workers.dev"
   },
   "dev": { "port": 8790, "ip": "127.0.0.1" }
 }

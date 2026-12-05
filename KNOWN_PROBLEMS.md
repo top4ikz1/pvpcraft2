@@ -1,27 +1,42 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage.
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 2, 2026-12-05).
 
-- Nothing is playable yet (stage 1 is design only).
-- The free-plan play-hours figure (about 9 to 11 hours of 5-player play a day) is an estimate from Cloudflare's
-  published limits, not a measurement. Stage 2 measures real usage.
-- There is no Chromebook here. Performance will be measured with Chrome's CPU throttling; the real-device number needs
-  the owner to try it.
-- The worlds behind the mockups are still images (3D renders made with tools/make_mock_art.py); the real menu and
-  match scenes are rendered live in 3D from stage 2.
-- Fonts in the mockups load from Google Fonts; the game will self-host trimmed copies.
-- The weapon art is new pixel art in Minecraft's style. Copies of Minecraft's own textures were asked for and declined:
-  they are Mojang's art, and a near-copy is still a copy.
-- Only some art exists as a 3D render so far (one arena, three maps, eight characters). The rest is made in the
-  stages that need it.
-- Some of Minecraft's pose numbers in RESEARCH.md come from the decompiled player model as remembered, not from a
-  fetched source: bow, attack swing, crouch and idle breathing. The hold numbers and the item and shield pose
-  constants were checked against fetched files. Stage 3 re-checks the rest.
+## Not measured or not tested
+
+- **60 FPS on a Chromebook is not proven.** There is no Chromebook here. With the CPU slowed 4x to 6x in Chrome, a
+  match frame needs about 4.5 ms in the median (60 FPS allows 16.7 ms), but only the CPU was slowed: the graphics
+  card was this PC's desktop card, and another heavy program was running during the runs. The real number needs a
+  try on a real Chromebook (docs/stage2/NUMBERS.md says how).
+- Only Chrome on Windows was tested. Edge, Firefox and ChromeOS were not.
+- Both players in the online tests were on this one PC. Two players far apart, and match rooms placed between them,
+  were not tested.
+- The free-plan play-hours figure (about 27 match-hours a day) comes from a few minutes of test matches. It gets more
+  accurate as people play; the current figure is `hoursLeft` at https://pvpcraft2-api.trybanme.workers.dev/api/status.
+- The Trackpad control preset exists but was not tried on a real trackpad.
+- Many players at once (load test) is stage 10.
+
+## Limits of the current build
+
+- School networks that block `workers.dev` will block the game. No workaround is built, per your rules.
+- Right mouse use and F off-hand swap are hidden until stage 3: the Sword kit has nothing to use or swap.
+- The tier badge on the HUD is hidden until tiers exist (stage 8).
+- One map (Cloudstep). The other duel arenas and map bans come in stage 3.
+- Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
+  change.
+- The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.
+
+## Art and research notes (from stage 1)
+
+- The weapon art is new pixel art in Minecraft's style. Copies of Minecraft's own textures were asked for and
+  declined: they are Mojang's art, and a near-copy is still a copy.
+- Some of Minecraft's pose numbers in docs/stage1/RESEARCH.md come from the decompiled player model as remembered,
+  not from a fetched source: bow, attack swing, crouch and idle breathing. The hold numbers and the item and shield
+  pose constants were checked against fetched files. Stage 3 re-checks the rest.
 - A held spear uses the normal holding pose for now; Minecraft 1.21.11 has its own spear pose whose exact numbers were
   not found. The charge pose is built in stage 3.
 - First-person items are deliberately smaller and thinner than Minecraft's (your request).
-- The mockup numbers are made-up sample data, not real players or games: levels, coins, quests, ping, waiting
-  counts, rewards, and recent duels.
-- Crystal Lite appears in the mockups only as a casual kit tile and an icon. Its rules are open questions for stage 3:
-  self-damage, block breaking, and the warning and cooldown times.
-- The mod menu tools in docs/SPEC_ADDITIONS.md are approved but not built yet. They are built in stage 5.
+- The stage 1 mockups use made-up sample data (levels, coins, quests, ping, waiting counts, rewards, recent duels)
+  and load their fonts from Google Fonts. The game itself shows only real data and serves its own fonts.
+- Crystal Lite's rules are open questions for stage 3: self-damage, block breaking, and the warning and cooldown
+  times.
