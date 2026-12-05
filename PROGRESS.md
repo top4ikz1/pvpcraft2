@@ -15,11 +15,15 @@
 
 ## Stage 1 deliverables
 
-- `docs/stage1/DESIGN.md`: the short design, your answers, 14 conflicts in the spec with a decision each, the
+- `docs/stage1/DESIGN.md`: the short design, your answers, 15 conflicts in the spec with a decision each, the
   architecture and the free-plan budget.
 - `docs/stage1/BUGS_IN_ORIGINAL.md`: problems found in the first PvPCraft.
+- `docs/stage1/RESEARCH.md`: how Minecraft holds items and poses players, and how MCTiers ranks players, with
+  sources.
 - `docs/stage1/mockups/`: design system, logo proposal, main menu, play screen, HUD, kit preview, result screen,
-  profile; screenshots at 1366x768, 1280x720 and 1280x720 with 150% zoom in `docs/stage1/mockups/shots/`.
-- Art in Minecraft's style, all made in code (`tools/make_icons.py`, `tools/make_mock_art.py`): item icons, 16x16 block
-  textures, blocky 3D characters and heads, and 3D renders of a block landscape and a stone-brick duel arena.
+  profile, rankings (built like MCTiers); screenshots at 1366x768, 1280x720 and 1280x720 with 150% zoom in `docs/stage1/mockups/shots/`.
+- Art in Minecraft's style, all made in code (`tools/art/`, driven by `tools/make_mock_art.py`): item icons, 16x16
+  block textures, 3D characters with slim arms holding their kit with Minecraft's hold numbers, each in a different
+  pose, heads, 3D renders of a landscape, the duel arena,
+  three maps and a first-person duel, and the style sheet (3D blocks and items, a character turnaround, three effects).
 - Design canvas with every screen and the test checklist: https://claude.ai/artifact/U9VsABLm6TJLaEJ9w7EDCn

@@ -5,6 +5,7 @@ const ICONS = {
   social: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.5-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.4.3 4.2 2 4.9 4.6"/>',
   customize: '<path d="M8 3 3 6l2 4 3-1v12h8V9l3 1 2-4-5-3c-.6 1.8-2 3-4 3S8.6 4.8 8 3z"/>',
   events: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  rankings: '<path d="M7 4h10v3a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9.5 16h5l.5 4h-6z"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.2 4.2-6.5 8-6.5s7 2.3 8 6.5"/>',
   settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   owner: '<path d="M3 19h18M4.5 16 3 7l5 4 4-6 4 6 5-4-1.5 9z"/>',
@@ -24,6 +25,7 @@ for (const el of document.querySelectorAll('nav.side')) {
     <div class="brand">${MARK}<span class="wordmark h" style="font-size:18px;font-weight:700;letter-spacing:.06em">PVPCRAFT</span></div>
     <div class="search">${svg('search')}<span>Search</span><span class="key" style="margin-left:auto">/</span></div>
     ${item('play', 'Play')}
+    ${item('rankings', 'Rankings')}
     ${item('social', 'Social', '<span class="pill badge" style="height:20px;padding:0 7px">3</span>')}
     ${item('customize', 'Customize')}
     ${item('events', 'Events', '<span class="dot badge" style="background:var(--accent)"></span>')}

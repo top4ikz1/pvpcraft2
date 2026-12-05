@@ -46,6 +46,7 @@ overrule any of them.
 | C12 | The owner mod menu works "in every mode", including against real players. | As section 42 says: the match becomes unrated, everyone sees an owner badge, and no rating, leaderboard or quest progress changes. |
 | C13 | Team Fight is ranked, but with about 5 players a 3v3 usually needs bots, and bot matches never change tiers (section 19). | Team Fight only changes tiers when every slot is a human. The queue screen says so before the match starts. |
 | C14 | Section 36: seasons last about a week; section 39: themed seasons with rewards. | Weekly seasons (points and the weekly race reset); the theme and its reward set change every 4 weeks. Proposed for stage 8. |
+| C15 | You asked for rankings "exactly like MCTiers". MCTiers' titles assume 8 modes (Combat Grandmaster at 400 of 480 points); we have 6 kits (360 points at most), so Grandmaster could never be reached. | Same points per tier as MCTiers (HT1 60 … LT5 1). Title thresholds scaled to 6 kits: Novice 10, Cadet 15, Specialist 40, Ace 75, Master 190, Grandmaster 300. Your call: keep these, or use MCTiers' numbers unchanged. |
 
 ## 4. How it is built
 
@@ -85,6 +86,20 @@ As in spec sections 6 to 8, 13 and 14. The defaults in section 8 (armor 20% and 
 cooldown, 5 wind charges, 32 blocks, SMP regeneration) are what the mockups show; they are confirmed with you in
 stage 3 with the balance report. The hotbar has 6 slots, keys 1 to 6, each key printed on its slot.
 
+**Weapon material follows the mode** (your rule, 2026-12-04: "the material depends on what the specific gamemode
+uses"). The spec sets armor only, so weapons follow the MCTiers-style kit each mode is based on:
+
+| Kit | Weapons |
+|---|---|
+| Sword | diamond sword |
+| Axe and Shield | diamond axe, diamond sword, shield |
+| Mace and Spear | mace, diamond spear |
+| UHC Lite | diamond sword, diamond axe, bow, shield |
+| Pot Lite | diamond sword |
+| SMP Simple | netherite sword, netherite axe, shield |
+
+Material changes the look only; damage stays as in section 6 so kits stay equal.
+
 ## 6. Minecraft feel and look
 
 - **Movement (Java per-tick values):** gravity 0.08, vertical drag 0.98, ground friction 0.6 x 0.91, jump 0.42,
@@ -96,12 +111,20 @@ stage 3 with the balance report. The hotbar has 6 slots, keys 1 to 6, each key p
 - **Look (section 23):** Minecraft's style with new art: 16x16 pixel block textures and items, Minecraft's character
   proportions (head 8, body 12, arms and legs 12 pixels tall), hearts and a hotbar in the HUD. Nothing is copied from
   Mojang's files.
+- **Holding and poses (RESEARCH.md sections 1 to 3):** items sit in the hand with Minecraft's own hold numbers. Swords
+  and axes tilt forward. The mace is held a little bigger. The spear points forward, at 1.0x (your call, 2026-12-04:
+  smaller than Minecraft's 1.7x). The shield is a plate with a handle.
+- **Player poses:** come from Minecraft's player animation: holding (arm 18° forward), shield raised, bow drawn,
+  attack swing, walking, sprinting, crouching and idle breathing.
+- **First person:** a hand that holds something shows only the item, as in Minecraft. You found Minecraft's
+  first-person size too big and thick, so items there are about 40% smaller, and every held item is 0.6 of a pixel
+  thick instead of 1.
 - **Sound (section 24):** human-made recordings under licences that allow it (for example CC0 libraries), each
   download asked first, all listed in the credits.
 
 ## 7. Screens and navigation
 
-- A fixed left side bar in every menu: Play, Social, Customize, Events, Profile; Settings and Owner (owner only) at
+- A fixed left side bar in every menu: Play, Rankings, Social, Customize, Events, Profile; Settings and Owner (owner only) at
   the bottom. Icon plus word. One screen manager with a stack: every screen has Back, Esc always works, at most one
   popup at a time.
 - Home: your character in the animated 3D scene, one large Play button that starts your last mode (kit and map shown
@@ -111,8 +134,21 @@ stage 3 with the balance report. The hotbar has 6 slots, keys 1 to 6, each key p
   and Retry.
 - Layouts fit 1366x768 and 1280x720 at 100% to 150% zoom and scroll instead of clipping.
 
-The mockups (main menu, play screen, HUD, kit preview, result screen, profile), the design system and the logo
-proposal are linked from the stage 1 handover.
+- **Rankings (built like MCTiers, RESEARCH.md section 4):**
+  - Tabs: Overall plus one per kit, and an Everyone / Friends switch.
+  - Overall list:
+    - a gold, silver or bronze slanted rank plate with the player's bust
+    - the player's name and title line, e.g. "Combat Master (205 points)"
+    - a region badge
+    - a round icon per kit with the tier under it
+  - Clicking a player opens their card: bust in a ring, title, region, overall place and points, every tier, and
+    Challenge.
+  - A kit tab shows five tier columns (Tier 1 to Tier 5) with High or Low marked and region as the row's edge colour.
+  - Points per tier and the title ladder are shown on the page.
+  - Each kit counts your best tier ever (peak), as on MCTiers.
+
+The mockups (main menu, play screen, HUD, kit preview, result screen, profile, rankings), the design system and the
+logo proposal are linked from the stage 1 handover.
 
 ## 8. Design system (for every screen)
 

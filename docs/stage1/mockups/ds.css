@@ -132,3 +132,69 @@ h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
   .main { padding: var(--s4); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ------------------------------------------------------------------------------------------------------------
+   v2: depth, light and motion. Same tokens and layout; panels get gradient edges and inner light, the active
+   things glow, buttons carry a moving sheen, tiers become crests. Still uncluttered: no extra boxes or text. */
+:root {
+  --edge: linear-gradient(160deg, rgba(255,255,255,0.22), rgba(255,255,255,0.04) 38%, rgba(76,141,255,0.18) 100%);
+  --edge-hot: linear-gradient(160deg, rgba(140,185,255,0.85), rgba(76,141,255,0.25) 45%, rgba(76,141,255,0.65));
+  --glass: linear-gradient(180deg, rgba(28,36,56,0.78), rgba(14,19,31,0.86));
+  --shadow: 0 18px 50px rgba(0,0,0,0.45), 0 2px 0 rgba(255,255,255,0.03) inset;
+}
+.card { position: relative; background: var(--glass); border: 1px solid transparent; box-shadow: var(--shadow);
+  background-clip: padding-box; isolation: isolate; }
+.card::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: var(--edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask-composite: exclude; pointer-events: none; z-index: -1; }
+.card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: radial-gradient(120% 60% at 0% 0%, rgba(110,163,255,0.10), transparent 60%); }
+.card.hover:hover { transform: translateY(-2px); box-shadow: 0 22px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(76,141,255,0.25); }
+.card.hover:hover::before { background: var(--edge-hot); }
+.card.solid { background: linear-gradient(180deg, #151c2c, #0f1521); }
+.side { background: linear-gradient(180deg, rgba(10,14,23,0.92), rgba(6,9,15,0.94)); box-shadow: 1px 0 0 rgba(255,255,255,0.04), 12px 0 40px rgba(0,0,0,0.35); }
+.nav { position: relative; }
+.nav.on { background: linear-gradient(90deg, rgba(76,141,255,0.26), rgba(76,141,255,0.06)); border-color: rgba(110,163,255,0.35);
+  box-shadow: 0 0 24px rgba(76,141,255,0.18) inset; }
+.nav.on::before { content: ''; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--accent-hi); box-shadow: 0 0 12px var(--accent); }
+.btn { background: linear-gradient(180deg, #242f47, #1a2234); box-shadow: 0 1px 0 rgba(255,255,255,0.07) inset, 0 6px 16px rgba(0,0,0,0.25); }
+.btn.primary { position: relative; overflow: hidden; background: linear-gradient(180deg, #7fb0ff, var(--accent) 52%, #2a62cf);
+  box-shadow: 0 10px 34px rgba(76,141,255,0.45), 0 0 0 1px rgba(160,200,255,0.5) inset, inset 0 -4px 0 rgba(0,0,0,0.22); }
+.btn.primary::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent); transform: skewX(-18deg);
+  animation: sheen 3.6s var(--ease) infinite; }
+@keyframes sheen { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+.btn.ghost { background: transparent; box-shadow: none; }
+.label { display: flex; align-items: center; gap: 8px; }
+.label::before { content: ''; width: 10px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.pill { background: linear-gradient(180deg, #2a3550, #212b42); }
+.bar { background: rgba(255,255,255,0.07); box-shadow: 0 1px 2px rgba(0,0,0,0.5) inset; }
+.bar i { background: linear-gradient(90deg, var(--accent-lo), var(--accent-hi)); box-shadow: 0 0 12px rgba(76,141,255,0.55); position: relative; }
+.bar i::after { content: ''; position: absolute; inset: 0 0 50% 0; border-radius: inherit; background: rgba(255,255,255,0.22); }
+.slot { background: linear-gradient(180deg, rgba(6,9,15,0.82), rgba(16,21,33,0.82)); border-color: rgba(255,255,255,0.12);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.55) inset, 0 1px 0 rgba(255,255,255,0.05); }
+.slot img { filter: drop-shadow(0 2px 1px rgba(0,0,0,0.6)); }
+.slot.on { border-color: var(--accent-hi); box-shadow: 0 0 0 3px rgba(76,141,255,0.28), 0 0 22px rgba(76,141,255,0.45), 0 2px 6px rgba(0,0,0,0.5) inset; }
+.avatar { background: radial-gradient(circle at 50% 30%, #2e3a56, #161d2c); box-shadow: 0 0 0 1px rgba(255,255,255,0.1); }
+.avatar img { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; transform: translateY(2px) scale(1.08); }
+.tier { box-shadow: 0 0 14px -4px currentColor; }
+.tier.ht { box-shadow: 0 0 16px -3px var(--glow, transparent), 0 1px 0 rgba(255,255,255,0.35) inset; }
+.tier.ht.t1 { --glow: var(--t1); background: linear-gradient(180deg, #ffe28a, var(--t1) 55%, #c99413); }
+.tier.ht.t2 { --glow: var(--t2); background: linear-gradient(180deg, #f2f6fb, var(--t2) 55%, #9aa6b8); }
+.tier.ht.t3 { --glow: var(--t3); background: linear-gradient(180deg, #f2b07c, var(--t3) 55%, #a85f2c); }
+.tier.ht.t4 { --glow: var(--t4); background: linear-gradient(180deg, #8fe3d6, var(--t4) 55%, #2c8f80); }
+.tier.ht.t5 { --glow: var(--t5); background: linear-gradient(180deg, #b3bdcf, var(--t5) 55%, #5d6a80); }
+/* tier crest: a shield-shaped emblem for big tier displays (profile, result) */
+.crest { position: relative; display: inline-grid; place-items: center; width: 64px; height: 72px; font: 700 18px var(--head);
+  color: #0a0d14; clip-path: polygon(50% 0, 100% 14%, 100% 62%, 50% 100%, 0 62%, 0 14%);
+  background: linear-gradient(180deg, #fff6, transparent 40%), var(--c, var(--t3)); filter: drop-shadow(0 0 10px var(--c, var(--t3))); }
+.crest::after { content: ''; position: absolute; inset: 4px; clip-path: inherit; border: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0) 45%, rgba(0,0,0,0.18)); }
+.crest span { position: relative; z-index: 1; }
+.crest.c1 { --c: var(--t1); } .crest.c2 { --c: var(--t2); } .crest.c3 { --c: var(--t3); } .crest.c4 { --c: var(--t4); } .crest.c5 { --c: var(--t5); }
+.world { animation: drift 40s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: scale(1.03) translate(0, 0); } to { transform: scale(1.06) translate(-1%, -0.6%); } }
+.main > * { animation: rise .5s var(--ease) both; }
+.main > *:nth-child(2) { animation-delay: .05s; } .main > *:nth-child(3) { animation-delay: .1s; } .main > *:nth-child(4) { animation-delay: .15s; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

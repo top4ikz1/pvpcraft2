@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvPCraft 2 mockup: Rankings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ds.css">
+<style>
+  /* Rankings, structured like MCTiers (docs/stage1/RESEARCH.md section 4), drawn in our own design system */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s4); align-items: start; }
+  .modes { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .mode { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 86px; padding: 8px 10px 7px; border-radius: 10px 10px 0 0;
+    background: linear-gradient(180deg, #1a2234, #141b2a); border: 1px solid var(--line); border-bottom: 2px solid transparent; color: var(--text-2); font: 600 13px var(--head); cursor: pointer; white-space: nowrap; }
+  .mode img { width: 28px; height: 28px; image-rendering: pixelated; }
+  .mode.on { color: var(--text); border-bottom-color: var(--accent-hi); background: linear-gradient(180deg, rgba(76,141,255,0.22), #141b2a); }
+  .board { padding: 0; overflow: hidden; }
+  .board .hd { display: flex; align-items: center; gap: var(--s3); padding: var(--s4); border-bottom: 1px solid var(--line); }
+  .cols { display: grid; grid-template-columns: 150px minmax(0, 1fr) 56px 264px; gap: var(--s3); padding: 10px var(--s4) 8px; font: 600 11px var(--head); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+  .r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 56px 264px; gap: var(--s3); align-items: center; padding: 6px var(--s4); border-top: 1px solid var(--line); }
+  .r.you { background: linear-gradient(90deg, rgba(76,141,255,0.14), transparent 70%); }
+  .r.sel { background: linear-gradient(90deg, rgba(245,197,66,0.12), transparent 70%); }
+  /* slanted rank plate with the player's bust standing on it */
+  .plate { position: relative; height: 64px; }
+  .plate::before { content: ''; position: absolute; inset: 6px 0 6px 0; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+    background: var(--pl, linear-gradient(90deg, #2a3348, #1d2536)); }
+  .plate .n { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font: italic 700 30px var(--head); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.35); }
+  .plate img { position: absolute; right: 22px; bottom: 6px; height: 58px; image-rendering: auto; filter: drop-shadow(0 3px 2px rgba(0,0,0,0.5)); }
+  .r.p1 .plate { --pl: linear-gradient(90deg, #ffe08a, #f5c542 45%, #b7860f); } .r.p1 .plate .n { color: #3b2a00; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
+  .r.p2 .plate { --pl: linear-gradient(90deg, #f1f5fa, #c8d2e0 45%, #8994a6); } .r.p2 .plate .n { color: #252c38; text-shadow: 0 1px 0 rgba(255,255,255,0.5); }
+  .r.p3 .plate { --pl: linear-gradient(90deg, #f0ae78, #d98b4e 45%, #9b5525); } .r.p3 .plate .n { color: #3a1b05; text-shadow: 0 1px 0 rgba(255,255,255,0.3); }
+  .who .nm { font: 700 19px var(--head); line-height: 1.1; }
+  .who .tt { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; font-size: 13px; color: var(--text-2); }
+  .who .tt > span { white-space: nowrap; }
+  .ttl { width: 16px; height: 18px; flex: none; }
+  .reg { display: inline-grid; place-items: center; width: 44px; height: 40px; border-radius: 8px; font: 700 14px var(--head); }
+  .reg.eu { background: rgba(61,214,140,0.14); color: #6fe3a8; border: 1px solid rgba(61,214,140,0.3); }
+  .reg.na { background: rgba(255,90,95,0.14); color: #ff8a8e; border: 1px solid rgba(255,90,95,0.3); }
+  .reg.as { background: rgba(196,120,255,0.14); color: #d6a6ff; border: 1px solid rgba(196,120,255,0.3); }
+  .kits { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .kt { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .kt .ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(180deg, #0c111b, #1a2234); border: 1px solid var(--line-2); }
+  .kt .ic img { width: 22px; image-rendering: pixelated; }
+  .kt .tier { min-width: 34px; height: 18px; font-size: 10px; padding: 0 4px; border-width: 1.5px; border-radius: 5px; }
+  .kt.none .ic { opacity: 0.35; } .kt.none .tier { opacity: 0.6; }
+  /* the player card (MCTiers opens this as a pop-up; here it sits beside the list) */
+  .pc { text-align: center; }
+  .pc .ring { width: 104px; height: 104px; margin: 4px auto 8px; border-radius: 50%; border: 3px solid var(--t1); box-shadow: 0 0 24px rgba(245,197,66,0.35);
+    background: radial-gradient(circle at 50% 35%, #2e3a56, #121826); overflow: hidden; display: grid; place-items: end center; }
+  .pc .ring img { height: 92px; }
+  .pc .nm { font: 700 24px var(--head); }
+  .titlepill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; margin: 6px 0;
+    background: linear-gradient(180deg, rgba(245,197,66,0.28), rgba(245,197,66,0.12)); border: 1px solid rgba(245,197,66,0.45); color: #ffe08a; font: 700 14px var(--head); }
+  .pos { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 0 12px 0 0; height: 46px; border-radius: 9px; background: var(--raised); border: 1px solid var(--line-2); overflow: hidden; text-align: left; }
+  .pos .n { display: grid; place-items: center; width: 54px; height: 100%; font: italic 700 24px var(--head); color: #3b2a00;
+    background: linear-gradient(90deg, #ffe08a, #f5c542); clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%); }
+  .pc .kits { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 10px 6px; border-radius: 9px; background: var(--raised); border: 1px solid var(--line); }
+  .ladder { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; font-size: 13px; }
+  .ladder .v { font: 600 13px var(--head); color: var(--text-2); text-align: right; }
+  .pts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .pts div { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 600 12px var(--head); color: var(--text-2); }
+  .pts .tier { min-width: 36px; height: 20px; font-size: 10px; }
+  /* one kit's tier list: five columns like MCTiers' mode pages */
+  .tl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
+  .tc h4 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; height: 44px; border-radius: 9px 9px 0 0; font: 700 18px var(--head); }
+  .tc.c1 h4 { background: linear-gradient(180deg, rgba(245,197,66,0.35), rgba(245,197,66,0.12)); color: #ffd768; }
+  .tc.c2 h4 { background: linear-gradient(180deg, rgba(200,210,224,0.28), rgba(200,210,224,0.08)); color: #dbe3ee; }
+  .tc.c3 h4 { background: linear-gradient(180deg, rgba(217,139,78,0.32), rgba(217,139,78,0.1)); color: #f0a56c; }
+  .tc.c4 h4, .tc.c5 h4 { background: var(--raised-2); color: var(--text-2); }
+  .tp { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px; background: var(--raised); border-top: 1px solid var(--line); border-left: 3px solid var(--rc, #6fe3a8); font-size: 14px; }
+  .tp.na { --rc: #ff8a8e; } .tp.as { --rc: #d6a6ff; }
+  .tp img { width: 24px; height: 24px; border-radius: 4px; image-rendering: auto; background: #0c111b; }
+  .tp .hl { margin-left: auto; font: 700 11px var(--head); color: var(--text-3); letter-spacing: 0.04em; }
+  .tp .hl.ht { color: var(--accent-hi); }
+  .tc .empty { height: 38px; display: grid; place-items: center; background: var(--raised); border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
+  @media (max-width: 1280px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1000px) {
+    .cols { display: none; }
+    .r { grid-template-columns: 150px minmax(0, 1fr) 48px; }
+    .r .kits { grid-column: 1 / -1; }
+    .tl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- rank-title emblem: a small shield with stacked chevrons, one more chevron per title step -->
+    <symbol id="ttl" viewBox="0 0 16 18"><path d="M8 0 16 3v7c0 4-3.6 7-8 8-4.4-1-8-4-8-8V3z" fill="currentColor"/>
+      <path d="M4 7l4 2.4L12 7M4 10.5l4 2.4 4-2.4" fill="none" stroke="#0a0d14" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+<div class="app">
+  <nav class="side" data-active="rankings" aria-label="Main"></nav>
+  <main class="main">
+    <div class="row between" style="margin-bottom:var(--s4)">
+      <div class="col" style="gap:2px">
+        <h1 style="font-size:30px">Rankings</h1>
+        <span class="muted small">14 players ranked by tier points across 6 kits · Season 1, week 1</span>
+      </div>
+      <div class="row">
+        <div class="search" style="margin:0;width:230px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span>Search player…</span><span class="key" style="margin-left:auto">/</span></div>
+        <div class="tabs"><button class="tab on">Everyone</button><button class="tab">Friends</button></div>
+      </div>
+    </div>
+
+    <div class="modes" role="tablist" aria-label="Leaderboard">
+      <button class="mode on" role="tab" aria-selected="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="#f5c542"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 8V7z"/></svg>Overall</button>
+      <button class="mode" role="tab"><img src="img/items/sword.png" alt="">Sword</button>
+      <button class="mode" role="tab"><img src="img/items/axe.png" alt="">Axe &amp; Shield</button>
+      <button class="mode" role="tab"><img src="img/items/mace.png" alt="">Mace &amp; Spear</button>
+      <button class="mode" role="tab"><img src="img/items/golden-apple.png" alt="">UHC Lite</button>
+      <button class="mode" role="tab"><img src="img/items/healing-potion.png" alt="">Pot Lite</button>
+      <button class="mode" role="tab"><img src="img/items/sword-netherite.png" alt="">SMP Simple</button>
+    </div>
+
+    <div class="layout">
+      <section class="card board" aria-label="Overall ranking">
+        <div class="cols"><span>#&nbsp;&nbsp;Player</span><span></span><span>Region</span><span>Tiers</span></div>
+        <div id="rows"></div>
+      </section>
+
+      <aside class="col">
+        <section class="card pc" aria-label="Selected player">
+          <div class="ring"><img src="img/chars/b8.png" alt="Vexa's character"></div>
+          <div class="nm">Vexa</div>
+          <span class="titlepill"><svg class="ttl" style="color:var(--t1)"><use href="#ttl"/></svg>Combat Grandmaster</span>
+          <div class="muted small">Europe · clan [NITE] · 312 duels</div>
+          <div class="pos"><span class="n">1.</span><span class="h" style="font-weight:700;font-size:16px">OVERALL</span><span class="muted small">(315 points)</span></div>
+          <div class="label" style="justify-content:flex-start;margin:4px 0 6px">Tiers</div>
+          <div class="kits" id="pc-kits"></div>
+          <div class="row" style="margin-top:12px;justify-content:center"><button class="btn primary sm">Challenge</button><button class="btn sm">Full profile</button></div>
+        </section>
+        <section class="card col" style="gap:10px">
+          <h3 style="font-size:16px">How points work</h3>
+          <div class="pts" id="pts"></div>
+          <div class="tiny dim">Each kit counts your best tier ever. Add them up for your total.</div>
+          <div class="ladder" id="ladder"></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="row between" style="margin:var(--s6) 0 var(--s3)">
+      <div class="col" style="gap:2px"><h2 style="font-size:22px">Sword tier list</h2><span class="muted small">What the Sword tab shows · 11 ranked players, from HT1 to LT5</span></div>
+      <span class="tiny dim">Double arrow = High, single = Low · edge colour = region</span>
+    </div>
+    <section class="tl" id="tl" aria-label="Sword tier list"></section>
+  </main>
+</div>
+<script src="side.js"></script>
+<script>
+  // mockup data only: original players, each one's tier per kit (null = not ranked)
+  const KITS = [['sword', 'Sword'], ['axe', 'Axe & Shield'], ['mace', 'Mace & Spear'], ['golden-apple', 'UHC Lite'], ['healing-potion', 'Pot Lite'], ['sword-netherite', 'SMP Simple']];
+  const PTS = { HT1: 60, LT1: 45, HT2: 30, LT2: 20, HT3: 10, LT3: 6, HT4: 4, LT4: 3, HT5: 2, LT5: 1 };
+  const TITLES = [[300, 'Combat Grandmaster', 'var(--t1)'], [190, 'Combat Master', 'var(--t1)'], [75, 'Combat Ace', 'var(--t2)'], [40, 'Combat Specialist', 'var(--t3)'], [15, 'Combat Cadet', 'var(--t4)'], [10, 'Combat Novice', 'var(--t5)'], [0, 'Rookie', '#5d6a80']];
+  const P = [
+    ['Vexa', 'eu', 8, ['HT1', 'HT1', 'LT1', 'HT1', 'HT1', 'HT2']],
+    ['Kestrel', 'na', 2, ['HT1', 'LT1', 'HT2', 'HT1', 'LT1', 'HT2']],
+    ['Mira', 'eu', 3, ['HT2', 'HT1', 'LT2', 'HT2', 'LT1', 'LT2']],
+    ['tomas_b', 'eu', 6, ['LT2', 'HT2', 'HT3', 'LT2', 'HT3', 'LT3']],
+    ['Pell', 'na', 4, ['HT2', 'HT3', 'LT3', 'HT3', 'LT4', null]],
+    ['Studyer', 'eu', 1, ['LT3', 'HT2', null, 'HT4', 'LT5', null]],
+    ['Juno', 'as', 5, ['HT3', 'LT3', 'HT4', 'LT4', null, 'LT5']],
+    ['rook_9', 'na', 7, ['LT3', 'HT4', null, 'HT5', null, null]],
+  ];
+  const total = (t) => t.reduce((a, x) => a + (x ? PTS[x] : 0), 0);
+  const title = (n) => TITLES.find(([min]) => n >= min);
+  const tierEl = (t) => t ? `<span class="tier ${t[0] === 'H' ? 'ht ' : ''}t${t[2]}">${t}</span>` : '<span class="tier none">--</span>';
+  const kitsEl = (tiers) => tiers.map((t, i) => `<div class="kt${t ? '' : ' none'}" title="${KITS[i][1]}"><span class="ic"><img src="img/items/${KITS[i][0]}.png" alt="${KITS[i][1]}"></span>${tierEl(t)}</div>`).join('');
+  document.getElementById('rows').innerHTML = P.map(([name, reg, look, tiers], i) => {
+    const n = total(tiers), [, tt, col] = title(n);
+    const cls = ['r', i < 3 ? 'p' + (i + 1) : '', name === 'Studyer' ? 'you' : '', i === 0 ? 'sel' : ''].join(' ');
+    return `<div class="${cls}">
+      <div class="plate"><span class="n">${i + 1}.</span><img src="img/chars/b${look}.png" alt=""></div>
+      <div class="who"><div class="nm">${name}${name === 'Studyer' ? ' <span class="pill blue" style="height:20px;font-size:11px;vertical-align:3px">You</span>' : ''}</div>
+        <div class="tt"><svg class="ttl" style="color:${col}"><use href="#ttl"/></svg><span>${tt}</span><span class="dim">(${n} points)</span></div></div>
+      <span class="reg ${reg}">${reg.toUpperCase()}</span>
+      <div class="kits">${kitsEl(tiers)}</div></div>`;
+  }).join('');
+  document.getElementById('pc-kits').innerHTML = kitsEl(P[0][3]);
+  document.getElementById('pts').innerHTML = [1, 2, 3, 4, 5].map((k) => `<div>${tierEl('HT' + k)}${PTS['HT' + k]}</div>`).join('') + [1, 2, 3, 4, 5].map((k) => `<div>${tierEl('LT' + k)}${PTS['LT' + k]}</div>`).join('');
+  document.getElementById('ladder').innerHTML = TITLES.map(([min, name, col]) => `<svg class="ttl" style="color:${col}"><use href="#ttl"/></svg><span>${name}</span><span class="v">${min ? min + '+' : 'under 10'}</span>`).join('');
+  // Sword tier list: everyone ranked in Sword, in five tier columns (High first)
+  const sw = [['Vexa', 'HT1', 'eu', 8], ['Kestrel', 'HT1', 'na', 2], ['Mira', 'HT2', 'eu', 3], ['Pell', 'HT2', 'na', 4], ['tomas_b', 'LT2', 'eu', 6], ['Juno', 'HT3', 'as', 5], ['Studyer', 'LT3', 'eu', 1], ['rook_9', 'LT3', 'na', 7], ['Ada_K', 'HT4', 'eu', 3], ['finch', 'LT4', 'na', 6], ['Oli', 'LT5', 'eu', 2]];
+  document.getElementById('tl').innerHTML = [1, 2, 3, 4, 5].map((k) => {
+    const rows = sw.filter(([, t]) => t[2] === String(k));
+    const body = rows.length ? rows.map(([nm, t, reg, look]) => `<div class="tp ${reg}"><img src="img/chars/h${look}.png" alt="">${nm}<span class="hl${t[0] === 'H' ? ' ht' : ''}">${t[0] === 'H' ? '⌃⌃' : '⌃'}</span></div>`).join('') : '<div class="empty">nobody yet</div>';
+    const cup = k <= 3 ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 8V7z"/></svg>` : '';
+    return `<div class="tc c${k}"><h4>${cup}Tier ${k}</h4>${body}</div>`;
+  }).join('');
+</script>
+</body>
+</html>

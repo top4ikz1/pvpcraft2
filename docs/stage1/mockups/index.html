@@ -26,6 +26,13 @@
   .icons figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 78px; font-size: 11px; color: var(--text-2); text-align: center; }
   .icons img { width: 48px; image-rendering: pixelated; padding: 8px; background: var(--raised); border-radius: 8px; border: 1px solid var(--line); box-sizing: content-box; }
   .icons .new img { border-color: rgba(76,141,255,0.45); }
+  .cubes { display: flex; flex-wrap: wrap; gap: 10px; }
+  .cubes img { width: 84px; height: 84px; padding: 6px; border-radius: 10px; background: radial-gradient(circle at 50% 35%, #26314a, #121826); border: 1px solid var(--line); }
+  .cubes.items3d img { width: 104px; height: 104px; }
+  .cubes.turn img { width: 150px; height: 150px; }
+  .fx { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .fx figure { margin: 0; } .fx img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .fx figcaption { font-size: 12px; color: var(--text-2); margin-top: 6px; }
   section > h2 { margin-bottom: 12px; }
   @media (max-width: 900px) { .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sw { grid-template-columns: repeat(3, minmax(0, 1fr)); } .logo-big .w { font-size: 40px; } }
 </style>
@@ -47,6 +54,7 @@
       <a href="hud.html"><div class="card hover"><img src="shots/hud-1366x768.png" alt="Match HUD"><div class="t"><b>Match HUD</b><span class="tiny muted">fair HUD only</span></div></div></a>
       <a href="result.html"><div class="card hover"><img src="shots/result-1366x768.png" alt="Result screen"><div class="t"><b>Duel result</b><span class="tiny muted">big Rematch</span></div></div></a>
       <a href="profile.html"><div class="card hover"><img src="shots/profile-1366x768.png" alt="Profile screen"><div class="t"><b>Profile</b><span class="tiny muted">tiers per kit</span></div></div></a>
+      <a href="rankings.html"><div class="card hover"><img src="shots/rankings-1366x768.png" alt="Rankings screen"><div class="t"><b>Rankings</b><span class="tiny muted">built like MCTiers</span></div></div></a>
     </div>
   </section>
 
@@ -115,20 +123,22 @@
   <section>
     <h2>Item icons</h2>
     <div class="icons">
-      <figure><img src="img/items/sword.png" alt=""><figcaption>Sword</figcaption></figure>
-      <figure><img src="img/items/axe.png" alt=""><figcaption>Axe</figcaption></figure>
-      <figure><img src="img/items/shield.png" alt=""><figcaption>Shield</figcaption></figure>
-      <figure><img src="img/items/spear.png" alt=""><figcaption>Spear</figcaption></figure>
+      <figure><img src="img/items/sword.png" alt=""><figcaption>Diamond sword</figcaption></figure>
+      <figure><img src="img/items/sword-netherite.png" alt=""><figcaption>Netherite sword</figcaption></figure>
+      <figure><img src="img/items/axe.png" alt=""><figcaption>Diamond axe</figcaption></figure>
+      <figure><img src="img/items/axe-netherite.png" alt=""><figcaption>Netherite axe</figcaption></figure>
+      <figure><img src="img/items/spear.png" alt=""><figcaption>Diamond spear</figcaption></figure>
       <figure><img src="img/items/mace.png" alt=""><figcaption>Mace</figcaption></figure>
-      <figure><img src="img/items/wind-charge.png" alt=""><figcaption>Wind charge</figcaption></figure>
+      <figure><img src="img/items/shield.png" alt=""><figcaption>Shield</figcaption></figure>
       <figure><img src="img/items/bow.png" alt=""><figcaption>Bow</figcaption></figure>
       <figure><img src="img/items/arrow.png" alt=""><figcaption>Arrow</figcaption></figure>
+      <figure><img src="img/items/wind-charge.png" alt=""><figcaption>Wind charge</figcaption></figure>
       <figure><img src="img/items/golden-apple.png" alt=""><figcaption>Golden apple</figcaption></figure>
       <figure><img src="img/items/healing-potion.png" alt=""><figcaption>Healing potion</figcaption></figure>
       <figure><img src="img/items/block.png" alt=""><figcaption>Blocks</figcaption></figure>
       <figure><img src="img/items/water-bucket.png" alt=""><figcaption>Water bucket</figcaption></figure>
     </div>
-    <p class="small muted" style="margin:10px 0 0">All new 16x16 pixel art in Minecraft's item style, drawn in code (tools/make_icons.py). The block is shown as a cube, like blocks in a Minecraft inventory.</p>
+    <p class="small muted" style="margin:10px 0 0">New 16x16 pixel art in Minecraft's item style, drawn pixel by pixel (tools/art/icons.py). Every weapon sits on one centre line: the same 3-pixel grip, blades and heads symmetric about it. The material follows the kit's mode: diamond, and netherite for SMP Simple.</p>
   </section>
 
   <section>
@@ -139,15 +149,62 @@
       <figure><img src="img/blocks/dirt.png" alt=""><figcaption>Dirt</figcaption></figure>
       <figure><img src="img/blocks/stone.png" alt=""><figcaption>Stone</figcaption></figure>
       <figure><img src="img/blocks/stone_bricks.png" alt=""><figcaption>Stone bricks</figcaption></figure>
+      <figure><img src="img/blocks/polished.png" alt=""><figcaption>Polished stone</figcaption></figure>
       <figure><img src="img/blocks/planks.png" alt=""><figcaption>Planks</figcaption></figure>
-      <figure><img src="img/blocks/log_side.png" alt=""><figcaption>Log (side)</figcaption></figure>
-      <figure><img src="img/blocks/log_top.png" alt=""><figcaption>Log (top)</figcaption></figure>
-      <figure><img src="img/blocks/leaves.png" alt=""><figcaption>Leaves</figcaption></figure>
+      <figure><img src="img/blocks/log_side.png" alt=""><figcaption>Oak log</figcaption></figure>
+      <figure><img src="img/blocks/log_top.png" alt=""><figcaption>Oak log (top)</figcaption></figure>
+      <figure><img src="img/blocks/leaves.png" alt=""><figcaption>Oak leaves</figcaption></figure>
+      <figure><img src="img/blocks/birch_side.png" alt=""><figcaption>Birch log</figcaption></figure>
+      <figure><img src="img/blocks/birch_leaves.png" alt=""><figcaption>Birch leaves</figcaption></figure>
       <figure><img src="img/blocks/sand.png" alt=""><figcaption>Sand</figcaption></figure>
       <figure><img src="img/blocks/water.png" alt=""><figcaption>Water</figcaption></figure>
       <figure><img src="img/blocks/snow.png" alt=""><figcaption>Snow</figcaption></figure>
+      <figure><img src="img/blocks/tall_grass.png" alt=""><figcaption>Tall grass</figcaption></figure>
+      <figure><img src="img/blocks/flower_red.png" alt=""><figcaption>Red flower</figcaption></figure>
+      <figure><img src="img/blocks/flower_yellow.png" alt=""><figcaption>Yellow flower</figcaption></figure>
     </div>
-    <p class="small muted" style="margin:10px 0 0">New 16x16 textures in Minecraft's style, and characters with Minecraft's proportions (head 8, body 12, arms and legs 12 pixels), all made in code (tools/make_mock_art.py). Nothing is copied from Mojang's files.</p>
+  </section>
+
+  <section>
+    <h2>Style sheet (spec section 23)</h2>
+    <p class="small muted" style="margin:0 0 10px">Samples to approve before the rest of the art is made: blocks and items in 3D, one character all the way round, and three effects. Everything is new art made in code (tools/art); nothing is copied from Mojang's files.</p>
+    <div class="label" style="margin:6px 0 8px">Blocks</div>
+    <div class="cubes">
+      <img src="img/blocks3d/grass.png" alt="grass block">
+      <img src="img/blocks3d/stone.png" alt="stone block">
+      <img src="img/blocks3d/stone_bricks.png" alt="stone bricks block">
+      <img src="img/blocks3d/polished.png" alt="polished block">
+      <img src="img/blocks3d/planks.png" alt="planks block">
+      <img src="img/blocks3d/oak_log.png" alt="oak log block">
+      <img src="img/blocks3d/birch_log.png" alt="birch log block">
+      <img src="img/blocks3d/leaves.png" alt="leaves block">
+      <img src="img/blocks3d/sand.png" alt="sand block">
+      <img src="img/blocks3d/snow.png" alt="snow block">
+    </div>
+    <div class="label" style="margin:16px 0 8px">Items in 3D</div>
+    <div class="cubes items3d">
+      <img src="img/items3d/sword.png" alt="sword">
+      <img src="img/items3d/sword-netherite.png" alt="sword-netherite">
+      <img src="img/items3d/axe.png" alt="axe">
+      <img src="img/items3d/axe-netherite.png" alt="axe-netherite">
+      <img src="img/items3d/spear.png" alt="spear">
+      <img src="img/items3d/mace.png" alt="mace">
+      <img src="img/items3d/shield.png" alt="shield">
+      <img src="img/items3d/bow.png" alt="bow">
+    </div>
+    <div class="label" style="margin:16px 0 8px">Character, all the way round (slim arms)</div>
+    <div class="cubes turn">
+      <img src="img/chars/turn0.png" alt="Character view 1">
+      <img src="img/chars/turn1.png" alt="Character view 2">
+      <img src="img/chars/turn2.png" alt="Character view 3">
+      <img src="img/chars/turn3.png" alt="Character view 4">
+    </div>
+    <div class="label" style="margin:16px 0 8px">Effects</div>
+    <div class="fx">
+      <figure><img src="img/fx-crit.png" alt=""><figcaption>Critical hit: gold sparks</figcaption></figure>
+      <figure><img src="img/fx-shield.png" alt=""><figcaption>Shield break: wood and steel chips</figcaption></figure>
+      <figure><img src="img/fx-shockwave.png" alt=""><figcaption>Mace smash: a ring of dust</figcaption></figure>
+    </div>
   </section>
 </div>
 </body>

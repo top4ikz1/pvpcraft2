@@ -9,12 +9,10 @@
 <link rel="stylesheet" href="ds.css">
 <style>
   body { overflow: hidden; }
-  .scene { position: fixed; inset: 0; background: url(img/scene-arena.png) center / cover; }
-  .vm { position: fixed; image-rendering: pixelated; pointer-events: none; }
-  .vm.sw { right: 7%; bottom: -6%; height: 62%; transform: rotate(8deg); }
-  .vm.sh { left: 12%; bottom: -14%; height: 46%; transform: rotate(-6deg); filter: brightness(.85); }
-  .opp { position: absolute; left: 41%; top: 33%; height: 25%; image-rendering: pixelated; filter: drop-shadow(0 8px 6px rgba(0,0,0,0.45)); }
-  .plate { position: absolute; left: 41%; top: 24.5%; transform: translateX(-28%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  /* scene-hud.png is one 3D render: the arena, the opponent (a real model with their axe and shield), your own arm,
+     sword and shield, and crit particles. The name plate sits over the opponent's head (img/hud.json). */
+  .scene { position: fixed; inset: 0; background: url(img/scene-hud.png) center / cover; }
+  .plate { position: absolute; left: var(--head-x); top: var(--head-y); transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 6px; }
   .plate .nm { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(6,8,14,0.62); font: 600 13px var(--head); }
   .plate .hp { width: 92px; height: 6px; border-radius: 3px; background: rgba(0,0,0,0.6); overflow: hidden; }
   .plate .hp i { display: block; height: 100%; width: 65%; background: linear-gradient(90deg, #ff5a5f, #ff8a6a); }
@@ -54,11 +52,8 @@
 </head>
 <body>
 <div class="scene" role="img" aria-label="First-person view in a duel arena"></div>
-<img class="opp" src="img/chars/c5.png" alt="">
-<div class="plate"><div class="nm">Kestrel <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></div><div class="hp"><i></i></div><span class="dmg num" style="left:calc(100% + 10px);top:16px;font-size:22px;color:var(--gold)">7.5</span><span class="dmg num" style="right:calc(100% + 8px);top:44px;font-size:16px;color:#fff;opacity:.75">4.0</span></div>
+<div class="plate" style="--head-x:50%;--head-y:25.1%"><div class="nm">Kestrel <span class="tier ht t3" style="height:18px;min-width:30px;font-size:10px">HT3</span></div><div class="hp"><i></i></div><span class="dmg num" style="left:calc(100% + 10px);top:16px;font-size:22px;color:var(--gold)">7.5</span><span class="dmg num" style="right:calc(100% + 8px);top:44px;font-size:16px;color:#fff;opacity:.75">4.0</span></div>
 
-<img class="vm sh" src="img/items/shield.png" alt="">
-<img class="vm sw" src="img/items/sword.png" alt="">
 <div class="hud" aria-label="Match HUD">
   <div class="score">
     <div class="you"><span class="pts num">2</span><span class="small">You</span></div>
