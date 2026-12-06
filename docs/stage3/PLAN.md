@@ -94,5 +94,9 @@ Answered by the spec, so not asked:
 
 ### Tests and delivery (sections 44, 45, 46)
 - [x] Unit tests for every weapon, item, kit rule and the clamp; bot duels finish in every kit
-- [ ] Every screen at 1366x768, 1280x720 and 150% zoom; two clients online in a non-Sword kit; live site check
+- [x] Every screen at 1366x768, 1280x720 and 150% zoom; two clients online in a non-Sword kit; live site check
+      Checked: `tests/screens/visit.mjs` (51 screenshots with the tutorial, a lesson, Mace and Spear on Frostforge
+      and Training; no clipping, no console errors), `tests/screens/online.mjs` (two browsers in Mace and Spear
+      with the map ban), `tests/screens/offline.mjs` (server unreachable: bot duel, tutorial, lesson),
+      `tests/live/site.mjs` on the live site.
 - [ ] Deployed; link and test checklist; PROGRESS, CHANGELOG and KNOWN_PROBLEMS updated

@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
 | 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live; approved 2026-12-05 |
-| 3 | Combat accuracy pass, all kits, balance report | In progress |
+| 3 | Combat accuracy pass, all kits, balance report | Built and live; arenas being reworked, then your OK |
 | 4 | Full customization, effect packs, UI animation | Not started |
 | 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Not started |
 | 6 | Team Fight and Last One Standing | Not started |
@@ -47,3 +47,18 @@
   - `tests/live/site.mjs`: the live site through its real screens.
   - `tests/perf/`: the speed tests.
 
+## Stage 3 deliverables
+
+- **Play it:** https://pvpcraft2-final.trybanme.workers.dev, or offline from one file: `release/PvPCraft2-stage3.html`
+  (made by `node tools/singlefile.mjs`; bot duels, tutorial and lessons with no internet).
+- `docs/stage3/PLAN.md`: every stage 3 rule, ticked after it was run and checked.
+- `docs/stage3/CHECKLIST.md`: what to try, step by step.
+- `docs/stage3/COMBAT.md`: every Minecraft combat value with its source, and where the game cannot match Java.
+- `docs/stage3/BALANCE.md`: time to kill and win rates per kit and map from bot-vs-bot runs; two questions for you.
+- `docs/stage3/HARD_MODES.md`: simple versions of other hard modes, proposed; nothing built.
+- `docs/stage3/MAPS.md`: top-down layout and in-game shot of each arena.
+- Code: all eight kits, the shield, axe, spear, mace, bow, wind charge, golden apple, potions, blocks and water,
+  Frostforge and Vine Court, the map ban, the tutorial, tips and lessons, offline play when the server is unreachable.
+- Tests:
+  - `npm test`: 89 unit tests (one per combat value in COMBAT.md, the 14 HP rule, kits, maps, bots, the dummy).
+  - `tests/screens/`: tutorial, lessons, tips, kits, hands, opponent, maps, offline, online and every screen.

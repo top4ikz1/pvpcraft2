@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-05: stage 3 is live (combat, all kits, balance report)
+
+Play at https://pvpcraft2-final.trybanme.workers.dev. The list with notes is docs/stage3/PLAN.md and the test
+checklist is docs/stage3/CHECKLIST.md.
+
+- **Combat accuracy (section 5):** knockback, sprint and jump resets, strafing, combos, hit timing, criticals and
+  shields follow Java 1.9+, each value with its source in docs/stage3/COMBAT.md and a test for each.
+- **All kits:** Sword, Axe and Shield, Mace and Spear, UHC Lite, Pot Lite, SMP Simple, and casual Crystal Lite and
+  NethOP Lite with your answers. Right mouse uses or blocks, F swaps the off-hand, R throws a potion, keys 1 to 6.
+  No single hit takes a full-health player below 6 HP.
+- **Arenas:** Frostforge and Vine Court join Cloudstep; Quick Duel has a 10 s map ban; favorite maps.
+- **Learning:** a 7-step tutorial (under 3 minutes), tips that show once (with an off switch), 8 lessons with goals.
+- **Balance report:** docs/stage3/BALANCE.md (measured, nothing changed; two questions for you).
+- **Offline:** when the game server cannot be reached, the log in screen says so and offers bot duels, the tutorial
+  and the lessons (section 4). `release/PvPCraft2-stage3.html` is the whole game in one file.
+- **Your notes this stage:** items in your hands are 70% of their old size; the shield faces straight ahead in your
+  hand and on the opponent.
+
 ## 2026-12-05: stage 2 approved
 
 You replied "Approved" to the stage 2 checklist. Spawn protection stays at 3 s. Stage 3 starts: the combat

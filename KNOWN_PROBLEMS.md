@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 2, 2026-12-05).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-05).
 
 ## Not measured or not tested
 
@@ -19,12 +19,16 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 ## Limits of the current build
 
 - School networks that block `workers.dev` will block the game. No workaround is built, per your rules.
-- Right mouse use and F off-hand swap are hidden until stage 3: the Sword kit has nothing to use or swap.
 - The tier badge on the HUD is hidden until tiers exist (stage 8).
-- One map (Cloudstep). The other duel arenas and map bans come in stage 3.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
 - The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.
+- The offline file (`release/PvPCraft2-stage3.html`) has no log in and no online play: opened from disk, the page
+  has no web address, and the server accepts only the game's own site. Lesson bests and settings made in the file
+  stay in that browser only.
+- The balance targets (section 6) are measured but not judged: docs/stage3/BALANCE.md waits for your two answers.
+- Spear charge attack and shield durability are not built (docs/stage3/COMBAT.md says why).
+- The simple versions of other hard modes (docs/stage3/HARD_MODES.md) wait for your answer; none is built.
 
 ## Art and research notes (from stage 1)
 
@@ -32,11 +36,11 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   declined: they are Mojang's art, and a near-copy is still a copy.
 - Some of Minecraft's pose numbers in docs/stage1/RESEARCH.md come from the decompiled player model as remembered,
   not from a fetched source: bow, attack swing, crouch and idle breathing. The hold numbers and the item and shield
-  pose constants were checked against fetched files. Stage 3 re-checks the rest.
+  pose constants were checked against fetched files. The rest were not re-checked in stage 3.
 - A held spear uses the normal holding pose for now; Minecraft 1.21.11 has its own spear pose whose exact numbers were
-  not found. The charge pose is built in stage 3.
+  not found. There is no charge pose: the spear's charge attack is left out (docs/stage3/COMBAT.md).
 - First-person items are deliberately smaller and thinner than Minecraft's (your request).
 - The stage 1 mockups use made-up sample data (levels, coins, quests, ping, waiting counts, rewards, recent duels)
   and load their fonts from Google Fonts. The game itself shows only real data and serves its own fonts.
-- Crystal Lite's rules are open questions for stage 3: self-damage, block breaking, and the warning and cooldown
-  times.
+- Crystal Lite's rules were answered on 2026-12-05 (the blast hurts the placer, 1.5 s warning, 10 s cooldown, no
+  block breaking).
