@@ -46,7 +46,11 @@ async function leave(label) {
     if (g && !g.input.locked) { g.input.locked = true; g.input.onLock('locked'); }
   });
   await page.waitForTimeout(500);
-  await page.evaluate(() => { const g = window.__game; if (g) { g.input.locked = false; g.input.onLock('unlocked'); } });
+  // The dev build has a test hook; the single file does not, so let the pointer go as Esc does in a real browser.
+  await page.evaluate(() => {
+    const g = window.__game;
+    if (g) { g.input.locked = false; g.input.onLock('unlocked'); } else if (document.pointerLockElement) document.exitPointerLock();
+  });
   await page.waitForSelector('.gover.on .btn.danger', { timeout: 5000 });
   await page.waitForTimeout(400); // the card pops in
   await page.evaluate((src) => {

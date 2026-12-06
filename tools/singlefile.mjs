@@ -26,7 +26,7 @@ await build({
   configFile: join(CLIENT, 'vite.config.ts'),
   mode: 'production',
   logLevel: 'warn',
-  build: { outDir: OUT, emptyOutDir: true, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } },
+  build: { outDir: OUT, emptyOutDir: true, modulePreload: false, rolldownOptions: { output: { codeSplitting: false } } },
 });
 
 const MIME = {
