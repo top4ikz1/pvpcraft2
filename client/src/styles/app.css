@@ -87,7 +87,9 @@ select.field { appearance: auto; }
 .authbrand .wordmark { display: block; height: 66px; width: auto; margin-bottom: 6px; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.5)); }
 .authcard { width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 .authcard.wide { width: min(620px, 100%); }
-.offline { width: min(440px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.offline { width: min(520px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.offline .orow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.offline .orow select.field { flex: 1 1 110px; width: auto; height: 34px; padding: 0 8px; font-size: 13px; }
 .codegrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .codegrid code { padding: 8px; border-radius: 4px; background: rgba(0,0,0,0.35); border: 1px solid var(--line); font: 700 15px var(--head); letter-spacing: .08em; text-align: center; user-select: all; }
 .rulespage { width: min(720px, 100%); max-height: none; }

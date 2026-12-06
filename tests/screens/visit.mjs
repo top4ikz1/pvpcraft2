@@ -38,6 +38,11 @@ const SCREENS = [
   { id: 'settings', auth: true, params: { tab: 'video' }, tag: 'video' },
   { id: 'settings', auth: true, params: { tab: 'account' }, tag: 'account' },
   { id: 'game', auth: true, params: { mode: 'bot', level: 1 } },
+  // Stage 3: a kit with two hands and a hazard map, the tutorial, a lesson, and the Training card on Play.
+  { id: 'game', auth: true, params: { mode: 'bot', level: 1, kit: 'mace_spear', map: 'frostforge' }, tag: 'mace' },
+  { id: 'game', auth: true, params: { mode: 'tutorial' }, tag: 'tutorial' },
+  { id: 'game', auth: true, params: { mode: 'lesson', lesson: 'uhc-bow' }, tag: 'lesson' },
+  { id: 'play', auth: true, params: { training: true }, tag: 'training' },
   { id: 'result', auth: true, params: 'RESULT' },
 ];
 
@@ -51,7 +56,7 @@ async function newUser() {
 
 const RESULT = {
   data: {
-    kind: 'bot', me: 0, winner: 0, score: [3, 1], level: 1,
+    kind: 'bot', me: 0, winner: 0, score: [3, 1], level: 1, kit: 'axe_shield', map: 'vine_court',
     who: [{ nick: 'Tester', username: 'tester', skin: 's2', bot: false, connected: true }, { nick: 'Normal bot', username: 'bot', skin: 's5', bot: true, connected: true }],
     stats: [
       { swings: 40, hits: 26, damageDealt: 71.5, damageTaken: 48, crits: 5, sprintHits: 9, longestCombo: 5, roundsWon: 3 },

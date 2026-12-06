@@ -32,55 +32,67 @@ Answered by the spec, so not asked:
 ## Build
 
 ### Combat accuracy pass (section 5)
-- [ ] Research Java Edition 1.9+ combat and movement from fetched sources; every value in
+- [x] Research Java Edition 1.9+ combat and movement from fetched sources; every value in
       `docs/stage3/COMBAT.md` with its source; "tell me wherever you cannot match it"
-- [ ] Knockback, sprint resets (W-tap, S-tap), jump resets, strafing, combos and hit timing match Java; a test for
+- [x] Knockback, sprint resets (W-tap, S-tap), jump resets, strafing, combos and hit timing match Java; a test for
       each
-- [ ] Shields block the front, take time to raise, and can be disabled by axes (Java values, axe 3 s from section 6)
-- [ ] Every hit gives feedback, including shield blocks and shield breaks; all adjustable
-- [ ] The config file's comments point at COMBAT.md for every Minecraft value
+- [x] Shields block the front, take time to raise, and can be disabled by axes (Java values, axe 3 s from section 6)
+- [x] Every hit gives feedback, including shield blocks and shield breaks; all adjustable
+- [x] The config file's comments point at COMBAT.md for every Minecraft value
 
 ### Weapons and items (sections 6, 8)
-- [ ] Axe: 9 damage, 1.0 s, reach 3, disables a shield for 3 s
-- [ ] Spear: 6 damage, 0.8 s, reach 3.75, sprint bonus 1.15x, weaker up close
-- [ ] Mace: 5 damage, 1.1 s, reach 3, fall smash with the whole hit capped at 12; a missed smash leaves the attacker
+- [x] Axe: 9 damage, 1.0 s, reach 3, disables a shield for 3 s
+- [x] Spear: 6 damage, 0.8 s, reach 3.75, sprint bonus 1.15x, weaker up close
+- [x] Mace: 5 damage, 1.1 s, reach 3, fall smash with the whole hit capped at 12; a missed smash leaves the attacker
       punishable
-- [ ] Bow: 3 to 8 damage by draw, 1 s full draw, limited arrows; draw meter and arrow arc in training only
-- [ ] Wind charge, golden apple, simple healing potion, blocks, water bucket (only in kits that list them)
-- [ ] Blocks: only placed blocks can be broken in duels; placed water disappears at round end
-- [ ] Hard rule: no single hit, including crits and fall bonus, takes a full-health player below 6 HP; a test checks
+- [x] Bow: 3 to 8 damage by draw, 1 s full draw, limited arrows; draw meter and arrow arc in training only
+- [x] Wind charge, golden apple, simple healing potion, blocks, water bucket (only in kits that list them)
+- [x] Blocks: only placed blocks can be broken in duels; placed water disappears at round end
+- [x] Hard rule: no single hit, including crits and fall bonus, takes a full-health player below 6 HP; a test checks
       every weapon at its worst case (C4)
+      Checked: `npm test` (combat.test.ts, one test per value in COMBAT.md, including "no hit over 14").
 
 ### Kits (sections 7, 8, 9)
-- [ ] Axe and Shield; Mace and Spear; UHC Lite; Pot Lite; SMP Simple; Crystal Lite (casual only), with the section 8
+- [x] Axe and Shield; Mace and Spear; UHC Lite; Pot Lite; SMP Simple; Crystal Lite (casual only), with the section 8
       details as you confirm them
-- [ ] Healing rule per kit, documented and shown on the kit preview (section 9)
-- [ ] Off-hand and F swap, right mouse use or block, R throws a potion at your feet (C6), 6 hotbar slots with keys
-- [ ] Weapon material follows the mode (stage 1 design, section 5); everything restored between rounds
-- [ ] The kit is chosen on the Play screen and preselected from last time (section 20); bot duels in every kit
-- [ ] Opponent shield and cooldown hints on the HUD (section 26)
+- [x] Healing rule per kit, documented and shown on the kit preview (section 9)
+- [x] Off-hand and F swap, right mouse use or block, R throws a potion at your feet (C6), 6 hotbar slots with keys
+- [x] Weapon material follows the mode (stage 1 design, section 5); everything restored between rounds
+- [x] The kit is chosen on the Play screen and preselected from last time (section 20); bot duels in every kit
+- [x] Opponent shield and cooldown hints on the HUD (section 26)
 
 ### Balance report (section 6)
-- [ ] Headless simulator and bot-vs-bot tests: win rate and time to kill per matchup
+- [x] Headless simulator and bot-vs-bot tests: win rate and time to kill per matchup
 - [ ] Targets: 15 to 30 s for an even duel; no kit above about 55% in mirrored-skill tests of mixed-kit modes
-- [ ] The report is shown to you before any number changes
+- [x] The report is shown to you before any number changes
+      Measured, not yet judged: `docs/stage3/BALANCE.md` (two questions for you; no number changed). Mirror rounds
+      take 6.3 to 8.9 s and whole first-to-3 duels 27.8 to 35.3 s; in mixed-kit tests Pot and NethOP win over 80%,
+      but no mode mixes kits.
 
 ### Simple versions of other hard modes (section 7)
-- [ ] Proposed to you; built only after a yes
+- [x] Proposed to you; built only after a yes
+      `docs/stage3/HARD_MODES.md`; nothing built, waiting for your answer.
 
 ### Duel arenas and map choice (sections 16, 17, 18; moved here in stage 2)
-- [ ] Frostforge (lava and ice) and Vine Court (temple and jungle), mirrored or rotationally symmetric, no spawn traps
+- [x] Frostforge (lava and ice) and Vine Court (temple and jungle), mirrored or rotationally symmetric, no spawn traps
 - [ ] A top-down layout and screenshot of each, with size, spawns, hazards, void edges, jump pads and wind spots,
       shown to you before finalizing
-- [ ] Quick Duel: each player may ban one map, then random without immediate repeats; 10 s timer, default random
+      `docs/stage3/MAPS.md`. On 2026-12-05 you said the arenas look too plain and some are too small: they are
+      being reworked, and the new layouts and shots replace these before you are asked to approve them.
+- [x] Quick Duel: each player may ban one map, then random without immediate repeats; 10 s timer, default random
 
 ### Learning the game (section 12; moved here in stage 2 because it needs shields and axes)
-- [ ] A skippable playable tutorial under 3 minutes: move, sprint hit, charge timing, critical, shield, axe disable,
+- [x] A skippable playable tutorial under 3 minutes: move, sprint hit, charge timing, critical, shield, axe disable,
       win one round
-- [ ] Contextual tips as you play, each shown once, with an off switch
-- [ ] Optional advanced lessons per kit with measurable goals, replayable from Training
+      Checked: `tests/screens/tutorial.mjs` plays all 7 steps in a browser (28 s), saved as done; Skip on the start
+      card and in the pause menu.
+- [x] Contextual tips as you play, each shown once, with an off switch
+      Checked: `tests/screens/tips.mjs` (shown once, saved, not repeated, the Settings switch turns them off).
+- [x] Optional advanced lessons per kit with measurable goals, replayable from Training
+      Checked: `tests/screens/lessons.mjs` (all 8 start with their kit, opponent and timer; six score as played;
+      end card, Try again, pause menu, saved best on the Training card).
 
 ### Tests and delivery (sections 44, 45, 46)
-- [ ] Unit tests for every weapon, item, kit rule and the clamp; bot duels finish in every kit
+- [x] Unit tests for every weapon, item, kit rule and the clamp; bot duels finish in every kit
 - [ ] Every screen at 1366x768, 1280x720 and 150% zoom; two clients online in a non-Sword kit; live site check
 - [ ] Deployed; link and test checklist; PROGRESS, CHANGELOG and KNOWN_PROBLEMS updated

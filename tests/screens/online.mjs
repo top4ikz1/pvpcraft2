@@ -62,12 +62,24 @@ const aim = (p) => p.page.evaluate(() => {
   const dx = o.x - me.x, dz = o.z - me.z, dy = o.y + 1.2 - (me.y + 1.62), dist = Math.hypot(dx, dz);
   g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
   g.input.pitch = (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
-  return { phase: d.phase, round: d.round, score: [...d.score], me: h.me, dist, ticker: me.attackTicker, hp: d.players.map((q) => q.health), away: h.opponentAway ?? null, state: h.state };
+  return { phase: d.phase, round: d.round, score: [...d.score], me: h.me, dist, ticker: me.attackTicker, hp: d.players.map((q) => q.health), away: h.opponentAway ?? null, state: h.state, onGround: me.onGround, speed: Math.hypot(me.vx, me.vz), pos: [me.x, me.y, me.z].map((v) => +v.toFixed(2)), opp: [o.x, o.y, o.z].map((v) => +v.toFixed(2)) };
 });
-/** One step of fighting: walk in and swing at full charge (17 ticks covers the sword and the spear). */
+/**
+ * One step of fighting: walk in and swing at full charge (17 ticks covers the sword and the spear). Walking into a
+ * one-block step (Vine Court's raised middle) stops you, as in Minecraft (no auto-jump): jump up it, as a player would.
+ */
 async function fightStep(p, s) {
   if (s.phase === 'fight') {
     if (s.dist > 2.4) await p.page.keyboard.down('KeyW'); else await p.page.keyboard.up('KeyW');
+    // Stuck: walking but no closer than a moment ago.
+    p.stuck = s.dist > 2.4 && s.onGround && p.lastDist !== undefined && p.lastDist - s.dist < 0.05 ? (p.stuck ?? 0) + 1 : 0;
+    p.lastDist = s.dist;
+    if (p.stuck >= 3) {
+      await p.page.keyboard.down('Space');
+      await sleep(110); // keys are read once a tick
+      await p.page.keyboard.up('Space');
+      p.stuck = 0;
+    }
     if (s.dist < 3.2 && s.ticker >= 17) { await p.page.mouse.down(); await p.page.mouse.up(); }
   } else await p.page.keyboard.up('KeyW');
 }
@@ -128,6 +140,7 @@ while (Date.now() - t0 < 180_000) {
   const key = `${a.phase} r${a.round} ${a.score}`;
   if (key !== last) { console.log(`  A sees ${key}  hp ${a.hp.map((x) => x.toFixed(1)).join('/')}`); last = key; }
   await fightStep(A, a);
+  if (process.env.DEBUG && Date.now() % 3000 < 60) console.log('   ', JSON.stringify({ pos: a.pos, opp: a.opp, dist: +a.dist.toFixed(2), onGround: a.onGround, speed: +a.speed.toFixed(3), ticker: a.ticker, hp: a.hp, stuck: A.stuck }));
   if (shots < 2 && a.phase === 'fight' && a.dist < 3 && Date.now() - t0 > 12000 + shots * 6000) {
     await A.page.screenshot({ path: `${OUT}/online-A-fight${shots}.png` });
     await B.page.screenshot({ path: `${OUT}/online-B-fight${shots++}.png` });

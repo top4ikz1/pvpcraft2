@@ -11,6 +11,10 @@ import { sound } from '../core/sound.ts';
 import { checkUsername, checkPassword, USERNAME_RULE, PASSWORD_RULE, MIN_ANSWER } from '../../../shared/src/account/rules.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { wordmark } from '../core/logo.ts';
+import { mapInfo } from '../game/map-info.ts';
+import { LESSONS } from '../game/coach.ts';
+import { BOT_LEVELS, KITS, KIT_ORDER, isKit } from '../../../shared/src/config/game.ts';
+import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
 
 /** Text field with a label, a rule line under it and an optional show-password toggle. */
 export function field(label: string, o: { type?: string; auto?: string; rule?: string; value?: string; max?: number; id: string }): { wrap: HTMLElement; input: HTMLInputElement; rule: HTMLElement } {
@@ -54,11 +58,37 @@ export function errText(e: unknown): string {
   return 'Something went wrong. Try again.';
 }
 
-/** Offer offline training when the server cannot be reached (section 4). */
+/** Once the server was unreachable, the log in screen keeps offering offline play (after a game, too). */
+let unreachable = false;
+
+/**
+ * Offer play on this computer when the server cannot be reached (section 4: "say so and offer offline bots"): a bot
+ * duel in any kit on any arena, the tutorial and the lessons (section 12), which all run in the browser.
+ */
 function offlineOffer(): HTMLElement {
+  unreachable = true;
+  const sel = (label: string, opts: [string, string][], value: string) => {
+    const s = h('select', { class: 'field', 'aria-label': label }, ...opts.map(([v, t]) => h('option', { value: v }, t)));
+    s.value = value;
+    return s;
+  };
+  const kit = sel('Kit', KIT_ORDER.map((k) => [k, KITS[k].name]), settings.s.lastKit);
+  const map = sel('Map', [['random', 'Random map'], ...DUEL_MAPS.map((m): [string, string] => [m, mapInfo(m).name])], 'random');
+  const level = sel('Bot level', BOT_LEVELS.map((l, i): [string, string] => [String(i), `${l.name} bot`]), String(settings.s.botLevel));
+  const lesson = sel('Lesson', LESSONS.map((l): [string, string] => [l.id, `${KITS[l.kit].short}: ${l.title}`]), LESSONS[0]!.id);
   return h('div', { class: 'offline card solid' },
-    h('div', { class: 'row', style: 'gap:10px' }, icon('target'), h('div', null, h('b', { class: 'h' }, 'Server unreachable?'), h('div', { class: 'small muted' }, 'You can still train against a bot on this computer.'))),
-    btn('Train offline', { cls: 'sm', onClick: () => nav.go('game', { mode: 'training', offline: true, level: settings.s.botLevel }) }));
+    h('div', { class: 'row', style: 'gap:10px' }, icon('target'), h('div', null, h('b', { class: 'h' }, 'Server unreachable?'),
+      h('div', { class: 'small muted' }, 'You can still play on this computer: a bot duel in any kit, the tutorial or a lesson.'))),
+    h('div', { class: 'orow' }, kit, map, level,
+      btn('Bot duel', { cls: 'sm primary', onClick: () => {
+        if (isKit(kit.value)) settings.set('lastKit', kit.value);
+        settings.set('botLevel', Number(level.value));
+        nav.go('game', { mode: 'training', offline: true, level: Number(level.value), kit: kit.value, map: map.value });
+      } })),
+    h('div', { class: 'orow' },
+      btn('Tutorial', { cls: 'sm', icon: 'star', onClick: () => nav.go('game', { mode: 'tutorial' }) }),
+      lesson,
+      btn('Start lesson', { cls: 'sm', onClick: () => nav.go('game', { mode: 'lesson', lesson: lesson.value }) })));
 }
 
 // ---------------------------------------------------------------- Log in
@@ -106,7 +136,15 @@ reg({
     });
     authFrame(ctx, form, offline);
     if (ctx.params['msg']) err.append(String(ctx.params['msg']));
-    if (ctx.params['offline']) offline.append(offlineOffer());
+    if (ctx.params['offline'] || unreachable) offline.append(offlineOffer());
+    else {
+      // No saved login means the server was never asked: check it can be reached, and say so at once if not.
+      void api('GET', '/api/status').catch((e2) => {
+        if (ctx.gone || !(e2 instanceof ApiError) || (e2.kind !== 'network' && e2.kind !== 'timeout')) return;
+        clear(offline);
+        offline.append(offlineOffer());
+      });
+    }
     (u.input.value ? p.input : u.input).focus();
   },
 });

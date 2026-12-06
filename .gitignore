@@ -6,3 +6,5 @@ dist/
 tests/screens/out/
 tools/maps/maps.json
 tools/maps/.dump.mjs
+release/*.html
+client/dist-single/
