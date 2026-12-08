@@ -1,0 +1,302 @@
+{
+ "new:1:plain sword": {
+  "vsPlain": {
+   "roundsA": 27,
+   "roundsB": 19,
+   "dist": 3.3971475700547877,
+   "shield": 0,
+   "swingsMin": 36.105947955390334,
+   "hitPct": 0.637065637065637,
+   "air": 0.27939126394052044
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 8,
+   "dist": 3.2829811680394867,
+   "shield": 0,
+   "swingsMin": 41.13415150232755,
+   "hitPct": 0.7325102880658436,
+   "air": 0.2612498236704754
+  }
+ },
+ "new:1:rusher sword": {
+  "vsPlain": {
+   "roundsA": 28,
+   "roundsB": 23,
+   "dist": 3.120871520806992,
+   "shield": 0,
+   "swingsMin": 49.276714885674295,
+   "hitPct": 0.5511363636363636,
+   "air": 0.3140457302846477
+  },
+  "vsNovice": {
+   "roundsA": 35,
+   "roundsB": 11,
+   "dist": 2.888635039881979,
+   "shield": 0,
+   "swingsMin": 52.56849315068493,
+   "hitPct": 0.6221498371335505,
+   "air": 0.3182077625570776
+  }
+ },
+ "new:1:defender sword": {
+  "vsPlain": {
+   "roundsA": 22,
+   "roundsB": 25,
+   "dist": 3.5954448230458573,
+   "shield": 0,
+   "swingsMin": 32.834060620356176,
+   "hitPct": 0.6551724137931034,
+   "air": 0.2876518457365255
+  },
+  "vsNovice": {
+   "roundsA": 34,
+   "roundsB": 15,
+   "dist": 3.445563911641377,
+   "shield": 0,
+   "swingsMin": 35.383447228549734,
+   "hitPct": 0.7467811158798283,
+   "air": 0.29524171095925084
+  }
+ },
+ "new:1:trickster sword": {
+  "vsPlain": {
+   "roundsA": 21,
+   "roundsB": 28,
+   "dist": 3.4738280007671256,
+   "shield": 0,
+   "swingsMin": 40.63079777365492,
+   "hitPct": 0.5,
+   "air": 0.33290816326530615
+  },
+  "vsNovice": {
+   "roundsA": 32,
+   "roundsB": 17,
+   "dist": 3.3575355289160895,
+   "shield": 0,
+   "swingsMin": 42.77078085642317,
+   "hitPct": 0.6431095406360424,
+   "air": 0.3481108312342569
+  }
+ },
+ "new:1:coach sword": {
+  "vsPlain": {
+   "roundsA": 16,
+   "roundsB": 27,
+   "dist": 3.4724688313699907,
+   "shield": 0,
+   "swingsMin": 30.435351026277946,
+   "hitPct": 0.6443298969072165,
+   "air": 0.2878807687279383
+  },
+  "vsNovice": {
+   "roundsA": 32,
+   "roundsB": 20,
+   "dist": 3.3134759738577984,
+   "shield": 0,
+   "swingsMin": 33.911819887429644,
+   "hitPct": 0.7510373443983402,
+   "air": 0.29444183864915574
+  }
+ },
+ "new:1:plain axe_shield": {
+  "vsPlain": {
+   "roundsA": 32,
+   "roundsB": 14,
+   "dist": 3.461261098667374,
+   "shield": 0.03578262533486414,
+   "swingsMin": 36.84527393136665,
+   "hitPct": 0.6549019607843137,
+   "air": 0.28404575556893435
+  },
+  "vsNovice": {
+   "roundsA": 33,
+   "roundsB": 12,
+   "dist": 3.240636321025215,
+   "shield": 0.03642802934480142,
+   "swingsMin": 40.21164021164021,
+   "hitPct": 0.75,
+   "air": 0.2517636684303351
+  }
+ },
+ "new:1:rusher axe_shield": {
+  "vsPlain": {
+   "roundsA": 25,
+   "roundsB": 21,
+   "dist": 3.0750088607063466,
+   "shield": 0.003509496284062758,
+   "swingsMin": 51.6062971969794,
+   "hitPct": 0.5297619047619048,
+   "air": 0.2916933316267759
+  },
+  "vsNovice": {
+   "roundsA": 31,
+   "roundsB": 14,
+   "dist": 2.8902323313360663,
+   "shield": 0.0051387461459403904,
+   "swingsMin": 49.78953698135899,
+   "hitPct": 0.6594202898550725,
+   "air": 0.2793144918821407
+  }
+ },
+ "new:1:defender axe_shield": {
+  "vsPlain": {
+   "roundsA": 23,
+   "roundsB": 29,
+   "dist": 3.3109088425835886,
+   "shield": 0.23076923076923078,
+   "swingsMin": 26.8458847357761,
+   "hitPct": 0.6255144032921811,
+   "air": 0.2503222242680906
+  },
+  "vsNovice": {
+   "roundsA": 34,
+   "roundsB": 9,
+   "dist": 3.2884703782947082,
+   "shield": 0.1431438127090301,
+   "swingsMin": 32.3500352858151,
+   "hitPct": 0.8272251308900523,
+   "air": 0.24530698659139027
+  }
+ },
+ "new:1:trickster axe_shield": {
+  "vsPlain": {
+   "roundsA": 25,
+   "roundsB": 18,
+   "dist": 3.5155502114271515,
+   "shield": 0.029784664922519622,
+   "swingsMin": 37.62801871285877,
+   "hitPct": 0.5725806451612904,
+   "air": 0.32798078138829184
+  },
+  "vsNovice": {
+   "roundsA": 31,
+   "roundsB": 7,
+   "dist": 3.2780960520359583,
+   "shield": 0.02053803876193231,
+   "swingsMin": 45.336963921034716,
+   "hitPct": 0.6576576576576577,
+   "air": 0.3299863852961198
+  }
+ },
+ "new:1:coach axe_shield": {
+  "vsPlain": {
+   "roundsA": 24,
+   "roundsB": 27,
+   "dist": 3.471239391153699,
+   "shield": 0.03736825295432769,
+   "swingsMin": 31.149868180896373,
+   "hitPct": 0.66796875,
+   "air": 0.29061042384911784
+  },
+  "vsNovice": {
+   "roundsA": 30,
+   "roundsB": 16,
+   "dist": 3.252938141470029,
+   "shield": 0.032487761459724075,
+   "swingsMin": 34.436732514682326,
+   "hitPct": 0.7255813953488373,
+   "air": 0.25080085424452747
+  }
+ },
+ "new:1:plain mace_spear": {
+  "vsPlain": {
+   "roundsA": 25,
+   "roundsB": 25,
+   "dist": 3.0642293557733,
+   "shield": 0,
+   "swingsMin": 32.04947989879112,
+   "hitPct": 0.6280701754385964,
+   "air": 0.3409239996251523
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 4,
+   "dist": 2.914901748034023,
+   "shield": 0,
+   "swingsMin": 34.2807924203273,
+   "hitPct": 0.8693467336683417,
+   "air": 0.35859890898650587
+  }
+ },
+ "new:1:rusher mace_spear": {
+  "vsPlain": {
+   "roundsA": 29,
+   "roundsB": 18,
+   "dist": 2.5426431500713096,
+   "shield": 0,
+   "swingsMin": 35.05402160864346,
+   "hitPct": 0.6746575342465754,
+   "air": 0.3486394557823129
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 4,
+   "dist": 2.1495274189131632,
+   "shield": 0,
+   "swingsMin": 38.56514201893586,
+   "hitPct": 0.8962655601659751,
+   "air": 0.3136418189091879
+  }
+ },
+ "new:1:defender mace_spear": {
+  "vsPlain": {
+   "roundsA": 24,
+   "roundsB": 24,
+   "dist": 3.1387920394564817,
+   "shield": 0,
+   "swingsMin": 32.15211754537597,
+   "hitPct": 0.6379928315412187,
+   "air": 0.3297800825890714
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 7,
+   "dist": 2.983296842284089,
+   "shield": 0,
+   "swingsMin": 36.393577603952245,
+   "hitPct": 0.9004524886877828,
+   "air": 0.3565253190613421
+  }
+ },
+ "new:1:trickster mace_spear": {
+  "vsPlain": {
+   "roundsA": 27,
+   "roundsB": 23,
+   "dist": 2.8692779053813733,
+   "shield": 0,
+   "swingsMin": 26.45595551653497,
+   "hitPct": 0.5929203539823009,
+   "air": 0.5025851136474491
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 3,
+   "dist": 2.5340616904079005,
+   "shield": 0,
+   "swingsMin": 29.48219561498989,
+   "hitPct": 0.8734177215189873,
+   "air": 0.5039651687140414
+  }
+ },
+ "new:1:coach mace_spear": {
+  "vsPlain": {
+   "roundsA": 25,
+   "roundsB": 22,
+   "dist": 2.9658720753696226,
+   "shield": 0,
+   "swingsMin": 28.605341246290802,
+   "hitPct": 0.6265560165975104,
+   "air": 0.3579624134520277
+  },
+  "vsNovice": {
+   "roundsA": 36,
+   "roundsB": 4,
+   "dist": 2.894115139312462,
+   "shield": 0,
+   "swingsMin": 32.97080709788209,
+   "hitPct": 0.8958333333333334,
+   "air": 0.37421293646250714
+  }
+ }
+}

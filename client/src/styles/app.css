@@ -196,6 +196,10 @@ select.field { appearance: auto; }
 .chipbtn:hover { color: var(--text); }
 .chipbtn.on { color: var(--text); background: linear-gradient(180deg, #213456, #182540); box-shadow: inset 2px 2px 0 rgba(255,255,255,0.08), inset -2px -2px 0 rgba(0,0,0,0.3), 0 0 0 2px var(--accent-hi); }
 .botcard img.px.ico { width: 20px; height: 20px; }
+.chipbtn.opp { display: inline-flex; align-items: center; gap: 6px; }
+.chipbtn.opp .hd { flex: none; }
+.botprof { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 44px; padding: 10px 12px; border-radius: 4px; background: rgba(255,255,255,0.03); box-shadow: 0 0 0 1px rgba(255,255,255,0.06); }
+.botprof .hd { flex: none; }
 
 /* Map ban (section 16): over any screen, under popups. */
 .ban-scrim { position: fixed; inset: 0; z-index: 58; display: grid; place-items: center; padding: 20px; overflow-y: auto; animation: fadein .14s var(--ease); }
@@ -464,6 +468,10 @@ select.field { appearance: auto; }
 .notice { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(8,11,18,0.72); font: 600 13px var(--head); color: var(--text-2); display: none; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 .notice.on { display: block; }
 .notice.bad { color: #ffd0d2; border: 1px solid rgba(255,90,95,0.4); }
+.hud .botsay { position: absolute; left: 16px; bottom: 96px; max-width: min(420px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; background: rgba(8,11,18,0.66); font: 500 14px var(--body); color: #fff; opacity: 0; transition: opacity .5s; pointer-events: none; }
+.hud .botsay.on { opacity: 1; transition: none; }
+.hud .botsay .hh { width: 20px; height: 20px; image-rendering: pixelated; }
+.hud .botsay b { font: 600 14px var(--head); }
 .board { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: none; padding: 14px 16px; border-radius: 8px; background: rgba(8,11,18,0.88); border: 1px solid var(--line-2); text-shadow: none; }
 .board.on { display: block; }
 .board table { border-collapse: collapse; font: 600 14px var(--head); }

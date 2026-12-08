@@ -72,9 +72,22 @@ part was checked.
 - [ ] Logging in and online duels need the link above. From the file, the game shows the server as unreachable,
       because the server only accepts the game's own site.
 
+## 8. Bots (reworked 2026-12-07, sections 34 and 35)
+- [ ] Play, **Bot duel**: each level shows how fast it reacts (Easy about 480 ms, Expert about 205 ms).
+- [ ] Easy should feel beatable: it reacts late, swings early and from too far, and misses a lot. Strafe and it misses
+      more. Every level misses when you strafe well; none of them hits back the instant you step in.
+- [ ] Under the levels, **Opponent**: Any, or one of three named bots for that level. Pick one: its card shows how it
+      plays, its favourite kit and map (**Use their kit and map**), and your record against it.
+- [ ] In the duel, the bot's name has the BOT tag everywhere. Its short lines show bottom left now and then (start,
+      rounds, the end, your long combo). Settings, HUD, **Bot chat** turns them off.
+- [ ] Try a defender (Oakshield, Ironwall) in Axe and Shield: shield up a lot, and your axe knocks it down. Try a
+      coach (Coach Maple): it backs off after your mistakes, and its tip is on the result screen.
+- [ ] Rematch on the result screen plays the same bot again.
+
 ## Read and answer
-- `docs/stage3/BALANCE.md`: time to kill per kit and map, mixed-kit matchups and what-if runs. Two questions at the
-  end. No number was changed.
+- `docs/stage3/BOTS.md`: how the bots play now, old and new measured side by side, the twelve named bots.
+- `docs/stage3/BALANCE.md`: time to kill per kit and map, mixed-kit matchups and what-if runs, measured again with the
+  new bots at the top. Two questions at the end. No number was changed.
 - `docs/stage3/HARD_MODES.md`: simple versions of other hard modes (Bridge, Build UHC, Anchor, Archer and more).
   Nothing is built; pick any, all or none.
 - `docs/stage3/MAPS.md`: top-down layout and in-game shot of Frostforge and Vine Court, with size, spawns and
@@ -97,6 +110,11 @@ part was checked.
 - Training is a card on the Play screen (tutorial and lessons), and Home offers the tutorial first to new players.
 - The tutorial is on Vine Court with Axe and Shield (the kit that has every step in it).
 - The lesson goals (for example 6 sprint hits in 30 s) are my guesses at "good but reachable".
+- Bot reaction times (Easy about 480 ms, Normal 360, Hard 285, Expert 205) and how much they miss: tuned so Easy loses
+  to a scripted new player more often than it wins, and each level beats the one below about 3 rounds in 4.
+- The twelve bot names, which level each personality gets, their favourite kits and maps, and their lines.
+- Bot lines show as a line bottom left in duels until chat exists (stage 5).
+- The coach backs off for 0.8 to 1.5 s after your mistake, at most once every 5 s.
 
 ## Tell me
 - Anything that looks or feels wrong, with the screen it was on.

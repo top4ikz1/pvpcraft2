@@ -378,9 +378,53 @@ export const QUEUE = {
 } as const;
 
 /** Bots (sections 19, 34): 4 skill levels. */
+/**
+ * The four bot levels (sections 19 and 34: "human-like reaction delay and aim"). Reworked 2026-12-07: the owner found
+ * even Easy too hard, as if it had no delay, and not like a real player (tools/bots/measure.ts measures all of this).
+ *
+ * - reactMs, reactSdMs: reaction time to something new (you step into reach, raise a shield, start eating), mean and
+ *   spread, from when it happens to when the bot acts. People: about 200 ms (very quick) to 450 ms (a new player).
+ * - seeTicks: how late the bot sees where you are (ticks of 50 ms); predict: how much it leads a moving target (0..1).
+ * - thinkTicks: ticks between its decisions (where to walk, which way to strafe); a person does not change their
+ *   mind 20 times a second.
+ * - aimGain, aimMomentum, aimMaxDeg: how the crosshair follows its target (share of the gap closed a tick, how much
+ *   speed it keeps, so quick turns overshoot a little, and the fastest turn a tick). aimErrDeg: how far its aim
+ *   wanders off the target; tremorDeg: small shake; hitKickDeg: how far a hit taken knocks its aim off.
+ * - waitCharge, chargeSd: the charge it waits for before a swing (mean, spread); spam: chance a tick of clicking early.
+ * - reachSlack: how much it misjudges reach (swings from too far and misses).
+ * - sprintUse, hop: chance it sprints in, or hops in (a new player's habit); strafe, strafeHold: chance it strafes
+ *   and for how long (ticks) before changing; wtap: sprint resets after a swing; crit: jumping for crits.
+ * - block, items: how readily it uses the shield and its items; healAt: health at which it backs off to heal.
+ * - hesitate: chance a decision is a short pause; recoverTicks: how long a hit taken throws it off.
+ */
 export const BOT_LEVELS = [
-  { name: 'Easy', reactionTicks: 7, aimJitterDeg: 9, aimSpeedDeg: 9, waitCharge: 0.55, strafe: 0.3, wtap: 0, crit: 0, missChance: 0.35, block: 0.15, items: 0.3 },
-  { name: 'Normal', reactionTicks: 5, aimJitterDeg: 5, aimSpeedDeg: 14, waitCharge: 0.8, strafe: 0.55, wtap: 0.2, crit: 0.1, missChance: 0.2, block: 0.35, items: 0.6 },
-  { name: 'Hard', reactionTicks: 4, aimJitterDeg: 3, aimSpeedDeg: 20, waitCharge: 0.92, strafe: 0.75, wtap: 0.6, crit: 0.3, missChance: 0.1, block: 0.55, items: 0.85 },
-  { name: 'Expert', reactionTicks: 3, aimJitterDeg: 2, aimSpeedDeg: 26, waitCharge: 0.95, strafe: 0.9, wtap: 0.9, crit: 0.45, missChance: 0.05, block: 0.7, items: 1 },
+  {
+    name: 'Easy', reactMs: 480, reactSdMs: 90, seeTicks: 5, predict: 0.15, thinkTicks: 8,
+    aimGain: 0.2, aimMomentum: 0.35, aimMaxDeg: 11, aimErrDeg: 8, tremorDeg: 1.4, hitKickDeg: 14,
+    waitCharge: 0.6, chargeSd: 0.18, spam: 0.04, reachSlack: 0.6,
+    sprintUse: 0.55, hop: 0.25, strafe: 0.12, strafeHold: [24, 50], wtap: 0, crit: 0,
+    block: 0.1, items: 0.35, healAt: 5, hesitate: 0.14, recoverTicks: 10,
+  },
+  {
+    name: 'Normal', reactMs: 360, reactSdMs: 75, seeTicks: 4, predict: 0.35, thinkTicks: 6,
+    aimGain: 0.28, aimMomentum: 0.3, aimMaxDeg: 15, aimErrDeg: 6.5, tremorDeg: 1, hitKickDeg: 9,
+    waitCharge: 0.72, chargeSd: 0.14, spam: 0.02, reachSlack: 0.3,
+    sprintUse: 0.75, hop: 0.08, strafe: 0.35, strafeHold: [16, 36], wtap: 0.15, crit: 0.1,
+    block: 0.3, items: 0.6, healAt: 7, hesitate: 0.04, recoverTicks: 7,
+  },
+  {
+    name: 'Hard', reactMs: 285, reactSdMs: 50, seeTicks: 3, predict: 0.5, thinkTicks: 5,
+    aimGain: 0.38, aimMomentum: 0.25, aimMaxDeg: 21, aimErrDeg: 4.4, tremorDeg: 0.7, hitKickDeg: 6,
+    waitCharge: 0.87, chargeSd: 0.07, spam: 0, reachSlack: 0.15,
+    sprintUse: 1, hop: 0, strafe: 0.65, strafeHold: [10, 28], wtap: 0.6, crit: 0.3,
+    block: 0.5, items: 0.85, healAt: 8, hesitate: 0.015, recoverTicks: 5,
+  },
+  {
+    name: 'Expert', reactMs: 205, reactSdMs: 40, seeTicks: 3, predict: 0.85, thinkTicks: 4,
+    aimGain: 0.46, aimMomentum: 0.22, aimMaxDeg: 27, aimErrDeg: 2.6, tremorDeg: 0.5, hitKickDeg: 4,
+    waitCharge: 0.95, chargeSd: 0.05, spam: 0, reachSlack: 0.08,
+    sprintUse: 1, hop: 0, strafe: 0.8, strafeHold: [7, 22], wtap: 0.85, crit: 0.45,
+    block: 0.65, items: 1, healAt: 9, hesitate: 0, recoverTicks: 4,
+  },
 ] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];

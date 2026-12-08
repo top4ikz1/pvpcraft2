@@ -1,21 +1,81 @@
 /**
- * Training and fill-in bot (spec sections 19, 34): human-like reaction delay, aim drift, missed swings, strafing,
- * sprint resets at higher levels, crit jumps. It plays every kit: the shield against a charged opponent, the axe
- * against a raised shield, the bow at range, apples and potions when low, the wind charge into a mace smash, crystals
- * and running from them. It only sees what a player could see, a few ticks late, and its swings and items go through
- * the same checks as a player's. Bots always carry the BOT tag in the UI.
+ * Training and fill-in bot that plays like a person (spec sections 19, 34 and 35). Reworked 2026-12-07 after the
+ * owner found even Easy too hard, as if it had no delay, and not like a real player.
+ *
+ * How it is built, like a person at a keyboard and mouse:
+ * - Eyes: it sees the other player a few ticks late (BOT_LEVELS seeTicks) and only what a player can see: where they
+ *   are and how they move, what they hold, a raised shield, eating or drawing a bow, a swing, the red hurt flash and
+ *   the health bar the HUD shows. Never their keys, their cooldowns or anything else hidden.
+ * - Reactions: something new (you step into reach, raise your shield, start eating) is acted on only after a
+ *   reaction time drawn each time from the level's mean and spread.
+ * - Decisions: where to walk, which way to strafe, which item to use are decided a few times a second, not every
+ *   tick; between decisions it keeps doing what it decided. Sometimes it pauses.
+ * - Hand: the crosshair follows the target like a hand on a mouse: it lags, overshoots quick turns a little, wanders
+ *   and shakes, and a hit taken throws it off. It clicks when it believes its crosshair is on you (where it saw you,
+ *   led a little); the hit itself is checked against where you really are, like anyone's. So strafing makes it miss.
+ * - Habits: each bot has a favourite strafe side and its own rhythm; personalities (rusher, defender, trickster,
+ *   coach) change spacing, shield use, aggression and tricks; within a match it adapts a little (leads your usual
+ *   strafe side, keeps the axe out against a shield user, gets careful after losing a round).
+ * Its swings and items go through the same checks as a player's. Bots always carry the BOT tag in the UI.
  */
-import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type ItemId } from '../config/game.ts';
+import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type BotLevel, type ItemId, type UseKind } from '../config/game.ts';
 import type { Duel } from '../sim/duel.ts';
 import { aimBlock, charge } from '../sim/control.ts';
-import { eyeHeight } from '../sim/physics.ts';
+import { eyeHeight, lookVector } from '../sim/physics.ts';
 import { blocking, countOf, IDLE, type DuelInput, type PlayerState } from '../sim/state.ts';
 import { Block, isSolidBlock } from '../world/world.ts';
 import { rng } from '../util/rng.ts';
 
-interface Seen { x: number; y: number; z: number; vx: number; vz: number; alive: boolean; blocking: boolean; onGround: boolean }
+/** Personalities (section 35). 'plain' is the level's own way of playing. */
+export type BotStyle = 'plain' | 'rusher' | 'defender' | 'trickster' | 'coach';
 
-type Mode = 'fight' | 'bow' | 'eat' | 'launch' | 'crystal' | 'wind';
+interface StyleTune {
+  /** Distance it likes to fight at (the spear always wants about 2.8). */
+  spacing: number;
+  /** Chance a decision in range is to press forward rather than hold. */
+  press: number;
+  /** Backs off when closer than it likes. */
+  backOff: boolean;
+  blockMul: number;
+  chargeAdd: number;
+  /** Health to heal at, added to the level's. */
+  healAdd: number;
+  /** Chance to run off before eating when the other player is close. */
+  retreat: number;
+  strafeMul: number;
+  wtapMul: number;
+  /** Item tricks (wind charge mace jumps, wind charges) more or less often. */
+  tricks: number;
+  /** Chance a decision is a feint (in, then out). */
+  feint: number;
+  /** Keeps the shield up even against an axe (and gets it knocked out). */
+  stubbornShield: boolean;
+  /** Eases off after your mistakes (coach). */
+  easeOff: boolean;
+  /** Chance a tick of a wild swing from too far (trickster: "sometimes misses big"). */
+  wild: number;
+}
+
+export const STYLES: Record<BotStyle, StyleTune> = {
+  plain: { spacing: 2.3, press: 0.5, backOff: true, blockMul: 1, chargeAdd: 0, healAdd: 0, retreat: 0.6, strafeMul: 1, wtapMul: 1, tricks: 1, feint: 0, stubbornShield: false, easeOff: false, wild: 0 },
+  // Reckless Rusher: sprints in, chains attacks, overextends, punishable.
+  rusher: { spacing: 1.2, press: 1, backOff: false, blockMul: 0.25, chargeAdd: -0.14, healAdd: -3, retreat: 0.1, strafeMul: 0.5, wtapMul: 1.2, tricks: 0.6, feint: 0, stubbornShield: false, easeOff: false, wild: 0.004 },
+  // Patient Defender: shields, waits for charge, counters, vulnerable to axes.
+  defender: { spacing: 2.9, press: 0.2, backOff: true, blockMul: 2.2, chargeAdd: 0.06, healAdd: 2, retreat: 0.9, strafeMul: 0.8, wtapMul: 0.6, tricks: 0.5, feint: 0, stubbornShield: true, easeOff: false, wild: 0 },
+  // Trickster: feints, wind charge mace jumps, odd strafing, sometimes misses big.
+  trickster: { spacing: 2.6, press: 0.55, backOff: true, blockMul: 0.8, chargeAdd: -0.04, healAdd: 0, retreat: 0.6, strafeMul: 1.4, wtapMul: 1, tricks: 3, feint: 0.18, stubbornShield: false, easeOff: false, wild: 0.012 },
+  // Coach: friendly, eases off after your mistakes in practice, gives one tip after the fight (result screen).
+  coach: { spacing: 2.4, press: 0.5, backOff: true, blockMul: 1, chargeAdd: 0, healAdd: 0, retreat: 0.6, strafeMul: 1, wtapMul: 1, tricks: 1, feint: 0, stubbornShield: false, easeOff: true, wild: 0 },
+};
+
+/** What the bot can see of the other player at one moment. */
+interface Seen {
+  x: number; y: number; z: number; vx: number; vz: number;
+  alive: boolean; onGround: boolean; blocking: boolean; using: UseKind; held: ItemId | null;
+  swingTick: number; health: number;
+}
+
+type Mode = 'fight' | 'bow' | 'eat' | 'retreat' | 'launch' | 'crystal' | 'wind';
 
 function wrapDeg(a: number): number {
   a %= 360;
@@ -30,6 +90,23 @@ function lookAt(ex: number, ey: number, ez: number, tx: number, ty: number, tz: 
   return [(-Math.atan2(dx, dz) * 180) / Math.PI, (-Math.atan2(dy, Math.max(0.05, Math.hypot(dx, dz))) * 180) / Math.PI];
 }
 
+/** Distance along a ray to a box, or -1. */
+function rayToBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
+  let t0 = 0, t1 = 1e9;
+  for (const [o, d, lo, hi] of [[ox, dx, x0, x1], [oy, dy, y0, y1], [oz, dz, z0, z1]] as const) {
+    if (Math.abs(d) < 1e-9) {
+      if (o < lo || o > hi) return -1;
+      continue;
+    }
+    let a = (lo - o) / d, b = (hi - o) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return -1;
+  }
+  return t0;
+}
+
 function slotOf(p: PlayerState, test: (id: ItemId) => boolean): number {
   for (let i = 0; i < p.inv.length; i++) {
     const s = p.inv[i]!;
@@ -41,32 +118,100 @@ function slotOf(p: PlayerState, test: (id: ItemId) => boolean): number {
 const isWeapon = (kind: string) => (id: ItemId) => ITEMS[id].weapon === kind;
 
 export class Bot {
+  readonly level: BotLevel;
+  readonly style: StyleTune;
+  private readonly r: () => number;
+  private t = 0;
   private seen: Seen[] = [];
+  // ---- hand
   private yaw = 0;
   private pitch = 0;
+  private vYaw = 0;
+  private vPitch = 0;
+  private offYaw = 0;
+  private offPitch = 0;
+  // ---- decisions
+  private planAt = 0;
+  private pauseUntil = 0;
+  private fwd = 0;
+  private str = 0;
+  private sprint = false;
+  private hop = false;
   private strafeDir = 1;
-  private strafeTimer = 0;
-  private wtap = 0;
-  private lastHits = 0;
-  private threshold = 1;
-  private driftYaw = 0;
-  private driftPitch = 0;
-  private wantCrit = false;
+  private strafeLeft = 0;
+  private readonly strafeBias: number;
+  private feintUntil = 0;
+  private feintBack = 0;
+  private slotWant = -1;
   private mode: Mode = 'fight';
   private modeTicks = 0;
+  // ---- clicks and timing
+  private want = 1;
+  private clickDelay = -1;
+  private wtap = 0;
+  private stap = false;
+  private wantCrit = false;
   private shieldTicks = 0;
+  private swingSeen = 0;
+  private raiseAt = 0;
   private crystalAt: { x: number; y: number; z: number } | null = null;
-  private readonly r: () => number;
-  readonly level: (typeof BOT_LEVELS)[number];
+  // ---- reactions: a condition first seen at `since`, acted on after `delay` ticks
+  private notes = new Map<string, { since: number; delay: number; lastTrue: number }>();
+  // ---- what it learns in a match (adapting a little)
+  private lateral = 0;
+  private closeTicks = 0;
+  private oppShieldTicks = 0;
+  private lostRounds = 0;
+  private lastScore: [number, number] = [0, 0];
+  private hurtSeen = 0;
+  private easeUntil = 0;
+  private myHitsInRow = 0;
+  private lastStats = { myHits: 0, oppSwings: 0, oppHits: 0 };
 
-  constructor(readonly me: number, level: number, seed = 1) {
+  constructor(readonly me: number, level: number, seed = 1, style: BotStyle = 'plain') {
     this.level = BOT_LEVELS[Math.max(0, Math.min(BOT_LEVELS.length - 1, level))]!;
-    this.r = rng(seed * 7919 + me);
-    this.pickThreshold();
+    this.style = STYLES[style] ?? STYLES.plain;
+    this.r = rng(seed * 7919 + me * 104729 + 1);
+    // Most people favour one strafe side.
+    this.strafeBias = this.r() < 0.5 ? 0.3 : 0.7;
+    this.pickWant();
   }
 
-  private pickThreshold(): void {
-    this.threshold = Math.min(1, this.level.waitCharge + (this.r() - 0.5) * 0.25);
+  // ------------------------------------------------------------------ small helpers
+
+  private gauss(): number {
+    const u = Math.max(1e-9, this.r()), v = this.r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  /** A fresh reaction time in ticks: the level's mean and spread, less what seeing late already adds. */
+  private reactTicks(): number {
+    const L = this.level;
+    const ms = Math.max(60, L.reactMs + this.gauss() * L.reactSdMs) - L.seeTicks * 50;
+    return Math.max(0, Math.round(ms / 50));
+  }
+
+  /**
+   * True once `cond` has held (as the bot sees it) for a reaction time. A gap shorter than `grace` ticks does not
+   * reset it (in a running exchange you do not react afresh to every step in and out of reach).
+   */
+  private noticed(key: string, cond: boolean, grace = 8): boolean {
+    const n = this.notes.get(key);
+    if (!cond) {
+      if (n && this.t - n.lastTrue > grace) this.notes.delete(key);
+      return false;
+    }
+    if (!n) {
+      this.notes.set(key, { since: this.t, delay: this.reactTicks(), lastTrue: this.t });
+      return false;
+    }
+    n.lastTrue = this.t;
+    return this.t - n.since >= n.delay;
+  }
+
+  private pickWant(): void {
+    const L = this.level;
+    this.want = Math.max(0.3, Math.min(1, L.waitCharge + this.style.chargeAdd + this.gauss() * L.chargeSd + (this.lostRounds > 0 && this.style !== STYLES.rusher ? 0.03 : 0)));
   }
 
   private setMode(m: Mode): void {
@@ -74,53 +219,85 @@ export class Bot {
     this.modeTicks = 0;
   }
 
-  /** Turn toward a look at the level's aim speed. */
-  private turn(wantYaw: number, wantPitch: number, fast = 1): void {
-    const sp = this.level.aimSpeedDeg * fast;
-    const dy = wrapDeg(wantYaw - this.yaw);
-    this.yaw = wrapDeg(this.yaw + Math.max(-sp, Math.min(sp, dy)));
-    const dp = wantPitch - this.pitch;
-    this.pitch = Math.max(-90, Math.min(90, this.pitch + Math.max(-sp, Math.min(sp, dp))));
+  /** The crosshair follows a wanted look like a hand: lag, a little overshoot, wander, shake. */
+  private track(wantYaw: number, wantPitch: number, speed = 1): void {
+    const L = this.level;
+    this.offYaw = this.offYaw * 0.9 + this.gauss() * L.aimErrDeg * 0.25;
+    this.offPitch = this.offPitch * 0.9 + this.gauss() * L.aimErrDeg * 0.12;
+    const ey = wrapDeg(wantYaw + this.offYaw - this.yaw), ep = wantPitch + this.offPitch - this.pitch;
+    const max = L.aimMaxDeg * speed;
+    this.vYaw = Math.max(-max, Math.min(max, this.vYaw * L.aimMomentum + ey * L.aimGain * speed));
+    this.vPitch = Math.max(-max, Math.min(max, this.vPitch * L.aimMomentum + ep * L.aimGain * speed));
+    this.yaw = wrapDeg(this.yaw + this.vYaw + this.gauss() * L.tremorDeg * 0.3);
+    this.pitch = Math.max(-90, Math.min(90, this.pitch + this.vPitch + this.gauss() * L.tremorDeg * 0.15));
   }
 
+  // ------------------------------------------------------------------ each tick
+
   think(d: Duel): DuelInput {
-    const L = this.level;
+    const L = this.level, S = this.style;
     const p = d.players[this.me]!, o = d.players[1 - this.me]!;
+    this.t++;
     if (this.seen.length === 0) {
       this.yaw = p.yaw;
       this.pitch = p.pitch;
     }
-    this.seen.push({ x: o.x, y: o.y, z: o.z, vx: o.vx, vz: o.vz, alive: o.alive, blocking: blocking(o), onGround: o.onGround });
-    if (this.seen.length > 30) this.seen.shift();
-    const view = this.seen[Math.max(0, this.seen.length - 1 - L.reactionTicks)]!;
+    // Eyes: what can be seen of the other player now; the bot acts on what it saw seeTicks ago.
+    this.seen.push({
+      x: o.x, y: o.y, z: o.z, vx: o.vx, vz: o.vz, alive: o.alive, onGround: o.onGround, blocking: blocking(o),
+      using: o.using, held: o.inv[o.slot]?.id ?? null, swingTick: o.swingTick, health: o.health,
+    });
+    if (this.seen.length > 40) this.seen.shift();
+    const view = this.seen[Math.max(0, this.seen.length - 1 - L.seeTicks)]!;
     const inp: DuelInput = { ...IDLE, yaw: this.yaw, pitch: this.pitch, slot: p.slot, viewTick: d.tick };
+
+    // A round was decided: remember it (it gets a little more careful after losing one).
+    if (d.score[0] !== this.lastScore[0] || d.score[1] !== this.lastScore[1]) {
+      if (d.score[1 - this.me]! > this.lastScore[1 - this.me]!) this.lostRounds++;
+      this.lastScore = [d.score[0], d.score[1]];
+    }
     if (d.locked || !p.alive || !view.alive) {
       this.setMode('fight');
       this.shieldTicks = 0;
+      this.wtap = 0;
+      this.notes.clear();
+      this.fwd = this.str = 0;
       return inp;
     }
     this.modeTicks++;
+    if (this.strafeLeft > 0) this.strafeLeft--;
     const eyeY = p.y + eyeHeight(p);
 
-    // Aim at the remembered position, led a little by its remembered velocity.
-    const lead = L.reactionTicks * 0.6;
-    const tx = view.x + view.vx * lead, tz = view.z + view.vz * lead;
-    const dist = Math.hypot(tx - p.x, tz - p.z);
-    this.driftYaw = this.driftYaw * 0.85 + (this.r() - 0.5) * L.aimJitterDeg * 0.6;
-    this.driftPitch = this.driftPitch * 0.85 + (this.r() - 0.5) * L.aimJitterDeg * 0.3;
-    const [aimYaw, aimPitch] = lookAt(p.x, eyeY, p.z, tx, view.y + 1.2, tz);
+    // A hit taken: it is thrown off for a moment (aim knocked aside, next decision later).
+    if (p.hurtTime > this.hurtSeen) {
+      this.offYaw += this.gauss() * L.hitKickDeg;
+      this.offPitch += this.gauss() * L.hitKickDeg * 0.3;
+      this.planAt = Math.max(this.planAt, this.t + L.recoverTicks);
+      this.myHitsInRow = 0;
+    }
+    this.hurtSeen = p.hurtTime;
+    this.learn(d, p, view);
 
-    // ---- a crystal about to go off: get away from it, or face it with the shield up when it is too late to run
-    const danger = d.crystals.find((c) => c.t < CRYSTAL.warnTicks - L.reactionTicks && Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < 9);
-    if (danger) {
+    // Where it believes the other player is now: where it saw them, led by how they were moving, and a little
+    // towards the side they usually strafe to.
+    const lead = L.seeTicks * L.predict;
+    const tx0 = view.x + view.vx * lead, tz0 = view.z + view.vz * lead;
+    const dx = tx0 - p.x, dz = tz0 - p.z, hd = Math.hypot(dx, dz) || 1;
+    const tx = tx0 + (-dz / hd) * this.lateral * 0.6, tz = tz0 + (dx / hd) * this.lateral * 0.6;
+    const dist = Math.hypot(tx - p.x, tz - p.z);
+    const [aimYaw, aimPitch] = lookAt(p.x, eyeY, p.z, tx, view.y + 1.15, tz);
+
+    // ---- a crystal about to go off: get away, or face it with the shield up when it is too late to run.
+    const danger = d.crystals.find((c) => Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < 9);
+    if (this.noticed('crystal', !!danger, 2) && danger) {
       const hasShield = p.off.id === 'shield' && p.shieldCd === 0;
       if (hasShield && danger.t <= 8 && this.r() < L.block * 2) {
         const [cy, cp] = lookAt(p.x, eyeY, p.z, danger.x, danger.y, danger.z);
-        this.turn(cy, cp, 2);
+        this.track(cy, cp, 1.5);
         inp.use = true;
       } else {
         const away = (Math.atan2(-(p.x - danger.x), p.z - danger.z) * 180) / Math.PI;
-        this.turn(away, 0, 2);
+        this.track(away, 0, 1.5);
         inp.forward = 1;
         inp.sprintKey = true;
         inp.jump = p.hCollision;
@@ -132,26 +309,49 @@ export class Bot {
       return inp;
     }
 
-    // ---- pick what to do next
-    if (this.mode === 'fight') this.pickMode(d, p, o, view, dist);
-
+    // ---- decide (a few times a second), then do
+    const deciding = this.t >= this.planAt;
+    if (deciding && this.mode === 'fight') this.pickMode(d, p, o, view, dist);
     let out: DuelInput;
     switch (this.mode) {
+      case 'retreat': out = this.retreat(d, p, inp, view, aimYaw); break;
       case 'eat': out = this.eat(d, p, inp, aimYaw, aimPitch, dist); break;
       case 'bow': out = this.bow(d, p, inp, view, dist); break;
-      case 'launch': out = this.launch(d, p, inp, aimYaw, aimPitch, dist); break;
+      case 'launch': out = this.launch(d, p, inp, aimYaw, aimPitch, dist, tx, tz, view); break;
       case 'crystal': out = this.crystal(d, p, inp, aimYaw, aimPitch); break;
       case 'wind': out = this.wind(d, p, inp, view); break;
-      default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist);
+      default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist, tx, tz, deciding);
     }
-    this.climb(d, p, out);
+    if (this.mode !== 'launch') this.climb(d, p, out);
     return out;
   }
 
-  /**
-   * Walking into a block: jump up it when it is one block high, as a player would (Vine Court's middle platform);
-   * slide along a taller wall or pillar instead of pushing into it.
-   */
+  /** What it picks up during the match: your usual strafe side, how much you shield, your mistakes (coach). */
+  private learn(d: Duel, p: PlayerState, view: Seen): void {
+    const dx = view.x - p.x, dz = view.z - p.z, dist = Math.hypot(dx, dz) || 1;
+    if (dist < 5) {
+      this.closeTicks++;
+      if (view.blocking) this.oppShieldTicks++;
+      // Sideways speed across the line of sight (+ = to the bot's left as it looks at them).
+      const side = (view.vx * -dz + view.vz * dx) / dist;
+      this.lateral = this.lateral * 0.995 + Math.max(-0.3, Math.min(0.3, side)) * 0.005;
+    }
+    const mine = d.stats[this.me]!, theirs = d.stats[1 - this.me]!;
+    if (mine.hits > this.lastStats.myHits) this.myHitsInRow += mine.hits - this.lastStats.myHits;
+    if (theirs.hits > this.lastStats.oppHits) this.myHitsInRow = 0;
+    if (this.style.easeOff && this.t > this.easeUntil + 100) {
+      // Coach: after you miss a swing or take three hits in a row, give you a second or so to reset (at most once
+      // every five seconds, so it is still a real fight).
+      const missed = theirs.swings > this.lastStats.oppSwings && theirs.hits === this.lastStats.oppHits;
+      if ((missed && this.r() < 0.35) || this.myHitsInRow >= 3) {
+        this.easeUntil = this.t + 16 + Math.floor(this.r() * 14);
+        this.myHitsInRow = 0;
+      }
+    }
+    this.lastStats = { myHits: mine.hits, oppSwings: theirs.swings, oppHits: theirs.hits };
+  }
+
+  /** Walking into a block: jump up a one-block step, as a player would; slide along a taller wall. */
   private climb(d: Duel, p: PlayerState, inp: DuelInput): void {
     if (!p.hCollision || !p.onGround || inp.sneak || (inp.forward === 0 && inp.strafe === 0)) return;
     const r = (inp.yaw * Math.PI) / 180;
@@ -164,42 +364,46 @@ export class Bot {
   }
 
   private pickMode(d: Duel, p: PlayerState, o: PlayerState, view: Seen, dist: number): void {
-    const L = this.level;
+    const L = this.level, S = this.style;
     const apples = countOf(p, 'golden_apple');
-    if (apples > 0 && p.health <= 10 && p.regenTicks === 0 && (dist > 5 || p.health <= 6) && this.r() < L.items * 0.12) {
-      this.setMode('eat');
+    const healAt = L.healAt + S.healAdd + (this.lostRounds > 0 ? 1 : 0);
+    if (apples > 0 && p.health <= healAt && p.regenTicks === 0 && this.r() < L.items * 0.5) {
+      // Retreating to heal: run off first when they are close, then eat.
+      this.setMode(dist < 4.5 && this.r() < S.retreat ? 'retreat' : 'eat');
       return;
     }
-    if (p.arrows > 0 && slotOf(p, (id) => id === 'bow') >= 0 && dist > 9 && dist < 28 && this.r() < L.items * 0.06) {
+    if (p.arrows > 0 && slotOf(p, (id) => id === 'bow') >= 0 && dist > 9 && dist < 28 && this.r() < L.items * 0.25) {
       this.setMode('bow');
       return;
     }
     const hasMace = slotOf(p, isWeapon('mace')) >= 0;
     const winds = countOf(p, 'wind_charge');
-    if (hasMace && winds > 0 && p.windCd === 0 && p.onGround && dist > 1.5 && dist < 5.5 && this.r() < L.items * 0.05) {
+    if (hasMace && winds > 0 && p.windCd === 0 && p.onGround && dist > 1.5 && dist < 5.5 && this.r() < L.items * 0.18 * S.tricks) {
       this.setMode('launch');
       return;
     }
-    if (!hasMace && winds > 0 && p.windCd === 0 && dist > 4 && dist < 9 && this.r() < L.items * 0.02) {
+    if (!hasMace && winds > 0 && p.windCd === 0 && dist > 4 && dist < 9 && this.r() < L.items * 0.08 * S.tricks) {
       this.setMode('wind');
       return;
     }
-    if (p.off.id === 'crystal' && p.crystalCd === 0 && view.onGround && dist > 1.5 && dist < 3.4 && this.r() < L.items * 0.08) {
-      // Put it just behind the opponent: they are closer to it than the bot is.
-      const ux = (o.x - p.x) / Math.max(0.1, dist), uz = (o.z - p.z) / Math.max(0.1, dist);
-      const cx = Math.floor(o.x + ux * 1.2), cz = Math.floor(o.z + uz * 1.2), cy = Math.floor(o.y) - 1;
+    if (p.off.id === 'crystal' && p.crystalCd === 0 && view.onGround && dist > 1.5 && dist < 3.4 && this.r() < L.items * 0.3) {
+      // Put it just behind the other player: they are closer to it than the bot is.
+      const ux = (view.x - p.x) / Math.max(0.1, dist), uz = (view.z - p.z) / Math.max(0.1, dist);
+      const cx = Math.floor(view.x + ux * 1.2), cz = Math.floor(view.z + uz * 1.2), cy = Math.floor(view.y) - 1;
       const w = d.world;
       if (isSolidBlock(w.get(cx, cy, cz)) && w.get(cx, cy + 1, cz) === Block.Air && w.get(cx, cy + 2, cz) === Block.Air) {
         this.crystalAt = { x: cx, y: cy, z: cz };
         this.setMode('crystal');
       }
     }
+    void o;
   }
 
-  /** Main-hand melee weapon for now: the axe against a raised shield, else the sword, spear or mace. */
+  /** The melee weapon to hold: the axe against a shield it has noticed (or one used a lot), else its main weapon. */
   private meleeSlot(p: PlayerState, view: Seen): number {
     const axe = slotOf(p, isWeapon('axe'));
-    if (view.blocking && axe >= 0) return axe;
+    const shieldUser = this.closeTicks > 60 && this.oppShieldTicks / this.closeTicks > 0.25;
+    if (axe >= 0 && (this.noticed('shield', view.blocking, 6) || shieldUser)) return axe;
     for (const k of ['sword', 'spear', 'axe', 'mace']) {
       const s = slotOf(p, isWeapon(k));
       if (s >= 0) return s;
@@ -207,51 +411,116 @@ export class Bot {
     return p.slot;
   }
 
-  private fight(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number, aimPitch: number, dist: number): DuelInput {
-    const L = this.level;
-    this.turn(aimYaw + this.driftYaw, aimPitch + this.driftPitch);
+  /** Decide how to move for the next few ticks. */
+  private plan(p: PlayerState, view: Seen, dist: number, spear: boolean): void {
+    const L = this.level, S = this.style;
+    this.planAt = this.t + Math.max(2, L.thinkTicks + Math.floor(this.r() * 3) - 1);
+    if (this.t < this.pauseUntil) return;
+    if (this.r() < L.hesitate) {
+      // A short pause: looking, thinking, letting go of the keys.
+      this.pauseUntil = this.t + 5 + Math.floor(this.r() * 10);
+      this.fwd = this.str = 0;
+      this.sprint = false;
+      return;
+    }
+    const caution = this.lostRounds > 0 && S !== STYLES.rusher ? 0.25 : 0;
+    const spacing = spear ? 2.8 : S.spacing + caution;
+    const easing = this.t < this.easeUntil;
+    this.hop = false;
+    if (easing) {
+      // Coach giving room: step back and wait.
+      this.fwd = dist < 3.6 ? -1 : 0;
+      this.sprint = false;
+    } else if (this.t < this.feintUntil) {
+      // A feint: in, then quickly out.
+      this.fwd = this.t < this.feintBack ? 1 : -1;
+      this.sprint = this.fwd > 0;
+    } else if (dist > spacing + 0.7) {
+      this.fwd = 1;
+      this.sprint = this.r() < L.sprintUse || dist > 8;
+      this.hop = p.onGround && this.r() < L.hop;
+      if (S.feint > 0 && dist < 4.5 && this.r() < S.feint) {
+        this.feintBack = this.t + 5 + Math.floor(this.r() * 4);
+        this.feintUntil = this.feintBack + 6 + Math.floor(this.r() * 5);
+      }
+    } else if (dist < spacing - 0.6 && S.backOff) {
+      this.fwd = -1;
+      this.sprint = false;
+    } else {
+      this.fwd = this.r() < S.press ? 1 : 0;
+      this.sprint = this.fwd > 0 && this.r() < L.sprintUse;
+    }
+    // Strafing: a favourite side, held for a while, then maybe the other way (odder for the trickster).
+    if (dist < 7) {
+      if (this.strafeLeft <= 0) {
+        const odd = S === STYLES.trickster;
+        if (this.r() < Math.min(0.95, L.strafe * S.strafeMul)) {
+          this.strafeDir = this.r() < this.strafeBias ? 1 : -1;
+          const [lo, hi] = L.strafeHold;
+          this.strafeLeft = Math.round((lo + this.r() * (hi - lo)) * (odd ? 0.5 : 1));
+        } else {
+          this.strafeDir = 0;
+          this.strafeLeft = 8 + Math.floor(this.r() * 16);
+        }
+        if (odd && this.r() < 0.3) this.hop = p.onGround;
+      }
+      this.str = this.strafeDir;
+    } else this.str = 0;
+    void view;
+  }
+
+  private fight(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number, aimPitch: number, dist: number, tx: number, tz: number, deciding: boolean): DuelInput {
+    const L = this.level, S = this.style;
+    this.track(aimYaw, aimPitch);
     inp.yaw = this.yaw;
     inp.pitch = Math.max(-60, Math.min(60, this.pitch));
     this.pitch = inp.pitch;
-    inp.slot = this.meleeSlot(p, view);
+    if (deciding || this.slotWant < 0) this.slotWant = this.meleeSlot(p, view);
+    inp.slot = this.slotWant;
     const w = weaponStats(p.inv[inp.slot]?.id ?? null);
     const spear = w.kind === 'spear';
+    if (deciding) this.plan(p, view, dist, spear);
 
-    // Potions: thrown at your feet with the potion key.
-    if (countOf(p, 'healing_potion') > 0 && p.potionCd === 0 && p.health <= 12 && this.r() < L.items * 0.3) inp.potion = true;
+    inp.forward = this.fwd;
+    inp.strafe = this.str;
+    inp.sprintKey = this.sprint && this.fwd > 0;
+    if (this.hop && p.onGround) inp.jump = true;
+    if (this.t < this.pauseUntil) inp.forward = inp.strafe = 0;
 
-    // Approach, hold spacing (the spear wants to stay 2 to 3.5 blocks out), strafe.
-    const far = spear ? 3.3 : 2.6, near = spear ? 2.2 : 1.6;
-    if (dist > far) {
-      inp.forward = 1;
-      inp.sprintKey = true;
-    } else if (dist < near && (spear || this.r() < 0.5)) inp.forward = -1;
-    if (dist < 6 && this.r() < L.strafe) {
-      if (--this.strafeTimer <= 0) {
-        this.strafeDir = this.r() < 0.5 ? -1 : 1;
-        this.strafeTimer = 10 + Math.floor(this.r() * 25);
-      }
-      inp.strafe = this.strafeDir;
-    }
+    // Potions: thrown at your feet with the potion key when low (noticing it takes a moment).
+    if (countOf(p, 'healing_potion') > 0 && p.potionCd === 0 && this.noticed('lowhp', p.health <= 12) && deciding && this.r() < L.items * 0.6) inp.potion = true;
 
-    // Sprint reset after a landed hit (W-tap): let go of forward for two ticks.
-    const hits = d.stats[this.me]!.hits;
-    if (hits > this.lastHits && this.r() < L.wtap) this.wtap = 2;
-    this.lastHits = hits;
+    // Sprint reset after a swing (W-tap; the best let go and tap back, S-tap).
     if (this.wtap > 0) {
       this.wtap--;
-      inp.forward = 0;
+      inp.forward = this.stap && this.wtap > 0 ? -1 : 0;
       inp.sprintKey = false;
     }
 
     const ch = inp.slot === p.slot ? charge(p, w.cooldownTicks) : 0;
+    const easing = this.t < this.easeUntil;
 
-    // Shield: up while waiting for the charge when the opponent is close, down when ready to swing.
+    // Shield: raised now and then while the other player is close, held while the charge builds, lowered to swing.
+    // A careful player keeps it down against an axe; the defender raises it whatever they hold, also a moment after
+    // it sees them swing, and lowers it only now and then to counter.
     const shield = p.off.id === 'shield' && p.shieldCd === 0;
-    if (shield && this.shieldTicks <= 0 && dist < 3.8 && ch < 0.5 && this.r() < L.block * 0.12) this.shieldTicks = 6 + Math.floor(this.r() * 10);
+    const theyHaveAxe = !!view.held && ITEMS[view.held]?.weapon === 'axe';
+    if (shield && this.shieldTicks <= 0 && dist < 4.2 && deciding && !easing) {
+      const chance = Math.min(0.95, L.block * S.blockMul) * (theyHaveAxe && !S.stubbornShield && L.reactMs < 300 ? 0.3 : 1);
+      if (this.r() < chance) this.shieldTicks = S.stubbornShield ? 12 + Math.floor(this.r() * 20) : 8 + Math.floor(this.r() * 12);
+    }
+    if (view.swingTick !== this.swingSeen) {
+      this.swingSeen = view.swingTick;
+      if (shield && S.stubbornShield && dist < 4.2 && this.r() < L.block * 1.5) this.raiseAt = this.t + this.reactTicks();
+    }
+    if (this.raiseAt > 0 && this.t >= this.raiseAt) {
+      this.raiseAt = 0;
+      if (shield) this.shieldTicks = Math.max(this.shieldTicks, 10);
+    }
     if (this.shieldTicks > 0) {
       this.shieldTicks--;
-      if (ch >= this.threshold || !shield) this.shieldTicks = 0;
+      const ready = ch >= this.want && dist < w.reach + 1;
+      if (!shield || (ready && (!S.stubbornShield || this.r() < 0.12))) this.shieldTicks = 0;
       else {
         inp.use = true;
         inp.sprintKey = false;
@@ -261,30 +530,52 @@ export class Bot {
     this.edgeGuard(d, p, inp);
 
     // Crit jumps when close and charged (never with the spear: it cannot crit).
-    if (!spear && p.onGround && dist < 4 && ch > 0.6 && this.r() < L.crit * 0.25) this.wantCrit = true;
+    if (!spear && p.onGround && dist < 4 && ch > 0.6 && deciding && this.r() < L.crit) this.wantCrit = true;
     if (this.wantCrit && p.onGround && !inp.use) {
       inp.jump = true;
       inp.sprintKey = false;
       this.wantCrit = false;
     }
 
-    // Swing when charged enough and the crosshair is on the target; sometimes swing and miss.
+    // ---- the click
     if (inp.use || inp.slot !== p.slot) return inp;
+    const eyeY = p.y + eyeHeight(p);
+    const [lx, ly, lz] = lookVector(inp.yaw, inp.pitch);
+    // Where it believes they are (led), as a box a touch bigger than the body: "my crosshair is on them".
+    const onBody = rayToBox(p.x, eyeY, p.z, lx, ly, lz, tx - 0.4, view.y - 0.1, tz - 0.4, tx + 0.4, view.y + 1.9, tz + 0.4);
+    const range = w.reach + L.reachSlack;
+    const looksOn = onBody >= 0 && onBody <= range;
+    // Coming into reach is something new: it acts on it after a reaction time.
+    const engaged = this.noticed('reach', dist - 0.3 <= range);
     const falling = !p.onGround && p.fallDistance > 0;
-    const need = spear ? 1 : view.blocking ? 0.3 : this.threshold;
-    const ready = ch >= need && (p.onGround || falling || this.r() < 0.3);
-    if (ready && dist < w.reach + 1.2) {
-      const onTarget = d.validHit(this.me, 1 - this.me, inp.yaw, inp.pitch, d.tick, w.reach, 0);
-      if (onTarget && this.r() >= L.missChance) {
-        inp.attack = true;
-        inp.target = 1 - this.me;
-        this.pickThreshold();
-      } else if (!spear && dist < 3.4 && this.r() < L.missChance * 0.5) {
-        inp.attack = true;
-        this.pickThreshold();
-      }
+    const theirShield = view.blocking && (w.kind !== 'axe');
+    let need = spear ? 1 : view.blocking && w.kind === 'axe' ? 0.3 : this.want;
+    if (theirShield && L.reactMs < 400) need = 2; // waits for the shield to drop rather than hitting it
+    if (easing) need = 2;
+    const groundOk = p.onGround || falling || this.r() < 0.3;
+    if (engaged && looksOn && ch >= need && groundOk) {
+      // A small, uneven delay between "now" and the finger.
+      if (this.clickDelay < 0) this.clickDelay = this.r() < 0.5 ? 0 : 1 + Math.floor(this.r() * 2);
+      if (this.clickDelay-- <= 0) this.click(inp, true);
+    } else {
+      this.clickDelay = -1;
+      // Clicking early (new players spam), or a wild swing from too far (the trickster).
+      const close = dist < range + 0.8;
+      if (!easing && ((close && engaged && ch < need && this.r() < L.spam) || (dist < 5.5 && this.r() < S.wild))) this.click(inp, looksOn);
     }
     return inp;
+  }
+
+  private click(inp: DuelInput, onThem: boolean): void {
+    const L = this.level, S = this.style;
+    inp.attack = true;
+    inp.target = onThem ? 1 - this.me : -1;
+    this.clickDelay = -1;
+    this.pickWant();
+    if (this.fwd > 0 && this.r() < Math.min(1, L.wtap * S.wtapMul)) {
+      this.wtap = 2 + Math.floor(this.r() * 2);
+      this.stap = L.reactMs < 250 && this.r() < 0.5;
+    }
   }
 
   /** Do not walk off the island or into lava: drop any part of the movement that leads to a drop. */
@@ -304,9 +595,11 @@ export class Bot {
     if (inp.forward !== 0 && !groundAt(p.x + fx * look * inp.forward, p.z + fz * look * inp.forward)) {
       inp.forward = 0;
       inp.sprintKey = false;
+      this.fwd = 0;
     }
     if (inp.strafe !== 0 && !groundAt(p.x + sx * look * inp.strafe, p.z + sz * look * inp.strafe)) {
       this.strafeDir = -this.strafeDir;
+      this.str = 0;
       inp.strafe = 0;
     }
     // Knocked towards an edge: walk back towards the middle of the map and sneak at the lip.
@@ -319,19 +612,38 @@ export class Bot {
     }
   }
 
+  /** Running off to heal: turn away and sprint for a moment, then eat (section 34: "retreating to heal"). */
+  private retreat(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number): DuelInput {
+    const dist = Math.hypot(view.x - p.x, view.z - p.z);
+    if (this.modeTicks > 40 || dist > 7) {
+      this.setMode('eat');
+      return inp;
+    }
+    // Away from them, angled a little so it is not a straight line.
+    this.track(aimYaw + 180 + (this.strafeBias > 0.5 ? 25 : -25), 0, 1.3);
+    inp.yaw = this.yaw;
+    inp.pitch = this.pitch;
+    inp.forward = 1;
+    inp.sprintKey = true;
+    this.edgeGuard(d, p, inp);
+    if (inp.forward === 0) inp.strafe = this.strafeBias > 0.5 ? 1 : -1;
+    return inp;
+  }
+
   /** Golden apple: hold right mouse with the apple out for 1.6 s, backing off. */
   private eat(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number, dist: number): DuelInput {
     const slot = slotOf(p, (id) => id === 'golden_apple');
-    if (slot < 0 || this.modeTicks > 50 || (dist < 2.5 && p.health > 6)) {
+    if (slot < 0 || this.modeTicks > 50 || (dist < 2.2 && p.health > 6)) {
       this.setMode('fight');
       return { ...inp, slot: p.slot };
     }
-    this.turn(aimYaw, aimPitch);
+    this.track(aimYaw, aimPitch);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
     inp.slot = slot;
     inp.use = p.slot === slot;
     inp.forward = -1;
+    inp.strafe = this.strafeDir;
     this.edgeGuard(d, p, inp);
     if (p.using === 'none' && this.modeTicks > 3 && p.slot === slot && p.useDelay === 0 && p.regenTicks > 0) this.setMode('fight');
     return inp;
@@ -344,10 +656,12 @@ export class Bot {
       this.setMode('fight');
       return { ...inp, slot: p.slot };
     }
+    const L = this.level;
     const flight = dist / BOW.speed;
     const drop = 0.5 * BOW.arrowGravity * flight * flight * 1.15;
-    const [y, pt] = lookAt(p.x, p.y + eyeHeight(p), p.z, view.x + view.vx * flight, view.y + 1.1 + drop, view.z + view.vz * flight);
-    this.turn(y + this.driftYaw * 0.5, pt + this.driftPitch * 0.5);
+    const lead = flight * (0.4 + 0.6 * L.predict);
+    const [y, pt] = lookAt(p.x, p.y + eyeHeight(p), p.z, view.x + view.vx * lead, view.y + 1.1 + drop, view.z + view.vz * lead);
+    this.track(y, pt);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
     inp.slot = slot;
@@ -360,7 +674,7 @@ export class Bot {
   }
 
   /** Wind charge at your feet with a jump, then the mace on the way down (section 6: smash). */
-  private launch(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number, dist: number): DuelInput {
+  private launch(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number, dist: number, tx: number, tz: number, view: Seen): DuelInput {
     const mace = slotOf(p, isWeapon('mace'));
     if (mace < 0 || this.modeTicks > 70) {
       this.setMode('fight');
@@ -369,7 +683,7 @@ export class Bot {
     inp.slot = mace;
     if (this.modeTicks < 40 && p.onGround && p.windCd === 0 && countOf(p, 'wind_charge') > 0) {
       // Look down, then throw and jump together.
-      this.turn(aimYaw, 90, 3);
+      this.track(aimYaw, 90, 2);
       inp.yaw = this.yaw;
       inp.pitch = this.pitch;
       if (this.pitch >= 75 && p.slot === mace) {
@@ -382,22 +696,27 @@ export class Bot {
       this.setMode('fight');
       return inp;
     }
-    // In the air: drift toward the target and smash when falling close enough.
-    this.turn(aimYaw, aimPitch, 2);
+    // In the air: drift toward the target and smash on the way down, once its crosshair is on where it believes they
+    // are and they are within reach (counted from its eyes, so not while still high above them: a missed smash
+    // leaves it off balance).
+    this.track(aimYaw, aimPitch, 1.5);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
     inp.forward = dist > 1.2 ? 1 : 0;
     inp.sprintKey = inp.forward > 0;
-    const w = weaponStats('mace');
-    if (p.slot === mace && !p.onGround && p.vy < 0 && p.fallDistance >= 1.5 && d.validHit(this.me, 1 - this.me, inp.yaw, inp.pitch, d.tick, w.reach, 0)) {
-      inp.attack = true;
-      inp.target = 1 - this.me;
-      this.setMode('fight');
+    if (p.slot === mace && !p.onGround && p.vy < 0 && p.fallDistance >= 1.5) {
+      const [lx, ly, lz] = lookVector(inp.yaw, inp.pitch);
+      const on = rayToBox(p.x, p.y + eyeHeight(p), p.z, lx, ly, lz, tx - 0.4, view.y - 0.1, tz - 0.4, tx + 0.4, view.y + 1.9, tz + 0.4);
+      if (on >= 0 && on <= weaponStats('mace').reach + this.level.reachSlack) {
+        inp.attack = true;
+        inp.target = 1 - this.me;
+        this.setMode('fight');
+      }
     }
     return inp;
   }
 
-  /** A wind charge thrown at the opponent's feet: a push and 1 damage on a direct hit. */
+  /** A wind charge thrown at the other player's feet: a push and 1 damage on a direct hit. */
   private wind(d: Duel, p: PlayerState, inp: DuelInput, view: Seen): DuelInput {
     const slot = slotOf(p, (id) => id === 'wind_charge');
     if (slot < 0 || p.windCd > 0 || this.modeTicks > 25) {
@@ -405,7 +724,7 @@ export class Bot {
       return inp;
     }
     const [y, pt] = lookAt(p.x, p.y + eyeHeight(p), p.z, view.x, view.y + 0.3, view.z);
-    this.turn(y, pt, 1.5);
+    this.track(y, pt, 1.3);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
     inp.slot = slot;
@@ -417,15 +736,15 @@ export class Bot {
   /** Crystal Lite: aim at the top of the chosen block and place it from the off-hand, then run (the danger check). */
   private crystal(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number): DuelInput {
     const c = this.crystalAt;
-    if (!c || p.crystalCd > 0 || this.modeTicks > 20) {
+    if (!c || p.crystalCd > 0 || this.modeTicks > 24) {
       this.setMode('fight');
-      this.turn(aimYaw, aimPitch);
+      this.track(aimYaw, aimPitch);
       inp.yaw = this.yaw;
       inp.pitch = this.pitch;
       return inp;
     }
     const [y, pt] = lookAt(p.x, p.y + eyeHeight(p), p.z, c.x + 0.5, c.y + 1, c.z + 0.5);
-    this.turn(y, pt, 1.5);
+    this.track(y, pt, 1.3);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
     const probe = { ...p, yaw: this.yaw, pitch: this.pitch };
@@ -434,3 +753,6 @@ export class Bot {
     return inp;
   }
 }
+
+/** How many ticks the crystal warning lasts (kept for callers that show it). */
+export const CRYSTAL_WARN_TICKS = CRYSTAL.warnTicks;

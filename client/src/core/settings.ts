@@ -62,6 +62,12 @@ export interface Settings {
   /** Best result per lesson id (section 12: measurable goals). */
   lessons: Record<string, number>;
   botLevel: number;
+  /** The named bot picked for bot duels (spec section 35), or empty for any bot of the level. */
+  botPick: string;
+  /** Bot chat lines in duels (section 34: allow muting bot chat). */
+  botChat: boolean;
+  /** Your record against each named bot: [your wins, their wins]. */
+  botRecord: Record<string, [number, number]>;
   fillBotNow: boolean;
   // controls
   preset: 'mouse' | 'trackpad';
@@ -109,7 +115,7 @@ function guessQuality(): Quality {
 
 export function defaults(): Settings {
   return {
-    v: 1, skin: '', setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, fillBotNow: false,
+    v: 1, skin: '', setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: guessQuality(), renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -176,6 +182,7 @@ export const DEFS: Def[] = [
   { key: 'hudHitMarker', tab: 'hud', label: 'Hit marker', help: 'A small cross flashes on the crosshair when your hit lands.', type: 'toggle' },
   { key: 'hudCombo', tab: 'hud', label: 'Combo counter', help: 'Counts your hits in a row.', type: 'toggle' },
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
+  { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
   { key: 'hudOpacity', tab: 'hud', label: 'Display opacity', help: 'Fades the in-game display.', type: 'range', min: 0.4, max: 1, step: 0.05, fmt: pct, advanced: true },
 
   { key: 'reducedMotion', tab: 'access', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
@@ -289,6 +296,9 @@ function merge(p: Partial<Settings>): Settings {
     out[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 64) : d[k];
   }
   if (!out['lessons'] || typeof out['lessons'] !== 'object' || Array.isArray(out['lessons'])) out['lessons'] = {};
+  const rec = out['botRecord'];
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) out['botRecord'] = {};
+  else for (const [k, v] of Object.entries(rec as Record<string, unknown>)) if (!Array.isArray(v) || v.length !== 2 || !v.every((n) => typeof n === 'number')) delete (rec as Record<string, unknown>)[k];
   return out as unknown as Settings;
 }
 

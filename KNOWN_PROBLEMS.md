@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-05).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-08).
 
 ## Not measured or not tested
 
@@ -31,6 +31,11 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The balance targets (section 6) are measured but not judged: docs/stage3/BALANCE.md waits for your two answers.
 - Spear charge attack and shield durability are not built (docs/stage3/COMBAT.md says why).
 - The simple versions of other hard modes (docs/stage3/HARD_MODES.md) wait for your answer; none is built.
+- Bot difficulty is measured against scripted players (docs/stage3/BOTS.md), not against people. Whether Easy feels
+  easy to you is the real test.
+- Bot lines show as a line in duels; chat itself, where a bot asked "are you a person" answers that it is a bot,
+  comes in stage 5. Bots in the lobby list, team modes, a bot ladder and a weekly bot boss (section 34) come with the
+  stages that build those modes.
 
 ## Art and research notes (from stage 1)
 

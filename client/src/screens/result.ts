@@ -16,6 +16,8 @@ import { mapInfo } from '../game/map-info.ts';
 import { KIT_ART } from './play.ts';
 import { BOT_LEVELS, KITS, weaponStats } from '../../../shared/src/config/game.ts';
 import type { ResultData } from './game.ts';
+import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
+import { settings } from '../core/settings.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
 function tipFor(d: ResultData): string {
@@ -54,7 +56,9 @@ register({
     const online = d.kind === 'online' ? heldMatch() : null;
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
+    const bot = d.kind === 'bot' ? botById(d.botId) : null;
     const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `Bot duel · ${BOT_LEVELS[d.level ?? 1]!.name}`;
+    const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
       h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
@@ -75,7 +79,8 @@ register({
     const left = h('div', { class: 'card col marks', style: 'gap:10px' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk tr' }),
       h('div', { class: 'row between' }, h('span', { class: 'h', style: 'font-size:16px' }, 'vs ', d.who[opp]!.nick), d.who[opp]!.bot ? botTag() : h('span', { class: 'tiny muted' }, `@${d.who[opp]!.username}`)),
       h('div', { class: 'ph', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
-      rounds);
+      rounds,
+      record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null);
 
     const stat = (ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: 'card stat' },
       h('span', { class: 'itile' }, isItem ? item(ico, 'ico') : h('img', { class: 'ico', src: `/assets/ui/${ico}.png`, alt: '' })),
@@ -90,8 +95,10 @@ register({
         : stat('swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
       stat('check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
 
-    const tip = h('div', { class: 'card row', style: 'align-items:flex-start;gap:12px' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/star.png', alt: '' })),
-      h('div', null, h('div', { class: 'h', style: 'font-size:15px;margin-bottom:2px' }, 'One tip'), h('span', { class: 'muted' }, tipFor(d))));
+    // A coach bot gives its own tip from what it saw in the fight (section 35); otherwise the usual one (section 13).
+    const coach = bot?.style === 'coach' && !d.forfeit ? bot : null;
+    const tip = h('div', { class: 'card row', style: 'align-items:flex-start;gap:12px' }, coach ? head(coach.skin, 40) : h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/star.png', alt: '' })),
+      h('div', null, h('div', { class: 'h row', style: 'font-size:15px;margin-bottom:2px;gap:6px' }, coach ? `${coach.name}'s tip` : 'One tip', coach ? botTag() : null), h('span', { class: 'muted' }, coach ? coachTip(s, d.stats[opp]!, d.kit) : tipFor(d))));
 
     // Actions.
     const remLabel = h('span', { class: 'pill rstate' });
@@ -99,7 +106,7 @@ register({
     const drawRem = () => {
       clear(remLabel);
       if (d.kind !== 'online') {
-        remLabel.append(d.kind === 'warmup' ? 'Same bot' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`);
+        remLabel.append(d.kind === 'warmup' ? 'Same bot' : bot ? bot.name : `${BOT_LEVELS[d.level ?? 1]!.name} bot`);
         return;
       }
       if (!online || !online.connected || online.who[opp]!.connected === false || d.forfeit) {
@@ -119,7 +126,7 @@ register({
         online?.rematch();
         return;
       }
-      nav.replace('game', { mode: d.kind, level: d.level ?? 1, kit: d.kit, map: d.map });
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.map });
     };
     rem.addEventListener('click', doRematch);
     drawRem();

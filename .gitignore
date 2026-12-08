@@ -8,3 +8,4 @@ tools/maps/maps.json
 tools/maps/.dump.mjs
 release/*.html
 client/dist-single/
+tools/bots/.measure.mjs

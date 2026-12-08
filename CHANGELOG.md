@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-08: bots reworked, named bots (your notes: too hard even on Easy, "0 delay", not like real players)
+
+- **Bots play like people (sections 34, 19):** they see you a little late, react after a real reaction time (Easy
+  about 480 ms, Normal 360, Hard 285, Expert 205; the old ones took 50 ms on Normal and up), decide a few times a
+  second, aim like a hand on a mouse, and click when they believe they are on you, so strafing makes them miss.
+  Habits per bot, a little adapting within a match, running off to heal. Easy now loses to a new player more often
+  than it wins. Numbers and how they were measured: docs/stage3/BOTS.md.
+- **Twelve named bots (section 35):** three each of Reckless rusher, Patient defender, Trickster and Coach, at
+  different levels, each with a favourite kit and arena, a skin and short friendly lines (Settings, HUD, Bot chat
+  turns them off). Pick one on Play; your record against each is kept. A coach gives one tip from your numbers after
+  the fight. Every bot keeps the BOT tag.
+- **Balance report measured again with the new bots** (top of docs/stage3/BALANCE.md). No game number changed.
+- **Arenas cleaned up (2026-12-07):** no random blocks, lamps, gold or buildings; natural stone and ice cover
+  (docs/stage3/MAPS.md).
+
 ## 2026-12-05: stage 3 is live (combat, all kits, balance report)
 
 Play at https://pvpcraft2-final.trybanme.workers.dev. The list with notes is docs/stage3/PLAN.md and the test

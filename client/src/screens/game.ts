@@ -33,10 +33,11 @@ import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
-import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
+import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import { DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import type { MatchResult } from '../../../shared/src/net/protocol.ts';
+import { LinePicker, botById, botsAtLevel, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
 type GameMode = ResultData['kind'] | 'tutorial' | 'lesson';
@@ -55,10 +56,20 @@ export interface ResultData {
   durationS: number;
   forfeit: boolean;
   level?: number;
+  /** The named bot played (section 35), for its record and the coach's tip. */
+  botId?: string;
   matchId?: string;
   region?: string;
   kit: KitId;
   map: string;
+}
+
+/** The named bot for a bot duel: the one asked for, else any of the level's (section 35). */
+function pickBot(want: unknown, level: number): NamedBot {
+  const asked = botById(want);
+  if (asked) return asked;
+  const pool = botsAtLevel(level);
+  return pool[Math.floor(Math.random() * pool.length)] ?? botsAtLevel(1)[0]!;
 }
 
 /** The map for a duel on this computer: the one asked for, else a favorite or any arena at random (section 16). */
@@ -121,7 +132,7 @@ register({
       coach.begin();
       host.paused = true;
     } else {
-      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')));
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')), mode === 'bot' ? pickBot(p['bot'], level) : null);
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
@@ -196,6 +207,15 @@ register({
     const tmpV = new THREE.Vector3();
     const camQ = new THREE.Quaternion();
     let switchOpen = mode === 'bot' && !!p['switchable'];
+
+    // The named bot's short lines (sections 34, 35): a few per match, never the same one twice in a row.
+    const named = host instanceof LocalHost ? host.named : null;
+    const lines = named ? new LinePicker(named) : null;
+    let greeted = false, saidCombo = false, saidLow = false;
+    const botSay = (kind: LineKind, chance = 1, force = false) => {
+      const text = lines?.pick(kind, performance.now(), chance, force);
+      if (text) hud.say(host.who[host.opp]!, text);
+    };
 
     // Start the camera at my spawn, looking where the spawn faces.
     {
@@ -332,6 +352,17 @@ register({
           break;
         }
         case 'hit': {
+          if (named && e.a === meI && host.duel.stats[meI]!.combo >= 4 && !saidCombo) {
+            saidCombo = true;
+            botSay('combo', 0.7);
+          }
+          if (named && e.v === oppI && !saidLow) {
+            const hp = host.duel.players[oppI]!.health;
+            if (hp > 0 && hp <= 6) {
+              saidLow = true;
+              botSay('low', 0.5);
+            }
+          }
           if (online) {
             // The server keeps the real totals (they come with the result); this tally feeds the Tab scoreboard.
             const sa = host.duel.stats[e.a]!, sv = host.duel.stats[e.v]!;
@@ -483,6 +514,10 @@ register({
             roundStartTick = host.duel.tick;
             hud.roundStartTick = roundStartTick;
             hud.banner('FIGHT', '', 'fight', 900);
+            if (named && !greeted) {
+              greeted = true;
+              botSay('hello');
+            }
             sound.play('fight', 'combat', { vol: 0.8 });
           }
           break;
@@ -493,6 +528,8 @@ register({
           const mine: RoundRecap = e.recap[meI]!;
           if (mine.cause) hud.recap(mine, mine.killedBy >= 0 ? host.who[mine.killedBy]!.nick : 'Your opponent');
           rounds.push({ winner: e.winner, secs: Math.max(0, (host.duel.tick - roundStartTick) / 20), hpLeft: Math.max(0, host.duel.players[meI]!.health) });
+          saidLow = false;
+          if (named && e.winner >= 0 && Math.max(e.score[0], e.score[1]) < DUEL.roundsToWin) botSay(e.winner === oppI ? 'roundWon' : 'roundLost', 0.6);
           if (switchOpen) {
             switchOpen = false;
             lobby.switchable(false);
@@ -514,6 +551,7 @@ register({
       hud.recap(null, '');
       hud.banner(won ? 'VICTORY' : 'DEFEAT', `${score[host.me]} - ${score[host.opp]}`, won ? 'win' : 'lose', 0);
       sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
+      if (named) botSay(won ? 'matchLost' : 'matchWon', 1, true);
       rememberMatch(null);
       if (online) {
         // The result message carries the stats; it arrives with the end of the match.
@@ -532,6 +570,12 @@ register({
       const d = host.duel;
       const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked }));
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
+      if (named && mode === 'bot') {
+        const rec = { ...settings.s.botRecord };
+        const [w, l] = rec[named.id] ?? [0, 0];
+        rec[named.id] = won ? [w + 1, l] : [w, l + 1];
+        settings.set('botRecord', rec);
+      }
       if (mode === 'bot' && account.user) {
         const body = { id: local.id, level: local.level, botName: host.who[1].nick, kit: host.duel.kit, map: host.duel.map.id, won, score: [score[0], score[1]], stats: stats[0], durationS };
         api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
@@ -545,7 +589,7 @@ register({
     function resultData(winner: number, score: [number, number], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
-        level: host instanceof LocalHost ? host.level : undefined, matchId: online?.matchId, region: online?.region,
+        level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
         kit: host.duel.kit, map: host.duel.map.id,
       };
     }
@@ -788,7 +832,7 @@ register({
         return;
       }
       if (view === 'start') {
-        const what = mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : `${BOT_LEVELS[level]!.name} bot`;
+        const what = mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
         const kd = KITS[host.duel.kit];
         overlay.append(h('div', { class: 'gcard card start' },
           h('div', { class: 'row', style: 'gap:10px' }, h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, `${kd.name} duel`), h('span', { class: 'muted small' }, what, ' · ', host.duel.map.name, mode !== 'online' ? ' ' : '', mode !== 'online' ? botTag() : null))),

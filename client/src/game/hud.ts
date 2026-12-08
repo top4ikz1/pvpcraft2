@@ -72,6 +72,9 @@ export class Hud {
   private bannerEl = h('div', { class: 'hbanner', role: 'status', 'aria-live': 'polite' });
   private recapEl = h('div', { class: 'recap' });
   private noticeEl = h('div', { class: 'notice', role: 'status' });
+  /** A named bot's short line (section 34), bottom left like a chat line; muted with Settings, Bot chat. */
+  private sayEl = h('div', { class: 'botsay', role: 'log', 'aria-live': 'polite' });
+  private sayTimer: ReturnType<typeof setTimeout> | null = null;
   private boardEl = h('div', { class: 'board' });
   private vig = h('div', { class: 'vig' });
   private last: Record<string, string | number | boolean> = {};
@@ -92,7 +95,7 @@ export class Hud {
       this.pingEl,
       h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
       h('div', { class: 'bottom' }, this.itemName, this.hearts, h('div', { class: 'hbrow' }, this.offEl, this.bar6)),
-      this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl);
+      this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl, this.sayEl);
     this.chargeEl.append(this.chargeFill);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
@@ -381,6 +384,16 @@ export class Hud {
     this.recapEl.classList.add('on');
   }
 
+  /** Show what the bot said for a few seconds, with its head, name and the BOT tag. */
+  say(who: Who, text: string): void {
+    if (!settings.s.botChat) return;
+    clear(this.sayEl);
+    this.sayEl.append(h('img', { class: 'hh', src: `/assets/heads/h${(who.skin || 's1').slice(1)}.png`, alt: '' }), h('b', null, who.nick), botTag(), h('span', null, text));
+    this.sayEl.classList.add('on');
+    if (this.sayTimer) clearTimeout(this.sayTimer);
+    this.sayTimer = setTimeout(() => this.sayEl.classList.remove('on'), 4500);
+  }
+
   notice(text: string | null, kind: '' | 'bad' = ''): void {
     if (!text) {
       this.noticeEl.classList.remove('on');
@@ -411,7 +424,7 @@ export class Hud {
 
   dispose(): void {
     this.unsub();
-    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer]) if (t) clearTimeout(t);
+    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.sayTimer]) if (t) clearTimeout(t);
     this.root.remove();
   }
 }

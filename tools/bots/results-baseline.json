@@ -1,0 +1,191 @@
+{
+ "old:0": {
+  "reaction": [
+   200,
+   100,
+   100,
+   150,
+   100,
+   100,
+   100,
+   100,
+   150,
+   150,
+   100,
+   100
+  ],
+  "statue": {
+   "swings": 45,
+   "hits": 16,
+   "charge": 1.1175925925925925,
+   "dps": 2.2137499999999997
+  },
+  "strafer": {
+   "swings": 62,
+   "hits": 23,
+   "charge": 1.1424731182795698,
+   "dps": 3.149499999999999
+  }
+ },
+ "old:1": {
+  "reaction": [
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50
+  ],
+  "statue": {
+   "swings": 14,
+   "hits": 14,
+   "charge": 0.9970238095238095,
+   "dps": 1.9599999999999997
+  },
+  "strafer": {
+   "swings": 53,
+   "hits": 27,
+   "charge": 0.9716981132075473,
+   "dps": 3.9014999999999977
+  }
+ },
+ "old:2": {
+  "reaction": [
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50
+  ],
+  "statue": {
+   "swings": 30,
+   "hits": 30,
+   "charge": 0.9930555555555555,
+   "dps": 4.339999999999998
+  },
+  "strafer": {
+   "swings": 41,
+   "hits": 30,
+   "charge": 0.9888211382113821,
+   "dps": 4.479999999999999
+  }
+ },
+ "old:3": {
+  "reaction": [
+   50,
+   50,
+   50,
+   100,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50,
+   50
+  ],
+  "statue": {
+   "swings": 21,
+   "hits": 21,
+   "charge": 0.9900793650793651,
+   "dps": 3.0707499999999994
+  },
+  "strafer": {
+   "swings": 46,
+   "hits": 45,
+   "charge": 0.9873188405797101,
+   "dps": 6.622249999999998
+  }
+ },
+ "old:0 vs novice": {
+  "roundsA": 16,
+  "roundsB": 6,
+  "winsA": 5,
+  "winsB": 1,
+  "secs": 55.416666666666664
+ },
+ "old:0 vs steady": {
+  "roundsA": 9,
+  "roundsB": 11,
+  "winsA": 3,
+  "winsB": 3,
+  "secs": 60.05833333333334
+ },
+ "old:0 vs old:1": {
+  "roundsA": 4,
+  "roundsB": 18,
+  "winsA": 0,
+  "winsB": 6,
+  "secs": 56.775
+ },
+ "old:1 vs novice": {
+  "roundsA": 18,
+  "roundsB": 1,
+  "winsA": 6,
+  "winsB": 0,
+  "secs": 47.44166666666666
+ },
+ "old:1 vs steady": {
+  "roundsA": 3,
+  "roundsB": 18,
+  "winsA": 0,
+  "winsB": 6,
+  "secs": 81.25833333333334
+ },
+ "old:1 vs old:2": {
+  "roundsA": 2,
+  "roundsB": 18,
+  "winsA": 0,
+  "winsB": 6,
+  "secs": 53.65
+ },
+ "old:2 vs novice": {
+  "roundsA": 18,
+  "roundsB": 0,
+  "winsA": 6,
+  "winsB": 0,
+  "secs": 43.275
+ },
+ "old:2 vs steady": {
+  "roundsA": 12,
+  "roundsB": 9,
+  "winsA": 4,
+  "winsB": 2,
+  "secs": 98.38333333333333
+ },
+ "old:2 vs old:3": {
+  "roundsA": 4,
+  "roundsB": 18,
+  "winsA": 0,
+  "winsB": 6,
+  "secs": 62.025
+ },
+ "old:3 vs novice": {
+  "roundsA": 18,
+  "roundsB": 0,
+  "winsA": 6,
+  "winsB": 0,
+  "secs": 43.23333333333333
+ },
+ "old:3 vs steady": {
+  "roundsA": 6,
+  "roundsB": 16,
+  "winsA": 2,
+  "winsB": 4,
+  "secs": 131.53333333333333
+ }
+}

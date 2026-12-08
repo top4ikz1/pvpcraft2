@@ -19,13 +19,14 @@ import { KIT_ART } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { STYLE_NAMES, botById, botsAtLevel } from '../../../shared/src/bot/roster.ts';
 import { sound } from '../core/sound.ts';
 
 const BOT_TEXT = [
-  'Slow to react and misses often. Good for learning the timing.',
-  'Waits for a fuller charge and strafes a little.',
+  'Slow to react, swings early and often misses. A good first opponent.',
+  'Reacts like a casual player, strafes a little and sometimes resets its sprint.',
   'Quick, strafes a lot, uses sprint resets and the odd critical hit.',
-  'Fast reactions, steady aim, sprint resets and crit jumps.',
+  'Fast reactions, steady aim, sprint resets and crit jumps. Strafe well and it still misses.',
 ];
 
 export { KIT_ART };
@@ -215,16 +216,63 @@ register({
     const drawLevels = () => {
       clear(levels);
       BOT_LEVELS.forEach((l, i) => {
-        const b = h('button', { class: `lvlbtn${i === level ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(i === level) }, h('b', null, l.name), h('span', { class: 'tiny dim' }, `Reacts in ${l.reactionTicks * 50} ms`));
+        const b = h('button', { class: `lvlbtn${i === level ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(i === level) }, h('b', null, l.name), h('span', { class: 'tiny dim' }, `Reacts in about ${l.reactMs} ms`));
         b.addEventListener('click', () => {
           level = i;
           settings.set('botLevel', i);
+          // A named bot has its own level: picking another level means any bot of that level.
+          if (botById(settings.s.botPick)?.level !== i) settings.set('botPick', '');
           sound.ui('toggle');
           drawLevels();
         });
         levels.append(b);
       });
       levelText.textContent = BOT_TEXT[level] ?? '';
+      drawOpponents();
+    };
+
+    // The named bots of the level (section 35): any of them, or one with its own style, kit and map.
+    const opponents = h('div', { class: 'mapchips', role: 'radiogroup', 'aria-label': 'Opponent' });
+    const profile = h('div', { class: 'botprof' });
+    const drawOpponents = () => {
+      clear(opponents);
+      clear(profile);
+      const pool = botsAtLevel(level);
+      const picked = pool.find((b) => b.id === settings.s.botPick) ?? null;
+      const chip = (id: string, label: (Node | string)[], title: string) => {
+        const on = (picked?.id ?? '') === id;
+        const b = h('button', { class: `chipbtn opp${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title }, ...label);
+        b.addEventListener('click', () => {
+          settings.set('botPick', id);
+          sound.ui('toggle');
+          drawOpponents();
+        });
+        opponents.append(b);
+      };
+      chip('', [`Any ${BOT_LEVELS[level]!.name} bot`], 'A different bot of this level each duel');
+      for (const b of pool) chip(b.id, [head(b.skin, 20), b.name], `${STYLE_NAMES[b.style]}: ${b.blurb}`);
+      if (!picked) {
+        profile.append(h('span', { class: 'small muted' }, `Each duel is against one of ${pool.map((b) => b.name).join(', ').replace(/, ([^,]*)$/, ' or $1')}, picked at random.`));
+        return;
+      }
+      const rec = settings.s.botRecord[picked.id];
+      const use = btn('Use their kit and map', {
+        cls: 'sm ghost', onClick: () => {
+          kit = picked.kit;
+          settings.set('lastKit', picked.kit);
+          if (!settings.s.queueKits.includes(picked.kit)) settings.set('queueKits', KIT_ORDER.filter((k) => [...queueKits(), picked.kit].includes(k)));
+          settings.set('botMap', picked.map);
+          sound.ui('toggle');
+          drawKits();
+          drawBotMaps();
+        },
+      });
+      profile.append(head(picked.skin, 44),
+        h('div', { class: 'col', style: 'gap:2px;min-width:0;flex:1' },
+          h('div', { class: 'row wrap', style: 'gap:8px' }, h('b', null, picked.name), botTag(), h('span', { class: 'small muted' }, `${STYLE_NAMES[picked.style]} · ${BOT_LEVELS[picked.level]!.name}`)),
+          h('span', { class: 'small' }, picked.blurb),
+          h('span', { class: 'tiny dim' }, `Likes ${KITS[picked.kit].name} on ${mapInfo(picked.map).name}`, ' · ', rec ? `You: ${rec[0]} won, ${rec[1]} lost` : 'You have not played them yet')),
+        use);
     };
     const botKit = h('span', { class: 'row', style: 'gap:6px' });
     const drawBotKit = () => {
@@ -254,7 +302,7 @@ register({
 
     const playBot = () => {
       settings.set('lastMode', 'bot');
-      nav.go('game', { mode: 'bot', level, kit, map: settings.s.botMap });
+      nav.go('game', { mode: 'bot', level, bot: botById(settings.s.botPick)?.level === level ? settings.s.botPick : undefined, kit, map: settings.s.botMap });
     };
 
     // ------------------------------------------------------------------ training (section 12): tutorial and lessons
@@ -300,6 +348,8 @@ register({
           h('div', { class: 'col', style: 'gap:0;flex:1;min-width:200px' }, h('h2', null, 'Bot duel ', botTag()), h('span', { class: 'small muted' }, 'Practice against a computer player on this computer. First to 3. Never changes ranked tiers.')),
           btn('Play bot duel', { cls: 'primary', icon: 'swords', onClick: playBot })),
         levels, levelText,
+        h('div', { class: 'row small wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Opponent'), opponents),
+        profile,
         h('div', { class: 'row wrap', style: 'gap:var(--s4)' },
           h('div', { class: 'row small', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Kit'), botKit),
           h('div', { class: 'row small wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Map'), botMaps))),

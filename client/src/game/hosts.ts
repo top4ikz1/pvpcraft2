@@ -11,6 +11,7 @@ import { Duel, type Crystal, type DuelEvent, type DuelInput, type PlayerState, t
 import { control, moveSelf, type Intents } from '../../../shared/src/sim/control.ts';
 import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { Bot } from '../../../shared/src/bot/bot.ts';
+import type { NamedBot } from '../../../shared/src/bot/roster.ts';
 import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
@@ -128,13 +129,21 @@ export class LocalHost extends Host {
   /** Tutorial and lessons: after every tick and its events (keeps the dummy standing, counts goals). */
   afterStep: (() => void) | null = null;
 
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string) {
+  /**
+   * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
+   * training) the bot is the level's plain one, called "<Level> bot".
+   */
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null) {
+    if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
-    super([me, { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', bot: true, connected: true }], map, kit, seed);
+    const who: Who = named
+      ? { nick: named.name, username: 'bot', skin: named.skin, bot: true, connected: true }
+      : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', bot: true, connected: true };
+    super([me, who], map, kit, seed);
     this.kind = kind;
     this.level = level;
-    this.bot = new Bot(1, level, seed);
+    this.bot = new Bot(1, level, seed, named?.style ?? 'plain');
     this.snapPrev();
   }
 

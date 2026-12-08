@@ -6,6 +6,31 @@ me the report before changing numbers."
 
 No number in the game has been changed because of this report. Two questions for you are at the end.
 
+## Measured again with the new bots (2026-12-08)
+
+The bots were reworked to play like people (`docs/stage3/BOTS.md`): they react later, miss more and strafe. Since the
+bots are the measuring stick, the report was run again the same way (864 duels, every one finished). Sections 1 to 3
+below are the first run, with the old bots; the old raw numbers are kept in `balance-oldbots.json`, the new ones are
+in `balance.json`.
+
+| Kit (same kit both sides) | Per round, old bots → new | Fighting time per match (first to 3), old → new | Mixed-kit win rate, old → new |
+|---|---|---|---|
+| Sword | 6.5 → 8.0 s | 27.8 → 35.7 s | 42.3% → 38.7% |
+| Axe and Shield | 6.3 → 8.7 s | 29.3 → 35.1 s | 43.5% → 42.9% |
+| Mace and Spear | 6.8 → 8.4 s | 31.9 → 38.5 s | 47.6% → 44.6% |
+| UHC Lite | 8.9 → 11.0 s | 35.0 → 42.3 s | 28.0% → 39.3% |
+| Pot Lite | 8.4 → 10.2 s | 35.3 → 43.5 s | 86.9% → **83.3%** |
+| SMP Simple | 6.3 → 9.6 s | 29.3 → 43.0 s | 36.9% → 43.5% |
+| Crystal Lite | 6.5 → 8.0 s | 30.4 → 39.8 s | 29.8% → 26.8% |
+| NethOP Lite | 7.3 → 10.1 s | 32.3 → 43.1 s | 85.1% → **81.0%** |
+
+What changed in the answers below:
+- One round now takes 8 to 11 s. If "15 to 30 seconds for an even duel" means one round, every kit is now about 1.5 to
+  2 times too fast (it was 2 to 4 times).
+- A whole first-to-3 duel now takes 35 to 44 s of fighting. If the 15 to 30 s means the whole duel, every kit is now a
+  little over the target (it was inside it).
+- Pot and NethOP are still far above the 55% line in mixed duels; nothing else is above it.
+
 ## How it was measured
 
 - `tools/balance.ts`: bots of the same level (Easy, Normal and Hard taking turns) play full first-to-3 duels with the
@@ -74,7 +99,8 @@ weapon damage across the board), and the section 6 starting damage table would c
 
 ## Questions for you
 
-1. "15 to 30 seconds for an even duel": does that mean one round (one kill) or the whole first-to-3 duel? Read as the
-   whole duel, the game is on target now. Read as one round, every kit needs to be about 3 times slower.
+1. "15 to 30 seconds for an even duel": does that mean one round (one kill) or the whole first-to-3 duel? With the new
+   bots, read as the whole duel, every kit is a little over (35 to 44 s). Read as one round, every kit needs to be
+   about 2 times slower.
 2. Should any number change now? Since every mode uses the same kit on both sides, the mixed-kit numbers above do not
    affect any mode that exists. Nothing changes until you say which.
