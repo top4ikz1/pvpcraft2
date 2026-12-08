@@ -132,7 +132,7 @@ register({
       coach.begin();
       host.paused = true;
     } else {
-      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')), mode === 'bot' ? pickBot(p['bot'], level) : null);
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null);
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
@@ -570,7 +570,7 @@ register({
       const d = host.duel;
       const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked }));
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
-      if (named && mode === 'bot') {
+      if (named) {
         const rec = { ...settings.s.botRecord };
         const [w, l] = rec[named.id] ?? [0, 0];
         rec[named.id] = won ? [w + 1, l] : [w, l + 1];

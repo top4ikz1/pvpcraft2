@@ -56,7 +56,7 @@ register({
     const online = d.kind === 'online' ? heldMatch() : null;
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
-    const bot = d.kind === 'bot' ? botById(d.botId) : null;
+    const bot = d.kind !== 'online' ? botById(d.botId) : null;
     const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `Bot duel · ${BOT_LEVELS[d.level ?? 1]!.name}`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
