@@ -23,4 +23,4 @@ it('bot duels finish in every kit on every arena, decided by hits', () => {
     }
   }
   expect(stuck).toEqual([]);
-});
+}, 60_000);

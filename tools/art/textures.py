@@ -575,15 +575,17 @@ def gravel(seed=311):
 
 
 def blackstone(seed=321):
-    """Blackstone: dark, rough rock with a few warm gold flecks (the forge stone)."""
-    v = 0.45 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 8, seed + 1) + 0.25 * white(seed + 2)
-    idx = quant(v, [14, 26, 30, 20, 10])
-    out = paint(idx, ramp('19161a', '242026', '2f2a31', '3a343c', '474049'))
-    r = np.random.default_rng(seed + 3)
-    for _ in range(4):
+    """Blackstone: dark rock laid out like stone (broad soft patches, a few hairline cracks with a lit edge).
+    2026-12-07: the gold flecks are gone; they read as random specks."""
+    v = 0.45 * tnoise(8, 8, seed) + 0.35 * tnoise(4, 4, seed + 1) + 0.2 * tnoise(2, 2, seed + 2)
+    idx = quant(v, [8, 18, 30, 28, 16])
+    r = np.random.default_rng(seed + 4)
+    for _ in range(3):
         y, x = r.integers(S), r.integers(S)
-        out[y, x] = hx('c79a2a'); out[y, (x + 1) % S] = hx('8a6418')
-    return rgba(out)
+        for i in range(r.integers(2, 4)):
+            idx[(y + i // 2) % S, (x + i) % S] = 0
+            idx[(y + i // 2 - 1) % S, (x + i) % S] = 4
+    return rgba(paint(idx, ramp('1c191e', '26222a', '2f2b33', '38333c', '433d47')))
 
 
 def moss(seed=331):

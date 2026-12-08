@@ -8,7 +8,7 @@ Writes into client/public/assets:
 - ui/*.png                 the hand-drawn 16x16 UI icons and tier crests
 - heads/h1..h8.png         each look's head, for avatars
 - icon-192.png, icon-32.png, icon-512.png   game icon D (approved)
-- map-cloudstep.jpg        the Cloudstep preview for the Play card
+- (the arena card pictures come from tools/make_map_cards.py)
 
 Run: python tools/make_game_assets.py
 """
@@ -103,5 +103,6 @@ for i in range(8):
 icon = Image.open(os.path.join(MOCK, 'icon', 'icon-D.png')).convert('RGBA')
 for s in (512, 192, 32):
     icon.resize((s, s), Image.LANCZOS).save(os.path.join(OUT, f'icon-{s}.png'), optimize=True)
-Image.open(os.path.join(MOCK, 'map-cloudstep.png')).convert('RGB').save(os.path.join(OUT, 'map-cloudstep.jpg'), quality=82)
+# The arena card pictures (map-<id>.jpg) come from in-game shots: tools/make_map_cards.py (all three arenas were
+# rebuilt on 2026-12-05, so the stage 1 Cloudstep picture is no longer copied here).
 print('done ->', OUT)
