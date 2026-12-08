@@ -1,6 +1,6 @@
 {
  "cols": 8,
- "rows": 4,
+ "rows": 6,
  "tiles": [
   "grass_top",
   "grass_side",
@@ -33,6 +33,20 @@
   "jungle_top",
   "jungle_leaves",
   "vines",
-  "gold"
+  "gold",
+  "cobblestone",
+  "mossy_cobblestone",
+  "cracked_bricks",
+  "chiseled_bricks",
+  "gravel",
+  "blackstone",
+  "moss",
+  "fern",
+  "glowstone",
+  "spruce_side",
+  "spruce_top",
+  "spruce_leaves",
+  "blue_ice",
+  "blackstone_bricks"
  ]
 }

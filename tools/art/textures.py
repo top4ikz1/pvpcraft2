@@ -318,7 +318,7 @@ def all_textures():
         'sand': sand(), 'water': water(), 'snow': snow(), 'tall_grass': tall_grass(),
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
-        **stage3_textures(),
+        **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(),
     }
 
 
@@ -484,4 +484,201 @@ def stage3_textures():
         'lava': lava(), 'magma': magma(), 'ice': ice(), 'packed_ice': packed_ice(), 'basalt_side': basalt_side(),
         'basalt_top': basalt_top(), 'obsidian': obsidian(), 'mossy_bricks': mossy_bricks(), 'jungle_side': jungle_side(),
         'jungle_top': jungle_top(), 'jungle_leaves': leaves('3f9a1f', seed=97, holes=0.2), 'vines': vines(), 'gold': gold(),
+    }
+
+
+# ---------------------------------------------------------------- arena detail (2026-12-05: richer, bigger arenas)
+
+def cobblestone(seed=271, pal=None):
+    """Rounded stones packed together: each stone lit on its top left, shaded on its bottom right, dark mortar."""
+    pal = ramp('3c3c3c', '5a5a5a', '6a6a6a', '7a7a7a', '8a8a8a', '9c9c9c', 'aeaeae') if pal is None else pal
+    r = np.random.default_rng(seed)
+    pts = r.random((11, 2)) * S
+    ys, xs = np.mgrid[0:S, 0:S] + 0.5
+    best = np.full((S, S), 1e9); second = np.full((S, S), 1e9); owner = np.zeros((S, S), int)
+    for i, (py, px) in enumerate(pts):
+        for oy in (-S, 0, S):
+            for ox in (-S, 0, S):
+                d = np.hypot(ys - py - oy, xs - px - ox)
+                nb = d < best
+                second = np.where(nb, best, np.minimum(second, d))
+                owner = np.where(nb, i, owner)
+                best = np.where(nb, d, best)
+    edge = second - best
+    tone = r.integers(2, 5, size=len(pts))
+    idx = tone[owner].copy()
+    gy = np.roll(owner, 1, axis=0) != owner
+    gx = np.roll(owner, 1, axis=1) != owner
+    hy = np.roll(owner, -1, axis=0) != owner
+    hx_ = np.roll(owner, -1, axis=1) != owner
+    idx = np.where(gy | gx, np.minimum(idx + 2, 6), idx)
+    idx = np.where(hy | hx_, np.maximum(idx - 2, 1), idx)
+    idx = np.where(edge < 0.9, 0, idx)
+    idx = np.clip(idx + (white(seed + 1) > 0.85).astype(int) - (white(seed + 2) > 0.88).astype(int), 0, 6)
+    return rgba(paint(idx, pal))
+
+
+def mossy_cobblestone(seed=281):
+    out = cobblestone(seed=283)[:, :, :3].copy()
+    moss = ramp('3a5520', '48662a', '577a30', '668c38')
+    m = 0.55 * tnoise(4, 4, seed) + 0.45 * white(seed + 1)
+    mask = m > np.quantile(m, 0.55)
+    shade = quant(0.5 * tnoise(2, 2, seed + 2) + 0.5 * white(seed + 3), [20, 30, 30, 20])
+    out[mask] = paint(shade, moss)[mask]
+    return rgba(out)
+
+
+def cracked_bricks(seed=291):
+    """Stone bricks with dark cracks running through two of them."""
+    out = stone_bricks(seed=293)[:, :, :3].copy()
+    dark = hx('3a3a3a'); lit = hx('9a9a9a')
+    r = np.random.default_rng(seed)
+    for sy, sx in ((2, 3), (10, 9)):
+        y, x = sy, sx
+        for _ in range(7):
+            out[y % S, x % S] = dark
+            out[(y - 1) % S, x % S] = lit * 0.95
+            y += int(r.integers(0, 2)); x += int(r.choice([-1, 1, 1]))
+    return rgba(out)
+
+
+def chiseled_bricks(seed=301):
+    """A carved stone block: a bevelled frame around a ring-and-cross carving."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.5 * white(seed + 1)
+    idx = quant(v, [15, 35, 35, 15]) + 2
+    pal = ramp('3e3e3e', '5c5c5c', '777777', '828282', '8d8d8d', '999999', 'ababab')
+    out = paint(idx, pal)
+    out[0, :] = pal[6]; out[:, 0] = pal[6]; out[15, :] = pal[1]; out[:, 15] = pal[1]
+    out[2, 2:14] = pal[1]; out[2:14, 2] = pal[1]; out[13, 2:14] = pal[6]; out[2:14, 13] = pal[6]
+    ys, xs = np.mgrid[0:S, 0:S] + 0.5
+    d = np.hypot(ys - 8, xs - 8)
+    ring = (d > 3.2) & (d < 4.4)
+    out[ring] = pal[1]
+    out[(d > 4.4) & (d < 5.0) & (ys > 8)] = pal[6]
+    out[7:9, 4:12] = pal[0]; out[4:12, 7:9] = pal[0]
+    out[7, 4:12] = pal[1]; out[4:12, 7] = pal[1]
+    return rgba(out)
+
+
+def gravel(seed=311):
+    """Loose gravel: small pebbles of mixed greys and browns."""
+    v = 0.3 * tnoise(2, 2, seed) + 0.7 * white(seed + 1)
+    idx = quant(v, [12, 18, 22, 20, 16, 12])
+    out = paint(idx, ramp('4f4b48', '625d59', '76706b', '8a837c', '9d958d', 'b3aaa1'))
+    r = np.random.default_rng(seed + 2)
+    for _ in range(9):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('c2b8ad'); out[(y + 1) % S, x] = hx('3f3b38')
+        if r.random() < 0.5:
+            out[y, (x + 1) % S] = hx('8a7a68')
+    return rgba(out)
+
+
+def blackstone(seed=321):
+    """Blackstone: dark, rough rock with a few warm gold flecks (the forge stone)."""
+    v = 0.45 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 8, seed + 1) + 0.25 * white(seed + 2)
+    idx = quant(v, [14, 26, 30, 20, 10])
+    out = paint(idx, ramp('19161a', '242026', '2f2a31', '3a343c', '474049'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(4):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('c79a2a'); out[y, (x + 1) % S] = hx('8a6418')
+    return rgba(out)
+
+
+def moss(seed=331):
+    """A moss block: soft, clumpy green."""
+    v = 0.55 * tnoise(4, 4, seed) + 0.25 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [10, 22, 30, 24, 14])
+    return rgba(paint(idx, ramp('3b5a1e', '4a6e25', '59822c', '689634', '7aa93e')))
+
+
+def fern(seed=341):
+    """A fern: a few arching fronds with leaflets, see-through between them."""
+    out = np.zeros((S, S, 3)); alpha = np.zeros((S, S), bool)
+    pal = tint_ramp(FOLIAGE_TINT, [0.5, 0.62, 0.75, 0.9])
+    r = np.random.default_rng(seed)
+    for bx, lean, h in ((3, -1, 11), (7, 0, 14), (8, 1, 12), (12, 1, 10), (5, -1, 8)):
+        x = float(bx)
+        for i in range(h):
+            y = 15 - i
+            x += lean * 0.25
+            xi = int(np.clip(round(x), 0, 15))
+            alpha[y, xi] = True; out[y, xi] = pal[min(3, 1 + i * 3 // h)]
+            if i > 2 and i % 2 == 0:
+                for s in (-1, 1):
+                    lx = int(np.clip(xi + s, 0, 15))
+                    alpha[y, lx] = True; out[y, lx] = pal[int(r.integers(0, 3))]
+    return rgba(out, alpha)
+
+
+def arena_detail_textures():
+    return {
+        'cobblestone': cobblestone(), 'mossy_cobblestone': mossy_cobblestone(), 'cracked_bricks': cracked_bricks(),
+        'chiseled_bricks': chiseled_bricks(), 'gravel': gravel(), 'blackstone': blackstone(), 'moss': moss(),
+        'fern': fern(),
+    }
+
+
+def glowstone(seed=351):
+    """Glowstone: warm, bright crystal clusters split by darker amber seams (lamps in the arenas)."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [8, 16, 26, 28, 22])
+    out = paint(idx, ramp('8a5a22', 'b9822f', 'dcab45', 'f2cd6a', 'fff0b0'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(6):
+        y, x = r.integers(S), r.integers(S)
+        for i in range(r.integers(2, 5)):
+            out[(y + i) % S, (x + (i // 2)) % S] = hx('7a4c1a')
+    return rgba(out)
+
+
+SPRUCE = ramp('2a1c10', '352414', '412d19', '4d361e', '5a4024', '674a2a')
+
+
+def spruce_side(seed=361):
+    return log_side(SPRUCE, seed=seed)
+
+
+def spruce_top(seed=371):
+    out = log_top(seed=seed)[:, :, :3].copy()
+    out[:, :] = out[:, :] * np.array([0.78, 0.70, 0.62])
+    return rgba(out)
+
+
+def blue_ice(seed=381):
+    """Blue ice: deep, saturated blue with faint frost lines."""
+    v = 0.55 * tnoise(4, 4, seed) + 0.25 * tnoise(8, 8, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [14, 30, 34, 22])
+    out = paint(idx, ramp('3f6fd6', '4c7fe0', '5a8deb', '6c9cf2'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(4):
+        y, x = r.integers(S), r.integers(S)
+        for i in range(r.integers(3, 6)):
+            out[(y + i) % S, (x + i // 2) % S] = hx('9cc0ff')
+    return rgba(out)
+
+
+def blackstone_bricks(seed=391):
+    """Polished blackstone bricks: dark bricks with fine lit bevels (the forge walls)."""
+    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
+    idx = quant(v, [10, 25, 35, 20, 10]) + 1
+    pal = ramp('121014', '231f26', '2a262e', '312c35', '38333c', '403a44', '4d4652')
+    out = paint(idx, pal)
+    for y in range(S):
+        row, yy = y // 4, y % 4
+        joints = (7, 15) if row % 2 == 0 else (3, 11)
+        for x in range(S):
+            if yy == 3 or x in joints:
+                out[y, x] = pal[0]
+            elif yy == 0 or (x - 1) % S in joints:
+                out[y, x] = pal[min(idx[y, x] + 2, 6)]
+    return rgba(out)
+
+
+def arena_extra_textures():
+    return {
+        'glowstone': glowstone(), 'spruce_side': spruce_side(), 'spruce_top': spruce_top(),
+        'spruce_leaves': leaves('3f6a3c', seed=99, holes=0.2), 'blue_ice': blue_ice(),
+        'blackstone_bricks': blackstone_bricks(),
     }

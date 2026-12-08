@@ -30,6 +30,20 @@ export const Block = {
   Vines: 25,
   Gold: 26,
   Magma: 27,
+  // Richer, bigger arenas (2026-12-05)
+  Cobblestone: 28,
+  MossyCobblestone: 29,
+  CrackedBricks: 30,
+  ChiseledBricks: 31,
+  Gravel: 32,
+  Blackstone: 33,
+  Moss: 34,
+  Fern: 35,
+  Glowstone: 36,
+  SpruceLog: 37,
+  SpruceLeaves: 38,
+  BlueIce: 39,
+  BlackstoneBricks: 40,
 } as const;
 export type BlockId = number;
 
@@ -37,13 +51,13 @@ export const BLOCK_NAMES = [
   'air', 'grass', 'dirt', 'stone', 'oak_log', 'oak_leaves', 'sand', 'water', 'stone_bricks', 'planks', 'snow',
   'birch_log', 'birch_leaves', 'tall_grass', 'flower_red', 'flower_yellow', 'polished',
   'lava', 'ice', 'packed_ice', 'basalt', 'obsidian', 'mossy_bricks', 'jungle_log', 'jungle_leaves', 'vines', 'gold',
-  'magma',
+  'magma', 'cobblestone', 'mossy_cobblestone', 'cracked_bricks', 'chiseled_bricks', 'gravel', 'blackstone', 'moss',
+  'fern', 'glowstone', 'spruce_log', 'spruce_leaves', 'blue_ice', 'blackstone_bricks',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
 export function isSolidBlock(b: number): boolean {
-  return b !== Block.Air && b !== Block.Water && b !== Block.Lava && b !== Block.TallGrass && b !== Block.FlowerRed &&
-    b !== Block.FlowerYellow && b !== Block.Vines;
+  return b !== Block.Air && !isFluid(b) && !isPlant(b) && b !== Block.Vines;
 }
 
 export function isFluid(b: number): boolean {
@@ -52,15 +66,15 @@ export function isFluid(b: number): boolean {
 
 /** Blocks rendered with alpha cutout (leaves) or as crossed planes (plants). */
 export function isCutout(b: number): boolean {
-  return b === Block.OakLeaves || b === Block.BirchLeaves || b === Block.JungleLeaves;
+  return b === Block.OakLeaves || b === Block.BirchLeaves || b === Block.JungleLeaves || b === Block.SpruceLeaves;
 }
 export function isPlant(b: number): boolean {
-  return b === Block.TallGrass || b === Block.FlowerRed || b === Block.FlowerYellow;
+  return b === Block.TallGrass || b === Block.FlowerRed || b === Block.FlowerYellow || b === Block.Fern;
 }
 
-/** Block friction under a player (Minecraft: ice 0.98, everything else 0.6). */
+/** Block friction under a player (Minecraft: ice and packed ice 0.98, blue ice 0.989, everything else 0.6). */
 export function frictionOf(b: number): number {
-  return b === Block.Ice || b === Block.PackedIce ? 0.98 : 0.6;
+  return b === Block.BlueIce ? 0.989 : b === Block.Ice || b === Block.PackedIce ? 0.98 : 0.6;
 }
 
 /** A block may be placed into this cell (air, plants and flowing water are replaced, as in Minecraft). */
@@ -181,4 +195,18 @@ export interface MapDef {
   below: 'void' | 'lava';
   /** Top-down notes for the layout sheet (section 18). */
   notes: { size: string; hazards: string; features: string };
+  /**
+   * Scenery around the arena (far islands, mountains, giant trees), built only by the browser. It has no collision
+   * and sits out of reach of any jump or wind charge (maps.test.ts checks the distance), so it can never be a place
+   * to stand.
+   */
+  backdrop?: () => Backdrop;
+  /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */
+  plane?: { y: number; tile: string; fill: number };
+}
+
+/** Scenery blocks; `at` is where the scenery world's corner (0, 0, 0) sits in arena coordinates. */
+export interface Backdrop {
+  world: World;
+  at: [number, number, number];
 }

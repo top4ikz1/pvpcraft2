@@ -37,8 +37,13 @@ part was checked.
 ## 3. Arenas and the map ban (sections 16 to 18)
 - [ ] Bot duel: Random, Cloudstep, Frostforge or Vine Court. Star maps on the Quick Duel cards: starred maps come
       first, and Random in a bot duel picks from them.
-- [ ] Frostforge: a lava sea and two small lava pits (4 HP every half second while in lava), an ice lane where
-      knockback slides further. Vine Court: a walled temple yard with a raised middle and pools.
+- [ ] All three arenas are bigger and richer (rebuilt 2026-12-05), with scenery all round on Medium and High (hidden
+      on Low). Their top-down layouts and shots are in `docs/stage3/MAPS.md`.
+- [ ] Cloudstep: a ruined shrine in the middle, two mounds, a plank bridge up to a small island on each side.
+- [ ] Frostforge: the glacier on your left and the forge on your right, a lava basin in each forge yard (4 HP every
+      half second while in lava), packed ice in the plaza and the lane where knockback slides further, a lava sea.
+- [ ] Vine Court: a walled temple yard with a three-step altar, pillars, pools that break falls, giant trees; a
+      wind charge over the wall is a fall.
 - [ ] Two players: a second window in Incognito (Ctrl+Shift+N), a second account. Both tick a kit that is not Sword
       and press **Find duel**. The map ban shows for 10 s; ban one map or choose no ban. The duel is on another map.
 

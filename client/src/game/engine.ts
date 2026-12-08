@@ -8,12 +8,13 @@ import { settings, type Quality } from '../core/settings.ts';
 import { MAPS } from '../../../shared/src/world/maps.ts';
 import type { MapDef } from '../../../shared/src/world/world.ts';
 import { buildWorld, type WorldMeshes } from './world-mesh.ts';
-import { loadAtlas } from './textures.ts';
+import { loadAtlas, loadImage, type Atlas } from './textures.ts';
 
-export const QUALITY: Record<Quality, { dpr: number; fog: [number, number]; clouds: boolean; particles: number; scale: number }> = {
-  low: { dpr: 1, fog: [36, 72], clouds: true, particles: 0.5, scale: 0.8 },
-  medium: { dpr: 1, fog: [56, 110], clouds: true, particles: 0.8, scale: 1 },
-  high: { dpr: 1.5, fog: [80, 150], clouds: true, particles: 1, scale: 1 },
+export const QUALITY: Record<Quality, { dpr: number; fog: [number, number]; clouds: boolean; particles: number; scale: number; scenery: boolean }> = {
+  // Scenery past the arena is hidden on Low: its fog ends at 72 blocks, so it would barely show.
+  low: { dpr: 1, fog: [36, 72], clouds: true, particles: 0.5, scale: 0.8, scenery: false },
+  medium: { dpr: 1, fog: [56, 110], clouds: true, particles: 0.8, scale: 1, scenery: true },
+  high: { dpr: 1.5, fog: [80, 150], clouds: true, particles: 1, scale: 1, scenery: true },
 };
 
 type Hook = (dt: number, now: number) => void;
@@ -42,6 +43,8 @@ class Engine {
   private last = 0;
   private running = false;
   private world: { id: string; mesh: WorldMeshes; map: MapDef; own: boolean } | null = null;
+  /** The shown map's far scenery and endless surface (lava sea, jungle canopy): kept while that map is shown. */
+  private scenery: { id: string; far: THREE.Group; dispose(): void } | null = null;
   private worldGroup = new THREE.Group();
   readonly dynamic = new THREE.Group();
   private sky: THREE.Mesh | null = null;
@@ -100,6 +103,7 @@ class Engine {
       this.scene.fog.far = q.fog[1];
     }
     if (this.clouds) this.clouds.visible = q.clouds;
+    if (this.scenery) this.scenery.far.visible = q.scenery;
     this.camera.fov = settings.s.fov;
     this.resize();
     if (settings.s.showFps && !this.fpsEl) {
@@ -277,7 +281,7 @@ class Engine {
     const atlas = await loadAtlas();
     // Another call may have finished while the atlas loaded.
     if (given ? this.world?.map === given : this.world?.id === id && this.world.own) return this.world!.map;
-    const mesh = buildWorld(map.world, atlas);
+    const mesh = buildWorld(map.world, atlas, minDrawY(map));
     if (this.world) {
       this.worldGroup.remove(this.world.mesh.group);
       this.world.mesh.dispose();
@@ -285,7 +289,48 @@ class Engine {
     this.world = { id: map.id, mesh, map, own: !given };
     this.worldGroup.add(mesh.group);
     this.buildSky(map);
+    void this.showScenery(map, atlas);
     return map;
+  }
+
+  /** Scenery has no collision and never changes, so it is built once per map shown, not per match. */
+  private async showScenery(map: MapDef, atlas: Atlas): Promise<void> {
+    if (this.scenery?.id === map.id) return;
+    this.scenery?.dispose();
+    const group = new THREE.Group();
+    const far = new THREE.Group();
+    far.visible = this.quality.scenery;
+    group.add(far);
+    const undo: (() => void)[] = [];
+    const entry = {
+      id: map.id,
+      far,
+      dispose: () => {
+        this.worldGroup.remove(group);
+        for (const u of undo) u();
+      },
+    };
+    this.scenery = entry;
+    this.worldGroup.add(group);
+    if (map.backdrop) {
+      const bd = map.backdrop();
+      const mesh = buildWorld(bd.world, atlas, minDrawY(map) - bd.at[1]);
+      mesh.group.position.set(bd.at[0], bd.at[1], bd.at[2]);
+      far.add(mesh.group);
+      undo.push(() => mesh.dispose());
+    }
+    if (map.plane) {
+      const plane = await planeMesh(map.plane, atlas, map.world.sx / 2, map.world.sz / 2);
+      const mat = plane.material as THREE.MeshBasicMaterial;
+      const free = () => {
+        plane.geometry.dispose();
+        mat.map?.dispose();
+        mat.dispose();
+      };
+      if (this.scenery !== entry) return free();
+      group.add(plane);
+      undo.push(free);
+    }
   }
 
   /** Cells of the shown map changed (placed, broken, water flowing, the round's reset): draw them again. */
@@ -355,3 +400,35 @@ class Engine {
 
 export const engine = new Engine();
 export { THREE };
+
+/** Blocks under the map's endless surface are never seen: the surface itself stands for them. */
+function minDrawY(map: MapDef): number {
+  return map.plane ? Math.floor(map.plane.y) + 1 : 0;
+}
+
+/**
+ * One flat square 1200 blocks wide under the arena, tiled with a block texture (gaps in a see-through tile filled with
+ * `fill`), so the lava sea or the jungle canopy runs on to the fog. Tiles line up with the block grid.
+ */
+async function planeMesh(p: NonNullable<MapDef['plane']>, atlas: Atlas, cx: number, cz: number): Promise<THREE.Mesh> {
+  const im = await loadImage('/assets/atlas.png');
+  const i = Math.max(0, atlas.tiles.indexOf(p.tile));
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d')!;
+  g.fillStyle = `#${p.fill.toString(16).padStart(6, '0')}`;
+  g.fillRect(0, 0, 16, 16);
+  g.drawImage(im, (i % atlas.cols) * 16, Math.floor(i / atlas.cols) * 16, 16, 16, 0, 0, 16, 16);
+  const t = new THREE.CanvasTexture(c);
+  const size = 1200;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(size, size);
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.PlaneGeometry(size, size);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t }));
+  mesh.position.set(cx, p.y, cz);
+  return mesh;
+}

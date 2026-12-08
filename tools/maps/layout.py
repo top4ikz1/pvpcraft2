@@ -1,8 +1,9 @@
 """Top-down layouts of the duel arenas (spec section 18): size, spawns, hazards, void edges, jump pads and wind spots.
 
 Reads tools/maps/maps.json (from dump.ts) and the block atlas, writes docs/stage3/maps/<id>-layout.png.
-Each column shows its top block in the block's own colour, darker the lower it is. Spawns are marked A and B; lava
-and the void edge are outlined; a scale bar and the notes sit beside the map.
+Each column shows its top block in the block's own colour, darker the lower it is. Columns whose top is below the
+line where a player is out (the jungle under Vine Court, rocks in the lava sea) are drawn faded: they are out. Spawns
+are marked A and B; lava and the void edge are outlined; a scale bar and the notes sit beside the map.
 """
 import json, os
 import numpy as np
@@ -21,7 +22,7 @@ atlas = np.asarray(Image.open(os.path.join(ASSETS, 'atlas.png')).convert('RGBA')
 
 TOP_TILE = {
     'grass': 'grass_top', 'oak_log': 'log_top', 'oak_leaves': 'leaves', 'birch_log': 'birch_top',
-    'birch_leaves': 'birch_leaves', 'basalt': 'basalt_top', 'jungle_log': 'jungle_top',
+    'birch_leaves': 'birch_leaves', 'basalt': 'basalt_top', 'jungle_log': 'jungle_top', 'spruce_log': 'spruce_top',
 }
 
 
@@ -76,11 +77,16 @@ for mid, m in data['maps'].items():
     S = 14                                                     # pixels per block
     img = np.zeros((sz * S, sx * S, 3))
     lava = NAMES.index('lava')
+    vy = m['voidY']
+    sea = np.array([150, 52, 14.0]) if m['below'] == 'lava' else np.array([14, 16, 24.0])
+    out = (height < 0) | (height < vy)                         # nothing there, or below the out line
     for z in range(sz):
         for x in range(sx):
             b, h = top[z, x], height[z, x]
             if h < 0:
-                c = np.array([14, 16, 24.0])                   # the void
+                c = sea                                        # the void or the lava sea
+            elif h < vy:
+                c = sea * 0.6 + np.clip(COL[b] * 0.45, 0, 255) * 0.4   # below the out line: faded, out
             else:
                 shade = np.clip(1 + (h - floor) * 0.07, 0.45, 1.35)
                 c = np.clip(COL[b] * shade, 0, 255)
@@ -95,18 +101,17 @@ for mid, m in data['maps'].items():
     # Edges: void (white dashes) and lava pits/sea (orange), where a standable floor meets them.
     for z in range(sz):
         for x in range(sx):
-            here_void = height[z, x] < 0 or (top[z, x] == lava)
-            if here_void:
+            if out[z, x] or top[z, x] == lava:
                 continue
             for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 nx, nz = x + dx, z + dz
                 if not (0 <= nx < sx and 0 <= nz < sz):
                     continue
-                nv = height[nz, nx] < 0
+                nv = out[nz, nx]
                 nl = top[nz, nx] == lava
                 if not (nv or nl):
                     continue
-                col = (255, 255, 255) if nv else (255, 150, 40)
+                col = (255, 150, 40) if nl or m['below'] == 'lava' else (255, 255, 255)
                 x0, y0 = x * S, z * S
                 if dx == 1: d.line([(x0 + S - 1, y0), (x0 + S - 1, y0 + S)], fill=col, width=2)
                 if dx == -1: d.line([(x0, y0), (x0, y0 + S)], fill=col, width=2)
@@ -143,7 +148,7 @@ for mid, m in data['maps'].items():
         y += 12
     # Legend.
     y += 6
-    for col, label in (((255, 255, 255), 'edge to the void'), ((255, 150, 40), 'edge to lava')):
+    for col, label in (((255, 255, 255), 'edge to the void'), ((255, 150, 40), 'edge to lava'), ((110, 110, 120), 'faded: below the arena, out')):
         sd.line([(x, y + 9), (x + 26, y + 9)], fill=col, width=3)
         sd.text((x + 36, y), label, fill=(232, 236, 242), font=font(15))
         y += 24

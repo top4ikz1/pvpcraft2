@@ -8,9 +8,9 @@ import { settings } from '../core/settings.ts';
 export interface MapInfo { id: string; name: string; theme: string; blurb: string; img: string }
 
 export const MAP_INFO: Record<string, MapInfo> = {
-  cloudstep: { id: 'cloudstep', name: 'Cloudstep', theme: 'Sky islands', blurb: 'Sky islands, mirrored for fairness. Watch the edges.', img: '/assets/map-cloudstep.jpg' },
-  frostforge: { id: 'frostforge', name: 'Frostforge', theme: 'Lava and ice', blurb: 'A basalt island over a lava sea. Knockback slides further on the ice lane.', img: '/assets/map-frostforge.jpg' },
-  vine_court: { id: 'vine_court', name: 'Vine Court', theme: 'Temple and jungle', blurb: 'A walled temple yard over the void. Pools break falls, pillars give cover.', img: '/assets/map-vine_court.jpg' },
+  cloudstep: { id: 'cloudstep', name: 'Cloudstep', theme: 'Sky islands', blurb: 'A big sky island with a ruined shrine, mounds and a bridge to each side island. The void is on every side.', img: '/assets/map-cloudstep.jpg' },
+  frostforge: { id: 'frostforge', name: 'Frostforge', theme: 'Lava and ice', blurb: 'Glacier on one side, forge on the other, a lava sea all round. Knockback slides further on the ice.', img: '/assets/map-frostforge.jpg' },
+  vine_court: { id: 'vine_court', name: 'Vine Court', theme: 'Temple and jungle', blurb: 'A walled temple yard over the jungle. A three-step altar, pillars for cover, pools that break falls.', img: '/assets/map-vine_court.jpg' },
 };
 
 export function mapInfo(id: string): MapInfo {

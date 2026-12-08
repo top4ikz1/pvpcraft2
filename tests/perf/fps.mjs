@@ -7,11 +7,15 @@
  * until the next task can run. 60 FPS needs it under 16.7 ms on every frame.
  *
  * Needs the dev API (8790) and dev client (5190). Run: node tests/perf/fps.mjs [rates, default 1,4,6] [seconds]
+ * Optional: MAP=frostforge (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
+ * draw the scenery around the arena).
  */
 import { chromium } from 'playwright-core';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const RATES = (process.argv[2] ?? '1,4,6').split(',').map(Number);
 const SECONDS = Number(process.argv[3] ?? 25);
+const MAP = process.env.MAP ?? '', QUALITY = process.env.QUALITY ?? 'low';
+console.log(`map: ${MAP || 'default'}, quality: ${QUALITY}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 const j = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'perf' + Date.now().toString(36).slice(-6), password: 'perf-test-pass' }) })).json();
 const gpu = await (async () => {
@@ -50,7 +54,12 @@ for (const rate of RATES) {
   }, j.token);
   await page.goto(APP);
   await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-  await page.evaluate(() => { const s = window.__pvp.settings; s.set('setupDone', true); s.set('quality', 'low'); s.set('renderScale', 1); window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', level: 1 }); });
+  await page.evaluate(([map, q]) => {
+    const s = window.__pvp.settings;
+    s.set('setupDone', true); s.set('quality', q); s.set('renderScale', 1);
+    window.__pvp.nav.reset('home');
+    window.__pvp.nav.go('game', map ? { mode: 'bot', level: 1, map } : { mode: 'bot', level: 1 });
+  }, [MAP, QUALITY]);
   await page.waitForSelector('.gover.on .resume');
   await page.click('.gover.on .resume');
   await page.waitForTimeout(300);

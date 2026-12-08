@@ -1,7 +1,7 @@
 /**
  * In-game pictures of each duel arena (section 18: "show me a screenshot of each"), taken from the map's own menu
- * camera with the interface hidden. Writes tests/screens/out/map-<id>.png (1280 x 720); tools/make_map_cards.py turns
- * them into the Play and map-ban card pictures. Needs the dev API (8790) and client (5190).
+ * camera with the interface hidden, and what a player sees standing on spawn A. Writes tests/screens/out/map-<id>.png
+ * and spawn-<id>.png (1280 x 720); tools/make_map_cards.py turns the map shots into the Play and map-ban card pictures. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/maps.mjs [map ...]
  */
 import { chromium } from 'playwright-core';
@@ -19,12 +19,13 @@ await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
 // The Play screen draws no character over the world.
 await page.evaluate(() => window.__pvp.nav.reset('play'));
 await page.waitForTimeout(1500);
-for (const id of maps) {
-  await page.evaluate(async (id) => {
+for (const [id, shot] of maps.flatMap((m) => [[m, 'map'], [m, 'spawn']])) {
+  await page.evaluate(async ([id, shot]) => {
     const e = window.__pvp.engine;
     const map = await e.setMap(id);
     window.__mapCam?.();
-    const v = map.view;
+    const s = map.spawns[0];
+    const v = shot === 'map' ? map.view : { x: s.x + 0.5, y: s.y + 1.62, z: s.z, yaw: s.yaw, pitch: 4 };
     // Runs after the menu drift, so this camera wins.
     window.__mapCam = e.on(() => {
       e.camera.position.set(v.x, v.y, v.z);
@@ -32,10 +33,10 @@ for (const id of maps) {
       e.camera.rotation.set((-v.pitch * Math.PI) / 180, Math.PI - (v.yaw * Math.PI) / 180, 0);
     });
     for (const el of document.body.children) if (el.tagName !== 'CANVAS') el.style.visibility = 'hidden';
-  }, id);
+  }, [id, shot]);
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `tests/screens/out/map-${id}.png` });
-  console.log('saved', id);
+  await page.screenshot({ path: `tests/screens/out/${shot}-${id}.png` });
+  console.log('saved', shot, id);
 }
 console.log('page errors:', errors.length ? errors.slice(0, 5) : 'none');
 await browser.close();

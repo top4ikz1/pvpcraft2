@@ -9,14 +9,16 @@ function standable(w: World, x: number, y: number, z: number): boolean {
   return isSolidBlock(below) && !isSolidBlock(feet) && !isSolidBlock(head) && feet !== Block.Lava && head !== Block.Lava;
 }
 
-/** Walk from a to b: step up 1 (a jump), drop down up to 3 (no fall damage). */
-function reachable(w: World, a: [number, number, number], b: [number, number, number]): boolean {
+/** Every cell a player can walk to from a: step up 1 (a jump), drop down up to 3 (no fall damage). */
+function walkable(w: World, a: [number, number, number]): [number, number, number][] {
   const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
   const seen = new Set([key(...a)]);
   const todo = [a];
+  const out: [number, number, number][] = [];
   while (todo.length) {
-    const [x, y, z] = todo.pop()!;
-    if (x === b[0] && z === b[2] && Math.abs(y - b[1]) <= 1) return true;
+    const c = todo.pop()!;
+    out.push(c);
+    const [x, y, z] = c;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       for (let dy = 1; dy >= -3; dy--) {
         const nx = x + dx!, ny = y + dy, nz = z + dz!;
@@ -31,7 +33,29 @@ function reachable(w: World, a: [number, number, number], b: [number, number, nu
       }
     }
   }
-  return false;
+  return out;
+}
+function reachable(w: World, a: [number, number, number], b: [number, number, number]): boolean {
+  return walkable(w, a).some(([x, y, z]) => x === b[0] && z === b[2] && Math.abs(y - b[1]) <= 1);
+}
+
+/**
+ * Chained wind charges carry a player about 10 blocks sideways at the same height and 14 when landing 20 blocks lower
+ * (measured in the sim, 2026-12-05). Nothing to stand on may sit outside the arena closer than this, or it would be a
+ * place to hide and heal; scenery must be at least this far too.
+ */
+const REACH = 16;
+/** Wall tops, pillar tops and crowns right over the floor are part of the arena, not outside it. */
+const PART_OF_ARENA = 3;
+
+/** Horizontal distance from every column to the nearest column a player can walk on. */
+function distanceToFloor(w: World, cells: [number, number, number][]): (x: number, z: number) => number {
+  const cols = [...new Set(cells.map(([x, , z]) => x * 1000 + z))].map((k) => [Math.floor(k / 1000), k % 1000] as const);
+  return (x, z) => {
+    let best = Infinity;
+    for (const [cx, cz] of cols) best = Math.min(best, Math.hypot(cx - x, cz - z));
+    return best;
+  };
 }
 
 describe('duel arenas', () => {
@@ -66,6 +90,40 @@ describe('duel arenas', () => {
       });
       it('the void line is below the arena floor', () => {
         expect(m.voidY).toBeLessThan(m.spawns[0].y - 4);
+      });
+      it('nothing to stand on outside the arena within reach of a wind charge, scenery included', () => {
+        const [a] = m.spawns;
+        const floor = walkable(w, [Math.floor(a.x), a.y, Math.floor(a.z)]);
+        const dist = distanceToFloor(w, floor);
+        const near = new Map<number, number>();
+        const d = (x: number, z: number) => {
+          const k = (x + 500) * 2000 + z + 500;
+          let v = near.get(k);
+          if (v === undefined) near.set(k, (v = dist(x, z)));
+          return v;
+        };
+        const bad: string[] = [];
+        for (let x = 0; x < w.sx; x++) {
+          for (let z = 0; z < w.sz; z++) {
+            for (let y = Math.max(1, Math.ceil(m.voidY)); y < w.sy - 1; y++) {
+              if (!standable(w, x, y, z)) continue;
+              const v = d(x, z);
+              if (v > PART_OF_ARENA && v < REACH) bad.push(`${x},${y},${z} (${v.toFixed(1)} away)`);
+            }
+          }
+        }
+        expect(bad.slice(0, 8)).toEqual([]);
+        if (!m.backdrop) return;
+        const { world: s, at } = m.backdrop();
+        const cols = new Set<number>();
+        for (let i = 0; i < s.data.length; i++) {
+          if (!s.data[i]) continue;
+          const [x, , z] = s.coords(i);
+          cols.add(x * 1000 + z);
+        }
+        let closest = Infinity;
+        for (const k of cols) closest = Math.min(closest, d(Math.floor(k / 1000) + at[0], (k % 1000) + at[2]));
+        expect(closest).toBeGreaterThanOrEqual(REACH);
       });
     });
   }

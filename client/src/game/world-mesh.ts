@@ -39,6 +39,19 @@ const FACES: Record<number, [string, string, string]> = {
   [Block.Vines]: ['vines', 'vines', 'vines'],
   [Block.Gold]: ['gold', 'gold', 'gold'],
   [Block.Magma]: ['magma', 'magma', 'magma'],
+  [Block.Cobblestone]: ['cobblestone', 'cobblestone', 'cobblestone'],
+  [Block.MossyCobblestone]: ['mossy_cobblestone', 'mossy_cobblestone', 'mossy_cobblestone'],
+  [Block.CrackedBricks]: ['cracked_bricks', 'cracked_bricks', 'cracked_bricks'],
+  [Block.ChiseledBricks]: ['chiseled_bricks', 'chiseled_bricks', 'chiseled_bricks'],
+  [Block.Gravel]: ['gravel', 'gravel', 'gravel'],
+  [Block.Blackstone]: ['blackstone', 'blackstone', 'blackstone'],
+  [Block.Moss]: ['moss', 'moss', 'moss'],
+  [Block.Fern]: ['fern', 'fern', 'fern'],
+  [Block.Glowstone]: ['glowstone', 'glowstone', 'glowstone'],
+  [Block.SpruceLog]: ['spruce_top', 'spruce_side', 'spruce_top'],
+  [Block.SpruceLeaves]: ['spruce_leaves', 'spruce_leaves', 'spruce_leaves'],
+  [Block.BlueIce]: ['blue_ice', 'blue_ice', 'blue_ice'],
+  [Block.BlackstoneBricks]: ['blackstone_bricks', 'blackstone_bricks', 'blackstone_bricks'],
 };
 
 interface FaceDef { n: [number, number, number]; c: [number, number, number][]; shade: number; tile: 0 | 1 | 2 }
@@ -99,7 +112,8 @@ export interface WorldMeshes {
   dispose(): void;
 }
 
-export function buildWorld(w: World, atlas: Atlas): WorldMeshes {
+/** `minY`: nothing under this height is drawn (it is under the lava sea or the jungle canopy, never seen). */
+export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
   const occ = (x: number, y: number, z: number) => (occludes(w.get(x, y, z)) ? 1 : 0);
   const lin = (v: number) => Math.pow(v, 2.2); // shades are picked as display brightness
   const group = new THREE.Group();
@@ -123,7 +137,7 @@ export function buildWorld(w: World, atlas: Atlas): WorldMeshes {
   function buildChunk(ix: number, iy: number, iz: number): THREE.Group | null {
     const solid = new Buf(), plants = new Buf(), water = new Buf();
     const x1 = Math.min(w.sx, (ix + 1) * CHUNK), y1 = Math.min(w.sy, (iy + 1) * CHUNK), z1 = Math.min(w.sz, (iz + 1) * CHUNK);
-    for (let y = iy * CHUNK; y < y1; y++) {
+    for (let y = Math.max(iy * CHUNK, minY); y < y1; y++) {
       for (let z = iz * CHUNK; z < z1; z++) {
         for (let x = ix * CHUNK; x < x1; x++) {
           const b = w.get(x, y, z);

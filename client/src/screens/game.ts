@@ -35,7 +35,7 @@ import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import { DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
-import { Block } from '../../../shared/src/world/world.ts';
+import { frictionOf } from '../../../shared/src/world/world.ts';
 import type { MatchResult } from '../../../shared/src/net/protocol.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
@@ -272,7 +272,7 @@ register({
       }
       if (mainItem(s) === 'bow') tips.show('bow');
       const below = host.duel.world.get(Math.floor(s.x), Math.floor(s.y - 0.5), Math.floor(s.z));
-      if (s.onGround && (below === Block.Ice || below === Block.PackedIce)) tips.show('ice');
+      if (s.onGround && frictionOf(below) > 0.9) tips.show('ice');
     }
 
     /** Tips that come from what happens: an early hit, their shield, lava, their crystal, the kit's own items. */

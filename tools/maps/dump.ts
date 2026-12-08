@@ -1,6 +1,6 @@
 /**
  * Dumps every duel arena as JSON for tools/maps/layout.py (top-down layouts, spec section 18).
- * Run: npx esbuild tools/maps/dump.ts --bundle --platform=node --outfile=tools/maps/.dump.mjs && node tools/maps/.dump.mjs
+ * Run: npx esbuild tools/maps/dump.ts --bundle --platform=node --format=esm --outfile=tools/maps/.dump.mjs && node tools/maps/.dump.mjs
  */
 import { writeFileSync } from 'node:fs';
 import { DUEL_MAPS, MAPS } from '../../shared/src/world/maps.ts';

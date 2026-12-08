@@ -20,6 +20,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 
 - School networks that block `workers.dev` will block the game. No workaround is built, per your rules.
 - The tier badge on the HUD is hidden until tiers exist (stage 8).
+- The scenery around the arenas (far islands, mountains, giant trees) is drawn on Medium and High only; Low, the
+  Chromebook preset, leaves it out to keep frames fast. The arenas themselves look the same on every preset.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
 - The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.
