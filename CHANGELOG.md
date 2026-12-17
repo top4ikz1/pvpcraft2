@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-17 (evening): AAA part 3, characters and weapons
+
+- **Seven new switches** under Settings, Effects, Characters and weapons (your AAA order, part 3: "Smoother walking,
+  swinging and hit animations, better held items, stronger hit and kill effects. Each with its own switch"). All on to
+  start with; off is Minecraft's own animation. Drawing only: hits, reach and knockback do not change.
+  - Smooth walking: the other player's stride stays even on an uneven connection; the body turns smoothly.
+  - Smooth swings and poses: fast clicks blend into each other; shield, bow, eating, sneaking and emotes ease in.
+  - Hit reactions: the player hit leans away from the blow for a third of a second; the red fades out.
+  - Held item weight: your items sway as you move and jump, then settle (off with Reduce motion).
+  - Held items in world light: your items darken at night and under a roof.
+  - Stronger hits: a white blink on the player hit, sparks thrown the way the hit went, your weapon knocks back a
+    little (No flashes turns the blink off).
+  - Kill shatter: the fallen player breaks into little blocks in their skin's colours, also in the final-kill replay.
+- Pictures: docs/aaa/part3/compare-off-on.png and settings-switches.png. `tests/screens/part3.mjs on|off` checks every
+  switch, frame by frame and in a real bot duel.
+- The Updates page has a new entry, "Livelier fights".
+
 ## 2026-12-17: new menus, no seeing through walls, updates and the Ideas board (live 2026-12-17: server 51b7dd8b, site b2e0bac1, game file and GitHub page rebuilt, release stage3-2026-12-17b)
 
 - **Every menu rebuilt** ("i DONT like the UI AT ALL ... make it look like an actual AAA game UI", "everything

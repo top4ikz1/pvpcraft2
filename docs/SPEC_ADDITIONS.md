@@ -161,3 +161,12 @@ everybody can see the button". Spec section 34 (Extras) asked for in-game patch 
 - The Ideas board: any player posts an idea, a bug or a message (3 to 500 letters, 5 an hour). Everybody who is
   logged in reads every post with its author. You take down your own post; the owner can take down any. Anyone can
   report a post; the owner sees the reports. Deleting your account deletes your posts. The rules page says all this.
+
+## Characters and weapons switches (2026-12-17)
+
+Your AAA order, part 3 (docs/aaa/PLAN.md): "Smoother walking, swinging and hit animations, better held items, stronger
+hit and kill effects. Each with its own switch, on top of the effect packs." Section 23 keeps it Minecraft-style.
+- Seven switches under Settings, Effects, Characters and weapons: Smooth walking, Smooth swings and poses, Hit
+  reactions, Held item weight, Held items in world light, Stronger hits, Kill shatter. All on to start with.
+- Off is Minecraft's own animation for each. None of them changes the fight: hits, reach and knockback stay the same.
+- Reduce motion turns Held item weight and the weapon's knock back off; No flashes turns the white hit flash off.

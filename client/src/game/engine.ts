@@ -620,6 +620,11 @@ class Engine {
     return this.world?.map.night ? 'night' : this.tod;
   }
 
+  /** The time of day shown now (the held items take its light, view-model.ts). */
+  get dayTime(): MenuTime {
+    return this.time;
+  }
+
   /** Set the menu background's time of day (sunset and night only ever show behind the menus). */
   setTime(t: MenuTime): void {
     if (this.tod === t) return;

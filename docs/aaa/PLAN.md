@@ -56,3 +56,20 @@ Result polish. Before and after pictures: docs/aaa/rework/before-*.png and after
 
 Smoother walking, swinging and hit animations, better held items, stronger hit and kill effects. Each with its own
 switch, on top of the effect packs.
+
+Built 2026-12-17, seven switches in their own group, Characters and weapons, on the Effects tab of Settings. All are
+on to start with; off is Minecraft's own animation. They only change what is drawn, never the fight itself.
+
+| Switch | What it does |
+|---|---|
+| Smooth walking | Players stride evenly even when the connection is uneven, and their bodies turn smoothly. |
+| Smooth swings and poses | Fast clicks blend into each other; raising a shield, drawing a bow, eating, sneaking and emotes ease in over a tenth of a second instead of snapping. |
+| Hit reactions | A player who is hit leans away from the blow for a third of a second; the red fades out instead of switching off. |
+| Held item weight | The items in your hands sway a little as you move and jump, then settle. Off with Reduce motion. |
+| Held items in world light | Your items get darker at night and under a roof, like the world around you. |
+| Stronger hits | A quick white flash on the player hit, small sparks thrown the way the hit went, and your weapon knocks back a little when your hit lands. No flashes turns the flash off. |
+| Kill shatter | The fallen player breaks into little blocks in the colours of their skin as they land, also in the final-kill replay. |
+
+The sparks and the shatter bits follow the Particles slider, the effect pack and the Low preset like every other
+particle. Pictures: docs/aaa/part3/compare-off-on.png (all off next to all on: a hit, 0.9 s after a kill, the items
+at night, strafing) and settings-switches.png. `tests/screens/part3.mjs on|off` checks each switch frame by frame.

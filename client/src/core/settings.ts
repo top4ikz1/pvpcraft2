@@ -166,6 +166,15 @@ export interface Settings {
   screenFx: boolean;
   btnFx: boolean;
   menuPoses: boolean;
+  /** Part 3 of the AAA look (docs/aaa/PLAN.md), each its own switch: players and items in the fight. Off is
+   *  Minecraft's own animation for each. Drawing only: the game never sees any of them. */
+  animWalk: boolean;
+  animSwing: boolean;
+  animHit: boolean;
+  itemSway: boolean;
+  itemLight: boolean;
+  hitPunch: boolean;
+  killShatter: boolean;
   /** Theme accent colour (hex without #), corrected for contrast (core/theme.ts). */
   accent: string;
   // audio
@@ -217,6 +226,7 @@ export function defaults(): Settings {
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
+    animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
     hudPing: true, hudDamage: true, hudCombo: true, hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
@@ -289,7 +299,7 @@ export const DEFS: Def[] = [
   { key: 'btnFx', tab: 'menus', group: 'Menus', label: 'Buttons react', help: 'Buttons lift under the mouse and flash when you click them.', type: 'toggle' },
   { key: 'menuPoses', tab: 'menus', group: 'Menus', label: 'Character poses', help: 'Your character on Home and Profile now and then does your victory pose or one of your emotes.', type: 'toggle' },
 
-  { key: 'fxPack', tab: 'effects', label: 'Effect pack', help: 'The style of every hit, trail and kill effect. Clean, Sharp, Minimal or Heavy impact.', type: 'choice',
+  { key: 'fxPack', tab: 'effects', group: 'Effects', label: 'Effect pack', help: 'The style of every hit, trail and kill effect. Clean, Sharp, Minimal or Heavy impact.', type: 'choice',
     choices: [{ v: 'clean', label: 'Clean' }, { v: 'sharp', label: 'Sharp' }, { v: 'minimal', label: 'Minimal' }, { v: 'heavy', label: 'Heavy impact' }] },
   { key: 'fxIntensity', tab: 'effects', label: 'Intensity', help: 'Scales particles, shake and flashes together.', type: 'range', min: 0.25, max: 1.5, step: 0.05, fmt: pct },
   { key: 'particles', tab: 'effects', label: 'Particles', help: 'How many sparks, trails and bits fly. Lower is faster on slow computers.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
@@ -297,6 +307,13 @@ export const DEFS: Def[] = [
   { key: 'flashes', tab: 'effects', label: 'Flashes', help: 'The rings on strong hits and the white in kill effects. Never covers your opponent.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
   { key: 'slowMo', tab: 'effects', label: 'Final-kill slow motion', help: 'How slow the final-kill replay plays. Off skips the replay. The match itself never slows.', type: 'range', min: 0, max: 1, step: 0.1, fmt: (v) => (v <= 0 ? 'Off' : pct(v)) },
   { key: 'hitStop', tab: 'effects', label: 'Hit-stop', help: 'The picture pauses for a blink on big hits. The game itself never pauses.', type: 'toggle', advanced: true },
+  { key: 'animWalk', tab: 'effects', group: 'Characters and weapons', label: 'Smooth walking', help: 'Players stride evenly even when the connection is uneven, and their bodies turn smoothly. Off is Minecraft\'s walk.', type: 'toggle' },
+  { key: 'animSwing', tab: 'effects', group: 'Characters and weapons', label: 'Smooth swings and poses', help: 'Fast clicks blend into each other, and raising a shield, drawing a bow, eating and sneaking ease in instead of snapping.', type: 'toggle' },
+  { key: 'animHit', tab: 'effects', group: 'Characters and weapons', label: 'Hit reactions', help: 'A player who is hit flinches away from the blow, and the red fades out instead of switching off.', type: 'toggle' },
+  { key: 'itemSway', tab: 'effects', group: 'Characters and weapons', label: 'Held item weight', help: 'The items in your hands sway a little as you move and jump, then settle. Off with Reduce motion.', type: 'toggle' },
+  { key: 'itemLight', tab: 'effects', group: 'Characters and weapons', label: 'Held items in world light', help: 'The items in your hands get darker at night and under a roof, like the world around you.', type: 'toggle' },
+  { key: 'hitPunch', tab: 'effects', group: 'Characters and weapons', label: 'Stronger hits', help: 'A quick white flash on the player hit, and sparks thrown the way the hit went. No flashes turns the flash off.', type: 'toggle' },
+  { key: 'killShatter', tab: 'effects', group: 'Characters and weapons', label: 'Kill shatter', help: 'A defeated player breaks into little blocks in the colours of their skin as they fall.', type: 'toggle' },
 
   { key: 'volMaster', tab: 'audio', label: 'Master volume', help: 'All game sound.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volCombat', tab: 'audio', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },

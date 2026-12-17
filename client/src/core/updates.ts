@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-17c', date: 'Dec 17', title: 'Livelier fights', hc: 'red', icon: 'swords', items: [
+      'Players walk and turn smoothly even on a shaky connection, and shields, bows and fast clicks blend in instead of snapping.',
+      'A player who is hit flinches away from the blow and flashes white for a blink, with sparks flying the way the hit went.',
+      'A defeated player breaks into little blocks in the colours of their skin.',
+      'Your items have weight: they sway as you move and get darker at night and under a roof.',
+      'Every one of these has its own switch in Settings, Effects, Characters and weapons.',
+    ],
+  },
+  {
     id: '2026-12-17', date: 'Dec 17', title: 'A new look, fairer duels', hc: 'gold', icon: 'crown', items: [
       'Brand new menus: tabs along the top (Q and E switch them), colour and an icon on everything.',
       'Home is where you pick how to play: Quick Duel, Bot duel or Training, each in its own colour, with a big PLAY button. Keys 1, 2 and 3 pick, Enter plays.',

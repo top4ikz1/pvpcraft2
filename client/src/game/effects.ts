@@ -18,7 +18,7 @@ import { fxProfile, type FxProfile } from './fx-pack.ts';
 
 const MAX = 600;
 
-interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number; size: number; grav: number; shape?: number; delay?: number }
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number; size: number; grav: number; shape?: number; delay?: number; floor?: number }
 
 /** Every particle shape side by side (8 pixels each), one texture for all particles. */
 function shapeTexture(): THREE.Texture {
@@ -141,6 +141,39 @@ export class Effects implements Emitter {
       const a = Math.random() * Math.PI * 2, s = 0.12 + Math.random() * 0.18;
       const l = 6 + Math.random() * 8;
       return { x, y, z, vx: Math.cos(a) * s, vy: 0.05 + Math.random() * 0.22, vz: Math.sin(a) * s, life: l, max: l, r: 1, g: 0.93, b: 0.55, size: 0.1, grav: 0.02 };
+    });
+  }
+
+  /** Stronger hits (Settings, Effects): a few small pale sparks thrown the way the hit went, more on strong hits. */
+  punch(x: number, y: number, z: number, dx: number, dz: number, strong: boolean): void {
+    const l = Math.hypot(dx, dz);
+    if (l < 1e-4) return;
+    const ux = dx / l, uz = dz / l;
+    this.add(strong ? 12 : 7, () => {
+      const a = (Math.random() - 0.5) * 1.1, c = Math.cos(a), s = Math.sin(a);
+      const v = 0.2 + Math.random() * 0.2, life = 4 + Math.random() * 4, w = 0.82 + Math.random() * 0.18;
+      return {
+        x, y: y + (Math.random() - 0.5) * 0.4, z, vx: (ux * c - uz * s) * v, vy: (Math.random() - 0.2) * 0.12, vz: (uz * c + ux * s) * v,
+        life, max: life, r: 1, g: w, b: w * 0.8, size: 0.06, grav: 0.02,
+      };
+    });
+  }
+
+  /**
+   * Kill shatter (Settings, Effects): the fallen player breaks into little square bits in the colours of their skin,
+   * flying out from the body and dropping (`bits` from PlayerModel.shatterBits).
+   */
+  shatter(bits: { x: number; y: number; z: number; c: [number, number, number] }[], cx: number, cz: number, floor: number): void {
+    let i = 0;
+    this.add(bits.length, () => {
+      const b = bits[i++ % bits.length]!;
+      const dx = b.x - cx, dz = b.z - cz, d = Math.hypot(dx, dz) || 1;
+      const v = 0.05 + Math.random() * 0.09, life = 16 + Math.random() * 14, k = 0.85 + Math.random() * 0.3;
+      return {
+        x: b.x, y: b.y, z: b.z, vx: (dx / d) * v + (Math.random() - 0.5) * 0.05, vy: 0.08 + Math.random() * 0.14, vz: (dz / d) * v + (Math.random() - 0.5) * 0.05,
+        life, max: life, r: Math.min(1, b.c[0] * k), g: Math.min(1, b.c[1] * k), b: Math.min(1, b.c[2] * k), size: 0.12 + Math.random() * 0.06, grav: 0.035,
+        floor: floor + 0.05,
+      };
     });
   }
 
@@ -306,6 +339,13 @@ export class Effects implements Emitter {
       p.y += p.vy * k;
       p.z += p.vz * k;
       p.vy -= p.grav * k;
+      if (p.floor !== undefined && p.y < p.floor) {
+        // Bits with a floor land on it and slide to a stop (Kill shatter).
+        p.y = p.floor;
+        p.vy = 0;
+        p.vx *= 0.5;
+        p.vz *= 0.5;
+      }
       const drag = Math.pow(0.9, k);
       p.vx *= drag;
       p.vz *= drag;

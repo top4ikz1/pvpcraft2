@@ -9,6 +9,7 @@ import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
 import { POSE_SECONDS } from './poses.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { settings } from '../core/settings.ts';
 import type { Effects } from './effects.ts';
 import type { ItemId, UseKind } from '../../../shared/src/config/game.ts';
 
@@ -160,6 +161,11 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
     m.setItems(s.main, s.off);
     m.bodyYaw = s.yaw;
     m.update({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, moving: moved > 0.001, attack, crouch: s.sneaking, age, hurt, dead: !s.alive, dt, groundY: s.y, visible: true, using: s.using, useOff: s.useOff });
+    // Kill shatter, slowed with the replay.
+    if (!s.alive && settings.s.killShatter && !m.shattered && m.deathTicks >= 13.5) {
+      o.fx.shatter(m.shatterBits(56), s.x, s.z, s.y);
+      m.shattered = true;
+    }
   };
 
   const startPose = () => {
@@ -180,6 +186,12 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
         if (k.t <= t0 || k.t > tRec || fired.has(k)) continue;
         fired.add(k);
         if (k.kind === 'hit') {
+          // Hit reactions and Stronger hits, as in the match.
+          const a = o.rec.at(k.t, k.a), v = o.rec.at(k.t, k.v);
+          if (a && v) {
+            models[k.v]!.struck(v.x - a.x, v.z - a.z);
+            if (settings.s.hitPunch) o.fx.punch(k.x, k.y, k.z, v.x - a.x, v.z - a.z, k.strong);
+          }
           o.fx.hitFx(gearOf(o.who[k.a]!.gear).hitfx, k.x, k.y, k.z, k.dmg, k.a === o.me ? o.accent : undefined);
           if (k.strong) o.fx.impact(k.x, k.y, k.z, k.crit);
           if (k.crit) o.fx.crit(k.x, k.y, k.z);

@@ -286,6 +286,19 @@ register({
       return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick() };
     };
 
+    /**
+     * Held items in world light (Settings, Effects): the light where you stand for the items in your hands. The time of
+     * day sets it; a block anywhere above your head (a roof, a tree) shades it, as the sky light does in Minecraft.
+     */
+    const DAY_LIGHT = { day: [1, 0xffffff], sunset: [0.86, 0xffd9c0], night: [0.62, 0xaebde6] } as const;
+    function handLight(s: PlayerState): void {
+      const [level, tint] = DAY_LIGHT[engine.dayTime];
+      const w = host.duel.world, x = Math.floor(s.x), z = Math.floor(s.z), y0 = Math.floor(s.y + eyeHeight(s)) + 1;
+      let roof = false;
+      for (let y = y0; y < y0 + 24 && !roof; y++) roof = w.solid(x, y, z);
+      vm.setLight(level * (roof ? 0.72 : 1), tint);
+    }
+
     /** True when no solid block is between the camera and a point (the opponent's name plate needs this). */
     function canSee(from: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
       const dx = x - from.x, dy = y - from.y, dz = z - from.z;
@@ -309,7 +322,8 @@ register({
     host.onTick = ({ swung }) => {
       const s = host.self();
       const w = weaponOf(s);
-      vm.tick({ charge: Math.min(1, (s.attackTicker + 1) / w.cooldownTicks), swung, yaw: input.yaw, pitch: input.pitch, main: mainItem(s), off: offItem(s), using: s.using, useOff: s.useOff, useTicks: s.useTicks });
+      vm.tick({ charge: Math.min(1, (s.attackTicker + 1) / w.cooldownTicks), swung, yaw: input.yaw, pitch: input.pitch, main: mainItem(s), off: offItem(s), using: s.using, useOff: s.useOff, useTicks: s.useTicks, pos: [s.x, s.y, s.z], onGround: s.onGround });
+      handLight(s);
       // Breaking a placed block swings the arm every 5 ticks, as in Minecraft.
       if (s.mineProg > 0 && age % 5 === 0) vm.swingHand(false);
       if (swung && online) host.duel.stats[host.me]!.swings++;
@@ -468,6 +482,11 @@ register({
           // Particles and the number sit on the player who was hit. When that is me they would be inside the camera,
           // so my own hits taken show on the hearts, the tilt and the red edge instead.
           if (e.v !== meI) {
+            // The player hit flinches away from the blow and flashes white (Hit reactions, Stronger hits), and sparks fly
+            // the way the hit went (Stronger hits).
+            const a = host.pose(e.a), v = host.pose(e.v);
+            if (e.v === oppI) model.struck(v.x - a.x, v.z - a.z);
+            if (settings.s.hitPunch) fx.punch(e.x, e.y, e.z, v.x - a.x, v.z - a.z, !!strong);
             // Hit particles in the hitter's style (cosmetic), an impact ring on strong hits (effect pack, Flashes).
             fx.hitFx(gearOf(host.who[e.a]!.gear).hitfx, e.x, e.y, e.z, e.dmg, e.a === meI ? accentHex() : undefined);
             if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
@@ -479,6 +498,7 @@ register({
             fx.sweep(a.x, a.y + 1.0, a.z, a.yaw);
           }
           if (e.a === meI) {
+            vm.impact();
             hud.hitMarker(e.crit);
             hud.combo(host.duel.stats[meI]!.combo);
             if (e.crit || e.dmg >= 6) fx.hitStop(e.crit ? 70 : 45);
@@ -836,6 +856,11 @@ register({
           else act = { id: oppAct.id, t };
         }
         model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true, using: o.using, useOff: o.useOff, act });
+        // Kill shatter (Settings, Effects): as the fallen body reaches the ground it breaks into bits of its skin.
+        if (!o.alive && settings.s.killShatter && !model.shattered && model.deathTicks >= 13.5) {
+          fx.shatter(model.shatterBits(56), o.x, o.z, ground);
+          model.shattered = true;
+        }
         useFeedback(oppUse, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false);
       }
       fx.frame(dt, cam);
@@ -1244,7 +1269,7 @@ register({
 
     drawOverlay();
     // Development builds let the automated duel test read the match (never in the released game).
-    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud } });
+    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud, vmLight: () => vm.lightNow } });
 
     ctx.cleanup(() => {
       unFrame();

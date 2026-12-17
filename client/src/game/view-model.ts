@@ -5,6 +5,10 @@
  * changes, the bow draw with its shake at full pull, eating (the food bobs up to the mouth), the shield raised,
  * the bare arm when the hand is empty, the arm lagging behind fast turns, and view bobbing. Drawn in its own pass
  * with a fixed 70 degree view so it never clips into walls (as in Minecraft).
+ *
+ * Part 3 of the AAA look (docs/aaa/PLAN.md), each its own switch in Settings, Effects: Held item weight (the hands
+ * sway with your movement and settle), Held items in world light (darker at night and under a roof) and, with
+ * Stronger hits, the weapon knocking back a little when your hit lands.
  */
 import * as THREE from 'three';
 import { APPLE, ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
@@ -46,7 +50,13 @@ interface Hand {
   sinceSwing: number;
 }
 
-export interface HandState { charge: number; swung: boolean; yaw: number; pitch: number; main: ItemId | null; off: ItemId | null; using: UseKind; useOff: boolean; useTicks: number }
+export interface HandState {
+  charge: number; swung: boolean; yaw: number; pitch: number; main: ItemId | null; off: ItemId | null; using: UseKind; useOff: boolean; useTicks: number;
+  /** Where you are and whether you stand on the ground, for Held item weight. */
+  pos?: [number, number, number]; onGround?: boolean;
+}
+
+interface Sway { x: number; y: number; z: number }
 
 export class ViewModel {
   readonly scene = new THREE.Scene();
@@ -66,16 +76,35 @@ export class ViewModel {
   visible = true;
   private m = new THREE.Matrix4();
   private t = new THREE.Matrix4();
+  /** Held item weight: the hands' offset in the view (x right, y up, z back, blocks), its speed, and last tick's. */
+  private sway: Sway = { x: 0, y: 0, z: 0 };
+  private swayV: Sway = { x: 0, y: 0, z: 0 };
+  private oSway: Sway = { x: 0, y: 0, z: 0 };
+  private lastPos: [number, number, number] | null = null;
+  private lastDy = 0;
+  private wasGround = true;
+  private age = 0;
+  /** Stronger hits: when my last hit landed (ms). */
+  private impactAt = -1e9;
+  /** Held items in world light: how bright and what colour the hands are lit, and where that is heading. */
+  private amb: THREE.AmbientLight;
+  private key: THREE.DirectionalLight;
+  private light = 1;
+  private lightWant = 1;
+  private tint = new THREE.Color(1, 1, 1);
+  private tintWant = new THREE.Color(1, 1, 1);
 
   constructor(skin: string) {
     for (const r of [this.mainRoot, this.offRoot]) {
       r.matrixAutoUpdate = false;
       this.scene.add(r);
     }
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.15));
+    this.amb = new THREE.AmbientLight(0xffffff, 1.15);
+    this.scene.add(this.amb);
     const key = new THREE.DirectionalLight(0xfff3e0, 1.1);
     key.position.set(-0.3, 1, 0.6);
     this.scene.add(key);
+    this.key = key;
     this.arm = new THREE.Mesh(armGeometry(), this.skinMat);
     this.arm.matrixAutoUpdate = false;
     this.setSkin(skin);
@@ -91,6 +120,57 @@ export class ViewModel {
     this.skinMat.map = e.tex;
     this.skinMat.needsUpdate = true;
     this.arm.geometry = armGeometry(appearanceOf(skin).look.arms !== 'classic');
+  }
+
+  /** The light on the hands now (for the screen tests). */
+  get lightNow(): { level: number; tint: string } {
+    return { level: Math.round(this.light * 100) / 100, tint: this.tint.getHexString() };
+  }
+
+  /** Stronger hits: my hit landed, so the weapon knocks back a little. */
+  impact(): void {
+    this.impactAt = performance.now();
+  }
+
+  /** Held items in world light: the light where you stand, 0..1, and its colour (game.ts, once a tick). */
+  setLight(level: number, tint: THREE.ColorRepresentation): void {
+    this.lightWant = level;
+    this.tintWant.set(tint);
+  }
+
+  /** Held item weight, once a tick: the hands trail your movement on a spring and dip when you land. */
+  private swayTick(o: HandState): void {
+    this.oSway = { ...this.sway };
+    this.age++;
+    const on = settings.s.itemSway && !settings.s.reducedMotion;
+    const want: Sway = { x: 0, y: 0, z: 0 };
+    if (on && o.pos && this.lastPos) {
+      const dx = o.pos[0] - this.lastPos[0], dy = o.pos[1] - this.lastPos[1], dz = o.pos[2] - this.lastPos[2];
+      if (Math.hypot(dx, dy, dz) < 2) {
+        // Into the view: Minecraft's yaw 0 looks along +z, and your right is then -x.
+        const r = o.yaw * D, right = -dx * Math.cos(r) - dz * Math.sin(r), fwd = -dx * Math.sin(r) + dz * Math.cos(r);
+        const lim = (v: number) => Math.max(-0.05, Math.min(0.05, v));
+        want.x = lim(-right * 0.12);
+        want.y = lim(-dy * 0.07);
+        want.z = lim(fwd * 0.1);
+        if (o.onGround && !this.wasGround && this.lastDy < -0.25) this.swayV.y -= Math.min(0.03, -this.lastDy * 0.05);
+        this.lastDy = dy;
+      }
+    }
+    this.lastPos = o.pos ?? null;
+    this.wasGround = o.onGround ?? true;
+    for (const k of ['x', 'y', 'z'] as const) {
+      this.swayV[k] = (this.swayV[k] + (want[k] - this.sway[k]) * 0.3) * 0.6;
+      this.sway[k] += this.swayV[k];
+      if (!on) this.sway[k] = this.swayV[k] = 0;
+    }
+    // Held items in world light: ease toward the light where you stand (white and full when the switch is off).
+    const lit = settings.s.itemLight;
+    this.light += ((lit ? this.lightWant : 1) - this.light) * 0.25;
+    this.tint.lerp(lit ? this.tintWant : new THREE.Color(1, 1, 1), 0.25);
+    this.amb.intensity = 1.15 * this.light;
+    this.amb.color.copy(this.tint);
+    this.key.intensity = 1.1 * this.light;
   }
 
   /** Swing a hand for an item use (throwing, placing, pouring); attacks come in through tick(). */
@@ -115,6 +195,7 @@ export class ViewModel {
       h.sinceSwing = o.swung && i === 0 ? 0 : h.sinceSwing + 1;
     }
     this.use = { kind: o.using, off: o.useOff, ticks: o.useTicks };
+    this.swayTick(o);
     if (this.first) {
       this.xBob = this.oxBob = o.pitch;
       this.yBob = this.oyBob = o.yaw;
@@ -160,6 +241,13 @@ export class ViewModel {
     const yb = this.oyBob + (this.yBob - this.oyBob) * alpha;
     base.multiply(this.t.makeRotationX((pitch - xb) * 0.1 * D));
     base.multiply(this.t.makeRotationY((yaw - yb) * 0.1 * D));
+    // Held item weight: the movement sway, a slight roll with it, and a slow breath.
+    const sw = (k: keyof Sway) => this.oSway[k] + (this.sway[k] - this.oSway[k]) * alpha;
+    if (settings.s.itemSway && !settings.s.reducedMotion) {
+      const breath = Math.sin((this.age + alpha) * 0.08) * 0.004;
+      base.multiply(this.t.makeTranslation(sw('x'), sw('y') + breath, sw('z')));
+      base.multiply(this.t.makeRotationZ(-sw('x') * 1.2));
+    }
     this.place(0, base, alpha);
     this.place(1, base, alpha);
   }
@@ -170,6 +258,13 @@ export class ViewModel {
     const k = i === 0 ? 1 : -1; // right hand +1, left hand -1
     const m = this.m.copy(base);
     const t = this.t;
+    // Stronger hits: the weapon in the main hand knocks back toward you for a moment when your hit lands.
+    const it = (performance.now() - this.impactAt) / 140;
+    if (i === 0 && it < 1 && settings.s.hitPunch && !settings.s.reducedMotion) {
+      const f = Math.sin(Math.PI * Math.max(0, it));
+      m.multiply(t.makeTranslation(0, 0.012 * f, 0.045 * f));
+      m.multiply(t.makeRotationX(5 * D * f));
+    }
     const equip = 1 - (h.oHeight + (h.height - h.oHeight) * alpha);
     const p = h.sinceSwing < SWING_TICKS ? Math.min(1, (h.sinceSwing + alpha) / SWING_TICKS) : 0;
     const sq = Math.sqrt(p);

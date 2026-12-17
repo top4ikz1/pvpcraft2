@@ -12,8 +12,21 @@ import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldK
 import { applyAct } from './poses.ts';
 import { ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { settings } from '../core/settings.ts';
 
 const PI = Math.PI;
+
+/** The parts a pose blend moves (Smooth swings and poses). Not the head: where a player looks always stays exact. */
+const BLEND_PARTS = ['body', 'rarm', 'larm', 'rleg', 'lleg'] as const;
+type Shown = Record<string, { a: Ang; p: Ang }>;
+
+/**
+ * The front of each body part in the 64x64 skin (x, y, width, height), for the colours of the Kill shatter bits.
+ * Right arm in its slim width; the left arm and leg have their own places in the skin.
+ */
+const PART_FACE: Record<string, [number, number, number, number]> = {
+  head: [8, 8, 8, 8], body: [20, 20, 8, 12], rarm: [44, 20, 3, 12], larm: [36, 52, 3, 12], rleg: [4, 20, 4, 12], lleg: [20, 52, 4, 12],
+};
 
 /** Box geometry with Minecraft skin UVs: texture offset (u, v), size w x h x d, faces as seen from outside. */
 function skinBox(u: number, v: number, w: number, h: number, d: number, lo: [number, number, number], inflate = 0, texW = 64, texH = 64): THREE.BufferGeometry {
@@ -258,6 +271,22 @@ export class PlayerModel {
   limbAmount = 0;
   bodyYaw = 0;
   deathTicks = 0;
+  /**
+   * Part 3 of the AAA look (docs/aaa/PLAN.md), each following its own switch in Settings, Effects. Drawing only.
+   * Smooth walking: the walking speed evened out over about a tenth of a second.
+   */
+  private speedS = 0;
+  /** Smooth swings and poses: what the body, arms and legs showed last frame, and a blend from it after a change. */
+  private shown: Shown | null = null;
+  private poseKey = '';
+  private lastAttack = 0;
+  private blend: { from: Shown; t: number; len: number } | null = null;
+  /** Hit reactions: seconds since the last hit, and the way it pushed (world x and z). Stronger hits: the white flash. */
+  private flinchT = 9;
+  private flinchDir: [number, number] = [0, 0];
+  private flashT = 9;
+  /** Kill shatter: the body broke into bits and stays hidden until the player is back. */
+  shattered = false;
 
   /** The look code shown, whether it is this player's own (own custom skins always show), and its arm type. */
   private code = '';
@@ -409,24 +438,111 @@ export class PlayerModel {
 
   /** Advance the walk animation by `ticks` for a horizontal move of `dist` blocks per tick (LivingEntity.walkAnimation). */
   walk(distPerTick: number, ticks: number): void {
-    const target = Math.min(distPerTick * 4, 1);
+    let d = distPerTick;
+    if (settings.s.animWalk) {
+      // Smooth walking: an uneven connection moves the other player in uneven steps; even the speed out first.
+      this.speedS += (distPerTick - this.speedS) * (1 - Math.exp(-ticks / 2));
+      d = this.speedS;
+    } else this.speedS = distPerTick;
+    const target = Math.min(d * 4, 1);
     const k = 1 - Math.pow(0.6, ticks);
     this.limbAmount += (target - this.limbAmount) * k;
     this.limbSwing += this.limbAmount * ticks;
+  }
+
+  /** A hit landed on this player, pushing along (dx, dz) in the world: the flinch (Hit reactions) and the white flash (Stronger hits). */
+  struck(dx: number, dz: number): void {
+    const l = Math.hypot(dx, dz);
+    this.flinchDir = l > 1e-4 ? [dx / l, dz / l] : [0, 0];
+    this.flinchT = 0;
+    this.flashT = 0;
+  }
+
+  /**
+   * Kill shatter: `n` points spread over the body, in the world, each with the skin's colour of its part. Call after
+   * update() in the same frame.
+   */
+  shatterBits(n: number): { x: number; y: number; z: number; c: [number, number, number] }[] {
+    this.root.updateMatrixWorld(true);
+    let px: Uint8ClampedArray | null = null;
+    const img = this.mat.map?.image as CanvasImageSource | undefined;
+    if (img) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0, 64, 64);
+        px = g.getImageData(0, 0, 64, 64).data;
+      } catch {
+        px = null;
+      }
+    }
+    const colour = (k: string): [number, number, number] => {
+      const [fx, fy, fw, fh] = PART_FACE[k]!;
+      for (let i = 0; px && i < 6; i++) {
+        const x = fx + Math.floor(Math.random() * fw), y = fy + Math.floor(Math.random() * fh), j = (y * 64 + x) * 4;
+        if (px[j + 3]! > 128) return [px[j]! / 255, px[j + 1]! / 255, px[j + 2]! / 255];
+      }
+      return [0.55, 0.55, 0.55];
+    };
+    const keys = Object.keys(PART_FACE);
+    const out: { x: number; y: number; z: number; c: [number, number, number] }[] = [];
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      // The body and head get more bits than the thin arms and legs.
+      const k = i % 4 === 0 ? 'body' : i % 4 === 1 ? 'head' : keys[2 + Math.floor(Math.random() * 4)]!;
+      const mesh = this.parts[k]!.children.find((m): m is THREE.Mesh => (m as THREE.Mesh).isMesh);
+      if (!mesh) continue;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      box.copy(mesh.geometry.boundingBox!);
+      v.set(box.min.x + Math.random() * (box.max.x - box.min.x), box.min.y + Math.random() * (box.max.y - box.min.y), box.min.z + Math.random() * (box.max.z - box.min.z));
+      v.applyMatrix4(mesh.matrixWorld);
+      out.push({ x: v.x, y: v.y, z: v.z, c: colour(k) });
+    }
+    return out;
+  }
+
+  /** Smooth swings and poses: a pose change, or a swing started again mid-swing, blends from what was shown. */
+  private smoothPose(A: Record<string, Ang>, P: Record<string, Ang>, key: string, attack: number, dt: number): void {
+    const restart = attack > 0 && this.lastAttack > 0.2 && attack < this.lastAttack - 0.15;
+    this.lastAttack = attack;
+    const changed = key !== this.poseKey;
+    this.poseKey = key;
+    if ((changed || restart) && this.shown) this.blend = { from: this.shown, t: 0, len: restart ? 0.07 : 0.12 };
+    if (this.blend) {
+      this.blend.t += dt;
+      const t = Math.min(1, this.blend.t / this.blend.len), e = t * t * (3 - 2 * t);
+      for (const k of BLEND_PARTS) {
+        const f = this.blend.from[k]!, a = A[k]!, p = P[k]!;
+        for (let i = 0; i < 3; i++) {
+          a[i] = f.a[i]! + (a[i]! - f.a[i]!) * e;
+          p[i] = f.p[i]! + (p[i]! - f.p[i]!) * e;
+        }
+      }
+      if (t >= 1) this.blend = null;
+    }
+    const next: Shown = {};
+    for (const k of BLEND_PARTS) next[k] = { a: [...A[k]!] as Ang, p: [...P[k]!] as Ang };
+    this.shown = next;
   }
 
   /**
    * Place and pose the model. yaw/pitch in degrees (Minecraft's), hurt 0..1 for the red flash, dead for the fall.
    */
   update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean; act?: { id: string; t: number } | null }): void {
-    this.root.visible = o.visible;
-    this.shadow.visible = o.visible;
-    if (!o.visible) return;
+    const s = settings.s;
+    if (!o.dead) this.shattered = false;
+    const shown = o.visible && !(o.dead && this.shattered);
+    this.root.visible = shown;
+    this.shadow.visible = shown;
+    if (!shown) return;
     // The body follows the head when moving, and turns only past 50 degrees when standing (LivingEntity body rotation).
+    // Smooth walking: still moving through a frame the connection left still, and the body eases round instead of snapping.
+    const moving = o.moving || (s.animWalk && this.speedS > 0.004);
     let diff = ((o.yaw - this.bodyYaw + 540) % 360) - 180;
-    const t = 1 - Math.pow(o.moving ? 0.0005 : 0.02, o.dt);
-    if (o.moving) this.bodyYaw += diff * t;
-    else if (Math.abs(diff) > 50) this.bodyYaw += (diff - Math.sign(diff) * 50);
+    const t = 1 - Math.pow(moving ? 0.0005 : 0.02, o.dt);
+    if (moving) this.bodyYaw += diff * t;
+    else if (Math.abs(diff) > 50) this.bodyYaw += (diff - Math.sign(diff) * 50) * (s.animWalk ? 1 - Math.pow(0.0001, o.dt) : 1);
     diff = ((o.yaw - this.bodyYaw + 540) % 360) - 180;
     this.root.position.set(o.x, o.y - (o.crouch && !o.dead ? 0.125 : 0), o.z); // Minecraft lowers a sneaking player 1/8 block
     this.root.rotation.set(0, (-this.bodyYaw * PI) / 180, 0);
@@ -449,8 +565,24 @@ export class PlayerModel {
     const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left });
     // A victory pose or emote takes over the limbs it uses (drawing only: the game never sees it).
     const lower = o.act ? applyAct(A, P, o.act.id, o.act.t) : 0;
+    if (s.animSwing && !o.dead) this.smoothPose(A, P, `${right}.${left}.${o.crouch ? 1 : 0}.${o.act?.id ?? ''}`, o.attack, o.dt);
+    else {
+      this.blend = this.shown = null;
+      this.poseKey = '';
+    }
     // `lower` is in model pixels; the model group is scaled from pixels to blocks.
     this.model.position.y = -lower * this.model.scale.y;
+    // Hit reactions: the body leans away from the blow and straightens again in about a third of a second.
+    this.flinchT += o.dt;
+    this.flashT += o.dt;
+    const lean = s.animHit && !o.dead && this.flinchT < 0.32 ? Math.sin(PI * Math.sqrt(this.flinchT / 0.32)) * 0.2 : 0;
+    if (lean) {
+      // The push in the model's own frame (it faces +z; the root turns it by the body's yaw).
+      const by = (-this.bodyYaw * PI) / 180, c = Math.cos(by), sn = Math.sin(by);
+      const [dx, dz] = this.flinchDir;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      this.model.rotation.set(lean * lz, 0, -lean * lx);
+    } else this.model.rotation.set(0, 0, 0);
     for (const k of Object.keys(this.parts)) {
       const a = A[k]!, p = P[k]!, g = this.parts[k]!;
       // Minecraft angles and pivots (y down from the neck) -> ours; slim arms sit half a pixel lower.
@@ -464,16 +596,19 @@ export class PlayerModel {
       this.capeAngle += (want - this.capeAngle) * (1 - Math.pow(0.004, o.dt));
       this.cape.rotation.x = this.capeAngle + Math.sin(o.age * 0.08) * 0.02;
     }
-    // Hurt flash: Minecraft tints the whole model red while hurtTime > 0.
-    const r = o.hurt > 0 || o.dead ? 1 : 0;
-    this.mat.color.setRGB(1, r ? 0.55 : 1, r ? 0.55 : 1);
-    this.mat.emissive.setRGB(r ? 0.35 : 0, 0, 0);
+    // Hurt flash: Minecraft tints the whole model red while hurtTime > 0. Hit reactions: the red fades out over its
+    // last half instead of switching off. Stronger hits: a white flash for a tenth of a second as the hit lands.
+    let r = o.hurt > 0 || o.dead ? 1 : 0;
+    if (s.animHit && !o.dead && o.hurt > 0) r = Math.min(1, o.hurt * 1.7);
+    const w = s.hitPunch && !s.noFlash && !o.dead && this.flashT < 0.1 ? (1 - this.flashT / 0.1) * s.flashes * 0.65 : 0;
+    this.mat.color.setRGB(1, 1 - 0.45 * r, 1 - 0.45 * r);
+    this.mat.emissive.setRGB(0.35 * r + w, w, w);
     // Round shadow on the ground below, fading with height (Minecraft's entity shadow, radius 0.5).
     const h = Math.max(0, o.y - o.groundY);
     this.shadow.position.set(o.x, o.groundY + 0.01, o.z);
-    const s = Math.max(0, 1 - h / 6);
-    this.shadow.scale.setScalar(0.9 * Math.max(0.3, s));
-    (this.shadow.material as THREE.MeshBasicMaterial).opacity = s * (o.dead ? 0.4 : 1);
+    const sh = Math.max(0, 1 - h / 6);
+    this.shadow.scale.setScalar(0.9 * Math.max(0.3, sh));
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = sh * (o.dead ? 0.4 : 1);
   }
 
   dispose(): void {
