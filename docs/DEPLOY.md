@@ -59,6 +59,23 @@ the dev API: logs in from a copy of the file, two copies meet online and start a
 the offline offer works). `PVP2_OFFLINE=1 node tools/singlefile.mjs` builds a file that plays on this computer only
 and contacts nothing. Rebuild the file whenever the game changes.
 
+## GitHub (owner 2026-12-16: "host it", "everything should go there")
+
+| What | Where |
+|---|---|
+| The code (branch `master`) | https://github.com/top4ikz1/pvpcraft2 |
+| The game page (branch `gh-pages`, GitHub Pages) | https://top4ikz1.github.io/pvpcraft2/ |
+
+The game page is the HTML file above as `index.html` (plus an empty `.nojekyll`), so it plays at any address. The
+server allows `https://top4ikz1.github.io` in `CLIENT_ORIGINS` (`server/wrangler.jsonc`). The GitHub CLI (`gh`) is
+installed and logged in on this computer.
+
+To update GitHub after an update of the live game:
+
+1. Push the code: `git push origin master`.
+2. Rebuild the file (`node tools/singlefile.mjs`), copy `release/PvPCraft2.html` as `index.html` into a checkout of
+   the `gh-pages` branch, commit and push it. GitHub rebuilds the page within a minute or two.
+
 ## Roll back (undo an update)
 
 Roll back the part that broke. If both broke, roll back the game first, then the server.
