@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-16 (evening): slider, shield designs, menus that move (not live yet)
+## 2026-12-16 (evening): slider, shield designs, menus that move (live 2026-12-17: site version 433da971, server unchanged, game file and GitHub page rebuilt, release stage3-2026-12-17)
 
 - **The slider "still broken"**: every slider was tested in all four menu looks, at three interface sizes, with the
   mouse (from the knob and from the track) and with touch. All moved where they were dragged except **Interface
