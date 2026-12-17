@@ -86,6 +86,8 @@ export interface CharacterView {
   setHeld(main: ItemId | null, off?: ItemId | null): void;
   /** Turn to face this way (degrees). */
   turn(yaw: number): void;
+  /** Raise the off-hand shield, its face to the viewer (Customize shows the shield designs this way). */
+  block(on: boolean): void;
   /**
    * Show a cosmetic effect in the preview: a swing with its trail, hit particles in front, a strong hit (particles,
    * impact ring and a camera shake, as the effect pack and sliders set them) or a kill effect beside.
@@ -123,6 +125,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
   camera.position.set(0, base + 1.25, 6.2);
   camera.lookAt(look);
   let yaw = o.yaw ?? -24;
+  let blocking = false;
   let age = 0, swingT = -1, nextSwing = 3;
   let act: { id: string; t: number; len: number } | null = null;
   let dragging = false, lastX = 0;
@@ -168,7 +171,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     model.update({
       x: 0, y: base, z: 0, yaw: yaw + headYaw, pitch: still ? 4 : 4 + Math.sin(age * 0.013) * 6, moving: false,
       attack: swingT > 0 ? swingT : 0, crouch: false, age, hurt: 0, dead: false, dt, groundY: base, visible: true,
-      act: act ? { id: act.id, t: act.t } : null,
+      act: act ? { id: act.id, t: act.t } : null, using: blocking ? 'shield' : 'none', useOff: blocking,
     });
     model.bodyYaw = yaw;
     if (shake > 0) {
@@ -193,6 +196,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     },
     setHeld: (main, off = null) => model.setItems(main, off),
     turn: (y) => (yaw = y),
+    block: (on) => (blocking = on),
     fx(kind, id) {
       fx ??= new Effects(document.createElement('div'), scene, true);
       const r = (yaw * Math.PI) / 180, fx0 = -Math.sin(r), fz0 = Math.cos(r), rx = -Math.cos(r), rz = -Math.sin(r);

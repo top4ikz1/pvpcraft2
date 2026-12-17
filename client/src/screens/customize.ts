@@ -126,9 +126,7 @@ register({
     queueMicrotask(() => {
       if (ctx.gone) return;
       view = characterView(stage, account.skin, { yaw: -20 });
-      const k = KITS[settings.s.lastKit];
       view?.model.setGear(settings.s.gear);
-      view?.setHeld(k.hotbar[0]?.[0] ?? 'diamond_sword', k.offhand?.[0] ?? null);
       faceFor(group);
     });
     ctx.cleanup(() => view?.dispose());
@@ -171,7 +169,14 @@ register({
     };
 
     /** Capes and backpacks are on the back: turn the character round while those are shown. */
-    const faceFor = (gid: Group) => view?.turn(gid === 'cape' || gid === 'acc' ? 160 : -20);
+    // The character holds the kit's items; while the shield designs are shown it holds a shield in the off-hand, so a
+    // picked design shows (owner 2026-12-16: "the shield is also broken like the design": it showed nowhere).
+    const faceFor = (gid: Group) => {
+      const k = KITS[settings.s.lastKit];
+      view?.setHeld(k.hotbar[0]?.[0] ?? 'diamond_sword', gid === 'shield' ? 'shield' : k.offhand?.[0] ?? null);
+      view?.block(gid === 'shield');
+      view?.turn(gid === 'cape' || gid === 'acc' ? 160 : -20);
+    };
 
     // ---------------------------------------------------------------- tabs
     const drawTabs = () => {

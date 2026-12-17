@@ -1,7 +1,7 @@
 /**
  * Settings sliders (owner 2026-12-15: "u cant scroll on them"): a drag moves them all the way (Sensitivity used to stop
- * after one step, because the tab was redrawn under the drag), and the mouse wheel moves them a step without
- * scrolling the page. Needs the dev API (8790) and client (5190). Run: node tests/screens/slider-checks.mjs
+ * after one step, because the tab was redrawn under the drag; Interface size ran to the end, because its zoom moved
+ * the slider under the pointer), and the mouse wheel moves them a step without scrolling the page. Needs the dev API (8790) and client (5190). Run: node tests/screens/slider-checks.mjs
  */
 import { chromium } from 'playwright-core';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
@@ -13,7 +13,7 @@ await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && !document.getElementById('boot'), null, { timeout: 20000 });
 await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quality: 'low' }); window.__pvp.nav.reset('home'); window.__pvp.nav.go('settings', { tab: 'controls' }); });
 let fail = 0;
-for (const [tab, key] of [['controls', 'sens'], ['audio', 'volMaster'], ['audio', 'volCombat']]) {
+for (const [tab, key] of [['controls', 'sens'], ['audio', 'volMaster'], ['audio', 'volCombat'], ['menus', 'guiScale']]) {
   await page.evaluate((tab) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('settings', { tab }); }, tab);
   await page.waitForTimeout(800);
   const r = await page.evaluate((key) => { const el = document.querySelector(`.srow[data-key="${key}"] input.range`); if (!el) return null; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }, key);
@@ -40,7 +40,8 @@ for (const [tab, key] of [['controls', 'sens'], ['audio', 'volMaster'], ['audio'
   const wheeled = await page.evaluate((key) => window.__pvp.settings.s[key], key);
   const sy2 = await page.evaluate(() => document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((a, e) => a + e.scrollTop, 0));
   console.log(`${tab} ${key} wheel down x3: ${after} -> ${wheeled}, page scrolled ${sy2 - sy}px`);
-  if (!(wheeled < after) || sy2 !== sy) fail++;
+  // Interface size re-zooms the page when it applies, which can move the scroll a fraction of a pixel.
+  if (!(wheeled < after) || Math.abs(sy2 - sy) >= 1) fail++;
 }
 console.log(fail ? 'FAIL' : 'ok');
 if (fail) process.exitCode = 1;

@@ -53,11 +53,15 @@ function row(d: Def): HTMLElement {
   } else if (d.type === 'range') {
     const out = h('span', { class: 'val num' }, d.fmt ? d.fmt(Number(v)) : String(v));
     const r = slider(d.min!, d.max!, d.step!, Number(v), d.label);
+    // Interface size zooms the whole menu, this slider too: applied during a drag, it moved the slider under the
+    // pointer and ran it to the end (owner 2026-12-16: "the slider is still broken"). It applies when the drag ends.
+    const live = d.key !== 'guiScale';
     r.addEventListener('input', () => {
       out.textContent = d.fmt ? d.fmt(Number(r.value)) : r.value;
-      settings.set(d.key, Number(r.value) as never);
+      if (live) settings.set(d.key, Number(r.value) as never);
     });
     r.addEventListener('change', () => {
+      if (!live) settings.set(d.key, Number(r.value) as never);
       if (d.key === 'volMaster' || d.key === 'volCombat') sound.play('hit', 'combat', { vol: 0.8 });
       else if (d.key === 'volUi') sound.ui('click');
       else if (d.key === 'volSteps') sound.play('step2', 'steps', { vol: 0.8 });

@@ -15,6 +15,8 @@ import { charge, type Duel, type PlayerState, type RoundRecap } from '../../../s
 import { mainItem, blocking } from '../../../shared/src/sim/state.ts';
 import type { Who } from './hosts.ts';
 import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '../core/custom.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { spritePixels } from './textures.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
 function cooldownOf(p: PlayerState, id: ItemId | null): number {
@@ -241,11 +243,17 @@ export class Hud {
 
   /** One slot's picture, count and cooldown sweep. */
   private fillSlot(sl: SlotEl, id: ItemId | null, label: string, cd: number, sel: boolean): void {
-    const key = `${id}:${label}:${sel}`;
+    const look = id ? myLook(id) : '';
+    const key = `${id}:${look}:${label}:${sel}`;
     if (sl.key !== key) {
       sl.key = key;
       if (id) {
-        sl.img.src = `/assets/items/${ITEMS[id].sprite}.png`;
+        sl.img.src = lookIcon(ITEMS[id].sprite, look) ?? `/assets/items/${ITEMS[id].sprite}.png`;
+        if (look && !lookIcon(ITEMS[id].sprite, look)) {
+          void makeLookIcon(ITEMS[id].sprite, look).then((url) => {
+            if (sl.key === key) sl.img.src = url;
+          });
+        }
         sl.img.style.visibility = '';
         sl.root.title = ITEMS[id].name;
       } else {
@@ -559,4 +567,38 @@ export class Hud {
 function article(w: string): string {
   if (w === 'Crystal') return 'a crystal blast';
   return /^[AEIOU]/i.test(w) ? `an ${w}` : `a ${w}`;
+}
+
+// ------------------------------------------------------------------ item icons with my weapon look and shield design
+// The hotbar shows the items as I hold them: with my weapon look and shield design (owner 2026-12-16: "the shield is
+// also broken like the design": the off-hand slot showed the standard shield while the hand held another design).
+let gearCode: string | null = null, gearNow = gearOf('');
+function myLook(id: ItemId): string {
+  if (settings.s.gear !== gearCode) {
+    gearCode = settings.s.gear;
+    gearNow = gearOf(gearCode);
+  }
+  return id === 'shield' ? gearNow.shield : ITEMS[id].weapon ? gearNow.weapon : '';
+}
+const lookIcons = new Map<string, string>();
+const lookIconsP = new Map<string, Promise<string>>();
+function lookIcon(sprite: string, look: string): string | undefined {
+  return look ? lookIcons.get(`${sprite}:${look}`) : undefined;
+}
+function makeLookIcon(sprite: string, look: string): Promise<string> {
+  const k = `${sprite}:${look}`;
+  let p = lookIconsP.get(k);
+  if (!p) {
+    p = spritePixels(sprite, look).then(({ data, w, h: ht }) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = ht;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), w, ht), 0, 0);
+      const url = c.toDataURL();
+      lookIcons.set(k, url);
+      return url;
+    });
+    lookIconsP.set(k, p);
+  }
+  return p;
 }
