@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-17 (evening): AAA part 3, characters and weapons
+## 2026-12-17 (late evening): AAA part 3, characters and weapons (live 2026-12-17: site 4cb609f7, server unchanged, game file and GitHub page rebuilt, release stage3-2026-12-17c)
 
 - **Seven new switches** under Settings, Effects, Characters and weapons (your AAA order, part 3: "Smoother walking,
   swinging and hit animations, better held items, stronger hit and kill effects. Each with its own switch"). All on to

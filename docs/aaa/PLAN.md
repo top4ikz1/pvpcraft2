@@ -73,3 +73,4 @@ on to start with; off is Minecraft's own animation. They only change what is dra
 The sparks and the shatter bits follow the Particles slider, the effect pack and the Low preset like every other
 particle. Pictures: docs/aaa/part3/compare-off-on.png (all off next to all on: a hit, 0.9 s after a kill, the items
 at night, strafing) and settings-switches.png. `tests/screens/part3.mjs on|off` checks each switch frame by frame.
+Live since 2026-12-17.
