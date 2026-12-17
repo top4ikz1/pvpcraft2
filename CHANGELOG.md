@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-17: new menus, no seeing through walls, updates and the Ideas board (LIVE_PENDING)
+## 2026-12-17: new menus, no seeing through walls, updates and the Ideas board (live 2026-12-17: server 51b7dd8b, site b2e0bac1, game file and GitHub page rebuilt, release stage3-2026-12-17b)
 
 - **Every menu rebuilt** ("i DONT like the UI AT ALL ... make it look like an actual AAA game UI", "everything
   colored and have icons", "Yes, build it" for the merged A+B mockup). One look, Forged: tabs along the top (Q and E),
