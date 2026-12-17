@@ -5,20 +5,23 @@
  * Units inside the model are skin pixels; the whole model is scaled 0.9375/16 like Minecraft's player renderer.
  */
 import * as THREE from 'three';
-import { pixelTexture } from './textures.ts';
+import { skinEntry } from './skin-art.ts';
+import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
+import { ACC_BOXES, CAPE_ART, HAT_BOXES, capeFace, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
 import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
-import type { ItemId, UseKind } from '../../../shared/src/config/game.ts';
+import { applyAct } from './poses.ts';
+import { ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 
 const PI = Math.PI;
 
 /** Box geometry with Minecraft skin UVs: texture offset (u, v), size w x h x d, faces as seen from outside. */
-function skinBox(u: number, v: number, w: number, h: number, d: number, lo: [number, number, number], inflate = 0): THREE.BufferGeometry {
+function skinBox(u: number, v: number, w: number, h: number, d: number, lo: [number, number, number], inflate = 0, texW = 64, texH = 64): THREE.BufferGeometry {
   const [x0, y0, z0] = [lo[0] - inflate, lo[1] - inflate, lo[2] - inflate];
   const [x1, y1, z1] = [lo[0] + w + inflate, lo[1] + h + inflate, lo[2] + d + inflate];
   const pos: number[] = [], uv: number[] = [], nrm: number[] = [];
-  const S = 64;
   const face = (c: number[][], n: number[], px: number, py: number, pw: number, ph: number) => {
-    const ua = px / S, ub = (px + pw) / S, va = 1 - (py + ph) / S, vb = 1 - py / S;
+    const ua = px / texW, ub = (px + pw) / texW, va = 1 - (py + ph) / texH, vb = 1 - py / texH;
     const uvs = [[ua, va], [ub, va], [ub, vb], [ua, vb]];
     for (const i of [0, 1, 2, 0, 2, 3]) {
       pos.push(...(c[i] as [number, number, number]));
@@ -40,7 +43,9 @@ function skinBox(u: number, v: number, w: number, h: number, d: number, lo: [num
   return g;
 }
 
-// Shared geometry for every player (slim arms: 3 pixels wide, half a pixel lower).
+// Shared geometry for every player. Slim arms are 3 pixels wide and half a pixel lower; classic arms are 4 wide.
+// The second layer (hair, jacket, sleeves, trouser legs) sits a little outside the base and is see-through where
+// the skin leaves it empty, which skins drawn from parts always do below the head.
 let GEO: Record<string, THREE.BufferGeometry> | null = null;
 function geo(): Record<string, THREE.BufferGeometry> {
   if (!GEO) {
@@ -48,18 +53,80 @@ function geo(): Record<string, THREE.BufferGeometry> {
       head: skinBox(0, 0, 8, 8, 8, [-4, 0, -4]),
       hat: skinBox(32, 0, 8, 8, 8, [-4, 0, -4], 0.5),
       body: skinBox(16, 16, 8, 12, 4, [-4, -12, -2]),
-      rarm: skinBox(40, 16, 3, 12, 4, [-2, -10, -2]),
-      larm: skinBox(32, 48, 3, 12, 4, [-1, -10, -2]),
+      jacket: skinBox(16, 32, 8, 12, 4, [-4, -12, -2], 0.25),
+      rarm_s: skinBox(40, 16, 3, 12, 4, [-2, -10, -2]),
+      larm_s: skinBox(32, 48, 3, 12, 4, [-1, -10, -2]),
+      rarm_c: skinBox(40, 16, 4, 12, 4, [-3, -10, -2]),
+      larm_c: skinBox(32, 48, 4, 12, 4, [-1, -10, -2]),
+      rsleeve_s: skinBox(40, 32, 3, 12, 4, [-2, -10, -2], 0.25),
+      lsleeve_s: skinBox(48, 48, 3, 12, 4, [-1, -10, -2], 0.25),
+      rsleeve_c: skinBox(40, 32, 4, 12, 4, [-3, -10, -2], 0.25),
+      lsleeve_c: skinBox(48, 48, 4, 12, 4, [-1, -10, -2], 0.25),
       rleg: skinBox(0, 16, 4, 12, 4, [-2, -12, -2]),
       lleg: skinBox(16, 48, 4, 12, 4, [-2, -12, -2]),
+      rpants: skinBox(0, 32, 4, 12, 4, [-2, -12, -2], 0.25),
+      lpants: skinBox(0, 48, 4, 12, 4, [-2, -12, -2], 0.25),
+      cape: skinBox(0, 0, 10, 16, 1, [-5, -16, -1], 0, 32, 32),
     };
   }
   return GEO;
 }
 
 /** The right arm's box (the first-person bare hand uses it too). */
-export function armGeometry(): THREE.BufferGeometry {
-  return geo()['rarm']!;
+export function armGeometry(slim = true): THREE.BufferGeometry {
+  return geo()[slim ? 'rarm_s' : 'rarm_c']!;
+}
+
+// Materials for hats and accessories, one per color, shared by every model.
+const boxMats = new Map<string, THREE.MeshLambertMaterial>();
+function boxMat(color: string): THREE.MeshLambertMaterial {
+  let m = boxMats.get(color);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color: new THREE.Color(`#${color}`) });
+    boxMats.set(color, m);
+  }
+  return m;
+}
+
+function wearableMesh(b: WBox): THREE.Mesh {
+  const [x0, y0, z0] = b.from, [x1, y1, z1] = b.to;
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  const m = new THREE.Mesh(g, boxMat(b.color));
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  return m;
+}
+
+// Cape textures: 32x32 canvases in Minecraft's cape layout (outside at the back, a darker inside).
+const capeTex = new Map<string, THREE.CanvasTexture>();
+function capeTexture(id: keyof typeof CAPE_ART): THREE.CanvasTexture {
+  let t = capeTex.get(id);
+  if (!t) {
+    const art = CAPE_ART[id];
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const g = c.getContext('2d')!;
+    const paint = (x0: number, y0: number, rows: string[][], k: number) => {
+      rows.forEach((row, y) => row.forEach((col, x) => {
+        const n = parseInt(col, 16);
+        g.fillStyle = `rgb(${((n >> 16) & 255) * k},${((n >> 8) & 255) * k},${(n & 255) * k})`;
+        g.fillRect(x0 + x, y0 + y, 1, 1);
+      }));
+    };
+    const outside = capeFace(art, false), inside = capeFace(art, true);
+    paint(12, 1, outside, 1); // back face: what others see
+    paint(1, 1, inside, 0.78); // front face, against the body
+    paint(0, 1, inside.map((r) => r.slice(0, 1)), 0.7); // sides and edges
+    paint(11, 1, inside.map((r) => r.slice(0, 1)), 0.7);
+    paint(1, 0, [inside[0]!], 0.9);
+    paint(11, 0, [inside[0]!], 0.6);
+    t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    capeTex.set(id, t);
+  }
+  return t;
 }
 
 /** HumanoidModel.ArmPose: what each arm is doing. */
@@ -152,12 +219,12 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
  * Minecraft's third-person hold (PlayerModel.translateToHand with the slim-arm half pixel, ItemInHandLayer's turn
  * and offset, then the item's thirdperson display transform), in the arm's space. Units are skin pixels.
  */
-function heldMatrix(id: ItemId, left: boolean, blocking: boolean): THREE.Matrix4 {
+function heldMatrix(id: ItemId, left: boolean, blocking: boolean, slim = true): THREE.Matrix4 {
   const d = (deg: number) => (deg * PI) / 180;
   const k = left ? -1 : 1;
   const D3 = new THREE.Matrix4().makeScale(1, -1, -1); // Minecraft's y-down model space into ours
   const kind = heldKind(id);
-  const m = new THREE.Matrix4().makeTranslation(0.5 * k, 0, 0);
+  const m = new THREE.Matrix4().makeTranslation(slim ? 0.5 * k : 0, 0, 0); // translateToHand: slim arms shift half a pixel
   m.multiply(D3)
     .multiply(new THREE.Matrix4().makeRotationX(d(-90)))
     .multiply(new THREE.Matrix4().makeRotationY(d(180)))
@@ -192,39 +259,131 @@ export class PlayerModel {
   bodyYaw = 0;
   deathTicks = 0;
 
-  constructor(skin: string, holding: ItemId | null = 'diamond_sword') {
+  /** The look code shown, whether it is this player's own (own custom skins always show), and its arm type. */
+  private code = '';
+  private own = false;
+  private slim = true;
+  private model = new THREE.Group();
+  private armMeshes: THREE.Mesh[] = [];
+  private worn: THREE.Object3D[] = [];
+  private cape: THREE.Group | null = null;
+  private capeAngle = 0.1;
+  /** Weapon look and shield design for the items in hand (cosmetics/gear.ts). */
+  private looks = { weapon: 'standard', shield: 'plain' };
+
+  constructor(skin: string, holding: ItemId | null = 'diamond_sword', own = false) {
     this.mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5 });
-    void pixelTexture(`/assets/skins/${skin}.png`).then((t) => {
-      this.mat.map = t;
-      this.mat.needsUpdate = true;
-    });
     const g = geo();
     const pivots: Record<string, [number, number, number]> = {
       head: [0, 24, 0], body: [0, 24, 0], rarm: [-5, 21.5, 0], larm: [5, 21.5, 0], rleg: [-1.9, 12, 0], lleg: [1.9, 12, 0],
     };
-    const model = new THREE.Group();
+    const model = this.model;
     model.scale.setScalar(0.9375 / 16);
+    const layer: Record<string, string> = { head: 'hat', body: 'jacket', rleg: 'rpants', lleg: 'lpants' };
     for (const k of Object.keys(pivots)) {
       const grp = new THREE.Group();
       grp.rotation.order = 'ZYX';
       grp.position.set(...pivots[k]!);
-      grp.add(new THREE.Mesh(g[k]!, this.mat));
-      if (k === 'head') grp.add(new THREE.Mesh(g['hat']!, this.mat));
+      if (k !== 'rarm' && k !== 'larm') {
+        grp.add(new THREE.Mesh(g[k]!, this.mat));
+        grp.add(new THREE.Mesh(g[layer[k]!]!, this.mat));
+      }
       this.parts[k] = grp;
       model.add(grp);
     }
     this.root.add(model);
+    this.setSkin(skin, own);
     this.setItems(holding, null);
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -PI / 2;
     this.shadow.renderOrder = 1;
   }
 
-  setSkin(skin: string): void {
-    void pixelTexture(`/assets/skins/${skin}.png`).then((t) => {
-      this.mat.map = t;
-      this.mat.needsUpdate = true;
+  /** Show a look code: premade id, parts look or custom skin, with its cape, hat and accessory. */
+  setSkin(code: string, own = this.own): void {
+    if (code === this.code && own === this.own) return;
+    this.code = code;
+    this.own = own;
+    const a = appearanceOf(code);
+    const e = skinEntry(code, own);
+    this.mat.map = e.tex;
+    this.mat.needsUpdate = true;
+    void e.ready.then(() => {
+      if (this.code === code) this.mat.needsUpdate = true;
     });
+    this.setArms(a.look.arms !== 'classic');
+    this.setWearables(a);
+  }
+
+  /** Show a texture directly (the skin editor's live drawing), with slim or classic arms. */
+  useTexture(tex: THREE.Texture, slim: boolean): void {
+    if (this.mat.map !== tex) {
+      this.mat.map = tex;
+      this.mat.needsUpdate = true;
+    }
+    this.code = '';
+    this.setArms(slim);
+  }
+
+  private setArms(slim: boolean): void {
+    if (this.armMeshes.length && slim === this.slim) return;
+    this.slim = slim;
+    for (const m of this.armMeshes) m.parent?.remove(m);
+    const g = geo();
+    const t = slim ? 's' : 'c';
+    this.armMeshes = [
+      new THREE.Mesh(g[`rarm_${t}`]!, this.mat), new THREE.Mesh(g[`rsleeve_${t}`]!, this.mat),
+      new THREE.Mesh(g[`larm_${t}`]!, this.mat), new THREE.Mesh(g[`lsleeve_${t}`]!, this.mat),
+    ];
+    this.parts['rarm']!.add(this.armMeshes[0]!, this.armMeshes[1]!);
+    this.parts['larm']!.add(this.armMeshes[2]!, this.armMeshes[3]!);
+    for (const [i, it] of this.items.entries()) if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, false, slim));
+  }
+
+  /** Hats and accessories have their own box geometry; the cape shares its geometry but has its own material. */
+  private dropWorn(): void {
+    for (const o of this.worn) {
+      o.parent?.remove(o);
+      if (o === this.cape) ((o.children[0] as THREE.Mesh).material as THREE.Material).dispose();
+      else (o as THREE.Mesh).geometry.dispose();
+    }
+    this.worn = [];
+    this.cape = null;
+  }
+
+  private setWearables(a: Appearance): void {
+    this.dropWorn();
+    const boxes: WBox[] = [...(a.hat !== 'none' ? HAT_BOXES[a.hat] : []), ...(a.acc !== 'none' && a.acc !== 'glasses' ? ACC_BOXES[a.acc] : [])];
+    for (const b of boxes) {
+      const m = wearableMesh(b);
+      this.parts[b.part]!.add(m);
+      this.worn.push(m);
+    }
+    if (a.cape !== 'none') {
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshLambertMaterial({ map: capeTexture(a.cape) });
+      const mesh = new THREE.Mesh(geo()['cape']!, mat);
+      grp.add(mesh);
+      // Hung from the shoulders at the back of the body (further back over a backpack).
+      grp.position.set(0, 0, a.acc === 'backpack' ? -4.8 : -2);
+      this.parts['body']!.add(grp);
+      this.cape = grp;
+      this.worn.push(grp);
+    }
+  }
+
+  /** The player's weapon look and shield design (a gear code). Only colours change: shapes and sizes stay. */
+  setGear(code: string): void {
+    const g = gearOf(code);
+    if (g.weapon === this.looks.weapon && g.shield === this.looks.shield) return;
+    this.looks = { weapon: g.weapon, shield: g.shield };
+    const [a, b] = [this.items[0].id, this.items[1].id];
+    this.items[0].id = this.items[1].id = null;
+    this.setItems(a, b);
+  }
+
+  private lookFor(id: ItemId): string {
+    return id === 'shield' ? this.looks.shield : ITEMS[id].weapon ? this.looks.weapon : '';
   }
 
   /** What the player holds in the main (right) and off (left) hand. */
@@ -238,11 +397,11 @@ export class PlayerModel {
         slot.mesh = null;
       }
       if (!id) continue;
-      void heldGeometry(id).then((g) => {
+      void heldGeometry(id, this.lookFor(id)).then((g) => {
         if (slot.id !== id) return;
         slot.mesh = new THREE.Mesh(g, this.itemMat);
         slot.mesh.matrixAutoUpdate = false;
-        slot.mesh.matrix.copy(heldMatrix(id, i === 1, false));
+        slot.mesh.matrix.copy(heldMatrix(id, i === 1, false, this.slim));
         this.parts[i === 0 ? 'rarm' : 'larm']!.add(slot.mesh);
       });
     }
@@ -259,7 +418,7 @@ export class PlayerModel {
   /**
    * Place and pose the model. yaw/pitch in degrees (Minecraft's), hurt 0..1 for the red flash, dead for the fall.
    */
-  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean }): void {
+  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean; act?: { id: string; t: number } | null }): void {
     this.root.visible = o.visible;
     this.shadow.visible = o.visible;
     if (!o.visible) return;
@@ -285,15 +444,25 @@ export class PlayerModel {
     const right = pose(0), left = pose(1);
     for (const [i, ps] of [[0, right], [1, left]] as const) {
       const it = this.items[i]!;
-      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block'));
+      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block', this.slim));
     }
     const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left });
+    // A victory pose or emote takes over the limbs it uses (drawing only: the game never sees it).
+    const lower = o.act ? applyAct(A, P, o.act.id, o.act.t) : 0;
+    // `lower` is in model pixels; the model group is scaled from pixels to blocks.
+    this.model.position.y = -lower * this.model.scale.y;
     for (const k of Object.keys(this.parts)) {
       const a = A[k]!, p = P[k]!, g = this.parts[k]!;
       // Minecraft angles and pivots (y down from the neck) -> ours; slim arms sit half a pixel lower.
       g.rotation.set(a[0], -a[1], -a[2]);
-      const drop = k === 'rarm' || k === 'larm' ? 0.5 : 0;
+      const drop = (k === 'rarm' || k === 'larm') && this.slim ? 0.5 : 0;
       g.position.set(p[0], 24 - p[1] - drop, -p[2]);
+    }
+    // The cape trails behind with movement and lifts when sneaking (Minecraft's cape follows the body's speed).
+    if (this.cape) {
+      const want = 0.12 + this.limbAmount * 0.8 + (o.crouch ? 0.3 : 0);
+      this.capeAngle += (want - this.capeAngle) * (1 - Math.pow(0.004, o.dt));
+      this.cape.rotation.x = this.capeAngle + Math.sin(o.age * 0.08) * 0.02;
     }
     // Hurt flash: Minecraft tints the whole model red while hurtTime > 0.
     const r = o.hurt > 0 || o.dead ? 1 : 0;
@@ -308,6 +477,7 @@ export class PlayerModel {
   }
 
   dispose(): void {
+    this.dropWorn();
     this.mat.dispose();
     this.itemMat.dispose();
     (this.shadow.material as THREE.Material).dispose();

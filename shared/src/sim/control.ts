@@ -84,7 +84,8 @@ function stopUsing(p: PlayerState): void {
  * The player's own controls for one tick (no movement yet). `tick` is the duel tick (for the arm animation).
  * Inputs are already in p.yaw / p.pitch order: the look is taken from the input.
  */
-export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number): Intents {
+/** `aimsAtCrystal` says whether the player's look reaches a standing crystal (a swing at it is not a swing at air). */
+export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean = () => false): Intents {
   const out = noIntents();
   // The attack timer counts every tick; a swing or an item change sets it back to 0 (Player.tick).
   p.attackTicker++;
@@ -174,6 +175,8 @@ export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolea
           p.vz *= COMBAT.attackerSlowOnKnockbackHit;
           p.sprinting = false;
         }
+      } else if (aimsAtCrystal(p)) {
+        p.attackTicker = 0; // hitting a crystal uses up the charge, as hitting a player does (Minecraft)
       } else if (!aimBlock(w, p, solidAt(w))) {
         // A swing at air (C-MC): the charge resets and no swing for 10 ticks.
         p.attackTicker = 0;
@@ -256,9 +259,23 @@ function tryUse(w: World, p: PlayerState, out: Intents): void {
         return;
       case 'crystal': {
         if (p.crystalCd > 0) return;
+        // Any block, any face (owner 2026-12-15): the crystal stands on top of the aimed block when there is room
+        // above it; aimed at a wall, it stands on the floor in front of that wall.
         const hit = aimBlock(w, p, solidAt(w));
-        if (!hit || hit.ny !== 1 || w.get(hit.x, hit.y + 1, hit.z) !== Block.Air || w.get(hit.x, hit.y + 2, hit.z) !== Block.Air) return;
-        out.crystal = hit;
+        if (!hit) return;
+        const room = (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) && w.get(x, y + 1, z) === Block.Air && w.get(x, y + 2, z) === Block.Air;
+        let at: BlockHit | null = room(hit.x, hit.y, hit.z) ? hit : null;
+        if (!at && hit.ny === 0) {
+          const fx = hit.x + hit.nx, fz = hit.z + hit.nz;
+          for (const fy of [hit.y - 1, hit.y - 2]) {
+            if (room(fx, fy, fz)) {
+              at = { ...hit, x: fx, y: fy, z: fz, nx: 0, ny: 1, nz: 0 };
+              break;
+            }
+          }
+        }
+        if (!at || !takeOne(p, 'crystal')) return;
+        out.crystal = at;
         p.crystalCd = CRYSTAL.cooldownTicks;
         p.useDelay = COMBAT.useRepeatTicks;
         p.protectedTicks = 0;

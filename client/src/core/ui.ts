@@ -22,7 +22,7 @@ export interface ScreenDef {
   title: string;
   /** menu: side bar and content; full: the whole window (game, result); auth: a centred card over the world. */
   layout: 'menu' | 'full' | 'auth';
-  nav?: 'play' | 'profile' | 'settings';
+  nav?: 'play' | 'customize' | 'profile' | 'settings';
   /** The bottom of its stack: Back is hidden and Esc does nothing (Home, Login). */
   root?: boolean;
   /** Needs a login. */
@@ -162,7 +162,7 @@ export function setCrashHandler(f: (e: unknown) => void): void {
 
 // ---------------------------------------------------------------- the menu frame: side bar + content
 
-function navItem(id: 'play' | 'profile' | 'settings', label: string, ico: string, go: () => void): HTMLElement {
+function navItem(id: 'play' | 'customize' | 'profile' | 'settings', label: string, ico: string, go: () => void): HTMLElement {
   const a = h('a', { class: 'nav', href: `#${id}`, 'data-nav': id }, icon(ico), h('span', null, label));
   a.addEventListener('click', (ev) => {
     ev.preventDefault();
@@ -199,6 +199,7 @@ function menuFrame(): HTMLElement {
   const side = h('nav', { class: 'side', 'aria-label': 'Main' },
     brand, search,
     navItem('play', 'Play', 'swords', () => nav.go('play')),
+    navItem('customize', 'Customize', 'tunic', () => nav.go('customize')),
     navItem('profile', 'Profile', 'head', () => nav.go('profile')),
     h('div', { class: 'grow' }),
     me,

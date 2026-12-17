@@ -1,4 +1,6 @@
 /** Small DOM helpers. Text always goes in as text nodes, so nothing a player types can run as code (section 29). */
+import { headUrl, headUrlNow } from '../game/skin-art.ts';
+import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 
 type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;
@@ -39,10 +41,16 @@ export function item(name: string, cls = 'px'): HTMLImageElement {
   return h('img', { class: cls, src: `/assets/items/${name}.png`, alt: '', draggable: 'false' });
 }
 
+/** A player's head drawn from their look (3D-looking, like an inventory block); a custom skin swaps in when loaded. */
 export function head(skin: string, size = 40): HTMLElement {
-  const n = Math.max(1, Math.min(8, Number(skin.replace(/\D/g, '')) || 1));
-  return h('span', { class: 'hd', style: `width:${size}px;height:${size}px` },
-    h('img', { src: `/assets/heads/h${n}.png`, alt: '', style: `width:${size}px;height:${size}px`, draggable: 'false' }));
+  return h('span', { class: 'hd', style: `width:${size}px;height:${size}px` }, headImg(skin, size));
+}
+
+export function headImg(skin: string, size = 40, cls = ''): HTMLImageElement {
+  const code = skin || 's1';
+  const img = h('img', { class: cls || null, src: headUrlNow(code), alt: '', style: size > 0 ? `width:${size}px;height:${size}px` : null, draggable: 'false' });
+  if (appearanceOf(code).upload) void headUrl(code).then((u) => (img.src = u));
+  return img;
 }
 
 export function botTag(): HTMLElement {
@@ -120,6 +128,32 @@ export async function runBusy(b: HTMLButtonElement, fn: () => void | Promise<unk
     b.disabled = wasDisabled;
     delete b.dataset['busy'];
   }
+}
+
+/** A slider. The track fills up to the handle: --v (0 to 1) is set here and on every move, and each menu look
+ * draws the track, the fill and the handle from it (app.css, looks.css). */
+export function slider(min: number, max: number, step: number, value: number, label: string): HTMLInputElement {
+  const r = h('input', { type: 'range', class: 'range', min, max, step, value: String(value), 'aria-label': label });
+  const fill = () => r.style.setProperty('--v', String(Math.max(0, Math.min(1, (Number(r.value) - min) / (max - min || 1)))));
+  fill();
+  r.addEventListener('input', fill);
+  // The mouse wheel or a two-finger scroll over a slider moves it a step, as in game menus (owner 2026-12-15:
+  // "u cant scroll on them"). The page does not scroll while the pointer is on a slider.
+  let done: ReturnType<typeof setTimeout> | null = null;
+  r.addEventListener('wheel', (e) => {
+    if (r.disabled) return;
+    e.preventDefault();
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
+    if (!d) return;
+    const steps = Math.max(1, Math.round((max - min) / step / 40));
+    const v = Math.max(min, Math.min(max, Number(r.value) + Math.sign(d) * step * steps));
+    if (v === Number(r.value)) return;
+    r.value = String(v);
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+    if (done) clearTimeout(done);
+    done = setTimeout(() => r.dispatchEvent(new Event('change', { bubbles: true })), 250);
+  }, { passive: false });
+  return r;
 }
 
 export function toggle(on: boolean, onChange: (v: boolean) => void, label: string): HTMLButtonElement {

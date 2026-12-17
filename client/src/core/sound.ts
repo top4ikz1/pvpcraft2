@@ -12,7 +12,10 @@ const FILES = [
   'round-win', 'round-lose', 'victory', 'defeat',
   // stage 3: items, shields, blocks and blasts
   'shield-up', 'block', 'shield-break', 'bow-draw', 'bow-shoot', 'arrow-land', 'place', 'break', 'stagger', 'throw', 'eat',
-  'heal', 'potion', 'bucket', 'crystal-place', 'crystal-tick', 'wind-burst', 'explosion', 'smash',
+  'heal', 'potion', 'bucket', 'crystal-place', 'wind-burst', 'explosion', 'smash',
+  // stage 4: hit sound sets (section 22), a normal and a strong hit each
+  'hit-punch', 'hit-punch-strong', 'hit-plate', 'hit-plate-strong', 'hit-wood', 'hit-wood-strong', 'hit-glass', 'hit-glass-strong',
+  'hit-soft', 'hit-soft-strong',
 ] as const;
 export type SoundName = (typeof FILES)[number];
 
@@ -93,6 +96,13 @@ class Sound {
     src.connect(g);
     node.connect(this.gains[cat]);
     src.start();
+  }
+
+  /** A landed hit in the player's chosen hit sound set (Customize). 'classic' is the stage 2 chop. */
+  hit(set: string = settings.s.hitSound, strong = false, o: { vol?: number; rate?: number; pan?: number } = {}): void {
+    const base = set === 'classic' || !(FILES as readonly string[]).includes(`hit-${set}`) ? 'hit' : `hit-${set}`;
+    const name = (strong ? `${base}-strong` : base) as SoundName;
+    this.play(this.buffers.has(name) ? name : strong ? 'hit-strong' : 'hit', 'combat', { vol: 0.9, ...o });
   }
 
   ui(name: 'hover' | 'click' | 'back' | 'toggle' | 'open' | 'close' | 'error'): void {

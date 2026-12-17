@@ -7,8 +7,21 @@
  * with a fixed 70 degree view so it never clips into walls (as in Minecraft).
  */
 import * as THREE from 'three';
-import { APPLE, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
-import { pixelTexture } from './textures.ts';
+import { APPLE, ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { settings } from '../core/settings.ts';
+
+let gearCode = '', gearNow = gearOf('');
+/** My gear, parsed once per change (the hands ask every frame). */
+function myGear(): ReturnType<typeof gearOf> {
+  if (settings.s.gear !== gearCode) {
+    gearCode = settings.s.gear;
+    gearNow = gearOf(gearCode);
+  }
+  return gearNow;
+}
+import { skinEntry } from './skin-art.ts';
+import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 import { armGeometry } from './player-model.ts';
 import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
 
@@ -26,7 +39,8 @@ interface Hand {
   shown: ItemId | null;
   want: ItemId | null;
   mesh: THREE.Mesh | null;
-  loading: ItemId | null;
+  /** The item and look whose mesh is (being) loaded, as "id:look". */
+  loading: string | null;
   height: number;
   oHeight: number;
   sinceSwing: number;
@@ -72,10 +86,11 @@ export class ViewModel {
   }
 
   setSkin(skin: string): void {
-    void pixelTexture(`/assets/skins/${skin || 's1'}.png`).then((t) => {
-      this.skinMat.map = t;
-      this.skinMat.needsUpdate = true;
-    });
+    // Your own look (an edited or uploaded skin always shows to you); classic or slim arm.
+    const e = skinEntry(skin || 's1', true);
+    this.skinMat.map = e.tex;
+    this.skinMat.needsUpdate = true;
+    this.arm.geometry = armGeometry(appearanceOf(skin).look.arms !== 'classic');
   }
 
   /** Swing a hand for an item use (throwing, placing, pouring); attacks come in through tick(). */
@@ -115,16 +130,20 @@ export class ViewModel {
   /** Make sure the mesh for the shown item is in its hand (geometry loads once per item). */
   private load(h: Hand, root: THREE.Group): void {
     const id = h.shown;
-    if (h.loading === id && (h.mesh || !id)) return;
-    h.loading = id;
+    // My own weapon look and shield design (Customize).
+    const g = myGear();
+    const look = !id ? '' : id === 'shield' ? g.shield : ITEMS[id].weapon ? g.weapon : '';
+    const want = id ? `${id}:${look}` : null;
+    if (h.loading === want && (h.mesh || !id)) return;
+    h.loading = want;
     if (h.mesh) {
       root.remove(h.mesh);
       h.mesh = null;
     }
     if (!id) return;
-    void heldGeometry(id).then((g) => {
-      if (h.loading !== id) return;
-      h.mesh = new THREE.Mesh(g, this.mat);
+    void heldGeometry(id, look).then((geo) => {
+      if (h.loading !== want) return;
+      h.mesh = new THREE.Mesh(geo, this.mat);
       h.mesh.matrixAutoUpdate = false;
       root.add(h.mesh);
     });

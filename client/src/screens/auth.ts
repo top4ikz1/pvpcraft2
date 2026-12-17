@@ -4,7 +4,7 @@
  */
 import { h, btn, icon, clear, copyText, download, disable, spinner } from '../core/dom.ts';
 import { register as reg, nav, errorBox, popup } from '../core/ui.ts';
-import { api, ApiError, limitText } from '../core/api.ts';
+import { api, ApiError, OFFLINE_ONLY, limitText } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
@@ -14,7 +14,7 @@ import { wordmark } from '../core/logo.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { LESSONS } from '../game/coach.ts';
 import { BOT_LEVELS, KITS, KIT_ORDER, isKit } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS } from '../../../shared/src/world/maps.ts';
 
 /** Text field with a label, a rule line under it and an optional show-password toggle. */
 export function field(label: string, o: { type?: string; auto?: string; rule?: string; value?: string; max?: number; id: string }): { wrap: HTMLElement; input: HTMLInputElement; rule: HTMLElement } {
@@ -73,12 +73,15 @@ function offlineOffer(): HTMLElement {
     return s;
   };
   const kit = sel('Kit', KIT_ORDER.map((k) => [k, KITS[k].name]), settings.s.lastKit);
-  const map = sel('Map', [['random', 'Random map'], ...DUEL_MAPS.map((m): [string, string] => [m, mapInfo(m).name])], 'random');
+  const map = sel('Map', [['random', 'Random map'], ...ARENAS.map((m): [string, string] => [m, mapInfo(m).name])], 'random');
   const level = sel('Bot level', BOT_LEVELS.map((l, i): [string, string] => [String(i), `${l.name} bot`]), String(settings.s.botLevel));
   const lesson = sel('Lesson', LESSONS.map((l): [string, string] => [l.id, `${KITS[l.kit].short}: ${l.title}`]), LESSONS[0]!.id);
   return h('div', { class: 'offline card solid' },
-    h('div', { class: 'row', style: 'gap:10px' }, icon('target'), h('div', null, h('b', { class: 'h' }, 'Server unreachable?'),
-      h('div', { class: 'small muted' }, 'You can still play on this computer: a bot duel in any kit, the tutorial or a lesson.'))),
+    h('div', { class: 'row', style: 'gap:10px' }, icon('target'), OFFLINE_ONLY
+      ? h('div', null, h('b', { class: 'h' }, 'Play on this computer'),
+        h('div', { class: 'small muted' }, 'A bot duel in any kit on any arena, the tutorial or a lesson. Accounts and online duels are on the website.'))
+      : h('div', null, h('b', { class: 'h' }, 'Server unreachable?'),
+        h('div', { class: 'small muted' }, 'You can still play on this computer: a bot duel in any kit, the tutorial or a lesson.'))),
     h('div', { class: 'orow' }, kit, map, level,
       btn('Bot duel', { cls: 'sm primary', onClick: () => {
         if (isKit(kit.value)) settings.set('lastKit', kit.value);
@@ -98,6 +101,11 @@ const draft = { username: '', password: '', password2: '', agreed: false };
 reg({
   id: 'login', title: 'Log in', layout: 'auth', root: true,
   render(ctx) {
+    // The game file: no log in, only what plays on this computer.
+    if (OFFLINE_ONLY) {
+      authFrame(ctx, offlineOffer());
+      return;
+    }
     const u = field('Username', { id: 'li-user', auto: 'username', value: draft.username, max: 16 });
     const p = field('Password', { id: 'li-pass', type: 'password', auto: 'current-password' });
     const err = h('div', { class: 'formerr', role: 'alert' });
@@ -388,8 +396,8 @@ reg({
         'Log out other devices or delete your account at any time in Settings, Account. Deleting removes your name, password, settings and questions.'),
       sec('Credits',
         'Art: every texture, character, item, icon and the logo is drawn for this game in code. Nothing is taken from Minecraft.',
-        'Sounds: Kenney (kenney.nl), RPG Audio, Interface Sounds and Sci-fi Sounds packs, public domain (CC0).',
-        'Fonts: Chakra Petch by Cadson Demak and Inter by Rasmus Andersson, SIL Open Font License 1.1.',
+        'Sounds: Kenney (kenney.nl), RPG Audio, Interface Sounds, Sci-fi Sounds and Impact Sounds packs, public domain (CC0).',
+        'Fonts: Chakra Petch by Cadson Demak and Inter by Rasmus Andersson, SIL Open Font License 1.1; Kenney Mini Square by Kenney, public domain (CC0).',
         '3D: three.js, MIT License.'),
       btn('Back', { cls: 'wide', onClick: () => nav.back() })));
   },

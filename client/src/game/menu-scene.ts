@@ -1,6 +1,7 @@
 /**
  * The animated 3D scenes behind and inside the menus (section 22: "an animated 3D scene with my character"):
- * Cloudstep seen from the menu camera with a slow drift, and the player's own character on a stone block,
+ * the chosen arena (section 22: menu background, Cloudstep by default) at the chosen time of day, seen from the
+ * menu camera with a slow drift, and the player's own character on a stone block,
  * breathing, looking around and now and then swinging the sword. Drag the character to turn it.
  */
 import * as THREE from 'three';
@@ -10,19 +11,54 @@ import { buildWorld } from './world-mesh.ts';
 import { loadAtlas } from './textures.ts';
 import { World, Block } from '../../../shared/src/world/world.ts';
 import { settings } from '../core/settings.ts';
+import { EMOTE_SECONDS, POSE_SECONDS } from './poses.ts';
+import type { ItemId } from '../../../shared/src/config/game.ts';
+import { Effects } from './effects.ts';
+import { fxProfile } from './fx-pack.ts';
+import { accentHex } from '../core/theme.ts';
+import { loading } from '../core/loading.ts';
 
 let drift: (() => void) | null = null;
+let watching = false;
+/** Bumped by stopMenuWorld: a menu world still loading when a match starts must not take the camera afterwards. */
+let menuGen = 0;
 
 /** Show the menu world behind the interface. Safe to call again; only one drift runs. */
 export async function showMenuWorld(): Promise<void> {
-  if (!engine.init()) return;
+  if (!engine.init()) {
+    loading.bootDone();
+    return;
+  }
+  const gen = menuGen;
   engine.showWorld = true;
-  const map = await engine.setMap('cloudstep');
+  engine.setTime(settings.s.menuTime);
+  // The start-up screen's bar follows the menu world being built, and the screen fades once it is there.
+  const booting = loading.booting;
+  if (booting) engine.covered = true;
+  await engine.setMap(settings.s.menuMap, undefined, (f) => loading.bootProgress(0.3 + f * 0.45));
+  if (booting && gen === menuGen) {
+    await engine.warm((f) => loading.bootProgress(0.75 + f * 0.25));
+    if (gen === menuGen) engine.covered = false;
+  }
+  loading.bootDone();
+  // A match started while the menu map loaded (a refresh rejoining a duel, or Play pressed at once): the match keeps
+  // the camera and its own world. Before 2026-12-15 the menu drift started here anyway and held the camera in the sky.
+  if (gen !== menuGen) return;
+  if (!watching) {
+    // A new menu background shows at once while the menus are up.
+    watching = true;
+    settings.on((s, ch) => {
+      if (!drift || !(ch.includes('menuMap') || ch.includes('menuTime'))) return;
+      engine.setTime(s.menuTime);
+      void engine.setMap(s.menuMap);
+    });
+  }
   if (drift) return;
-  const v = map.view;
   let t = 0;
   drift = engine.on((dt) => {
     t += dt;
+    const v = engine.map?.view;
+    if (!v) return;
     const still = settings.s.reducedMotion;
     const a = still ? 0 : Math.sin(t * 0.05) * 6;
     const yaw = ((v.yaw + a) * Math.PI) / 180;
@@ -34,13 +70,28 @@ export async function showMenuWorld(): Promise<void> {
 
 /** The match takes the camera over. */
 export function stopMenuWorld(): void {
+  menuGen++;
   drift?.();
   drift = null;
+  // Matches are played in daylight, except on the neon cities, which are always night (the engine reads map.night).
+  engine.setTime('day');
 }
 
 export interface CharacterView {
   setSkin(skin: string): void;
   swing(): void;
+  /** Play a victory pose or emote once (Customize preview, victory scene). */
+  act(id: string, kind: 'pose' | 'emote'): void;
+  /** What the character holds (main hand, off hand). */
+  setHeld(main: ItemId | null, off?: ItemId | null): void;
+  /** Turn to face this way (degrees). */
+  turn(yaw: number): void;
+  /**
+   * Show a cosmetic effect in the preview: a swing with its trail, hit particles in front, a strong hit (particles,
+   * impact ring and a camera shake, as the effect pack and sliders set them) or a kill effect beside.
+   */
+  fx(kind: 'trail' | 'hitfx' | 'strong' | 'kill', id: string): void;
+  readonly model: PlayerModel;
   dispose(): void;
 }
 
@@ -73,7 +124,11 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
   camera.lookAt(look);
   let yaw = o.yaw ?? -24;
   let age = 0, swingT = -1, nextSwing = 3;
+  let act: { id: string; t: number; len: number } | null = null;
   let dragging = false, lastX = 0;
+  let fx: Effects | null = null;
+  // Camera shake of a strong hit (Settings preview): 0 to 1, fading out.
+  let shake = 0;
   const down = (e: PointerEvent) => {
     dragging = true;
     lastX = e.clientX;
@@ -100,6 +155,11 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
         nextSwing = 5 + Math.random() * 4;
       }
     }
+    if (act) {
+      act.t += dt;
+      if (act.t > act.len) act = null;
+      nextSwing = Math.max(nextSwing, 2);
+    }
     if (swingT >= 0) {
       swingT += dt * 20 / 6; // Minecraft's swing lasts 6 ticks
       if (swingT >= 1) swingT = -1;
@@ -108,16 +168,57 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     model.update({
       x: 0, y: base, z: 0, yaw: yaw + headYaw, pitch: still ? 4 : 4 + Math.sin(age * 0.013) * 6, moving: false,
       attack: swingT > 0 ? swingT : 0, crouch: false, age, hurt: 0, dead: false, dt, groundY: base, visible: true,
+      act: act ? { id: act.id, t: act.t } : null,
     });
     model.bodyYaw = yaw;
+    if (shake > 0) {
+      shake = Math.max(0, shake - dt * 3.5);
+      const a = shake * 0.07;
+      camera.position.set((Math.random() - 0.5) * a, base + 1.25 + (Math.random() - 0.5) * a, 6.2);
+      camera.lookAt(look);
+    } else if (camera.position.x !== 0) {
+      camera.position.set(0, base + 1.25, 6.2);
+      camera.lookAt(look);
+    }
+    if (fx) fx.frame(dt, camera, el.getBoundingClientRect().height * (engine.renderer?.getPixelRatio() ?? 1));
   });
   // Drawn above the page so it shows inside cards (setup, profile), not hidden behind their panels.
   const removeView = engine.addView({ scene, camera, el, over: true });
   return {
     setSkin: (s) => model.setSkin(s),
     swing: () => (swingT = 0),
+    act: (id, kind) => {
+      act = { id, t: 0, len: kind === 'pose' ? POSE_SECONDS : EMOTE_SECONDS };
+      swingT = -1;
+    },
+    setHeld: (main, off = null) => model.setItems(main, off),
+    turn: (y) => (yaw = y),
+    fx(kind, id) {
+      fx ??= new Effects(document.createElement('div'), scene, true);
+      const r = (yaw * Math.PI) / 180, fx0 = -Math.sin(r), fz0 = Math.cos(r), rx = -Math.cos(r), rz = -Math.sin(r);
+      if (kind === 'trail') {
+        swingT = 0;
+        const pts: [number, number, number][] = [];
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8, a = 0.95 - 1.7 * t, hgt = 0.32 - 0.8 * t, d = 0.95;
+          pts.push([(fx0 * Math.cos(a) + rx * Math.sin(a)) * d, base + 1.5 + hgt, (fz0 * Math.cos(a) + rz * Math.sin(a)) * d]);
+        }
+        fx.trailArc(id, pts);
+      } else if (kind === 'hitfx' || kind === 'strong') {
+        swingT = 0;
+        // In front of the chest, between the character and the camera.
+        const strong = kind === 'strong';
+        fx.hitFx(id, fx0 * 0.5, base + 1.25, 0.9, strong ? 12 : 7, accentHex());
+        if (strong) {
+          fx.impact(fx0 * 0.5, base + 1.25, 0.9, true);
+          shake = Math.min(1, fxProfile().shake);
+        }
+      } else fx.killFx(id, rx * -0.8, base, rz * -0.8);
+    },
+    model,
     dispose() {
       off();
+      fx?.dispose();
       removeView();
       model.dispose();
       el.removeEventListener('pointerdown', down);

@@ -4,7 +4,7 @@
  * 30 seconds. Stage 2 has the steps whose features exist: look, controls, graphics, sound and the optional
  * security questions. The full look and effect steps come with customization in stage 4.
  */
-import { h, btn, clear, head } from '../core/dom.ts';
+import { h, btn, clear, head, slider } from '../core/dom.ts';
 import { register, nav, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -98,7 +98,7 @@ register({
           });
           return b;
         };
-        const sens = h('input', { type: 'range', class: 'range', min: 0.1, max: 3, step: 0.05, value: String(settings.s.sens), 'aria-label': 'Sensitivity' });
+        const sens = slider(0.1, 3, 0.05, settings.s.sens, 'Sensitivity');
         const sv = h('span', { class: 'val num' }, `${Math.round(settings.s.sens * 100)}%`);
         sens.addEventListener('input', () => {
           settings.set('sens', Number(sens.value));
@@ -122,13 +122,14 @@ register({
           });
           return b;
         };
-        body.append(h('div', { class: 'choices three', role: 'radiogroup', 'aria-label': 'Graphics' },
+        body.append(h('div', { class: 'choices four', role: 'radiogroup', 'aria-label': 'Graphics' },
           qc('low', 'Low', 'Made for school Chromebooks. Smooth first.'),
-          qc('medium', 'Medium', 'Farther view, more particles.'),
-          qc('high', 'High', 'Sharpest picture on strong computers.')),
+          qc('medium', 'Medium', 'Farther view, fancy water, 3D clouds, glow.'),
+          qc('high', 'High', 'Adds soft sun shadows and smooth edges.'),
+          qc('ultra', 'Ultra', 'Sharp shadows, sharpest picture, farthest view.')),
           h('p', { class: 'tiny muted', style: 'margin:0' }, '"Keep the frame rate steady" is on: the game lowers sharpness for a moment if it starts to stutter.'));
       } else if (step === 3) {
-        const vol = h('input', { type: 'range', class: 'range', min: 0, max: 1, step: 0.05, value: String(settings.s.volMaster), 'aria-label': 'Volume' });
+        const vol = slider(0, 1, 0.05, settings.s.volMaster, 'Volume');
         const vv = h('span', { class: 'val num' }, `${Math.round(settings.s.volMaster * 100)}%`);
         vol.addEventListener('input', () => {
           settings.set('volMaster', Number(vol.value));

@@ -18,7 +18,7 @@ import { mapInfo, mapsInOrder, isFav, toggleFav } from '../game/map-info.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS } from '../../../shared/src/world/maps.ts';
 import { STYLE_NAMES, botById, botsAtLevel } from '../../../shared/src/bot/roster.ts';
 import { sound } from '../core/sound.ts';
 
@@ -282,9 +282,10 @@ register({
     const botMaps = h('div', { class: 'mapchips', role: 'radiogroup', 'aria-label': 'Bot duel map' });
     const drawBotMaps = () => {
       clear(botMaps);
-      const cur = settings.s.botMap === 'random' || DUEL_MAPS.includes(settings.s.botMap) ? settings.s.botMap : 'random';
-      const favs = settings.s.favMaps.filter((m) => DUEL_MAPS.includes(m));
-      const opts: [string, string][] = [['random', favs.length ? 'Random favorite' : 'Random'], ...mapsInOrder().map((id): [string, string] => [id, mapInfo(id).name])];
+      // Every arena: the open ones, then the ones with buildings (out of Quick Duel, still here).
+      const cur = settings.s.botMap === 'random' || ARENAS.includes(settings.s.botMap) ? settings.s.botMap : 'random';
+      const favs = settings.s.favMaps.filter((m) => ARENAS.includes(m));
+      const opts: [string, string][] = [['random', favs.length ? 'Random favorite' : 'Random'], ...mapsInOrder(ARENAS).map((id): [string, string] => [id, mapInfo(id).name])];
       for (const [id, label] of opts) {
         const b = h('button', { class: `chipbtn${cur === id ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(cur === id) }, id !== 'random' && isFav(id) ? '★ ' : '', label);
         b.addEventListener('click', () => {

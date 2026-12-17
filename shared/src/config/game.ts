@@ -5,7 +5,10 @@
  * confirmed them (docs/stage3/PLAN.md); both deliberately differ from Minecraft for balance.
  */
 
-export const PROTOCOL_VERSION = 4;
+/** 7 since 2026-12-15: snapshots mark stood-in steps (net/feed.ts) and Ping/Pong carry both players' pings.
+ * 6: Cinder Knoll, Glacier Flats and Frostforge rebuilt as one climate each (an older page has the old blocks, so it
+ * is told to reload). 5: the six open arenas and the hit-to-pop crystal. */
+export const PROTOCOL_VERSION = 7;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -71,7 +74,7 @@ export const COMBAT = {
   /** Server tolerance for reach checks with lag compensation (blocks). */
   reachTolerance: 0.25,
   /** Furthest back the server rewinds targets for a hit (section 41: limited lag compensation). */
-  maxRewindMs: 200,
+  maxRewindMs: 300, // 2026-12-15: 200 was too short for 80-100 ms ping plus a jittery link (hits seen on screen missed)
   fallSafeDistance: 3,
   voidDamage: 4,
   voidDamageEveryTicks: 10,
@@ -187,10 +190,26 @@ export const NATURAL_REGEN_TICKS = 80;
 
 /** Crystal Lite (owner's answers 2026-12-05; blast from W-Expl, W-Crystal). */
 export const CRYSTAL = {
-  warnTicks: 30, // 1.5 s
-  cooldownTicks: 200, // 10 s
-  power: 6,
-  hurtsPlacer: true,
+  /**
+   * No reload (owner 2026-12-15: "place your crystal everywhere, like an actual crystal, no reload, but balanced"):
+   * a crystal can be set again after the normal right-click repeat (0.2 s). Balanced instead by the count, two
+   * standing at once and a smaller blast (below).
+   */
+  cooldownTicks: 0,
+  /** Crystals in the off-hand at the start of every round (each one set uses one up). */
+  perRound: 8,
+  /** Standing crystals each player can have; one more takes the place of their oldest (it goes without a blast). */
+  maxStanding: 2,
+  /** One blast hurts at most this much (after armor): three are needed for a kill from full health, not two. */
+  maxDamage: 9,
+  /**
+   * Radius 5 (owner 2026-12-09, "pop costs you a little"): after iron armor the full 14 (the cap of every hit) at 1 to
+   * 2 blocks, 8.6 at 3, 4.2 at 4, nothing from 5. Everyone close is hurt, whoever popped it too.
+   */
+  power: 2.5,
+  /** The box a swing or an arrow must reach: Minecraft's end crystal, 2 x 2 x 2 standing on its block. */
+  boxHalf: 1,
+  boxHeight: 2,
 } as const;
 
 /** Blocks and water (W-Break, W-Planks, W-Water). */
@@ -235,7 +254,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   water_bucket: { name: 'Water Bucket', sprite: 'water-bucket', weapon: null, use: 'bucket', stack: 1 },
   bucket: { name: 'Bucket', sprite: 'bucket', weapon: null, use: 'bucket', stack: 1 },
   wind_charge: { name: 'Wind Charge', sprite: 'wind-charge', weapon: null, use: 'throw', stack: 64 },
-  crystal: { name: 'Crystal', sprite: 'crystal', weapon: null, use: 'crystal', stack: 1 },
+  crystal: { name: 'Crystal', sprite: 'crystal', weapon: null, use: 'crystal', stack: 64 },
 };
 
 /** Item ids by number, for the network (index 0 = empty). Never reorder: append only. */
@@ -328,9 +347,9 @@ export const KITS: Record<KitId, Kit> = {
   },
   crystal: {
     id: 'crystal', name: 'Crystal Lite', short: 'Crystal', icon: 'crystal',
-    hotbar: [['diamond_sword', 1], null, null, null, null, null], offhand: ['crystal', 1], arrows: 0,
+    hotbar: [['diamond_sword', 1], null, null, null, null, null], offhand: ['crystal', 8], arrows: 0,
     armor: 'iron', healing: 'none', naturalRegen: false, casual: true,
-    rule: 'Right mouse places a crystal where you aim; it goes off after 1.5 s and hurts everyone close, you too. 10 s between crystals. No healing.',
+    rule: 'Right mouse sets a crystal on any block you aim at. Hit it to make it explode: it hurts everyone close, you too, and either player can pop it. 8 crystals a round, two standing at once, no reload. No healing.',
   },
   nethop: {
     id: 'nethop', name: 'NethOP Lite', short: 'NethOP', icon: 'netherite',
@@ -361,11 +380,12 @@ export const DUEL = {
 export const NET = {
   inputBatchTicks: 2, // 10 messages a second while playing
   idleBatchTicks: 4, // 5 a second while standing still
-  interpDelayMs: 100,
+  interpMinMs: 70,
+  interpMaxMs: 200,
   reconnectGraceMs: 30_000,
   matchIdleShutdownMs: 60_000,
   pingEveryMs: 2000,
-  maxInputsQueued: 8,
+  maxInputsQueued: 40, // 2 s: a burst after a freeze is caught up, not dropped (net/inputs.ts)
   snapshotEveryTicks: 1,
 } as const;
 

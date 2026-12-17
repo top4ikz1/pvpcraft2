@@ -5,8 +5,8 @@
 import { ITEM_LIST, KITS, KIT_ORDER, type ItemId, type KitId, type UseKind } from '../config/game.ts';
 import type { Crystal, DuelInput, Phase, PlayerState, Projectile, Stack } from '../sim/duel.ts';
 
-export const C2S = { Hello: 1, Inputs: 2, Ping: 3, Leave: 4, Rematch: 5 } as const;
-export const S2C = { Welcome: 101, Snap: 102, Events: 103, Pong: 104, Info: 105, Error: 106 } as const;
+export const C2S = { Hello: 1, Inputs: 2, Ping: 3, Leave: 4, Rematch: 5, Emote: 6 } as const;
+export const S2C = { Welcome: 101, Snap: 102, Events: 103, Pong: 104, Info: 105, Error: 106, Emote: 107 } as const;
 
 const PHASES: Phase[] = ['countdown', 'fight', 'roundEnd', 'matchEnd'];
 const enc = new TextEncoder();
@@ -118,6 +118,8 @@ export interface Snapshot {
   round: number;
   score: [number, number];
   ack: number; // last input seq applied for the receiving player
+  /** The receiving player's state includes stood-in steps the server may undo (net/feed.ts): keep predicting. */
+  provisional?: boolean;
   players: PlayerState[];
   projectiles: Projectile[];
   crystals: Crystal[];
@@ -173,7 +175,7 @@ function readPlayer(r: Reader): PlayerState {
 }
 
 export function writeSnap(s: Snapshot): ArrayBuffer {
-  const w = new Writer(512).u8(S2C.Snap).u32(s.tick).u8(PHASES.indexOf(s.phase)).u16(Math.max(0, s.phaseTicks)).u8(s.round)
+  const w = new Writer(512).u8(S2C.Snap).u32(s.tick).u8(PHASES.indexOf(s.phase) | (s.provisional ? 0x80 : 0)).u16(Math.max(0, s.phaseTicks)).u8(s.round)
     .u8(s.score[0]).u8(s.score[1]).u32(s.ack).u8(s.players.length);
   for (const p of s.players) writePlayer(w, p);
   const pr = s.projectiles.slice(0, 64);
@@ -184,12 +186,12 @@ export function writeSnap(s: Snapshot): ArrayBuffer {
   }
   const cr = s.crystals.slice(0, 16);
   w.u8(cr.length);
-  for (const c of cr) w.u32(c.id).u8(c.owner).f32(c.x).f32(c.y).f32(c.z).u16(Math.max(0, c.t));
+  for (const c of cr) w.u32(c.id).u8(c.owner).f32(c.x).f32(c.y).f32(c.z).u16(Math.max(0, Math.min(65535, c.age)));
   return w.done();
 }
 
 export function readSnap(r: Reader): Snapshot {
-  const tick = r.u32(), phase = PHASES[r.u8()] ?? 'fight', phaseTicks = r.u16(), round = r.u8();
+  const tick = r.u32(), pb = r.u8(), phase = PHASES[pb & 0x7f] ?? 'fight', provisional = (pb & 0x80) !== 0, phaseTicks = r.u16(), round = r.u8();
   const score: [number, number] = [r.u8(), r.u8()];
   const ack = r.u32();
   const n = r.u8();
@@ -205,10 +207,10 @@ export function readSnap(r: Reader): Snapshot {
   const crystals: Crystal[] = [];
   const nc = r.u8();
   for (let k = 0; k < nc; k++) {
-    const id = r.u32(), owner = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), t = r.u16();
-    crystals.push({ id, owner, x, y, z, t });
+    const id = r.u32(), owner = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), age = r.u16();
+    crystals.push({ id, owner, x, y, z, age });
   }
-  return { tick, phase, phaseTicks, round, score, ack, players, projectiles, crystals };
+  return { tick, phase, phaseTicks, round, score, ack, provisional, players, projectiles, crystals };
 }
 
 /** Sent once when a player joins the match socket. */
@@ -221,7 +223,7 @@ export interface Welcome {
   tick: number;
   /** Blocks and water that differ from the map as built (for a player joining mid-round). */
   world: [number, number, number, number, number][];
-  players: { name: string; nick: string; skin: string; bot: boolean; connected: boolean }[];
+  players: { name: string; nick: string; skin: string; gear?: string; bot: boolean; connected: boolean }[];
   region: string;
 }
 
@@ -244,3 +246,11 @@ export interface InfoMsg {
   votes?: [boolean, boolean];
   next?: string; // new match id after both vote rematch
 }
+
+/** An emote (section 21), sent as { id } and passed on to the other player as { p, id }. Drawing only: the duel
+ *  never sees it. The server passes on known, unlocked emotes, at most one per EMOTE_GAP_MS. */
+export interface EmoteMsg {
+  p: number;
+  id: string;
+}
+export const EMOTE_GAP_MS = 2000;

@@ -4,36 +4,47 @@
  * splashes, food crumbs, block bits and water), floating damage numbers, and the camera effects (shake on critical
  * hits and close blasts, a blink of hit-stop on big hits). Every effect follows its setting and the Low preset's
  * particle budget; reduced motion turns the shake off.
+ *
+ * Stage 4: particles have shapes (stars, shards, petals, rings, leaves; fx-styles.ts), the players' swing trails, hit
+ * particles and kill effects come from their cosmetics, and the effect pack and its sliders (fx-pack.ts) scale
+ * counts, speed, life, shake, hit-stop and the impact rings.
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { settings } from '../core/settings.ts';
 import { h } from '../core/dom.ts';
+import { SHAPE_PIXELS, hitStyle, impactRing, killStyle, trail, type Emitter, type Part } from './fx-styles.ts';
+import { fxProfile, type FxProfile } from './fx-pack.ts';
 
 const MAX = 600;
 
-interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number; size: number; grav: number }
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number; size: number; grav: number; shape?: number; delay?: number }
 
-function squareTexture(): THREE.Texture {
+/** Every particle shape side by side (8 pixels each), one texture for all particles. */
+function shapeTexture(): THREE.Texture {
   const c = document.createElement('canvas');
-  c.width = c.height = 8;
+  c.width = 8 * SHAPE_PIXELS.length;
+  c.height = 8;
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff';
-  g.fillRect(1, 1, 6, 6);
+  SHAPE_PIXELS.forEach((rows, i) => rows.forEach((row, y) => [...row].forEach((ch, x) => ch === '#' && g.fillRect(i * 8 + x, y, 1, 1))));
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;
   return t;
 }
 
-export class Effects {
+export class Effects implements Emitter {
   private ps: P[] = [];
   private geo = new THREE.BufferGeometry();
   private pos = new Float32Array(MAX * 3);
   private col = new Float32Array(MAX * 3);
   private size = new Float32Array(MAX);
+  private shape = new Float32Array(MAX);
   private points: THREE.Points;
-  private tex = squareTexture();
+  private tex = shapeTexture();
+  /** The effect pack and sliders, read again with each new effect. */
+  private prof: FxProfile = fxProfile();
   private layer: HTMLElement;
   private nums: { el: HTMLElement; x: number; y: number; z: number; t: number; dx: number }[] = [];
   /** Visual-only hit-stop: the picture holds still until this time (ms). */
@@ -43,31 +54,85 @@ export class Effects {
   readonly shake = new THREE.Vector3();
   private v = new THREE.Vector3();
 
-  constructor(layer: HTMLElement) {
+  /** `parent`: the scene the particles go in (the match world, or a Customize preview's own scene). */
+  /** `preview`: a Customize preview, which shows the effect as designed (the pack and sliders, but not the graphics preset). */
+  constructor(layer: HTMLElement, private parent: THREE.Object3D = engine.dynamic, private preview = false) {
     this.layer = layer;
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
+    this.geo.setAttribute('shape', new THREE.BufferAttribute(this.shape, 1));
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: this.tex }, scale: { value: innerHeight / 2 } },
-      vertexShader: `attribute float size; attribute vec3 color; varying vec3 vC; uniform float scale;
-        void main() { vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D map; varying vec3 vC; void main() { vec4 t = texture2D(map, gl_PointCoord); if (t.a < 0.5) discard; gl_FragColor = vec4(vC, 1.0); }`,
+      vertexShader: `attribute float size; attribute float shape; attribute vec3 color; varying vec3 vC; varying float vS; uniform float scale;
+        void main() { vC = color; vS = shape; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+      // The shape's 8x8 cell in the texture (gl_PointCoord runs top to bottom, the texture bottom to top).
+      fragmentShader: `uniform sampler2D map; varying vec3 vC; varying float vS;
+        void main() { vec2 c = clamp(gl_PointCoord, 0.01, 0.99); vec4 t = texture2D(map, vec2((floor(vS + 0.5) + c.x) / ${SHAPE_PIXELS.length}.0, 1.0 - c.y)); if (t.a < 0.5) discard; gl_FragColor = vec4(vC, 1.0); }`,
       depthWrite: false,
     });
     this.points = new THREE.Points(this.geo, mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
-    engine.dynamic.add(this.points);
+    parent.add(this.points);
   }
 
+  /** Particles allowed: the pack and sliders, the graphics preset, and half while the frame rate struggles (auto-lower). */
   private budget(): number {
-    return settings.s.particles * engine.quality.particles * (engine.governor < 0.8 ? 0.5 : 1);
+    if (this.preview) return this.prof.particles;
+    return this.prof.particles * engine.quality.particles * (engine.governor < 0.8 ? 0.5 : 1);
+  }
+
+  /** Add one particle, with the pack's speed and life. */
+  private push(p: P): void {
+    if (this.ps.length >= MAX) return;
+    const sp = this.prof.speed, lf = this.prof.life;
+    p.vx *= sp;
+    p.vy *= sp;
+    p.vz *= sp;
+    p.life *= lf;
+    p.max *= lf;
+    this.ps.push(p);
   }
 
   private add(n: number, f: () => P): void {
-    const k = Math.round(n * this.budget());
-    for (let i = 0; i < k && this.ps.length < MAX; i++) this.ps.push(f());
+    this.prof = fxProfile();
+    const want = n * this.budget();
+    // Fractions round by chance, so a low budget still shows the odd particle instead of none.
+    const k = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+    for (let i = 0; i < k && this.ps.length < MAX; i++) this.push(f());
+  }
+
+  /** Emitter (fx-styles.ts): one particle of a cosmetic effect. Below a budget of 1 some are dropped, above it some doubled. */
+  emit(p: Part): void {
+    const b = this.budget();
+    const n = b >= 1 ? 1 + (Math.random() < b - 1 ? 1 : 0) : Math.random() < b ? 1 : 0;
+    for (let i = 0; i < n; i++) this.push({ ...p, max: p.life, delay: p.delay ?? 0 });
+  }
+
+  /** A swing trail (cosmetic) along an arc of points. */
+  trailArc(id: string, arc: [number, number, number][], scale = 1): void {
+    this.prof = fxProfile();
+    trail(id, this, arc, scale);
+  }
+
+  /** Hit particles in the hitter's style (cosmetic). */
+  hitFx(id: string, x: number, y: number, z: number, dmg: number, accent?: string): void {
+    this.prof = fxProfile();
+    hitStyle(id, this, x, y, z, dmg, accent);
+  }
+
+  /** The killer's kill effect (cosmetic) where the player fell. */
+  killFx(id: string, x: number, y: number, z: number): void {
+    this.prof = fxProfile();
+    killStyle(id, this, x, y, z, this.prof.flash > 0);
+  }
+
+  /** A hollow ring where a strong hit landed (impact flash), scaled by Flashes; none with No flashes. */
+  impact(x: number, y: number, z: number, strong: boolean): void {
+    this.prof = fxProfile();
+    const f = this.prof.flash * (strong ? 1 : 0.6);
+    if (f > 0.05) impactRing({ emit: (p) => this.push({ ...p, max: p.life }) }, x, y, z, f);
   }
 
   /** Minecraft's critical-hit particle: small pale yellow stars flying out of the target. */
@@ -81,11 +146,7 @@ export class Effects {
 
   /** Damage sparks: dark red bits, more for bigger hits (Minecraft's damage indicator). */
   hit(x: number, y: number, z: number, dmg: number): void {
-    this.add(Math.min(14, 3 + dmg), () => {
-      const a = Math.random() * Math.PI * 2, s = 0.05 + Math.random() * 0.08;
-      const l = 8 + Math.random() * 8;
-      return { x: x + (Math.random() - 0.5) * 0.4, y: y + (Math.random() - 0.3) * 0.5, z: z + (Math.random() - 0.5) * 0.4, vx: Math.cos(a) * s, vy: 0.1 + Math.random() * 0.08, vz: Math.sin(a) * s, life: l, max: l, r: 0.42, g: 0.05, b: 0.06, size: 0.09, grav: 0.025 };
-    });
+    this.hitFx('sparks', x, y, z, dmg);
   }
 
   /** The sword's sweep: a short pale arc in front of the attacker. */
@@ -212,23 +273,30 @@ export class Effects {
 
   /** Shake for critical hits, scaled by the setting; never with reduced motion. */
   kick(amount: number): void {
-    if (settings.s.reducedMotion) return;
-    this.shakeAmp = Math.max(this.shakeAmp, amount * settings.s.shake);
+    this.prof = fxProfile();
+    if (this.prof.shake <= 0) return;
+    this.shakeAmp = Math.max(this.shakeAmp, amount * this.prof.shake);
     this.shakeT = 0.22;
   }
 
   /** Hold the picture for a blink on a big hit (the game keeps running). */
   hitStop(ms: number): void {
-    if (!settings.s.hitStop || settings.s.reducedMotion) return;
-    this.holdUntil = performance.now() + ms;
+    this.prof = fxProfile();
+    if (this.prof.hitStop <= 0) return;
+    this.holdUntil = performance.now() + ms * this.prof.hitStop;
   }
 
   /** Per frame: move particles (in ticks, 20 per second) and place the numbers. */
-  frame(dt: number, camera: THREE.Camera): void {
+  /** `viewH`: the height in device pixels of the view drawn (a Customize preview); the whole screen when left out. */
+  frame(dt: number, camera: THREE.Camera, viewH?: number): void {
     const k = dt * 20;
     let n = 0;
     for (let i = this.ps.length - 1; i >= 0; i--) {
       const p = this.ps[i]!;
+      if (p.delay && p.delay > 0) {
+        p.delay -= k;
+        continue;
+      }
       p.life -= k;
       if (p.life <= 0) {
         this.ps.splice(i, 1);
@@ -243,6 +311,8 @@ export class Effects {
       p.vz *= drag;
     }
     for (const p of this.ps) {
+      if (p.delay && p.delay > 0) continue;
+      this.shape[n] = p.shape ?? 0;
       this.pos[n * 3] = p.x;
       this.pos[n * 3 + 1] = p.y;
       this.pos[n * 3 + 2] = p.z;
@@ -254,8 +324,8 @@ export class Effects {
       n++;
     }
     this.geo.setDrawRange(0, n);
-    for (const a of ['position', 'color', 'size'] as const) (this.geo.getAttribute(a) as THREE.BufferAttribute).needsUpdate = true;
-    (this.points.material as THREE.ShaderMaterial).uniforms['scale']!.value = (engine.renderer?.domElement.height ?? innerHeight) / 2 / Math.tan(((engine.camera.fov / 2) * Math.PI) / 180);
+    for (const a of ['position', 'color', 'size', 'shape'] as const) (this.geo.getAttribute(a) as THREE.BufferAttribute).needsUpdate = true;
+    (this.points.material as THREE.ShaderMaterial).uniforms['scale']!.value = (viewH ?? engine.renderer?.domElement.height ?? innerHeight) / 2 / Math.tan((((camera instanceof THREE.PerspectiveCamera ? camera.fov : engine.camera.fov) / 2) * Math.PI) / 180);
 
     for (let i = this.nums.length - 1; i >= 0; i--) {
       const d = this.nums[i]!;
@@ -288,7 +358,7 @@ export class Effects {
   }
 
   dispose(): void {
-    engine.dynamic.remove(this.points);
+    this.parent.remove(this.points);
     this.geo.dispose();
     (this.points.material as THREE.Material).dispose();
     this.tex.dispose();

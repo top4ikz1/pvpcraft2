@@ -1,8 +1,10 @@
 """16x16 block and plant textures in the style of modern Minecraft, all made here in code.
 
-Each texture is drawn from a few hand-picked tone ramps. Tones are laid out with tileable cluster noise (not random
-speckle), then given shape: grass blades, pebbles, cracks, bark ridges, plank grain, brick bevels and leaf clusters
-with see-through gaps. Nothing is copied from Mojang's files.
+Each texture is drawn from a few hand-picked tone ramps. Since 2026-12-14 every block is "crisp" (owner: "and yes
+redo them", after the sample in docs/stage3/look/): tones are laid out mostly per pixel with a little 2-pixel
+structure, in 4 to 6 steps, so blocks read sharp like Minecraft's own instead of soft and smudgy. Then they get shape:
+grass blades, pebbles, cracks, bark grooves, plank grain, brick bevels and leaf clusters with see-through gaps.
+Nothing is copied from Mojang's files.
 """
 import numpy as np
 
@@ -47,6 +49,11 @@ def white(seed):
     return np.random.default_rng(seed).random((S, S))
 
 
+def crisp(seed, a=0.62):
+    """Mostly per-pixel noise with a little 2-pixel structure: crunchy, not smudgy (the 2026-12-14 look)."""
+    return a * white(seed) + (1 - a) * tnoise(2, 2, seed + 1)
+
+
 def quant(v, weights):
     """Rank-equalised tone index: the darkest share weights[0] of pixels gets tone 0, and so on."""
     order = np.argsort(v, axis=None, kind='stable')
@@ -72,77 +79,88 @@ def rgba(rgb, alpha=None):
 GRASS_TINT = '91bd59'
 FOLIAGE_TINT = '6fa52c'
 BIRCH_TINT = '80a755'
-GRASS = tint_ramp(GRASS_TINT, [0.50, 0.58, 0.66, 0.74, 0.83, 0.93])
+GRASS = tint_ramp(GRASS_TINT, [0.47, 0.56, 0.65, 0.74, 0.84, 0.95])
 
 
 def grass_top(seed=1):
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [6, 14, 25, 27, 18, 10])
+    idx = quant(crisp(seed), [5, 12, 22, 28, 21, 12])
     r = np.random.default_rng(seed + 3)
-    for _ in range(14):                                       # short upright blades
-        y, x = r.integers(S), r.integers(S)
+    for _ in range(22):                                       # blade tips: a light pixel over a dark one
+        y, x = int(r.integers(S)), int(r.integers(S))
         idx[y, x] = 5
-        idx[(y + 1) % S, x] = max(idx[(y + 1) % S, x], 4)
-        idx[(y + 2) % S, x] = min(idx[(y + 2) % S, x], 1)
+        idx[(y + 1) % S, x] = min(idx[(y + 1) % S, x], 1)
     return rgba(paint(idx, GRASS))
 
 
-DIRT = ramp('5a3d29', '684731', '765138', '835c40', '916848', 'a07655')
+DIRT = ramp('4f3524', '5f4130', '6f4d36', '7d583e', '8c6547', '9a7254')
 
 
 def dirt(seed=11):
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [8, 18, 26, 24, 16, 8])
+    idx = quant(crisp(seed, 0.55), [6, 16, 32, 26, 14, 6])
+    r = np.random.default_rng(seed + 4)
+    for _ in range(6):                                        # dark clods
+        y, x = int(r.integers(S)), int(r.integers(S))
+        idx[y, x] = 0
+        if r.random() < 0.6:
+            idx[y, (x + 1) % S] = 0
     rgb = paint(idx, DIRT)
-    r = np.random.default_rng(seed + 3)
-    for _ in range(5):                                        # small pebbles with a shadow under them
-        y, x = r.integers(S), r.integers(S)
-        rgb[y, x] = hx('b08c68')
-        rgb[y, (x + 1) % S] = hx('9c7a58')
+    for _ in range(5):                                        # small light pebbles with a shadow under them
+        y, x = int(r.integers(S)), int(r.integers(S))
+        rgb[y, x] = hx('a98a68')
+        rgb[y, (x + 1) % S] = hx('987a5a')
         rgb[(y + 1) % S, x] = DIRT[0]
+        rgb[(y + 1) % S, (x + 1) % S] = DIRT[1]
     return rgba(rgb)
 
 
 def grass_side(seed=21):
-    t = dirt(seed + 5)
-    rgb = t[..., :3].copy()
+    rgb = dirt(seed + 5)[..., :3].copy()
     r = np.random.default_rng(seed)
-    base = 3 + np.round(1.4 * (tnoise(4, 16, seed)[0] - 0.5) * 2).astype(int)
-    drips = r.choice(S, size=4, replace=False)
-    lens = base.copy()
-    for x in drips:
-        lens[x] += r.integers(2, 4)
-        lens[(x + 1) % S] = max(lens[(x + 1) % S], lens[x] - 2)
-    gv = 0.6 * tnoise(2, 2, seed + 2) + 0.4 * white(seed + 3)
-    gidx = quant(gv, [10, 20, 30, 25, 15])
+    lens = np.full(S, 3)
     for x in range(S):
-        L = int(np.clip(lens[x], 2, 7))
+        lens[x] += int(r.integers(0, 2))
+    for x in r.choice(S, size=4, replace=False):              # a few drips
+        lens[x] += int(r.integers(2, 4))
+    g = quant(crisp(seed + 2), [10, 22, 30, 24, 14])
+    for x in range(S):
+        L = int(min(lens[x], 7))
         for y in range(L):
-            k = gidx[y, x] + 1 if y < L - 1 else 0
-            rgb[y, x] = GRASS[min(k, 5)] * 0.97
-        rgb[L, x] = rgb[L, x] * 0.78                         # shade of the overhang on the dirt
+            rgb[y, x] = GRASS[min(g[y, x] + 1, 5)] if y < L - 1 else GRASS[0]
+        rgb[L, x] = rgb[L, x] * 0.74                          # shade of the overhang on the dirt
     return rgba(rgb)
 
 
-STONE = ramp('5e5e5e', '696969', '737373', '7d7d7d', '878787', '939393')
+# Stone: 0 crack, 1 shadow, 2..5 base, 6 light. Darks lean a little cool and lights a little warm.
+STONE = ramp('4f5258', '626469', '6f7074', '7a7b7d', '858584', '919089', 'a09e98')
 
 
-def stone(seed=31):
-    v = 0.4 * tnoise(8, 8, seed) + 0.35 * tnoise(4, 4, seed + 1) + 0.15 * tnoise(2, 2, seed + 2) \
-        + 0.1 * white(seed + 3)
-    idx = quant(v, [7, 16, 27, 27, 16, 7])
-    r = np.random.default_rng(seed + 4)
-    for _ in range(3):                                        # hairline cracks with a lit edge
-        y, x = r.integers(S), r.integers(S)
-        for i in range(r.integers(2, 4)):
-            idx[(y + i // 2) % S, (x + i) % S] = 0
-            idx[(y + i // 2 - 1) % S, (x + i) % S] = 5
+def stone(seed=12):
+    """Stone: four close greys laid out per pixel, then one feature in each cell of a 2x3 grid (so they spread evenly
+    and a wall of stone shows no stripes): a crack (a dark run with a lit edge under it) or a small bump.
+    2026-12-08: replaced the soft 8-pixel blobs (owner: "it looks very weird"); 2026-12-14: crisp, like the rest."""
+    idx = quant(crisp(seed, 0.5), [12, 30, 34, 24]) + 2
+    r = np.random.default_rng(seed + 9)
+    for gy, y0 in enumerate((1, 6, 11)):
+        for gx in range(2):
+            x = gx * 8 + (4 if gy % 2 else 0) + int(r.integers(0, 3))
+            y = y0 + int(r.integers(0, 3))
+            if r.random() < 0.7:                               # a crack
+                n = int(r.integers(3, 6))
+                for i in range(n):
+                    idx[y % S, (x + i) % S] = 0 if 0 < i < n - 1 else 1
+                    if 0 < i < n - 1:
+                        idx[(y + 1) % S, (x + i) % S] = 6 if r.random() < 0.75 else 5
+                    if i == n // 2 and r.random() < 0.5:
+                        y += 1
+            else:                                              # a bump
+                for i in range(int(r.integers(2, 4))):
+                    idx[y % S, (x + i) % S] = 6
+                    idx[(y + 1) % S, (x + i) % S] = 1
     return rgba(paint(idx, STONE))
 
 
 def stone_bricks(seed=41):
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [10, 25, 35, 20, 10]) + 1
+    idx = quant(crisp(seed, 0.55), [10, 25, 35, 20, 10]) + 1
     pal = ramp('4a4a4a', '6f6f6f', '7a7a7a', '848484', '8e8e8e', '989898', 'a5a5a5')
     out = paint(idx, pal)
     for y in range(S):
@@ -159,7 +177,7 @@ def stone_bricks(seed=41):
 
 
 def polished(seed=51):
-    v = 0.6 * tnoise(8, 8, seed) + 0.4 * white(seed + 1)
+    v = 0.3 * tnoise(8, 8, seed) + 0.7 * crisp(seed + 5, 0.7)
     idx = quant(v, [20, 40, 30, 10]) + 2
     pal = ramp('555a60', '6d7278', '868b91', '92979d', '9ca1a7', 'a6abb1', 'b4b9bf')
     out = paint(idx, pal)
@@ -170,18 +188,15 @@ def polished(seed=51):
     return rgba(out)
 
 
-OAK = ramp('3a2a17', '47351e', '554026', '634b2d', '725734', '82643c')
+OAK = ramp('3f2f1d', '4e3a23', '5d462a', '6b5232', '7a5f3a', '8a6c44')
 
 
 def log_side(pal=OAK, seed=61, birch=False):
-    col = tnoise(2, 16, seed)[0]
-    v = col[None, :] * 0.6 + 0.4 * tnoise(1, 4, seed + 1)
-    idx = quant(v, [8, 16, 26, 26, 16, 8])
-    out = paint(idx, pal)
+    """Bark: straight dark grooves 3 or 4 pixels apart with a lit edge beside each, crisp tones on the ridges between,
+    and a few knots. 2026-12-14: crisp; the grooves stay straight (a wavy version read as a zigzag)."""
     r = np.random.default_rng(seed + 2)
     if birch:
-        out[:] = paint(quant(0.5 * tnoise(4, 2, seed) + 0.5 * white(seed + 3), [15, 45, 40]),
-                       ramp('c6c1b2', 'dcd8cc', 'e8e5db'))
+        out = paint(quant(crisp(seed, 0.6), [15, 45, 40]), ramp('c6c1b2', 'dcd8cc', 'e8e5db'))
         for _ in range(7):                                    # dark birch marks
             y, x, n = r.integers(S), r.integers(S), r.integers(2, 5)
             for i in range(n):
@@ -189,13 +204,21 @@ def log_side(pal=OAK, seed=61, birch=False):
                 if r.random() < 0.4:
                     out[(y + 1) % S, (x + i) % S] = hx('8c887d')
         return rgba(out)
-    for x in range(S):                                        # bark ridges: a lit line beside a dark groove
-        if col[x] < 0.35:
-            for y in range(S):
-                if r.random() < 0.85:
-                    out[y, x] = pal[0]
-                    out[y, (x + 1) % S] = pal[min(idx[y, (x + 1) % S] + 2, 5)]
-    return rgba(out)
+    idx = quant(crisp(seed, 0.7), [20, 45, 35]) + 2           # ridges: tones 2 to 4
+    x = int(r.integers(0, 3))
+    while x < S - 1:
+        for y in range(S):
+            if r.random() < 0.88:
+                idx[y, x] = 0 if r.random() < 0.8 else 1       # the groove
+                idx[y, (x + 1) % S] = max(idx[y, (x + 1) % S], 4) if r.random() < 0.7 else idx[y, (x + 1) % S]
+            idx[y, (x - 1) % S] = min(idx[y, (x - 1) % S], 2)  # its shaded side
+        x += int(r.integers(3, 5))
+    for _ in range(3):                                        # knots: a light pixel over a dark one
+        y, xx = int(r.integers(S)), int(r.integers(S))
+        if idx[y, xx] > 1:
+            idx[y, xx] = 5
+            idx[(y + 1) % S, xx] = 1
+    return rgba(paint(idx, pal))
 
 
 def log_top(seed=71, birch=False):
@@ -217,61 +240,74 @@ def log_top(seed=71, birch=False):
     return rgba(out)
 
 
-PLANK = ramp('765834', '86663d', '967447', 'a58251', 'b38f5a', 'bf9b63')
+PLANK = ramp('6e5233', '7f6038', '8f6e42', '9e7b4a', 'ad8a55', '5a4229')
 
 
 def planks(seed=81):
-    v = 0.6 * tnoise(8, 1, seed) + 0.25 * tnoise(2, 1, seed + 1) + 0.15 * white(seed + 2)
-    idx = quant(v, [6, 16, 28, 28, 16, 6])
-    out = paint(idx, PLANK)
-    for y in range(S):
-        band = y // 4
-        jx = (12, 4, 9, 1)[band]
-        for x in range(S):
-            if y % 4 == 3:
-                out[y, x] = hx('5b4227')
-            elif y % 4 == 0:
-                out[y, x] = PLANK[min(idx[y, x] + 1, 5)]
-            if x == jx and y % 4 != 3:
-                out[y, x] = hx('614729')
-                out[y, (x + 1) % S] = PLANK[5]
-    return rgba(out)
+    """Four boards: a lit top row, grain streaks, a dark seam under each board and staggered board ends."""
+    r = np.random.default_rng(seed)
+    idx = quant(0.7 * tnoise(8, 1, seed) + 0.3 * white(seed + 1), [10, 30, 34, 20, 6])
+    for b in range(4):
+        y0 = b * 4
+        idx[y0] = np.maximum(idx[y0], 3)                      # lit top edge
+        idx[y0 + 3] = 5                                       # seam
+        end = (b * 5 + 3 + int(r.integers(0, 3))) % S
+        idx[y0:y0 + 3, end] = 5                               # board end
+        idx[y0:y0 + 3, (end + 1) % S] = np.maximum(idx[y0:y0 + 3, (end + 1) % S], 3)
+        for _ in range(2):                                    # grain streaks
+            gy = y0 + 1 + int(r.integers(0, 2))
+            gx = int(r.integers(S))
+            for i in range(int(r.integers(3, 6))):
+                if idx[gy, (gx + i) % S] != 5:
+                    idx[gy, (gx + i) % S] = 0
+    return rgba(paint(idx, PLANK))
 
 
-def leaves(tint=FOLIAGE_TINT, seed=91, holes=0.24):
-    pal = tint_ramp(tint, [0.36, 0.47, 0.58, 0.70, 0.84])
-    m = 0.65 * tnoise(2, 2, seed) + 0.35 * white(seed + 1)
-    alpha = m > np.quantile(m, holes)
-    v = 0.5 * tnoise(2, 2, seed + 2) + 0.5 * white(seed + 3)
-    idx = quant(v, [12, 24, 30, 22, 12])
-    up = np.roll(alpha, 1, axis=0)
-    left = np.roll(alpha, 1, axis=1)
-    down = np.roll(alpha, -1, axis=0)
-    right = np.roll(alpha, -1, axis=1)
-    idx = np.where(~up | ~left, np.minimum(idx + 1, 4), idx)      # lit where the cluster edge faces the sky
-    idx = np.where(~down | ~right, np.maximum(idx - 1, 0), idx)
-    return rgba(paint(idx, pal), alpha)
+def leaves(tint=FOLIAGE_TINT, seed=91, holes=0.24, pal=None):
+    """Leaf clusters: each a small lit blob with a shaded lower edge, with see-through gaps between them (some with
+    darker leaves behind). More holes means fewer clusters."""
+    pal = tint_ramp(tint, [0.42, 0.55, 0.68, 0.82, 0.97]) if pal is None else pal
+    r = np.random.default_rng(seed)
+    idx = np.full((S, S), -1)
+    for _ in range(int(round(26 * (1 - holes) / 0.76))):
+        y, x = int(r.integers(S)), int(r.integers(S))
+        w, h = int(r.integers(2, 4)), int(r.integers(2, 4))
+        for dy in range(h):
+            for dx in range(w):
+                t = 3 if dy == 0 else 2
+                if dx == 0 and dy == 0:
+                    t = 4
+                if dy == h - 1:
+                    t = 1
+                idx[(y + dy) % S, (x + dx) % S] = max(idx[(y + dy) % S, (x + dx) % S], t)
+    gaps = idx < 0
+    idx[gaps & (r.random((S, S)) < 0.45)] = 0                 # some dark leaf behind the gap
+    alpha = (idx >= 0).astype(float)
+    return rgba(paint(np.maximum(idx, 0), pal), alpha)
 
 
 def sand(seed=101):
-    v = 0.45 * tnoise(4, 4, seed) + 0.35 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [10, 22, 34, 24, 10])
-    out = paint(idx, ramp('cbbb82', 'd4c48c', 'dbcc96', 'e2d4a0', 'e9dcac'))
-    r = np.random.default_rng(seed + 3)
-    for _ in range(6):
-        out[r.integers(S), r.integers(S)] = hx('b6a26e')
-    return rgba(out)
+    idx = quant(crisp(seed, 0.75), [8, 20, 34, 26, 12])
+    rgb = paint(idx, ramp('c9b37e', 'd4bf8a', 'dcc894', 'e3d09d', 'eadaa9'))
+    r = np.random.default_rng(seed + 2)
+    for _ in range(7):                                        # darker grains
+        rgb[int(r.integers(S)), int(r.integers(S))] = hx('b09a68')
+    return rgba(rgb)
 
 
 def water(seed=111):
-    v = 0.6 * tnoise(8, 2, seed) + 0.4 * tnoise(4, 1, seed + 1)
+    v = 0.45 * tnoise(8, 2, seed) + 0.3 * tnoise(4, 1, seed + 1) + 0.25 * white(seed + 2)
     idx = quant(v, [15, 30, 35, 20])
     return rgba(paint(idx, tint_ramp('3f76e4', [0.72, 0.82, 0.92, 1.02])))
 
 
 def snow(seed=121):
-    v = 0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1)
-    return rgba(paint(quant(v, [15, 35, 35, 15]), ramp('e2e9f0', 'edf2f7', 'f5f8fb', 'fdfeff')))
+    idx = quant(crisp(seed, 0.7), [10, 24, 40, 26])
+    rgb = paint(idx, ramp('dfe8ef', 'e9f0f5', 'f2f6f9', 'fbfdfe'))
+    r = np.random.default_rng(seed + 2)
+    for _ in range(6):                                        # faint blue-grey hollows
+        rgb[int(r.integers(S)), int(r.integers(S))] = hx('cfdbe5')
+    return rgba(rgb)
 
 
 def tall_grass(seed=131):
@@ -318,7 +354,7 @@ def all_textures():
         'sand': sand(), 'water': water(), 'snow': snow(), 'tall_grass': tall_grass(),
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
-        **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(),
+        **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(), **map_v2_textures(), **city_textures(),
     }
 
 
@@ -326,15 +362,14 @@ def all_textures():
 
 def lava(seed=151):
     """Molten rock: bright swirls over a dark crust, lit from inside."""
-    v = 0.55 * tnoise(4, 4, seed) + 0.3 * tnoise(8, 8, seed + 1) + 0.15 * white(seed + 2)
+    v = 0.45 * tnoise(4, 4, seed) + 0.25 * tnoise(2, 2, seed + 1) + 0.3 * white(seed + 2)
     idx = quant(v, [10, 18, 26, 24, 14, 8])
     return rgba(paint(idx, ramp('b8360c', 'd04d10', 'e4691a', 'f08a22', 'f8ad35', 'fdd35a')))
 
 
 def magma(seed=161):
     """Dark magma rock with glowing cracks."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [12, 30, 34, 24])
+    idx = quant(crisp(seed, 0.5), [12, 30, 34, 24])
     out = paint(idx, ramp('3a1408', '4b1c0b', '5c240e', '6b2c12'))
     crack = tnoise(4, 4, seed + 3)
     edge = np.abs(crack - 0.5) < 0.06
@@ -349,7 +384,7 @@ def magma(seed=161):
 
 def ice(seed=171):
     """Clear blue ice with long light streaks."""
-    v = 0.6 * tnoise(8, 8, seed) + 0.4 * white(seed + 1)
+    v = 0.3 * tnoise(8, 8, seed) + 0.7 * crisp(seed + 5, 0.6)
     idx = quant(v, [15, 35, 35, 15])
     out = paint(idx, ramp('7fa8e8', '8fb6f0', '9ec2f5', 'adcdfa'))
     r = np.random.default_rng(seed + 2)
@@ -363,8 +398,7 @@ def ice(seed=171):
 
 def packed_ice(seed=181):
     """Packed ice: paler and denser than ice, a few fine cracks."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(8, 8, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [12, 30, 34, 24])
+    idx = quant(crisp(seed, 0.55), [12, 30, 34, 24])
     out = paint(idx, ramp('8eaee6', '9dbcee', 'adc8f2', 'bdd4f6'))
     r = np.random.default_rng(seed + 3)
     for _ in range(3):
@@ -380,7 +414,7 @@ BASALT = ramp('2c2c31', '37373c', '424248', '4d4d54', '58585f', '65656c')
 def basalt_side(seed=191):
     """Basalt columns: vertical ridges."""
     col = tnoise(2, 16, seed)[0]
-    v = col[None, :] * 0.65 + 0.35 * tnoise(1, 4, seed + 1)
+    v = col[None, :] * 0.55 + 0.2 * tnoise(1, 4, seed + 1) + 0.25 * white(seed + 2)
     idx = quant(v, [10, 18, 24, 24, 16, 8])
     out = paint(idx, BASALT)
     for x in range(S):
@@ -404,8 +438,7 @@ def basalt_top(seed=201):
 
 def obsidian(seed=211):
     """Obsidian: near-black with violet glints."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [20, 35, 30, 15])
+    idx = quant(crisp(seed, 0.6), [20, 35, 30, 15])
     out = paint(idx, ramp('0f0a18', '160f22', '1e1530', '2a1d42'))
     r = np.random.default_rng(seed + 3)
     for _ in range(7):
@@ -421,7 +454,7 @@ def mossy_bricks(seed=221):
     moss = ramp('3f5a22', '4d6b28', '5b7d30', '6a8f38')
     m = 0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1)
     mask = m > np.quantile(m, 0.62)
-    shade = quant(0.5 * tnoise(2, 2, seed + 2) + 0.5 * white(seed + 3), [20, 30, 30, 20])
+    shade = quant(crisp(seed + 2, 0.7), [20, 30, 30, 20])
     out[mask] = paint(shade, moss)[mask]
     return rgba(out)
 
@@ -468,7 +501,7 @@ def vines(seed=251):
 
 def gold(seed=261):
     """Gold block: bright tiles with a bevel."""
-    v = 0.6 * tnoise(8, 8, seed) + 0.4 * white(seed + 1)
+    v = 0.3 * tnoise(8, 8, seed) + 0.7 * crisp(seed + 5, 0.7)
     idx = quant(v, [20, 40, 30, 10]) + 2
     pal = ramp('8a5f10', 'b07d14', 'd6a21c', 'e8b82a', 'f2cb3c', 'f9dc5c', 'fff09a')
     out = paint(idx, pal)
@@ -523,7 +556,7 @@ def mossy_cobblestone(seed=281):
     moss = ramp('3a5520', '48662a', '577a30', '668c38')
     m = 0.55 * tnoise(4, 4, seed) + 0.45 * white(seed + 1)
     mask = m > np.quantile(m, 0.55)
-    shade = quant(0.5 * tnoise(2, 2, seed + 2) + 0.5 * white(seed + 3), [20, 30, 30, 20])
+    shade = quant(crisp(seed + 2, 0.7), [20, 30, 30, 20])
     out[mask] = paint(shade, moss)[mask]
     return rgba(out)
 
@@ -544,8 +577,7 @@ def cracked_bricks(seed=291):
 
 def chiseled_bricks(seed=301):
     """A carved stone block: a bevelled frame around a ring-and-cross carving."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.5 * white(seed + 1)
-    idx = quant(v, [15, 35, 35, 15]) + 2
+    idx = quant(crisp(seed, 0.6), [15, 35, 35, 15]) + 2
     pal = ramp('3e3e3e', '5c5c5c', '777777', '828282', '8d8d8d', '999999', 'ababab')
     out = paint(idx, pal)
     out[0, :] = pal[6]; out[:, 0] = pal[6]; out[15, :] = pal[1]; out[:, 15] = pal[1]
@@ -575,10 +607,9 @@ def gravel(seed=311):
 
 
 def blackstone(seed=321):
-    """Blackstone: dark rock laid out like stone (broad soft patches, a few hairline cracks with a lit edge).
-    2026-12-07: the gold flecks are gone; they read as random specks."""
-    v = 0.45 * tnoise(8, 8, seed) + 0.35 * tnoise(4, 4, seed + 1) + 0.2 * tnoise(2, 2, seed + 2)
-    idx = quant(v, [8, 18, 30, 28, 16])
+    """Blackstone: dark rock laid out like stone (crisp tones, a few hairline cracks with a lit edge).
+    2026-12-07: the gold flecks are gone; they read as random specks. 2026-12-14: crisp, like the rest."""
+    idx = quant(crisp(seed, 0.5), [8, 18, 30, 28, 16])
     r = np.random.default_rng(seed + 4)
     for _ in range(3):
         y, x = r.integers(S), r.integers(S)
@@ -589,9 +620,8 @@ def blackstone(seed=321):
 
 
 def moss(seed=331):
-    """A moss block: soft, clumpy green."""
-    v = 0.55 * tnoise(4, 4, seed) + 0.25 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [10, 22, 30, 24, 14])
+    """A moss block: clumpy green."""
+    idx = quant(crisp(seed, 0.55), [10, 22, 30, 24, 14])
     return rgba(paint(idx, ramp('3b5a1e', '4a6e25', '59822c', '689634', '7aa93e')))
 
 
@@ -624,8 +654,7 @@ def arena_detail_textures():
 
 def glowstone(seed=351):
     """Glowstone: warm, bright crystal clusters split by darker amber seams (lamps in the arenas)."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [8, 16, 26, 28, 22])
+    idx = quant(crisp(seed, 0.55), [8, 16, 26, 28, 22])
     out = paint(idx, ramp('8a5a22', 'b9822f', 'dcab45', 'f2cd6a', 'fff0b0'))
     r = np.random.default_rng(seed + 3)
     for _ in range(6):
@@ -650,8 +679,7 @@ def spruce_top(seed=371):
 
 def blue_ice(seed=381):
     """Blue ice: deep, saturated blue with faint frost lines."""
-    v = 0.55 * tnoise(4, 4, seed) + 0.25 * tnoise(8, 8, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [14, 30, 34, 22])
+    idx = quant(crisp(seed, 0.55), [14, 30, 34, 22])
     out = paint(idx, ramp('3f6fd6', '4c7fe0', '5a8deb', '6c9cf2'))
     r = np.random.default_rng(seed + 3)
     for _ in range(4):
@@ -663,8 +691,7 @@ def blue_ice(seed=381):
 
 def blackstone_bricks(seed=391):
     """Polished blackstone bricks: dark bricks with fine lit bevels (the forge walls)."""
-    v = 0.5 * tnoise(4, 4, seed) + 0.3 * tnoise(2, 2, seed + 1) + 0.2 * white(seed + 2)
-    idx = quant(v, [10, 25, 35, 20, 10]) + 1
+    idx = quant(crisp(seed, 0.55), [10, 25, 35, 20, 10]) + 1
     pal = ramp('121014', '231f26', '2a262e', '312c35', '38333c', '403a44', '4d4652')
     out = paint(idx, pal)
     for y in range(S):
@@ -683,4 +710,330 @@ def arena_extra_textures():
         'glowstone': glowstone(), 'spruce_side': spruce_side(), 'spruce_top': spruce_top(),
         'spruce_leaves': leaves('3f6a3c', seed=99, holes=0.2), 'blue_ice': blue_ice(),
         'blackstone_bricks': blackstone_bricks(),
+    }
+
+
+# ---------------------------------------------------------------- bigger maps (2026-12-09): cherry, spruce planks,
+# dirt paths and mushrooms, for ruins, bridges, paths and caves.
+
+CHERRY = ramp('2b1519', '361b1f', '432328', '502b30', '5d3439', '6b3d42')
+SPRUCE_PLANK = ramp('3e2b18', '4a331d', '553b22', '614428', '6d4c2d', '795533')
+
+
+def planks_of(pal, seed, joint, gap):
+    """Planks in any wood: grain, a dark gap under each board and a staggered end joint."""
+    v = 0.6 * tnoise(8, 1, seed) + 0.4 * white(seed + 2)
+    idx = quant(v, [6, 16, 28, 28, 16, 6])
+    out = paint(idx, pal)
+    for y in range(S):
+        jx = (12, 4, 9, 1)[y // 4]
+        for x in range(S):
+            if y % 4 == 3:
+                out[y, x] = hx(gap)
+            elif y % 4 == 0:
+                out[y, x] = pal[min(idx[y, x] + 1, 5)]
+            if x == jx and y % 4 != 3:
+                out[y, x] = hx(joint)
+                out[y, (x + 1) % S] = pal[5]
+    return rgba(out)
+
+
+def cherry_side(seed=401):
+    return log_side(CHERRY, seed=seed)
+
+
+def cherry_top(seed=411):
+    out = log_top(seed=seed)[:, :, :3].copy()
+    ring = out.sum(axis=2) > 330                              # the light rings: a pale pink-tan heartwood
+    lum = out.sum(axis=2)
+    pink = ramp('b97f7a', 'cc948c', 'dba79e', 'e7b9b0')
+    k = np.clip(((lum - lum[ring].min()) / max(1, np.ptp(lum[ring])) * 3.99).astype(int), 0, 3)
+    out[ring] = pink[k[ring]]
+    out[~ring] = out[~ring] * np.array([0.62, 0.42, 0.46])
+    return rgba(out)
+
+
+def cherry_leaves(seed=421):
+    """Pink blossom: the leaf clusters in pink, with a few pale petals."""
+    t = leaves(seed=seed, holes=0.2, pal=ramp('a94e74', 'c8668f', 'e08aae', 'efa5c3', 'f9c2d8'))
+    r = np.random.default_rng(seed + 5)
+    for _ in range(9):
+        y, x = int(r.integers(S)), int(r.integers(S))
+        if t[y, x, 3] > 0:
+            t[y, x, :3] = hx('fde3ef')
+    return t
+
+
+def path_top(seed=431):
+    """A trodden dirt path: packed, lighter than dirt, with small flat stones."""
+    idx = quant(crisp(seed, 0.55), [10, 22, 34, 24, 10])
+    out = paint(idx, ramp('7d6040', '8a6b47', '96774f', 'a28358', 'ad8f62'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(4):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('9a9182'); out[y, (x + 1) % S] = hx('aaa192'); out[(y + 1) % S, x] = hx('6e5a40')
+    return rgba(out)
+
+
+def path_side(seed=441):
+    out = dirt(seed + 3)[:, :, :3].copy()
+    top = path_top(seed)[:, :, :3]
+    out[0:3] = top[0:3]
+    r = np.random.default_rng(seed)
+    for x in range(S):
+        if r.random() < 0.5:
+            out[3, x] = top[3, x]
+    return rgba(out)
+
+
+def mushroom(red, seed=451):
+    """A small mushroom on a short pale stem: red with white spots, or a flat brown cap (about half a block tall)."""
+    out = np.zeros((S, S, 3))
+    alpha = np.zeros((S, S), bool)
+    stem = ramp('cfc6b0', 'e6dfcc', 'f2ecdc')
+    for y in range(11, 16):
+        out[y, 7] = stem[2]; out[y, 8] = stem[1]; alpha[y, 7] = alpha[y, 8] = True
+    if red:
+        cap = ramp('8e1a16', 'b02320', 'cf3029', 'e2453a')
+        rows = {7: (6, 9), 8: (5, 10), 9: (4, 11), 10: (4, 11)}
+        for y, (a, b) in rows.items():
+            for x in range(a, b + 1):
+                k = 3 if y == 7 else 2 if y == 8 else 1 if y == 9 else 0
+                out[y, x] = cap[k]; alpha[y, x] = True
+        for (y, x) in ((8, 6), (9, 9), (10, 5), (8, 10)):
+            out[y, x] = hx('f4efe6')
+    else:
+        cap = ramp('5e4430', '74563c', '8a6a4a', '9e7d58')
+        rows = {9: (5, 10), 10: (3, 12)}
+        for y, (a, b) in rows.items():
+            for x in range(a, b + 1):
+                out[y, x] = cap[3 if y == 9 else 1]; alpha[y, x] = True
+        out[10, 3] = out[10, 12] = cap[0]
+    return rgba(out, alpha)
+
+
+def map_v2_textures():
+    return {
+        'cherry_side': cherry_side(), 'cherry_top': cherry_top(), 'cherry_leaves': cherry_leaves(),
+        'spruce_planks': planks_of(SPRUCE_PLANK, 461, '2f2011', '2a1d10'),
+        'path_top': path_top(), 'path_side': path_side(),
+        'mushroom_red': mushroom(True), 'mushroom_brown': mushroom(False, seed=471),
+    }
+
+
+# ---------------------------------------------------------------- the night city (Neon Crossing, Neon Districts):
+# road, pavement, concrete, glass and lit windows, steel, brick, neon, lamps, containers and subway tiles.
+
+def asphalt(seed=481):
+    """Road asphalt: dark blue-grey with fine pale chips of stone."""
+    idx = quant(crisp(seed, 0.7), [12, 30, 34, 18, 6])
+    out = paint(idx, ramp('1d1f24', '24272d', '2b2e35', '33363d', '3d4048'))
+    r = np.random.default_rng(seed + 3)
+    for _ in range(11):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = hx('5b5e65') if r.random() < 0.6 else hx('474a51')
+    return rgba(out)
+
+
+def road_line(seed=491):
+    """Asphalt with the double yellow centre line running along the road, a little worn."""
+    out = asphalt(seed)[:, :, :3].copy()
+    worn = white(seed + 1)
+    for y in range(S):
+        for x in (5, 6, 9, 10):
+            if worn[y, x] > 0.1:
+                out[y, x] = hx('d8a21e') * (0.86 + 0.14 * worn[y, x])
+    return rgba(out)
+
+
+def crosswalk(seed=501):
+    """A zebra crossing: wide white bars on the asphalt, scuffed where the cars run."""
+    out = asphalt(seed)[:, :, :3].copy()
+    worn = white(seed + 1)
+    for y in range(S):
+        for x in range(S):
+            if 2 <= x % 8 <= 5 and worn[y, x] > 0.08:
+                out[y, x] = hx('d9dbdc') * (0.84 + 0.16 * worn[y, x])
+    return rgba(out)
+
+
+def sidewalk(seed=511):
+    """Pavement: four big pale concrete slabs per block with dark joints, a lit edge and a little grime."""
+    idx = quant(crisp(seed, 0.6), [10, 30, 40, 20]) + 1
+    pal = ramp('4d4e51', '7e8083', '8b8d90', '96989b', 'a1a3a6', 'b0b2b5')
+    out = paint(idx, pal)
+    for i in range(S):
+        for j in (0, 8):
+            out[i, j] = pal[0]
+            out[j, i] = pal[0]
+            out[i, j + 1] = pal[min(idx[i, j + 1] + 2, 5)]
+            out[j + 1, i] = pal[min(idx[j + 1, i] + 2, 5)]
+    r = np.random.default_rng(seed + 2)
+    for _ in range(3):
+        y, x = r.integers(1, S), r.integers(1, S)
+        out[y, x] = hx('5f6064')
+    return rgba(out)
+
+
+def concrete(seed=521):
+    """Cast concrete wall panels: smooth cool grey with faint pour marks, four tie holes and a seam."""
+    v = 0.35 * tnoise(8, 4, seed) + 0.65 * crisp(seed + 5, 0.7)
+    idx = quant(v, [15, 35, 35, 15]) + 1
+    pal = ramp('4a4d52', '6a6e74', '74787e', '7d8187', '878b91')
+    out = paint(idx, pal)
+    out[15, :] = pal[0]
+    out[:, 15] = pal[0] * 1.1
+    for (y, x) in ((3, 3), (3, 12), (12, 3), (12, 12)):
+        out[y, x] = pal[0] * 0.85
+        out[y + 1, x] = pal[4]
+    return rgba(out)
+
+
+FRAME = ramp('353a42', '4b515a', '5f656e')
+
+
+def framed(out):
+    out[0, :] = FRAME[2]
+    out[:, 0] = FRAME[2]
+    out[15, :] = FRAME[0]
+    out[:, 15] = FRAME[0]
+    out[1:15, 7] = FRAME[1]
+    out[1:15, 8] = FRAME[0]
+    return out
+
+
+def glass(seed=531):
+    """Office glass at night: dark blue panes in a steel frame with a faint reflection of the sky across them."""
+    v = 0.5 * tnoise(8, 8, seed) + 0.5 * white(seed + 1)
+    out = paint(quant(v, [30, 40, 20, 10]), ramp('0e1625', '131e36', '182742', '1f3154'))
+    for y in range(S):
+        for x in range(S):
+            if 9 <= (x + y) % 16 <= 11:
+                out[y, x] = out[y, x] * 0.55 + hx('4f6f9f') * 0.45
+    return rgba(framed(out))
+
+
+def lit_window(seed=541):
+    """A lit window: warm light behind the glass, a half-drawn blind at the top, the same steel frame as the glass."""
+    v = 0.6 * tnoise(8, 4, seed) + 0.4 * white(seed + 1)
+    out = paint(quant(v, [15, 35, 35, 15]), ramp('e09c45', 'ebb05a', 'f4c36f', 'fdd890'))
+    for y in range(1, 6):
+        out[y, 1:15] = hx('b97c38') if y % 2 else hx('cf9147')
+    return rgba(framed(out))
+
+
+def metal(seed=551):
+    """Steel tread plate: blue-grey steel with raised studs in a staggered lattice."""
+    v = 0.3 * tnoise(8, 8, seed) + 0.7 * crisp(seed + 5, 0.7)
+    idx = quant(v, [20, 40, 30, 10]) + 1
+    pal = ramp('262a30', '474c54', '50555d', '5a5f67', '656a72', '939aa3')
+    out = paint(idx, pal)
+    for j in range(0, S, 4):
+        off = 2 if (j // 4) % 2 else 0
+        for i in range(0, S, 4):
+            x = (i + off) % S
+            out[j + 1, x] = pal[5]
+            out[j + 1, (x + 1) % S] = pal[4]
+            out[j + 2, (x + 1) % S] = pal[0]
+    return rgba(out)
+
+
+def red_brick(seed=561):
+    """City brick: small red-brown bricks, each its own shade, in pale grey mortar."""
+    pal = ramp('5c2b22', '72352a', '813c2f', '904535', '9d4e3b', 'ab5a45')
+    mortar = hx('8c847c')
+    v = 0.7 * white(seed + 1) + 0.3 * tnoise(2, 2, seed + 2)
+    r = np.random.default_rng(seed)
+    shade = r.integers(0, 4, (4, 3))
+    out = np.zeros((S, S, 3))
+    for y in range(S):
+        row, yy = y // 4, y % 4
+        off = 0 if row % 2 == 0 else 4
+        for x in range(S):
+            if yy == 3 or (x + off) % 8 == 7:
+                out[y, x] = mortar * (0.9 + 0.12 * v[y, x])
+                continue
+            k = shade[row, ((x + off) // 8) % 3] + (1 if v[y, x] > 0.72 else 0) + (1 if yy == 0 else 0)
+            out[y, x] = pal[min(k, 5)]
+    return rgba(out)
+
+
+def neon(col, seed):
+    """A neon panel: two bright tubes across it in a soft glow, so a row of panels reads as one lit strip."""
+    c = hx(col)
+    out = np.zeros((S, S, 3))
+    v = white(seed)
+    for y in range(S):
+        d = min(abs(y - 4), abs(y - 11))
+        k = 1.0 if d == 0 else 0.78 if d == 1 else 0.58 if d == 2 else 0.46
+        tone = c * k + (hx('ffffff') - c) * (0.55 if d == 0 else 0.12 if d == 1 else 0)
+        for x in range(S):
+            out[y, x] = tone * (0.96 + 0.04 * v[y, x])
+    return rgba(out)
+
+
+def lamp(seed=601):
+    """A street lamp's light: a warm white diffuser behind a dark metal grid."""
+    v = 0.5 * tnoise(8, 8, seed) + 0.5 * white(seed + 1)
+    out = paint(quant(v, [25, 45, 30]), ramp('f0e2c0', 'f9efd6', 'fff8e8'))
+    for i in range(S):
+        out[i, 7] = out[i, 7] * 0.82
+        out[7, i] = out[7, i] * 0.82
+    for i in range(S):
+        for j in (0, 15):
+            out[i, j] = FRAME[0]
+            out[j, i] = FRAME[0]
+    return rgba(out)
+
+
+def container(pal, seed, top=False):
+    """Shipping container steel: corrugated ribs, scuffed paint, a few rust spots (top: the ribs run the other way)."""
+    v = 0.35 * tnoise(4, 8, seed) + 0.65 * white(seed + 1)
+    idx = quant(v, [15, 35, 35, 15]) + 1
+    out = paint(idx, pal)
+    for x in range(S):
+        if x % 4 == 0:
+            out[:, x] = pal[0] * 1.1
+        elif x % 4 == 1:
+            out[:, x] = pal[5]
+    out[0, :] = pal[0]
+    out[15, :] = pal[0]
+    r = np.random.default_rng(seed + 2)
+    for _ in range(5):
+        y, x = r.integers(1, 15), r.integers(S)
+        out[y, x] = hx('6b3a1f')
+        out[min(y + 1, 14), x] = hx('583019')
+    return rgba(np.transpose(out, (1, 0, 2)).copy() if top else out)
+
+
+CONTAINER_RED = ramp('4c1612', '7c241c', '8c2a20', '9a3125', 'a8392b', 'be4a39')
+CONTAINER_BLUE = ramp('112540', '1d3b63', '224472', '284d7f', '2e568c', '3d69a3')
+
+
+def white_tile(seed=621):
+    """Subway wall tiles: small glossy off-white tiles in grey grout, a few of them stained."""
+    out = np.zeros((S, S, 3))
+    r = np.random.default_rng(seed)
+    stain = r.random((4, 4)) < 0.15
+    v = white(seed + 1)
+    for y in range(S):
+        for x in range(S):
+            if x % 4 == 3 or y % 4 == 3:
+                out[y, x] = hx('7f8387')
+                continue
+            base = hx('d9d3c2') if stain[y // 4, x // 4] else hx('e3e5e6')
+            k = 1.06 if (x % 4 == 0 and y % 4 == 0) else 0.95 if (x % 4 == 2 or y % 4 == 2) else 1.0
+            out[y, x] = base * k * (0.97 + 0.03 * v[y, x])
+    return rgba(out)
+
+
+def city_textures():
+    return {
+        'asphalt': asphalt(), 'road_line': road_line(), 'crosswalk': crosswalk(), 'sidewalk': sidewalk(),
+        'concrete': concrete(), 'glass': glass(), 'lit_window': lit_window(), 'metal': metal(),
+        'red_brick': red_brick(), 'neon_pink': neon('ff3fae', 571), 'neon_cyan': neon('2fe6ff', 581),
+        'neon_amber': neon('ffad2f', 591), 'lamp': lamp(),
+        'container_red': container(CONTAINER_RED, 611), 'container_red_top': container(CONTAINER_RED, 612, True),
+        'container_blue': container(CONTAINER_BLUE, 613), 'container_blue_top': container(CONTAINER_BLUE, 614, True),
+        'white_tile': white_tile(),
     }

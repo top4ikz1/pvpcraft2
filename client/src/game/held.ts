@@ -62,13 +62,15 @@ export function displayMatrix(d: Display, left: boolean, unit = 1 / 16): THREE.M
   return m;
 }
 
-const cache = new Map<ItemId, Promise<THREE.BufferGeometry>>();
+const cache = new Map<string, Promise<THREE.BufferGeometry>>();
 
-export function heldGeometry(id: ItemId): Promise<THREE.BufferGeometry> {
-  let p = cache.get(id);
+/** The 3D shape of an item; `look` is a weapon look for weapons and a design for the shield (item-looks.ts). */
+export function heldGeometry(id: ItemId, look = ''): Promise<THREE.BufferGeometry> {
+  const k = `${id}:${look}`;
+  let p = cache.get(k);
   if (!p) {
-    p = id === 'planks' ? blockGeometry('planks') : itemGeometry(ITEMS[id].sprite);
-    cache.set(id, p);
+    p = id === 'planks' ? blockGeometry('planks') : itemGeometry(ITEMS[id].sprite, 0.6, look);
+    cache.set(k, p);
   }
   return p;
 }

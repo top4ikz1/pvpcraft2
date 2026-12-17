@@ -1,0 +1,103 @@
+/**
+ * The HTML file plays online by itself (owner, 2026-12-14: "make online work in the file", "i dont want any
+ * redirecting or anything"). Uses a copy of the file built for the local dev server, opened from disk:
+ *  1. It never loads or opens the website; the only address it asks is the game's server.
+ *  2. Log in through the file's own log in form, then Play.
+ *  3. Two copies of the file queue for Quick Duel, meet in the map ban and start the match online.
+ *  4. With the server unreachable, the log in screen offers play on this computer, and a bot duel starts.
+ * Needs the dev API (8790). Builds release/PvPCraft2-localtest.html and deletes it after.
+ * Run: node tests/screens/html-file.mjs   Screenshots: tests/screens/out/htmlfile-*.png
+ */
+import { chromium } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { rmSync } from 'node:fs';
+const API = 'http://127.0.0.1:8790';
+const NAME = 'PvPCraft2-localtest.html';
+execFileSync(process.execPath, ['tools/singlefile.mjs', NAME], { env: { ...process.env, PVP2_API: API }, stdio: 'ignore' });
+const FILE = pathToFileURL(resolve('release', NAME)).href;
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+let fails = 0;
+const check = (ok, what) => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`);
+  if (!ok) fails++;
+};
+const PASS = 'screens-test-pass';
+const users = [];
+for (const n of ['fa', 'fb']) {
+  const u = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: n + Date.now().toString(36).slice(-7), password: PASS }) })).json();
+  users.push(u);
+}
+const hosts = new Set();
+const errors = [];
+/** One player: a fresh browser with the file open. `token` logs in at once; without it the log in form is used. */
+async function player(token, blockServer = false) {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  await ctx.route(/^(https?|wss?):\/\//, (r) => {
+    const u = new URL(r.request().url());
+    hosts.add(u.host);
+    if (blockServer || u.host !== '127.0.0.1:8790') return r.abort('blockedbyclient');
+    return r.continue();
+  });
+  await ctx.addInitScript(([t]) => {
+    localStorage.setItem('pvp2.settings', JSON.stringify({ setupDone: true, lastKit: 'sword', queueKits: ['sword'] }));
+    if (t) localStorage.setItem('pvp2.token', t);
+  }, [token]);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(FILE);
+  return page;
+}
+
+// ---- 1 and 2: log in through the file's form.
+const A = await player('');
+await A.waitForSelector('#li-user', { timeout: 30000 });
+await A.waitForTimeout(1500);
+check(!(await A.$('.offline')), 'the file reaches the server: no "server unreachable" offer');
+await A.fill('#li-user', users[0].user.username);
+await A.fill('#li-pass', PASS);
+await A.click('.authcard button[type=submit]');
+const inA = await A.waitForSelector('nav.side', { timeout: 20000 }).then(() => true, () => false);
+check(inA, 'logged in from the file');
+await A.click('nav.side a[data-nav=play]');
+await A.waitForSelector('.findbtn', { timeout: 20000 });
+await A.waitForTimeout(800);
+await A.screenshot({ path: 'tests/screens/out/htmlfile-play.png' });
+
+// ---- 3: two files meet online.
+const B = await player(users[1].token);
+await B.waitForSelector('nav.side', { timeout: 30000 });
+await B.click('nav.side a[data-nav=play]');
+await B.waitForSelector('.findbtn', { timeout: 20000 });
+await A.click('.findbtn');
+await B.waitForTimeout(500);
+await B.click('.findbtn');
+const ban = await Promise.all([A, B].map((p) => p.waitForSelector('.ban', { timeout: 20000 }).then(() => true, () => false)));
+check(ban[0] && ban[1], 'both files are matched online and see the map ban');
+await A.screenshot({ path: 'tests/screens/out/htmlfile-ban.png' });
+for (const p of [A, B]) await p.locator('.ban .btn', { hasText: 'No ban' }).click().catch(() => {});
+const game = await Promise.all([A, B].map((p) => p.waitForSelector('.gover.on, canvas', { timeout: 30000 }).then(() => true, () => false)));
+await A.waitForTimeout(2500);
+const live = await Promise.all([A, B].map((p) => p.evaluate(() => !!document.querySelector('.hud .score'))));
+check(game[0] && game[1] && live[0] && live[1], 'the online match starts in both files');
+await A.screenshot({ path: 'tests/screens/out/htmlfile-match.png' });
+check(A.url().startsWith('file:') && B.url().startsWith('file:'), 'both are still the file: nothing redirected');
+await A.context().close();
+await B.context().close();
+
+// ---- 4: server unreachable.
+const C = await player('', true);
+const offer = await C.waitForSelector('.offline .orow', { timeout: 30000 }).then(() => true, () => false);
+check(offer, 'server unreachable: the log in screen offers play on this computer');
+await C.locator('.offline .btn', { hasText: 'Bot duel' }).click();
+check(await C.waitForSelector('.gover.on .resume', { timeout: 30000 }).then(() => true, () => false), 'a bot duel starts with no server');
+await C.context().close();
+
+check([...hosts].every((h) => h === '127.0.0.1:8790'), `the only address asked was the game's server (${[...hosts].join(', ')})`);
+for (const u of users) await fetch(`${API}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${u.token}` }, body: JSON.stringify({ password: PASS }) });
+rmSync(resolve('release', NAME), { force: true });
+console.log(errors.length ? `page errors: ${errors.slice(0, 3).join(' | ')}` : 'no page errors');
+console.log(fails || errors.length ? 'html file: FAILED' : 'html file: all checks passed');
+await browser.close();
+if (fails || errors.length) process.exitCode = 1;

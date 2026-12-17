@@ -1,0 +1,46 @@
+/* UI look mockup B, "Crafted": the same screens built from the game's own blocks. Panels are dark stone bricks, the
+   side bar is dark planks, buttons are stone and the Play button is a blue stone, framed like inventory slots (black
+   outline, pixel bevel). Headings in the pixel font (Kenney Mini Square, CC0). Laid over the real game for the
+   picture only. */
+@font-face { font-family: 'Mini Square'; src: url(/__mock/fonts/mini-square.ttf); }
+:root {
+  --r-card: 0px; --r-btn: 0px;
+  --hi: rgba(255, 255, 255, 0.14); --lo: rgba(0, 0, 0, 0.55); --ol: #040506;
+}
+/* The pixel font has capitals only, so it is kept to titles, the side menu and buttons; names, numbers and small text keep the readable fonts. */
+h1, h2, h3, .nav, .btn, .tab { font-family: 'Mini Square', 'Chakra Petch', sans-serif; font-synthesis: none; font-weight: 400 !important; }
+h1, h2, h3, .playbtn .big { text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6); }
+.card, .card.solid { border: 0; border-radius: 0; backdrop-filter: none; -webkit-backdrop-filter: none; image-rendering: pixelated;
+  background: linear-gradient(rgba(13, 14, 17, 0.80), rgba(13, 14, 17, 0.88)), url(/__mock/tiles/stone_bricks.png) 0 0 / 64px 64px;
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 3px var(--ol), 6px 6px 0 rgba(0, 0, 0, 0.4); }
+.card::before, .card::after { display: none; }
+.card.hover:hover { box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 3px var(--accent), 6px 6px 0 rgba(0, 0, 0, 0.4); }
+.side { border-right: 0; image-rendering: pixelated;
+  background: linear-gradient(rgba(14, 10, 7, 0.78), rgba(10, 8, 6, 0.86)), url(/__mock/tiles/planks.png) 0 0 / 64px 64px;
+  box-shadow: inset -3px 0 0 #000, 3px 0 0 rgba(255, 255, 255, 0.05); }
+.nav { border-radius: 0; text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6); }
+.nav.on { border-color: transparent; background: linear-gradient(rgba(20, 22, 26, 0.55), rgba(20, 22, 26, 0.65)), url(/__mock/tiles/polished.png) 0 0 / 48px 48px;
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 2px var(--ol); }
+.nav.on::before { border-radius: 0; box-shadow: none; width: 4px; }
+.search { border-radius: 0; background: #08090b; border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7), inset -2px -2px 0 rgba(255, 255, 255, 0.07), 0 0 0 2px #000; }
+.key { border-radius: 0; }
+.btn { border-radius: 0; border: 0; image-rendering: pixelated; text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
+  background: linear-gradient(rgba(28, 30, 34, 0.45), rgba(28, 30, 34, 0.62)), url(/__mock/tiles/stone.png) 0 0 / 48px 48px;
+  box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.20), inset -3px -4px 0 rgba(0, 0, 0, 0.45), 0 0 0 2px var(--ol); }
+.btn:hover { filter: brightness(1.12); }
+.btn:active { transform: translateY(2px); }
+.btn.primary { border: 0; background: linear-gradient(rgba(54, 116, 226, 0.84), rgba(36, 86, 190, 0.90)), url(/__mock/tiles/stone.png) 0 0 / 48px 48px;
+  box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.30), inset -3px -6px 0 rgba(0, 0, 0, 0.35), 0 0 0 3px var(--ol), 0 6px 0 #142e60; }
+.btn.primary::after { display: none; }
+.btn.ghost { background: transparent; box-shadow: none; }
+.pill { border-radius: 0; background: #0b0c0e; border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7), 0 0 0 2px #3b3f46; }
+.fact { border-radius: 0; background: rgba(6, 7, 9, 0.78); border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7), inset -2px -2px 0 rgba(255, 255, 255, 0.08); }
+.playcard .banner::after { background: linear-gradient(180deg, rgba(8, 12, 22, 0) 35%, rgba(13, 14, 17, 0.9)), linear-gradient(90deg, rgba(8, 12, 22, 0.6), transparent 60%); }
+.tabs { border-radius: 0; background: #0b0c0e; border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.7), 0 0 0 2px #2c3036; }
+.tab { border-radius: 0; }
+.tab.on { background: linear-gradient(rgba(28, 30, 34, 0.45), rgba(28, 30, 34, 0.6)), url(/__mock/tiles/stone.png) 0 0 / 48px 48px; box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.label::before { border-radius: 0; box-shadow: none; }
+.avatar { border-radius: 0; }
+.toast { border-radius: 0; }
+.bot, .tier { border-radius: 0; }
+.bar, .bar i { border-radius: 0; box-shadow: none; }

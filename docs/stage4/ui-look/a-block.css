@@ -1,0 +1,39 @@
+/* UI look mockup A, "Block": the same screens, drawn like blocks. Square corners, solid slate panels with a pixel
+   bevel (light top left, dark bottom right) and a black outline, hard drop shadows instead of glow, chunky buttons
+   that press down, headings in a pixel font (Kenney Mini Square, CC0). Laid over the real game for the picture only. */
+@font-face { font-family: 'Mini Square'; src: url(/__mock/fonts/mini-square.ttf); }
+:root {
+  --r-card: 0px; --r-btn: 0px;
+  --blk: #1c2028; --blk-2: #2a303b; --hi: rgba(255, 255, 255, 0.10); --lo: rgba(0, 0, 0, 0.45); --ol: #05070a;
+}
+/* The pixel font has capitals only, so it is kept to titles, the side menu and buttons; names, numbers and small text keep the readable fonts. */
+h1, h2, h3, .nav, .btn, .tab { font-family: 'Mini Square', 'Chakra Petch', sans-serif; font-synthesis: none; font-weight: 400 !important; }
+.card, .card.solid { background: var(--blk); border: 0; border-radius: 0; backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 3px var(--ol), 8px 8px 0 rgba(0, 0, 0, 0.35); }
+.card::before, .card::after { display: none; }
+.card.hover:hover { transform: translate(-2px, -2px); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 3px var(--accent), 10px 10px 0 rgba(0, 0, 0, 0.35); }
+.side { background: #11141a; border-right: 0; box-shadow: inset -3px 0 0 #000, 3px 0 0 rgba(255, 255, 255, 0.04); }
+.nav { border-radius: 0; }
+.nav.on { background: var(--blk-2); border-color: transparent; box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 0 0 0 2px var(--ol); }
+.nav.on::before { border-radius: 0; box-shadow: none; width: 4px; }
+.search { border-radius: 0; background: #0a0c10; border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.6), inset -2px -2px 0 rgba(255, 255, 255, 0.06); }
+.key { border-radius: 0; }
+.btn { border-radius: 0; border: 0; background: #39404d; box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.16), inset -3px -4px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px var(--ol); }
+.btn:hover { background: #444c5b; }
+.btn:active { transform: translateY(2px); box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.25), 0 0 0 2px var(--ol); }
+.btn.primary { background: #3a78e0; border: 0; box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.28), inset -3px -6px 0 rgba(0, 0, 0, 0.30), 0 0 0 3px var(--ol), 0 6px 0 #173670; }
+.btn.primary::after { display: none; }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.xl { border-radius: 0; }
+.playbtn .big { letter-spacing: 0.04em; text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35); }
+.pill { border-radius: 0; background: #0e1116; border: 0; box-shadow: 0 0 0 2px #343a46; }
+.fact { border-radius: 0; background: #12151b; border: 0; box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.5), inset -2px -2px 0 rgba(255, 255, 255, 0.05); }
+.playcard .banner::after { background: linear-gradient(180deg, rgba(8, 12, 22, 0) 35%, var(--blk)), linear-gradient(90deg, rgba(8, 12, 22, 0.6), transparent 60%); }
+.tabs { border-radius: 0; background: #0e1116; border: 0; box-shadow: 0 0 0 2px #2b313c; }
+.tab { border-radius: 0; }
+.tab.on { box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.label::before { border-radius: 0; box-shadow: none; }
+.avatar { border-radius: 0; }
+.toast { border-radius: 0; }
+.bot, .tier { border-radius: 0; }
+.bar, .bar i { border-radius: 0; box-shadow: none; }

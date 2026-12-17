@@ -96,14 +96,16 @@ function duelInFight(): Duel {
   while (d.phase !== 'fight') d.step([null, null]);
   return d;
 }
+/** The open path in front of spawn A on Cloudstep (flat from z 16 to 40 along this x since the 2026-12-09 map). */
+const FIGHT_X = 50;
 function place(p: PlayerState, x: number, z: number, yaw: number): void {
   p.x = x; p.z = z; p.yaw = yaw; p.vx = 0; p.vz = 0;
 }
 /** Put the two players 2 blocks apart, facing each other, settled on the ground. */
 function faceOff(d: Duel): void {
   const [a, b] = d.players;
-  place(a, 24, 22, 0);
-  place(b, 24, 24, 180);
+  place(a, FIGHT_X, 22, 0);
+  place(b, FIGHT_X, 24, 180);
   for (let i = 0; i < 5; i++) d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
   d.players[0].attackTicker = 100;
   // The combat tests start after spawn protection (tested on its own below).
@@ -126,7 +128,7 @@ describe('combat', () => {
     d.step([swing(1, { viewTick: d.tick }), null]);
     for (let i = 0; i < 11; i++) d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
     const p = d.players[1];
-    place(p, 24, 24, 180);
+    place(p, FIGHT_X, 24, 180);
     d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
     const before = p.health;
     // 12 ticks after the first hit: the immunity window (10) is over and charge = (12 + 0.5) / 12, capped at 1...
@@ -142,7 +144,7 @@ describe('combat', () => {
     faceOff(d);
     d.step([swing(1, { viewTick: d.tick }), null]);
     const hp = d.players[1].health;
-    place(d.players[1], 24, 24, 180);
+    place(d.players[1], FIGHT_X, 24, 180);
     d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
     d.players[0].attackTicker = 100;
     d.step([swing(1, { viewTick: d.tick }), null]);
@@ -215,7 +217,7 @@ describe('combat', () => {
   it('cannot hit beyond 3 blocks', () => {
     const d = duelInFight();
     faceOff(d);
-    place(d.players[1], 24, 26, 180);
+    place(d.players[1], FIGHT_X, 26, 180);
     d.step([{ ...IDLE, yaw: 0 }, { ...IDLE, yaw: 180 }]);
     d.players[0].attackTicker = 100;
     d.step([swing(1, { viewTick: d.tick }), null]);
@@ -304,11 +306,11 @@ describe('protocol', () => {
     const d = duelInFight();
     d.players[1].inv[0]!.n = 1;
     d.players[1].absorption = 3.5;
-    const s = { tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack: 5, players: d.players, projectiles: [{ id: 3, kind: 'arrow' as const, owner: 1, x: 1, y: 2, z: 3, vx: 0.5, vy: -0.1, vz: 0, age: 4, stuck: false, dmg: 6.5 }], crystals: [{ id: 4, owner: 0, x: 5.5, y: 10, z: 6.5, t: 12 }] };
+    const s = { tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack: 5, players: d.players, projectiles: [{ id: 3, kind: 'arrow' as const, owner: 1, x: 1, y: 2, z: 3, vx: 0.5, vy: -0.1, vz: 0, age: 4, stuck: false, dmg: 6.5 }], crystals: [{ id: 4, owner: 0, x: 5.5, y: 10, z: 6.5, age: 12 }] };
     const r = readSnap(new Reader(writeSnap(s)).skip());
     expect(r.players[1]!).toEqual({ ...d.players[1], lastAttackerTick: 0, x: r.players[1]!.x, y: r.players[1]!.y, z: r.players[1]!.z, vx: r.players[1]!.vx, vy: r.players[1]!.vy, vz: r.players[1]!.vz, yaw: r.players[1]!.yaw, pitch: r.players[1]!.pitch, fallDistance: r.players[1]!.fallDistance, moved: r.players[1]!.moved, impulseY: r.players[1]!.impulseY });
     expect(r.projectiles[0]).toMatchObject({ id: 3, kind: 'arrow', owner: 1, age: 4, dmg: 6.5 });
-    expect(r.crystals[0]).toMatchObject({ id: 4, owner: 0, t: 12 });
+    expect(r.crystals[0]).toMatchObject({ id: 4, owner: 0, age: 12 });
     expect(r.players[1]!.x).toBeCloseTo(d.players[1].x, 4);
     expect(r.ack).toBe(5);
     expect(r.phase).toBe('fight');

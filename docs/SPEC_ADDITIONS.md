@@ -7,6 +7,25 @@ The owner added three rules. They are now in SPEC.md word for word:
 
 Nothing else in SPEC.md was removed.
 
+Changed 2026-12-09: section 7 says Crystal Lite's "ONE button places and detonates a crystal at the aimed spot". You
+said it felt "like its a C4" and asked for it "like real crystal but simplified", then chose: right mouse sets the
+crystal, a hit pops it (from either player, a swing or an arrow), no timer and no warning ring (the standing crystal
+is the warning), one crystal each at a time, blast power 2.5 (radius 5). The 10 s cooldown, the 14 HP rule and "no
+hotbar swapping or fast clicking" stay: the crystal sits in the off-hand, so placing and popping never need a swap.
+You saw it in the game on 2026-12-10 and said it "looks good".
+
+Added 2026-12-10, for later: "in the future i want an INSANE customization of like EVERYTHING in the game, and i want
+more things that u can unlock for like coins tiers and more". Section 22 already asks for deep customization and
+section 37 sets launch minimums (24 skins, 6 trails, 6 kill effects, 6 hit sound sets, 10 capes or accessories, 20
+titles). This addition means going well past those minimums, with more things to unlock through coins, tiers and
+other ways. Section 36's rules stay: coins buy cosmetics only and are earned only by playing, and section 22's rule
+stays: kits only rearrange, items and stats never change.
+
+Changed 2026-12-14: section 18 lists "lava and ice" as a map theme. You said "either delete the magma maps or rebuild
+them because cold and hot dont go together", so no map mixes them any more: Cinder Knoll is a volcano (lava, basalt,
+ash, no snow or ice); Glacier Flats and Frostforge are ice (snow, ice and stone in an icy sea, no lava or magma). The
+theme is now split into "volcano" and "ice". All sixteen arenas stay.
+
 ## Where they fit in the build order (section 46)
 
 | Addition | Stage | What happens there |
@@ -14,6 +33,7 @@ Nothing else in SPEC.md was removed.
 | Crystal Lite (casual only) | 3: combat accuracy, all kits, balance report | Built with the other kits. All its numbers go in the config file, and bot tests check them. You see the numbers before they change. It has no tier, because it is casual only. Until then it shows in the stage 1 mockups as a casual kit. |
 | Simple versions of other hard modes | Proposed in stage 3, built only after your yes | New kits are built in stage 3. Anything that needs a new mode is built in stage 6 or 7. |
 | Mod menu tools | 5: owner panel and mod menu | The list below was approved with stage 1 (2026-12-04). It is built in stage 5. |
+| Customization of everything, more unlockables (2026-12-10) | 4: full customization; 8: tiers, coins, quests, achievements | Stage 4 makes everything customizable and adds the cosmetics; stage 8 adds the coins, tier rewards and other ways to unlock them. The full lists and counts are shown to you before building. |
 
 ## Conflict check
 
@@ -97,3 +117,12 @@ Every tool, existing or proposed:
 - shows the owner badge to everyone
 - is written to the action log
 - makes the match unrated: no change to ratings, leaderboards or quests
+
+## Crystal Lite changed by you (2026-12-15)
+
+Your words: "make it so u can place ur crystal everywhere and make like an actual crystal so like theres no reload etc
+but make it balanced". This replaces two earlier choices: the crystal set only in front of you, and one crystal
+every 10 s. Now: any block you aim at, no cooldown, 8 a round, two standing at once (a third replaces your oldest).
+To keep it balanced a blast takes at most 9. The section 6 hit rule still holds (no single hit takes a full-health
+player below 6 HP). Full-speed crystal PvP (section 7) is still out: no fast clicking, no hotbar swapping, one button.
+Measured in docs/stage3/BALANCE.md.

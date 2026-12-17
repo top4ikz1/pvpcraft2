@@ -3,7 +3,7 @@
  * - The Training card on Play lists the tutorial and the eight lessons.
  * - Each lesson starts from its button with its start card, its kit, its opponent (the dummy or a bot) and its timer.
  * - The dummy lessons score as they are played: sprint hits, hits on a lowered shield, mace smashes, arrow hits,
- *   crystal blast hits; the potion lesson counts the health potions heal.
+ *   crystal blast hits (set the crystal, step back, hit it); the potion lesson counts the health potions heal.
  * - A timed lesson ends with the end card; Try again restarts it; Back to Training (pause menu) returns to the card,
  *   which shows the saved best. A "win a round" lesson ends when the round is lost, with a score of 0.
  * Screenshots: tests/screens/out/lesson-<id>.png. Needs the dev API (8790) and client (5190).
@@ -109,6 +109,10 @@ async function play() {
       } else if (window.__aim === 'ground') {
         // The floor between me and the dummy, a little short of it.
         tx = me.x + (op.x - me.x) * 0.65; tz = me.z + (op.z - me.z) * 0.65; ty = op.y;
+      } else if (window.__aim === 'crystal') {
+        // The middle of my standing crystal.
+        const c = g.host.duel.crystals.find((k) => k.owner === 0);
+        if (c) { tx = c.x; ty = c.y + 1; tz = c.z; }
       }
       const dx = tx - me.x, dz = tz - me.z, dy = ty - eye;
       g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
@@ -137,6 +141,7 @@ async function state() {
       timer: document.querySelector('.hud .coach .top .tm')?.textContent ?? '',
       ticker: me.attackTicker, slot: me.slot, onGround: me.onGround, sprinting: me.sprinting, hp: me.health, vy: me.vy,
       shieldCd: them.shieldCd, using: them.using,
+      own: (() => { const c = d.crystals.find((k) => k.owner === 0); return c ? Math.hypot(c.x - me.x, c.z - me.z) : -1; })(),
     };
   });
 }
@@ -233,13 +238,26 @@ for (const [i, L] of LESSONS.entries()) {
       case 'smp-round':
         break;
       case 'crystal-blast':
+        // Set the crystal on the ground short of the dummy, step back to about 3 blocks from it, then hit it.
         await slot(1, st);
-        if (Date.now() - lastShot > 10500 && st.dist > 2.5 && st.dist < 5) {
-          await page.evaluate(() => { window.__aim = 'ground'; });
-          await page.waitForTimeout(120);
-          await tapRight();
+        if (phase !== 'pop') {
+          await key('w', st.dist > 3.6);
+          if (Date.now() - lastShot > 10500 && st.dist > 2.5 && st.dist < 5) {
+            await key('w', false);
+            await page.evaluate(() => { window.__aim = 'ground'; });
+            await page.waitForTimeout(150);
+            await tapRight();
+            await page.evaluate(() => { window.__aim = 'crystal'; });
+            lastShot = Date.now();
+            phase = 'pop';
+          }
+        } else if (st.own < 0) {
+          await key('s', false);
           await page.evaluate(() => { window.__aim = 'chest'; });
-          lastShot = Date.now();
+          phase = 'approach';
+        } else {
+          await key('s', st.own < 2.9);
+          if (st.own >= 2.9 || Date.now() - lastShot > 1500) await click();
         }
         break;
       case 'nethop-hard':

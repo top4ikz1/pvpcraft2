@@ -6,7 +6,7 @@
  * online matches keep running behind it.
  */
 import * as THREE from 'three';
-import { h, btn, clear, botTag, kbd, fmtTime } from '../core/dom.ts';
+import { h, btn, clear, botTag, kbd, fmtTime, headImg } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account } from '../core/account.ts';
@@ -15,9 +15,17 @@ import { sound, type SoundName } from '../core/sound.ts';
 import { note } from '../core/errors.ts';
 import { engine } from '../game/engine.ts';
 import { stopMenuWorld } from '../game/menu-scene.ts';
+import { loading } from '../core/loading.ts';
 import { PlayerModel } from '../game/player-model.ts';
 import { ViewModel } from '../game/view-model.ts';
 import { Effects } from '../game/effects.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { accentHex } from '../core/theme.ts';
+import { fxProfile } from '../game/fx-pack.ts';
+import { Recorder, playFinalKill, type Snap } from '../game/replay.ts';
+import { EMOTE_SECONDS } from '../game/poses.ts';
+import { orderOf } from '../core/custom.ts';
+import { cosItem, isUnlocked, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { Props } from '../game/props.ts';
 import { Hud } from '../game/hud.ts';
 import { Input } from '../game/input.ts';
@@ -34,9 +42,9 @@ import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
-import type { MatchResult } from '../../../shared/src/net/protocol.ts';
+import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { LinePicker, botById, botsAtLevel, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
@@ -72,15 +80,23 @@ function pickBot(want: unknown, level: number): NamedBot {
   return pool[Math.floor(Math.random() * pool.length)] ?? botsAtLevel(1)[0]!;
 }
 
-/** The map for a duel on this computer: the one asked for, else a favorite or any arena at random (section 16). */
+/**
+ * The map for a duel on this computer: the one asked for (any arena), else a favorite, else an open arena at random
+ * (section 16).
+ */
 export function localMap(want: unknown): string {
-  if (typeof want === 'string' && DUEL_MAPS.includes(want)) return want;
-  const favs = settings.s.favMaps.filter((m) => DUEL_MAPS.includes(m));
+  if (typeof want === 'string' && ARENAS.includes(want)) return want;
+  const favs = settings.s.favMaps.filter((m) => ARENAS.includes(m));
   const pool = favs.length ? favs : DUEL_MAPS;
   return pool[Math.floor(Math.random() * pool.length)]!;
 }
 
 const D = Math.PI / 180;
+
+/** The mode's name on the loading screen. */
+const MODE_NAMES: Record<GameMode, string> = {
+  online: 'Online duel', bot: 'Bot duel', warmup: 'Warm-up', training: 'Training', tutorial: 'Tutorial', lesson: 'Lesson',
+};
 
 register({
   id: 'game', title: 'Duel', layout: 'full',
@@ -102,8 +118,8 @@ register({
     const root = ctx.root;
     root.classList.add('game');
     const me: Who = account.user
-      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, bot: false, connected: true }
-      : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', bot: false, connected: true };
+      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, gear: settings.s.gear, bot: false, connected: true }
+      : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', gear: settings.s.gear, bot: false, connected: true };
 
     if (!engine.init()) {
       root.append(h('div', { class: 'gcard card' }, h('h2', null, '3D graphics are off in this browser'),
@@ -120,8 +136,8 @@ register({
     let host: Host;
     let coach: Coach | null = null;
     if (mode === 'online') {
-      const opp = p['opponent'] as { nick?: string; username?: string; skin?: string } | undefined;
-      const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', bot: false, connected: true }];
+      const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string } | undefined;
+      const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', gear: opp?.gear ?? '', bot: false, connected: true }];
       const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : 'cloudstep';
       host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit);
       rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit });
@@ -138,8 +154,24 @@ register({
     const online = host instanceof OnlineHost ? host : null;
     // Training shows the bow's draw meter and arc (section 8); the tutorial and lessons are training too.
     const training = mode === 'training' || learning;
+    // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
+    // the first picture of the match is ready, instead of a black screen or a freeze.
+    loading.show({ map: host.duel.map.id, mode: lesson ? lesson.title : MODE_NAMES[mode], kit });
+    engine.covered = true;
+    let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
-    const showWorld = () => void engine.setMap(host.duel.map.id, host.duel.map);
+    const showWorld = () => {
+      const first = !built;
+      void engine.setMap(host.duel.map.id, host.duel.map, first ? (f) => loading.progress(f * 0.6, 'Building the arena') : undefined)
+        .then(async () => {
+          if (!first || ctx.gone) return;
+          const end = online ? 0.84 : 0.99;
+          await engine.warm((f) => loading.progress(0.6 + f * (end - 0.6), 'Preparing the arena'));
+          if (ctx.gone) return;
+          built = true;
+          if (online?.state === 'connecting') loading.progress(0.85, 'Joining the duel');
+        });
+    };
     host.onWorld = showWorld;
     showWorld();
 
@@ -152,7 +184,6 @@ register({
     const removeView = engine.addView({ scene: vm.scene, camera: vm.camera, el: root });
     const model = new PlayerModel(host.who[host.opp]!.skin, null);
     const props = new Props();
-    props.onPulse = (x, y, z, left) => playAt('crystal-tick', x, y, z, left < 10 ? 0.9 : 0.6);
     // The bow's arrow arc (training only, section 8).
     const arcGeo = new THREE.BufferGeometry();
     const arcPos = new Float32Array(64 * 3);
@@ -163,6 +194,15 @@ register({
     engine.dynamic.add(arc);
     let oppSkin = host.who[host.opp]!.skin;
     engine.dynamic.add(model.root, model.shadow);
+    // The last seconds as drawn, for the final-kill replay (section 21). Drawing only: the duel never sees it.
+    const rec = new Recorder();
+    let cinema = false;
+    let finalState: 'none' | 'running' | 'done' = 'none';
+    /** The opponent's emote while it plays (section 21), and when I last emoted (one per EMOTE_GAP_MS). */
+    let oppAct: { id: string; at: number } | null = null;
+    let lastEmote = 0;
+    let afterFinal: (() => void) | null = null;
+    let finalScene: { skip: () => void } | null = null;
     // Tips as you play (section 12), never in the tutorial or a lesson; their panel says what to do instead.
     const tips = new Tips(hud.root, kit, !learning);
     let lastSwingCharge = 1;
@@ -225,9 +265,11 @@ register({
     }
 
     // ------------------------------------------------------------------ controls -> inputs
+    /** The kit's slot at hotbar position `i`: the saved order only rearranges the hotbar (section 22). */
+    const slotAt = (i: number) => orderOf(settings.s.slotOrder, host.duel.kit)[i] ?? i;
     /** The weapon in the slot the controls point at (a new slot takes effect on this tick). */
     function heldWeapon(self: PlayerState) {
-      const st = self.inv[input.slot];
+      const st = self.inv[slotAt(input.slot)];
       return weaponStats(st && st.n > 0 ? st.id : null);
     }
     host.sample = (): DuelInput => {
@@ -241,7 +283,7 @@ register({
         lastSwingCharge = ch;
         coach?.swing(ch);
       }
-      return { ...base, target, viewTick: host.viewTick() };
+      return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick() };
     };
 
     function aim(yaw: number, pitch: number, reach: number): number {
@@ -328,6 +370,31 @@ register({
       return !(m && kinds.includes(ITEMS[m].use));
     }
 
+    // ------------------------------------------------------------------ swing trails
+    /** The arc of a swing in front of a player (from upper right to lower left, as Minecraft's arm swings). */
+    function swingArc(x: number, y: number, z: number, yaw: number, pitch: number): [number, number, number][] {
+      const r = yaw * D, fx0 = -Math.sin(r), fz0 = Math.cos(r), rx = -Math.cos(r), rz = -Math.sin(r);
+      const dip = -Math.sin(pitch * D) * 0.9;
+      const pts: [number, number, number][] = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, a = 0.95 - 1.7 * t, hgt = 0.32 - 0.8 * t + dip, d = 0.95;
+        pts.push([x + (fx0 * Math.cos(a) + rx * Math.sin(a)) * d, y + hgt, z + (fz0 * Math.cos(a) + rz * Math.sin(a)) * d]);
+      }
+      return pts;
+    }
+    /** My own swing, seen from my eyes: a curve low on the right, at least half a block from the crosshair. */
+    function myArc(): [number, number, number][] {
+      cam.updateMatrixWorld();
+      const pts: [number, number, number][] = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, u = 1 - t;
+        const x = u * u * 0.62 + 2 * u * t * 0.58 + t * t * -0.02, y = u * u * 0.3 + 2 * u * t * -0.48 + t * t * -0.52;
+        const v = new THREE.Vector3(x, y, -1).applyMatrix4(cam.matrixWorld);
+        pts.push([v.x, v.y, v.z]);
+      }
+      return pts;
+    }
+
     // ------------------------------------------------------------------ sounds placed in the world
     function playAt(name: SoundName, x: number, y: number, z: number, vol = 1, cat: 'combat' | 'steps' = 'combat'): void {
       const c = cam.position;
@@ -347,8 +414,12 @@ register({
       switch (e.t) {
         case 'swing': {
           if (online) host.duel.stats[e.p]!.swings++;
+          rec.mark({ t: performance.now(), kind: 'swing', p: e.p });
           const o = host.pose(e.p);
           if (e.p !== meI) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, o.x, o.y + 1.4, o.z, 0.55);
+          // The swinger's trail (cosmetic): mine runs low on the right of my view, never across the crosshair.
+          const tr = gearOf(host.who[e.p]!.gear).trail;
+          if (tr !== 'none') fx.trailArc(tr, e.p === meI ? myArc() : swingArc(o.x, o.y + (o.sneaking ? 1.27 : 1.62), o.z, o.yaw, o.pitch), e.p === meI ? 0.7 : 1);
           break;
         }
         case 'hit': {
@@ -373,7 +444,10 @@ register({
             sv.combo = 0;
           }
           const strong = e.crit || e.sprint || e.smash;
-          playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
+          rec.mark({ t: performance.now(), kind: 'hit', a: e.a, v: e.v, x: e.x, y: e.y, z: e.z, dmg: e.dmg, crit: !!e.crit, strong: !!strong });
+          // My hits sound in my hit sound set (Customize); other hits keep the classic sound.
+          if (e.a === meI) sound.hit(settings.s.hitSound, !!strong);
+          else playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
           if (e.crit) playAt('crit', e.x, e.y, e.z, 0.8);
           if (e.smash) {
             // Mace smash (section 24: mace shockwave).
@@ -386,7 +460,9 @@ register({
           // Particles and the number sit on the player who was hit. When that is me they would be inside the camera,
           // so my own hits taken show on the hearts, the tilt and the red edge instead.
           if (e.v !== meI) {
-            fx.hit(e.x, e.y, e.z, e.dmg);
+            // Hit particles in the hitter's style (cosmetic), an impact ring on strong hits (effect pack, Flashes).
+            fx.hitFx(gearOf(host.who[e.a]!.gear).hitfx, e.x, e.y, e.z, e.dmg, e.a === meI ? accentHex() : undefined);
+            if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
             if (e.crit) fx.crit(e.x, e.y, e.z);
             fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
           }
@@ -504,6 +580,9 @@ register({
           const o = host.pose(e.p);
           playAt('death', o.x, o.y + 1, o.z, 1);
           fx.poof(o.x, o.y, o.z);
+          // The other player's kill effect (cosmetic).
+          fx.killFx(gearOf(host.who[e.p === meI ? oppI : meI]!.gear).kill, o.x, o.y, o.z);
+          rec.mark({ t: performance.now(), kind: 'death', p: e.p, x: o.x, y: o.y, z: o.z });
           break;
         }
         case 'phase':
@@ -523,7 +602,10 @@ register({
           break;
         case 'round': {
           const won = e.winner === meI;
-          hud.banner(e.winner === -1 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST', `${e.score[meI]} - ${e.score[oppI]}`, won ? 'win' : 'lose', 2600);
+          // The round that wins the match goes straight to the final kill, whose pose scene says VICTORY or DEFEAT.
+          const matchPoint = e.winner >= 0 && Math.max(e.score[0], e.score[1]) >= DUEL.roundsToWin;
+          if (matchPoint && !learning) startFinal(e.winner, e.score);
+          else hud.banner(e.winner === -1 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST', `${e.score[meI]} - ${e.score[oppI]}`, won ? 'win' : 'lose', 2600);
           sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
           const mine: RoundRecap = e.recap[meI]!;
           if (mine.cause) hud.recap(mine, mine.killedBy >= 0 ? host.who[mine.killedBy]!.nick : 'Your opponent');
@@ -549,8 +631,15 @@ register({
       ended = true;
       const won = winner === host.me;
       hud.recap(null, '');
-      hud.banner(won ? 'VICTORY' : 'DEFEAT', `${score[host.me]} - ${score[host.opp]}`, won ? 'win' : 'lose', 0);
-      sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
+      // With the final kill playing, its pose scene shows the banner and the result waits for the scene to end.
+      if (finalState === 'none') {
+        hud.banner(won ? 'VICTORY' : 'DEFEAT', `${score[host.me]} - ${score[host.opp]}`, won ? 'win' : 'lose', 0);
+        sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
+      }
+      const after = (next: () => void) => {
+        if (finalState === 'running') afterFinal = next;
+        else setTimeout(next, finalState === 'done' ? 600 : 2400);
+      };
       if (named) botSay(won ? 'matchLost' : 'matchWon', 1, true);
       rememberMatch(null);
       if (online) {
@@ -563,7 +652,7 @@ register({
           handedOff = true;
           nav.replace('result', { data: resultData(r.winner, r.score, r.stats, r.durationS, r.forfeit) });
         };
-        setTimeout(go, 2400);
+        after(go);
         return;
       }
       const local = host as LocalHost;
@@ -580,10 +669,75 @@ register({
         const body = { id: local.id, level: local.level, botName: host.who[1].nick, kit: host.duel.kit, map: host.duel.map.id, won, score: [score[0], score[1]], stats: stats[0], durationS };
         api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
       }
-      setTimeout(() => {
+      after(() => {
         if (ctx.gone) return;
         nav.replace('result', { data: resultData(winner, score, stats, durationS, false) });
-      }, 2400);
+      });
+    }
+
+    /** Final kill (section 21): about 3 s of the last moments, slowed, then the winner's victory pose. Click, Space,
+     *  Enter or Esc skips. Drawing only: the duel keeps running underneath and never slows. */
+    function startFinal(winner: number, score: [number, number]): void {
+      if (finalState !== 'none') return;
+      finalState = 'running';
+      const won = winner === host.me;
+      let shown = false;
+      const banner = () => {
+        if (shown) return;
+        shown = true;
+        hud.banner(won ? 'VICTORY' : 'DEFEAT', `${score[host.me]} - ${score[host.opp]}`, won ? 'win' : 'lose', 0);
+        sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
+      };
+      const label = h('span', { class: 'fk' }, 'Final kill');
+      const bar = h('div', { class: 'finalbar', role: 'button', tabindex: '0', 'aria-label': 'Skip the final kill' },
+        h('div', { class: 'lb top' }), h('div', { class: 'lb bot' }, label, h('span', { class: 'skip' }, 'Skip', kbd('Space'))));
+      const onKey = (ev: KeyboardEvent) => {
+        if (ev.code !== 'Space' && ev.code !== 'Escape' && ev.code !== 'Enter') return;
+        ev.preventDefault();
+        finalScene?.skip();
+      };
+      // A short beat on the live view first, so the cut to the replay is not sudden.
+      setTimeout(() => {
+        if (ctx.gone || finalState !== 'running') return;
+        cinema = true;
+        input.unlock();
+        root.classList.add('cinema');
+        root.append(bar);
+        hud.hideBanner();
+        vm.visible = false;
+        vm.render(0, bobM, 0, 0, 1);
+        cam.fov = 55;
+        cam.updateProjectionMatrix();
+        addEventListener('keydown', onKey);
+        bar.addEventListener('click', () => finalScene?.skip());
+        finalScene = playFinalKill({
+          rec, who: [host.who[0]!, host.who[1]!], me: host.me, winner, fx, camera: cam, oppModel: model,
+          slow: fxProfile().slowMo, still: settings.s.reducedMotion, accent: accentHex(),
+          solid: (x, y, z) => host.duel.world.solid(x, y, z),
+          onPose: () => {
+            label.textContent = host.who[winner]!.nick;
+            banner();
+          },
+          onMark: (m, rate) => {
+            if (m.kind === 'hit') {
+              if (m.a === host.me) sound.hit(settings.s.hitSound, m.strong, { vol: 0.75, rate });
+              else sound.play(m.strong ? 'hit-strong' : 'hit', 'combat', { vol: 0.7, rate });
+            } else if (m.kind === 'death') sound.play('death', 'combat', { vol: 0.8, rate });
+          },
+          onEnd: () => {
+            removeEventListener('keydown', onKey);
+            bar.remove();
+            root.classList.remove('cinema');
+            cinema = false;
+            finalScene = null;
+            finalState = 'done';
+            banner();
+            const next = afterFinal;
+            afterFinal = null;
+            next?.();
+          },
+        });
+      }, 300);
     }
 
     function resultData(winner: number, score: [number, number], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
@@ -598,9 +752,21 @@ register({
     let handedOff = false;
     const unFrame = engine.on((dt) => {
       if (ctx.gone) return;
+      if (built && loading.up && online?.state !== 'connecting') {
+        engine.covered = false;
+        loading.hide();
+      }
       host.frame(dt * 1000);
+      // During the final kill the replay moves the players and the camera itself.
+      if (cinema) return;
       draw(dt);
+      if (!learning) rec.push(performance.now(), snap(0), snap(1));
     });
+
+    function snap(i: number): Snap {
+      const p = host.pose(i);
+      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, sneaking: p.sneaking, alive: p.alive, main: p.main, off: p.off, using: p.using, useOff: p.useOff };
+    }
 
     function draw(dt: number): void {
       const s = host.self();
@@ -653,8 +819,15 @@ register({
         }
         lastOpp = { x: o.x, y: o.y, z: o.z };
         const ground = groundBelow(o.x, o.y, o.z);
+        model.setGear(host.who[host.opp]!.gear);
         model.setItems(o.main, o.off);
-        model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true, using: o.using, useOff: o.useOff });
+        let act: { id: string; t: number } | null = null;
+        if (oppAct) {
+          const t = (performance.now() - oppAct.at) / 1000;
+          if (t > EMOTE_SECONDS || !o.alive || o.swing > 0 || o.using !== 'none') oppAct = null;
+          else act = { id: oppAct.id, t };
+        }
+        model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true, using: o.using, useOff: o.useOff, act });
         useFeedback(oppUse, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false);
       }
       fx.frame(dt, cam);
@@ -665,10 +838,12 @@ register({
       hud.plate((tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight, onScreen);
 
       // HUD.
+      hud.order = orderOf(settings.s.slotOrder, host.duel.kit);
+      if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y);
       const w = weaponOf(s);
       hud.update(host.duel, {
         myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w.cooldownTicks), slot: input.slot,
-        oppHealth: o.health, ping: host.ping, hurt: hurt > 0,
+        oppHealth: o.health, ping: host.ping, oppPing: host.oppPing, hurt: hurt > 0,
         myProtected: host.duel.phase === 'fight' && host.duel.players[host.me]!.protectedTicks > 0,
         oppProtected: host.duel.phase === 'fight' && host.duel.players[host.opp]!.protectedTicks > 0,
         self: s, them: host.duel.players[host.opp]!, bow: training && s.using === 'bow' ? bowPower(s.useTicks) : null,
@@ -686,7 +861,7 @@ register({
         }
       }
       drawNotice();
-      if (boardOpen) hud.board(true, host.duel, host.ping);
+      if (boardOpen) hud.board(true, host.duel, host.ping, host.oppPing);
     }
 
     /** The arrow's path for the bow being drawn (training only): Minecraft's arrow flight, until it meets a block. */
@@ -758,7 +933,43 @@ register({
 
     input.onScoreboard = (show) => {
       boardOpen = show;
-      hud.board(show, host.duel, host.ping);
+      hud.board(show, host.duel, host.ping, host.oppPing);
+    };
+
+    // Emotes (sections 10 and 21, B emote wheel): hold the key, point with the mouse and let go, or press 1 to 4.
+    // The four emotes chosen in Customize, unlocked ones only. Drawing only: the duel never sees an emote.
+    function emoteList(): CosItem[] {
+      return settings.s.emotes.flatMap((id) => {
+        const e = cosItem('emote', id);
+        return e && isUnlocked(e) ? [e] : [];
+      }).slice(0, 4);
+    }
+    function emoteVerb(id: string): string {
+      return `${(cosItem('emote', id)?.name ?? id).toLowerCase()}s`;
+    }
+    /** Which emote the mouse points at: 0 top, 1 right, 2 bottom, 3 left, or -1 near the middle. */
+    function wheelPick(): number {
+      const w = input.wheel;
+      if (!w || Math.hypot(w.x, w.y) < 28) return -1;
+      return Math.abs(w.x) > Math.abs(w.y) ? (w.x > 0 ? 1 : 3) : w.y > 0 ? 2 : 0;
+    }
+    function playEmote(i: number): void {
+      const e = emoteList()[i];
+      const now = performance.now();
+      if (!e || now - lastEmote < EMOTE_GAP_MS) return;
+      lastEmote = now;
+      hud.emoteLine(host.who[host.me]!, emoteVerb(e.id));
+      online?.emote(e.id);
+    }
+    input.onWheel = (ev, i) => {
+      if (ev === 'open') {
+        if (ended || learning || finalState !== 'none' || !emoteList().length) input.wheel = null;
+        else hud.emoteWheel(emoteList().map((e) => e.name));
+        return;
+      }
+      const pick = ev === 'pick' ? (i ?? -1) : ev === 'release' ? wheelPick() : -1;
+      hud.emoteWheel(null);
+      if (pick >= 0) playEmote(pick);
     };
 
     input.onLock = (st) => {
@@ -767,7 +978,7 @@ register({
         view = 'none';
         if (host instanceof LocalHost && !offerOpen) host.paused = false;
         drawOverlay();
-      } else if (!ended) {
+      } else if (!ended && finalState === 'none') {
         view = view === 'conn' ? 'conn' : 'pause';
         pauseTab = 'menu';
         if (host instanceof LocalHost) host.paused = true;
@@ -795,7 +1006,7 @@ register({
         kd.offhand ? row('Swap with off-hand', keyName(k.swap)) : null,
         has('healing_potion') ? row('Throw a potion at your feet', keyName(k.potion)) : null,
         row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot6)}`),
-        row('Scoreboard', keyName(k.scoreboard)), row('Menu', 'Esc'));
+        row('Scoreboard', keyName(k.scoreboard)), learning ? null : row('Emote wheel', keyName(k.emote)), row('Menu', 'Esc'));
     }
 
     function drawOverlay(): void {
@@ -980,7 +1191,7 @@ register({
         const timer = setTimeout(() => popup.cancel(), 5000);
         popup.show({
           title: 'A player is ready',
-          body: h('div', { class: 'col', style: 'gap:8px' }, h('div', { class: 'row', style: 'gap:10px' }, h('img', { src: `/assets/heads/h${(o.skin || 's1').slice(1)}.png`, alt: '', width: 40, height: 40 }), h('b', null, o.nick), h('span', { class: 'muted small' }, `@${o.username}`)),
+          body: h('div', { class: 'col', style: 'gap:8px' }, h('div', { class: 'row', style: 'gap:10px' }, headImg(o.skin, 40), h('b', null, o.nick), h('span', { class: 'muted small' }, `@${o.username}`)),
             h('span', { class: 'muted' }, `Switch to a ${KITS[kit].name} duel against them now? This bot duel ends without counting.`)),
           actions: [
             { label: 'Keep playing the bot', cls: 'ghost', run: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(false); } },
@@ -992,6 +1203,11 @@ register({
     }
 
     if (online) {
+      online.onEmote = (p, id) => {
+        if (p !== online.opp || ended) return;
+        oppAct = { id, at: performance.now() };
+        hud.emoteLine(online.who[p]!, emoteVerb(id));
+      };
       online.onChange = () => {
         hud.setMe(online.me);
         hud.setWho(online.who);
@@ -1015,6 +1231,10 @@ register({
 
     ctx.cleanup(() => {
       unFrame();
+      loading.drop();
+      engine.covered = false;
+      afterFinal = null;
+      finalScene?.skip();
       clearInterval(keep);
       coach?.dispose();
       tips.dispose();

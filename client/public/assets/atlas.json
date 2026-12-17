@@ -1,6 +1,6 @@
 {
  "cols": 8,
- "rows": 6,
+ "rows": 9,
  "tiles": [
   "grass_top",
   "grass_side",
@@ -47,6 +47,32 @@
   "spruce_top",
   "spruce_leaves",
   "blue_ice",
-  "blackstone_bricks"
+  "blackstone_bricks",
+  "cherry_side",
+  "cherry_top",
+  "cherry_leaves",
+  "spruce_planks",
+  "path_top",
+  "path_side",
+  "mushroom_red",
+  "mushroom_brown",
+  "asphalt",
+  "road_line",
+  "crosswalk",
+  "sidewalk",
+  "concrete",
+  "glass",
+  "lit_window",
+  "metal",
+  "red_brick",
+  "neon_pink",
+  "neon_cyan",
+  "neon_amber",
+  "lamp",
+  "container_red",
+  "container_red_top",
+  "container_blue",
+  "container_blue_top",
+  "white_tile"
  ]
 }

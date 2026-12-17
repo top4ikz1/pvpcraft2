@@ -6,6 +6,8 @@ import { PROTOCOL_VERSION } from '../../../shared/src/config/game.ts';
 
 export const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) ?? 'http://127.0.0.1:8790';
 export const WS_BASE = API_BASE.replace(/^http/, 'ws');
+/** A game file built to play on this computer only (tools/singlefile.mjs with PVP2_OFFLINE=1): no server calls. */
+export const OFFLINE_ONLY = import.meta.env['VITE_OFFLINE_ONLY'] === '1';
 
 const TOKEN_KEY = 'pvp2.token';
 
@@ -45,6 +47,7 @@ export function setAuthLostHandler(f: (msg: string) => void): void {
 }
 
 export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, timeoutMs = 12_000): Promise<T> {
+  if (OFFLINE_ONLY) throw new ApiError('This copy of PvPCraft 2 plays on this computer only.', 0, 'network');
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let res: Response;

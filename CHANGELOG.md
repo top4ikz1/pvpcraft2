@@ -1,5 +1,97 @@
 # Changelog
 
+## 2026-12-16: loading screens, a steadier connection, crystals anywhere, settings in order (live)
+
+Your list from 2026-12-15, item by item:
+
+- **Loading screens** ("instead of ur screen being black or a long freeze it shows that the game is loading"). The
+  page opens on the logo with a bar that follows the menu world being built. Every match opens on its arena's
+  loading screen: the picture, the name and climate, the mode and kit, a tip, and a bar with what is happening
+  (building the arena, preparing it, joining the duel). The arena is built a few milliseconds at a time, and its
+  pieces are handed to the graphics card a few per frame behind the screen, so the bar keeps moving. Measured in the
+  test browser: the first frame of a new arena blocked for 774 ms before; that work is now spread out. Shaders still
+  link all at once in the test browser (about 1 s), which Chrome on a real graphics card does in the background.
+- **The game opening as "New Tab" in about:blank: not built**, also after you asked again on 2026-12-16. It makes the
+  tab look like an empty new tab and keeps the address out of the history, which section 4 of the spec rules out
+  (no disguised hosting, nothing to get round a school's filter).
+- **Settings in order** ("its very hard to find where to like edit the look of the game"). One tab per thing, each
+  saying what it holds: Controls, Graphics (quality, world and lighting, camera, performance), Menus and colours
+  (new: menu look, size, motion, the accent colour and the menu background, which moved here from Customize >
+  Profile), HUD, Effects, Audio, Accessibility. Customize is your character and what you wear, with a Game look
+  button to Settings. The search finds "Accent colour" and "Menu background" too.
+- **A calmer Home, no flicker** ("too much on the screen ... flickering"). Home fits a Chromebook screen without
+  scrolling: one name instead of three, one status line under Play instead of three boxes, three slim suggestions
+  instead of tall cards. Two flickers found and fixed: the frame-rate governor kept changing the picture's sharpness
+  (8 changes in 10 s on Home in a test), and now steps down only after 3 slow seconds and does not go back up if that
+  made it slow again; the in-match notice was rewritten every frame. The online and activity lists redraw only when
+  they change.
+- **Sliders** (your picture of the sensitivity slider: "u cant scroll on them"): dragging Sensitivity stopped after
+  one step, because the tab was redrawn under the drag. Fixed. The mouse wheel or a two-finger scroll over any slider
+  now moves it a step. `tests/screens/slider-checks.mjs`.
+- **Crystals anywhere, no reload, balanced** ("place ur crystal everywhere ... no reload etc but make it balanced").
+  Right mouse sets a crystal on any block you aim at; aiming at a wall puts it on the floor in front. No cooldown.
+  8 crystals a round, two standing at once (a third replaces your oldest), and a blast takes at most 9 (it took up
+  to 14). Measured over 48 bot duels: rounds take 8.9 s (10.3 s before; the other kits 6.5 to 8 s).
+- **The freeze-and-bug fix** ("u start bugging in one place like freeze and u bug"). When the connection paused for
+  a moment, the server threw most of your inputs away and snapped you across the map. Now nothing is thrown away: the
+  server waits a moment, catches up on everything you did, and undoes its own guess. In a simulated 80-100 ms
+  connection with jitter and freezes, your own position was corrected 27 to 137 times before; now 0.
+- **Your opponent's ping** shows next to yours, in the match and on the Tab scoreboard.
+- **Rejoining a duel puts the camera back on you** (it was left up in the menu's sky view).
+- **A steadier connection at 80-100 ms**: a jitter buffer on the server, the other player drawn with a delay that
+  follows your connection (70 to 200 ms), movement sent the moment you change keys, and hits checked against up to
+  300 ms of history (was 200).
+- **The Tab scoreboard no longer drops the frame rate**: it was rebuilt every frame. Measured: 52 FPS with it open
+  and closed.
+- Network version 7: anyone with the game open is told to reload.
+- Live 2026-12-16 (your "yes put it live"): server version b4493f94, site version 025dcf55, and release/PvPCraft2.html
+  rebuilt. Checked live: the start-up screen, the log in screen and the new code load with no errors. An online duel
+  on the live server was not played (it needs test accounts there); the same server code passed the full online duel
+  test on this computer.
+
+## 2026-12-15: no map mixes hot and cold (live)
+
+- **Three arenas rebuilt as one climate each** (your words: "either delete the magma maps or rebuild them because
+  cold and hot dont go together"). Cinder Knoll is now a volcano: ash fields of cinders and obsidian instead of
+  snowfields and ice. Glacier Flats is now all ice in an icy sea: snowy stone instead of basalt, meltwater streams
+  instead of lava fissures. Frostforge is now an old forge frozen over: stone, snow and frozen waterfalls, no lava,
+  magma or blackstone. Falling into the sea or the rift is still out. All sixteen arenas stay. Pictures, layouts and
+  map cards redone; docs/stage3/MAPS.md updated.
+- Network version 6: anyone with the game open is told to reload.
+- Live with the server and the site; release/PvPCraft2.html rebuilt.
+
+## 2026-12-14: one accent colour everywhere, crisp blocks, a new check mark
+
+- **The accent colour reaches every button** (your words: "make it so all the buttons are red not partialy red,
+  partialy blue"). The Glass look's main buttons and the light corner marks on panels had blue built in; they now
+  follow the accent. `tests/screens/accent.mjs` sets a red accent and scans every menu screen in all four menu looks
+  plus the match start card for leftover blue: none left. The game logo keeps its own colours.
+- **Check boxes:** the check mark is now thick pixel strokes with a small shadow (it was a thin, jagged line).
+- **Every block texture redrawn in the crisp style** (your "yes redo them" after the sample): tones laid out per
+  pixel in 4 to 6 steps, like Minecraft's own blocks, instead of soft blotches. All 72 tiles; the sample's grass,
+  dirt, stone, sand, snow, leaves and planks as shown, new bark with straight grooves, and crisper noise on every
+  other block. Plants, glass, neon and lamps are unchanged. Before and after: docs/stage3/look/.
+- Live since 2026-12-15, in the site and in release/PvPCraft2.html.
+
+## 2026-12-14: online in the game file, no redirecting
+
+- **The game file plays online by itself** (your words: "make online work in the file", "i dont want any redirecting
+  or anything"). `release/PvPCraft2.html` runs the whole game and talks to the game's server directly: log in, Quick
+  Duel, the map ban and matches work from the file. It never opens or loads the website. The server now accepts the
+  file. Where the server cannot be reached, the log in screen offers bot duels, the tutorial and the lessons.
+
+## 2026-12-10: Crystal Lite reworked, six open arenas (live)
+
+- **Crystal Lite like a real crystal, simplified** (your answers 2026-12-09, approved 2026-12-10): right mouse sets a
+  crystal (a pink core in two spinning glass frames on an obsidian base); any hit or arrow, from either player, pops
+  it at once. No timer or red ring. Blast power 2.5: 14 at 1 to 2 blocks, about 9 at 3, about 4 at 4, none from 5.
+  One crystal each, 10 s apart. Hitting a crystal uses up your swing's charge, as in Minecraft.
+- **Six open PvP arenas, two per size** (Meadow Isle, Cinder Knoll, Moss Hollow, Neon Park, Highland Isle, Glacier
+  Flats): gentle hills, no buildings. Quick Duel and the map ban use only these; the other ten stay for bot duels
+  and the menu background (docs/stage3/MAPS.md).
+- **Live:** network version 5, so a page left open from before is told to reload.
+- Crystal Lite measured again with the bots (docs/stage3/BALANCE.md).
+
 ## 2026-12-08: bots reworked, named bots (your notes: too hard even on Easy, "0 delay", not like real players)
 
 - **Bots play like people (sections 34, 19):** they see you a little late, react after a real reaction time (Easy

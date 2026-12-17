@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { Block, isCutout, isPlant, isSolidBlock, type World } from '../../../shared/src/world/world.ts';
 import type { Atlas } from './textures.ts';
+import { EMIT, MOON, levelBrightness, lightField } from './night-light.ts';
+import { GLOW_BOOST, worldMaterials, type WorldFxOpts } from './gfx.ts';
 
 // [top, side, bottom] tile names per block id (tools/art/textures.py).
 const FACES: Record<number, [string, string, string]> = {
@@ -52,6 +54,28 @@ const FACES: Record<number, [string, string, string]> = {
   [Block.SpruceLeaves]: ['spruce_leaves', 'spruce_leaves', 'spruce_leaves'],
   [Block.BlueIce]: ['blue_ice', 'blue_ice', 'blue_ice'],
   [Block.BlackstoneBricks]: ['blackstone_bricks', 'blackstone_bricks', 'blackstone_bricks'],
+  [Block.CherryLog]: ['cherry_top', 'cherry_side', 'cherry_top'],
+  [Block.CherryLeaves]: ['cherry_leaves', 'cherry_leaves', 'cherry_leaves'],
+  [Block.SprucePlanks]: ['spruce_planks', 'spruce_planks', 'spruce_planks'],
+  [Block.Path]: ['path_top', 'path_side', 'dirt'],
+  [Block.MushroomRed]: ['mushroom_red', 'mushroom_red', 'mushroom_red'],
+  [Block.MushroomBrown]: ['mushroom_brown', 'mushroom_brown', 'mushroom_brown'],
+  [Block.Asphalt]: ['asphalt', 'asphalt', 'asphalt'],
+  [Block.RoadLine]: ['road_line', 'asphalt', 'asphalt'],
+  [Block.Crosswalk]: ['crosswalk', 'asphalt', 'asphalt'],
+  [Block.Sidewalk]: ['sidewalk', 'concrete', 'concrete'],
+  [Block.Concrete]: ['concrete', 'concrete', 'concrete'],
+  [Block.Glass]: ['glass', 'glass', 'glass'],
+  [Block.LitWindow]: ['lit_window', 'lit_window', 'lit_window'],
+  [Block.Metal]: ['metal', 'metal', 'metal'],
+  [Block.RedBrick]: ['red_brick', 'red_brick', 'red_brick'],
+  [Block.NeonPink]: ['neon_pink', 'neon_pink', 'neon_pink'],
+  [Block.NeonCyan]: ['neon_cyan', 'neon_cyan', 'neon_cyan'],
+  [Block.NeonAmber]: ['neon_amber', 'neon_amber', 'neon_amber'],
+  [Block.Lamp]: ['lamp', 'lamp', 'lamp'],
+  [Block.ContainerRed]: ['container_red_top', 'container_red', 'container_red_top'],
+  [Block.ContainerBlue]: ['container_blue_top', 'container_blue', 'container_blue_top'],
+  [Block.WhiteTile]: ['white_tile', 'white_tile', 'white_tile'],
 };
 
 interface FaceDef { n: [number, number, number]; c: [number, number, number][]; shade: number; tile: 0 | 1 | 2 }
@@ -71,11 +95,14 @@ class Buf {
   pos: number[] = [];
   uv: number[] = [];
   col: number[] = [];
+  /** Plants only: how far each corner sways in the wind (0 at the roots, 1 at the top). */
+  sway: number[] | null = null;
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.sway) g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sway, 1));
     g.computeBoundingSphere();
     return g;
   }
@@ -107,35 +134,80 @@ function liquidTop(w: World, x: number, y: number, z: number, b: number): number
 
 export interface WorldMeshes {
   group: THREE.Group;
+  /**
+   * Build chunks still waiting, for up to `budgetMs`; returns how much of the world is built (0..1). A world made with
+   * `lazy` starts empty and is built a little each frame (buildWorldAsync), so building it never freezes the page.
+   */
+  fill(budgetMs: number): number;
   /** Cells that changed: rebuild the chunks that show them. */
   update(cells: [number, number, number][]): void;
   dispose(): void;
 }
 
-/** `minY`: nothing under this height is drawn (it is under the lava sea or the jungle canopy, never seen). */
-export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
+type RGB = readonly [number, number, number];
+
+/**
+ * `minY`: nothing under this height is drawn (it is under the lava sea or the jungle canopy, never seen).
+ * `light`: 'day' (the usual shading), 'night' (moon and coloured block light, night-light.ts) or 'night-sky'
+ * (moon only, every cell under open sky: the far scenery of a night map, whose own lit blocks still glow).
+ * `fx`: the world and lighting switches (gfx.ts); left out, the world draws as it always did.
+ */
+export function buildWorld(w: World, atlas: Atlas, minY = 0, light: 'day' | 'night' | 'night-sky' = 'day',
+  fx: WorldFxOpts = { shadows: false, water: false, waving: false, smooth: true, glow: false }, lazy = false): WorldMeshes {
+  /** Corner shade: smooth lighting off draws every corner fully lit. */
+  const aoOf = (a: number) => AO[fx.smooth ? a : 3]!;
+  /** Glowing blocks are drawn brighter than white when glow is on, so the bloom pass picks them up. */
+  const boost = (b: number) => (fx.glow && EMIT[b] ? GLOW_BOOST : 1);
   const occ = (x: number, y: number, z: number) => (occludes(w.get(x, y, z)) ? 1 : 0);
   const lin = (v: number) => Math.pow(v, 2.2); // shades are picked as display brightness
-  const group = new THREE.Group();
-  const mats = {
-    solid: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.5 }),
-    plants: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
-    water: new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false }),
+  const night = light !== 'day';
+  const field = light === 'night' ? lightField(w) : null;
+  /** A cell whose light counts for a corner: inside the world and not a solid block (lit blocks count). */
+  const lightCell = (x: number, y: number, z: number): number => {
+    if (!w.inside(x, y, z)) return -1;
+    const b = w.get(x, y, z);
+    return occludes(b) && !EMIT[b] ? -1 : w.idx(x, y, z);
   };
+  /** A corner's colour at night, from the light in the cells round it, its direction shade and its corner shade. */
+  const nightRGB = (cells: number[], dirShade: number, aoK: number): RGB => {
+    let r = 0, g = 0, b = 0, s = 0, n = 0;
+    for (const i of cells) {
+      if (i < 0) continue;
+      n++;
+      if (!field) {
+        s += 15;
+        continue;
+      }
+      r += field[i * 4]!;
+      g += field[i * 4 + 1]!;
+      b += field[i * 4 + 2]!;
+      s += field[i * 4 + 3]!;
+    }
+    n = Math.max(1, n);
+    const moon = MOON.level * dirShade * aoK * levelBrightness(s / n);
+    const k = (0.7 + 0.3 * dirShade) * (0.55 + 0.45 * aoK);
+    const c = (l: number, t: number) => Math.min(1.1, lin(moon * t) + lin(levelBrightness(l / n)) * k);
+    return [c(r, MOON.tint[0]), c(g, MOON.tint[1]), c(b, MOON.tint[2])];
+  };
+  const group = new THREE.Group();
+  const mats = worldMaterials(atlas.texture, fx);
   const cx = Math.ceil(w.sx / CHUNK), cy = Math.ceil(w.sy / CHUNK), cz = Math.ceil(w.sz / CHUNK);
   const chunks: (THREE.Group | null)[] = new Array(cx * cy * cz).fill(null);
 
-  function quad(out: Buf, p: number[][], uvs: number[][], shades: number[], order = [0, 1, 2, 0, 2, 3]): void {
+  function quad(out: Buf, p: number[][], uvs: number[][], shades: (number | RGB)[], order = [0, 1, 2, 0, 2, 3], sway = 0): void {
     for (const i of order) {
+      out.sway?.push(i >= 2 ? sway : 0);
       out.pos.push(...(p[i] as [number, number, number]));
       out.uv.push(...(uvs[i] as [number, number]));
       const k = shades[i]!;
-      out.col.push(k, k, k);
+      if (typeof k === 'number') out.col.push(k, k, k);
+      else out.col.push(k[0], k[1], k[2]);
     }
   }
 
   function buildChunk(ix: number, iy: number, iz: number): THREE.Group | null {
     const solid = new Buf(), plants = new Buf(), water = new Buf();
+    if (fx.waving) plants.sway = [];
     const x1 = Math.min(w.sx, (ix + 1) * CHUNK), y1 = Math.min(w.sy, (iy + 1) * CHUNK), z1 = Math.min(w.sz, (iz + 1) * CHUNK);
     for (let y = Math.max(iy * CHUNK, minY); y < y1; y++) {
       for (let z = iz * CHUNK; z < z1; z++) {
@@ -146,10 +218,10 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
           if (!names) continue;
           if (isPlant(b)) {
             const [u0, v0, u1, v1] = atlas.uv(names[1]);
-            const k = lin(0.92);
+            const k = night ? nightRGB([w.idx(x, y, z)], 0.92, 1) : lin(0.92);
             for (const [a, c] of [[[0, 0], [1, 1]], [[1, 0], [0, 1]]] as const) {
               const p = [[x + a[0], y, z + a[1]], [x + c[0], y, z + c[1]], [x + c[0], y + 1, z + c[1]], [x + a[0], y + 1, z + a[1]]];
-              quad(plants, p, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [k, k, k, k]);
+              quad(plants, p, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [k, k, k, k], undefined, 1);
             }
             continue;
           }
@@ -162,13 +234,13 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
               const [nx, ny, nz] = f.n;
               if (ny !== 0 || !isSolidBlock(w.get(x + nx, y, z + nz))) continue;
               any = true;
-              const k = lin(f.shade * 1.05);
+              const k = night ? nightRGB([w.idx(x, y, z)], f.shade, 1) : lin(f.shade * 1.05);
               const inset = 0.94; // the face at the neighbour's side, pulled 1/16 into this cell
               const p = f.c.map((c) => [x + (nx !== 0 ? (nx > 0 ? inset : 1 - inset) : c[0]), y + c[1], z + (nz !== 0 ? (nz > 0 ? inset : 1 - inset) : c[2])]);
               quad(plants, p, uvs, [k, k, k, k]);
             }
             if (!any) {
-              const k = lin(0.9);
+              const k = night ? nightRGB([w.idx(x, y, z)], 0.9, 1) : lin(0.9);
               for (const [a, c] of [[[0, 0], [1, 1]], [[1, 0], [0, 1]]] as const) {
                 const p = [[x + a[0], y, z + a[1]], [x + c[0], y, z + c[1]], [x + c[0], y + 1, z + c[1]], [x + a[0], y + 1, z + a[1]]];
                 quad(plants, p, uvs, [k, k, k, k]);
@@ -193,8 +265,12 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
             const axis = nx !== 0 ? 0 : ny !== 0 ? 1 : 2;
             const ta = axis === 0 ? 1 : 0, tb = axis === 2 ? 1 : 2;
             const fx = x + nx, fy = y + ny, fz = z + nz;
+            const cells: number[][] = [];
             const ao = f.c.map((c) => {
-              if (liquid) return 3;
+              if (liquid) {
+                if (night) cells.push([lightCell(fx, fy, fz), w.idx(x, y, z)]);
+                return 3;
+              }
               const da = c[ta] === 1 ? 1 : -1, db = c[tb] === 1 ? 1 : -1;
               const o1 = [fx, fy, fz], o2 = [fx, fy, fz], o3 = [fx, fy, fz];
               o1[ta]! += da;
@@ -202,12 +278,19 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
               o3[ta]! += da;
               o3[tb]! += db;
               const s1 = occ(o1[0]!, o1[1]!, o1[2]!), s2 = occ(o2[0]!, o2[1]!, o2[2]!), cc = occ(o3[0]!, o3[1]!, o3[2]!);
+              if (night) {
+                cells.push([lightCell(fx, fy, fz), lightCell(o1[0]!, o1[1]!, o1[2]!), lightCell(o2[0]!, o2[1]!, o2[2]!), s1 && s2 ? -1 : lightCell(o3[0]!, o3[1]!, o3[2]!)]);
+              }
               return s1 && s2 ? 0 : 3 - (s1 + s2 + cc);
             });
             const p = f.c.map((c) => [x + c[0], y + (c[1] === 1 ? top : 0), z + c[2]]);
             const flip = ao[0]! + ao[2]! < ao[1]! + ao[3]!;
             // Lava glows: it keeps the direction shading but is never darker than 0.8.
-            const shades = ao.map((a) => lin(b === Block.Lava ? Math.max(0.8, f.shade) : f.shade * AO[a]!));
+            // At night lit blocks glow at full brightness (a touch of direction shading keeps their edges).
+            const glow = night && EMIT[b] ? lin(0.88 + 0.12 * f.shade) * boost(b) : 0;
+            const shades: (number | RGB)[] = night
+              ? ao.map((a, k) => (glow ? glow : nightRGB(cells[k]!, f.shade, aoOf(a))))
+              : ao.map((a) => lin(b === Block.Lava ? Math.max(0.8, f.shade) : f.shade * aoOf(a)) * boost(b));
             quad(out, p, uvs, shades, flip ? [0, 1, 3, 1, 2, 3] : [0, 1, 2, 0, 2, 3]);
           }
         }
@@ -220,6 +303,10 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
       const mesh = new THREE.Mesh(buf.geometry(), m);
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = order;
+      if (fx.shadows) {
+        mesh.castShadow = m !== mats.water;
+        mesh.receiveShadow = true;
+      }
       g.add(mesh);
     };
     add(solid, mats.solid);
@@ -240,10 +327,23 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
     if (g) group.add(g);
   }
 
-  for (let iy = 0; iy < cy; iy++) for (let iz = 0; iz < cz; iz++) for (let ix = 0; ix < cx; ix++) rebuild(ix, iy, iz);
+  // Chunks left to build, bottom layer first; the rest of the world is built by fill().
+  let next = 0;
+  const total = cx * cy * cz;
+  const fill = (budgetMs: number): number => {
+    const until = performance.now() + budgetMs;
+    while (next < total) {
+      const k = next++;
+      rebuild(k % cx, Math.floor(k / (cx * cz)), Math.floor(k / cx) % cz);
+      if (performance.now() >= until) break;
+    }
+    return total ? next / total : 1;
+  };
+  if (!lazy) fill(Infinity);
 
   return {
     group,
+    fill,
     update(cells) {
       // A cell's faces and corner shading reach one block out, so a change can touch a neighbouring chunk.
       const dirty = new Set<number>();
@@ -264,4 +364,20 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0): WorldMeshes {
       for (const m of Object.values(mats)) m.dispose();
     },
   };
+}
+
+/**
+ * buildWorld, a few milliseconds at a time between frames, so the page stays responsive and a loading screen can
+ * show real progress (2026-12-15: building a big map used to freeze the page, or show a black screen, for seconds on
+ * a Chromebook). `onProgress` gets 0..1.
+ */
+export async function buildWorldAsync(w: World, atlas: Atlas, minY = 0, light: 'day' | 'night' | 'night-sky' = 'day',
+  fx?: WorldFxOpts, onProgress?: (f: number) => void, budgetMs = 10): Promise<WorldMeshes> {
+  const m = buildWorld(w, atlas, minY, light, fx, true);
+  for (;;) {
+    const f = m.fill(budgetMs);
+    onProgress?.(f);
+    if (f >= 1) return m;
+    await new Promise((r) => setTimeout(r, 0));
+  }
 }

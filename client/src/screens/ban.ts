@@ -1,8 +1,9 @@
 /**
- * The Quick Duel map ban (section 16): once two players find each other, each may ban one of the three arenas
- * within 10 s; the duel is then on a random one of the rest, never the map either player just had. No choice counts
- * as no ban. Favorites are starred and listed first. It shows over any screen (the queue keeps running in menus,
- * warm-up and bot duels) and works with the mouse or the keys 1 to 3, Enter for no ban.
+ * The Quick Duel map ban (section 16): once two players find each other, each may ban one of the arenas within
+ * 10 s; the duel is then on a random one of the rest, never the map either player just had. No choice counts as no
+ * ban. Favorites are starred and listed first. It shows over any screen (the queue keeps running in menus, warm-up
+ * and bot duels) and works with the mouse or the number keys (1 to 9, then 0 for the tenth map), Enter for no ban.
+ * The cards sit in one row of up to four, or two rows of up to five, so every map fits on a small laptop screen.
  */
 import { h, btn, clear, head, icon, kbd } from '../core/dom.ts';
 import { sound } from '../core/sound.ts';
@@ -33,14 +34,20 @@ export function showBan(b: BanStart): void {
   const bar = h('i');
   const secs = h('b', { class: 'num' });
   const cards = h('div', { class: 'bancards' });
+  const rows = maps.length <= 4 ? 1 : Math.max(2, Math.ceil(maps.length / 5));
+  cards.style.setProperty('--cols', String(Math.ceil(maps.length / rows)));
+  if (maps.length > 3) cards.classList.add('many');
+  if (maps.length > 8) cards.classList.add('wide');
+  /** The key that bans the i-th card: 1 to 9, then 0. */
+  const keyOf = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? '0' : '');
   const note = h('div', { class: 'small muted' });
   const noBan = btn('No ban', { key: 'Enter', onClick: () => choose(null) });
   const kit = KITS[b.kit];
-  const card = h('div', { class: 'card ban', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ban a map' },
+  const card = h('div', { class: `card ban${maps.length > 8 ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ban a map' },
     h('div', { class: 'bantime' }, bar),
     h('div', { class: 'row between wrap', style: 'gap:12px' },
       h('div', { class: 'row', style: 'gap:12px' }, head(b.opponent.skin || 's1', 44),
-        h('div', { class: 'col', style: 'gap:0' }, h('h2', null, `Opponent found: ${b.opponent.nick}`),
+        h('div', { class: 'col', style: 'gap:0' }, h('h2', { class: 'nick' }, `Opponent found: ${b.opponent.nick}`),
           h('span', { class: 'small muted' }, `@${b.opponent.username} · ${kit.name} duel, first to 3`))),
       h('div', { class: 'row', style: 'gap:6px' }, icon('clock', 's'), secs)),
     h('p', { class: 'muted', style: 'margin:0' }, 'Ban one map, or none. The duel is on a random one of the rest, never the map either of you just played.'),
@@ -65,7 +72,7 @@ export function showBan(b: BanStart): void {
       const banned = open!.chosen && chosenMap === id;
       const c = h('button', { class: `bancard${banned ? ' banned' : ''}`, type: 'button', disabled: open!.chosen ? true : undefined, 'aria-label': `Ban ${m.name}` },
         h('span', { class: 'pic', style: `background-image:url(${m.img})` }),
-        h('span', { class: 'k' }, kbd(String(i + 1))),
+        keyOf(i) ? h('span', { class: 'k' }, kbd(keyOf(i))) : null,
         id === b.last ? h('span', { class: 'tag' }, 'You just played it') : null,
         h('span', { class: 't' }, h('b', null, m.name), h('span', null, m.theme)),
         banned ? h('span', { class: 'x' }, 'Banned') : null);
@@ -96,8 +103,8 @@ export function showBan(b: BanStart): void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!open || e.repeat) return;
-    const n = Number(e.key);
-    if (n >= 1 && n <= maps.length) choose(maps[n - 1]!);
+    const i = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : e.key === '0' ? 9 : -1;
+    if (i >= 0 && i < maps.length) choose(maps[i]!);
     else if (e.key === 'Enter') choose(null);
     else return;
     e.preventDefault();

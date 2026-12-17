@@ -3,11 +3,18 @@
  * explanation, preview and reset for each). Settings are saved in the browser at once and synced to the account.
  */
 import { api, getToken } from './api.ts';
-import { isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { defaultGear, encodeGear } from '../../../shared/src/cosmetics/gear.ts';
+import { cosItem, isUnlocked } from '../../../shared/src/cosmetics/catalog.ts';
+import { ARENAS } from '../../../shared/src/world/maps.ts';
+import {
+  BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
+  cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuTime,
+} from './custom.ts';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
-  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard';
+  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard' | 'emote';
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'forward', label: 'Walk forward (double-tap to sprint)' },
@@ -29,19 +36,62 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'slot5', label: 'Hotbar slot 5' },
   { id: 'slot6', label: 'Hotbar slot 6' },
   { id: 'scoreboard', label: 'Scoreboard (hold)' },
+  { id: 'emote', label: 'Emote wheel (hold, point, let go)' },
 ];
 
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sneak: 'ShiftLeft', sprint: '',
   attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
-  scoreboard: 'Tab',
+  scoreboard: 'Tab', emote: 'KeyB',
 };
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITIES: Quality[] = ['low', 'medium', 'high', 'ultra'];
+
+/** The world and lighting switches (docs/aaa/PLAN.md, owner 2026-12-14: "make it so u can switch, pick, and choose
+ * everything"). A Graphics preset sets them all; each can then be changed on its own. */
+export interface WorldFx {
+  shadows: 'off' | 'soft' | 'sharp';
+  /** Bloom strength; 0 is off. */
+  glow: number;
+  water: 'simple' | 'fancy';
+  clouds: 'off' | 'flat' | 'fancy';
+  sunGlow: boolean;
+  waving: boolean;
+  smoothLight: boolean;
+  antiAlias: boolean;
+  colour: 'natural' | 'vivid' | 'warm' | 'cool';
+}
+export const WORLD_FX_KEYS: (keyof WorldFx)[] = ['shadows', 'glow', 'water', 'clouds', 'sunGlow', 'waving', 'smoothLight', 'antiAlias', 'colour'];
+const WORLD_FX: Record<Quality, Omit<WorldFx, 'colour'>> = {
+  low: { shadows: 'off', glow: 0, water: 'simple', clouds: 'flat', sunGlow: false, waving: false, smoothLight: true, antiAlias: false },
+  medium: { shadows: 'off', glow: 0.5, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: false },
+  high: { shadows: 'soft', glow: 0.7, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: true },
+  ultra: { shadows: 'sharp', glow: 0.8, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: true },
+};
+/** The world and lighting switches a Graphics preset sets (Colour is left as it is). */
+export function presetFx(q: Quality): Partial<WorldFx> {
+  return { ...WORLD_FX[q] };
+}
+
+/** A saved Customize preset (section 22: several saved presets). */
+export interface Preset { name: string; skin: string; gear: string }
 
 export interface Settings {
   v: 1;
+  /** Your look as a code (shared/src/cosmetics/look.ts): a premade id or parts, cape, hat, accessory, upload. */
   skin: string;
+  /** Weapon look, shield, trail, hit particles, kill effect, pose, title and name color (cosmetics/gear.ts). */
+  gear: string;
+  presets: Preset[];
+  /** The four emotes on the emote keys. */
+  emotes: string[];
+  /** The hit sound set you hear (section 22: hit sounds). */
+  hitSound: string;
+  /** Show other players' uploaded skins (section 22: let players turn off others' custom skins). */
+  showCustomSkins: boolean;
+  /** Custom skins you hid. */
+  hiddenSkins: string[];
   setupDone: boolean;
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
@@ -79,6 +129,15 @@ export interface Settings {
   keys: Record<Action, string>;
   // video
   quality: Quality;
+  shadows: WorldFx['shadows'];
+  glow: number;
+  water: WorldFx['water'];
+  clouds: WorldFx['clouds'];
+  sunGlow: boolean;
+  waving: boolean;
+  smoothLight: boolean;
+  antiAlias: boolean;
+  colour: WorldFx['colour'];
   renderScale: number;
   fov: number;
   guiScale: number;
@@ -90,6 +149,16 @@ export interface Settings {
   shake: number;
   tilt: number;
   hitStop: boolean;
+  // effects (section 24: effect packs and their sliders)
+  fxPack: 'clean' | 'sharp' | 'minimal' | 'heavy';
+  /** How menus look (looks.css): Block is the default (owner, 2026-12-08); Glass is the original look. */
+  uiLook: 'block' | 'crafted' | 'smooth' | 'glass';
+  fxIntensity: number;
+  flashes: number;
+  slowMo: number;
+  uiMotion: number;
+  /** Theme accent colour (hex without #), corrected for contrast (core/theme.ts). */
+  accent: string;
   // audio
   volMaster: number;
   volCombat: number;
@@ -101,6 +170,22 @@ export interface Settings {
   hudCombo: boolean;
   hudHitMarker: boolean;
   hudOpacity: number;
+  /** HUD layout (section 22: drag, resize, recolor, fade and hide each element); see core/custom.ts. */
+  hudLayout: HudLayout;
+  /** Crosshair editor (section 22: shape, size, gap, thickness, color, outline). */
+  cross: Cross;
+  /** Hotbar order per kit (section 22): position i shows the kit's slot order[i]. Rearranges only. */
+  slotOrder: Record<string, number[]>;
+  // profile (section 22)
+  /** Profile banner as a code (core/custom.ts). */
+  banner: string;
+  /** Up to three badges shown on the profile. */
+  badges: string[];
+  /** Up to four stats shown at the top of the profile. */
+  showcase: string[];
+  /** Menu background: the arena behind the menus and its time of day. */
+  menuMap: string;
+  menuTime: MenuTime;
   // accessibility
   reducedMotion: boolean;
   noFlash: boolean;
@@ -114,14 +199,18 @@ function guessQuality(): Quality {
 }
 
 export function defaults(): Settings {
+  const q = guessQuality();
   return {
-    v: 1, skin: '', setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
+    v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
-    quality: guessQuality(), renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
+    quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
+    fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, accent: '4c8dff',
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
-    hudPing: true, hudDamage: true, hudCombo: true, hudHitMarker: true, hudOpacity: 1,
+    hudPing: true, hudDamage: true, hudCombo: true, hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
+    banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
   };
 }
@@ -131,7 +220,7 @@ export const PRESETS: Record<Settings['preset'], Partial<Settings>> = {
   trackpad: { preset: 'trackpad', sens: 1.5, toggleSprint: true, toggleSneak: false },
 };
 
-export type Tab = 'controls' | 'video' | 'audio' | 'hud' | 'access';
+export type Tab = 'controls' | 'video' | 'menus' | 'effects' | 'audio' | 'hud' | 'access';
 
 export interface Def {
   key: keyof Settings;
@@ -139,6 +228,8 @@ export interface Def {
   label: string;
   help: string;
   advanced?: boolean;
+  /** A heading shown above the first setting of a group. */
+  group?: string;
   type: 'toggle' | 'range' | 'choice';
   min?: number;
   max?: number;
@@ -159,19 +250,43 @@ export const DEFS: Def[] = [
   { key: 'tips', tab: 'controls', label: 'Tips while you play', help: 'Short tips the first time something happens in a match, each shown once.', type: 'toggle' },
   { key: 'holdAttack', tab: 'controls', label: 'Hold to attack when charged (training only)', help: 'In training and bot practice, holding attack swings each time the charge is full. Never in matches against people.', type: 'toggle', advanced: true },
 
-  { key: 'quality', tab: 'video', label: 'Graphics', help: 'Low is made for school Chromebooks. High draws sharper and farther with more particles.', type: 'choice',
-    choices: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }] },
-  { key: 'fov', tab: 'video', label: 'Field of view', help: 'How wide you see. 70 is the classic value.', type: 'range', min: 50, max: 110, step: 1, fmt: (v) => `${Math.round(v)}` },
-  { key: 'guiScale', tab: 'video', label: 'Interface size', help: 'Makes menus and the in-game display bigger or smaller.', type: 'range', min: 0.8, max: 1.4, step: 0.05, fmt: pct },
-  { key: 'autoLower', tab: 'video', label: 'Keep the frame rate steady', help: 'Lowers render sharpness and effects for a moment when the game starts to stutter.', type: 'toggle' },
-  { key: 'renderScale', tab: 'video', label: 'Render sharpness', help: 'Draws the 3D view at fewer pixels. Lower is faster and a little blurrier.', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, advanced: true },
-  { key: 'viewBob', tab: 'video', label: 'View bobbing', help: 'Your view moves a little with each step.', type: 'toggle', advanced: true },
-  { key: 'fovFx', tab: 'video', label: 'Sprint view widening', help: 'Your view widens a little while you sprint, like in Minecraft.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
-  { key: 'particles', tab: 'video', label: 'Hit particles', help: 'How many sparks fly when a hit lands.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
-  { key: 'tilt', tab: 'video', label: 'Damage tilt', help: 'Your view tilts when you are hit.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
-  { key: 'shake', tab: 'video', label: 'Screen shake', help: 'A small shake on critical hits.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
-  { key: 'hitStop', tab: 'video', label: 'Hit-stop', help: 'The picture pauses for a blink on big hits. The game itself never pauses.', type: 'toggle', advanced: true },
-  { key: 'showFps', tab: 'video', label: 'Show frame rate', help: 'Shows frames per second in the corner.', type: 'toggle', advanced: true },
+  { key: 'quality', tab: 'video', group: 'Quality', label: 'Graphics preset', help: 'Low is made for school Chromebooks. Each step up draws sharper and farther with more effects. Picking one sets every switch under World and lighting; you can then change any of them.', type: 'choice',
+    choices: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }] },
+  { key: 'shadows', tab: 'video', group: 'World and lighting', label: 'Sun shadows', help: 'Blocks and players cast shadows from the sun. Sharp costs the most.', type: 'choice',
+    choices: [{ v: 'off', label: 'Off' }, { v: 'soft', label: 'Soft' }, { v: 'sharp', label: 'Sharp' }] },
+  { key: 'glow', tab: 'video', group: 'World and lighting', label: 'Glow', help: 'Lava, glowstone, neon, lamps and the sun glow softly. 0% is off.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'water', tab: 'video', group: 'World and lighting', label: 'Water', help: 'Fancy water ripples, reflects the sky and catches the sun.', type: 'choice',
+    choices: [{ v: 'simple', label: 'Simple' }, { v: 'fancy', label: 'Fancy' }] },
+  { key: 'clouds', tab: 'video', group: 'World and lighting', label: 'Clouds', help: '3D clouds are thick and blocky; flat clouds are one thin layer.', type: 'choice',
+    choices: [{ v: 'off', label: 'Off' }, { v: 'flat', label: 'Flat' }, { v: 'fancy', label: '3D' }] },
+  { key: 'sunGlow', tab: 'video', group: 'World and lighting', label: 'Sun halo', help: 'A soft glow round the sun and the moon.', type: 'toggle' },
+  { key: 'waving', tab: 'video', group: 'World and lighting', label: 'Moving plants', help: 'Grass, flowers and ferns sway in the wind.', type: 'toggle' },
+  { key: 'smoothLight', tab: 'video', group: 'World and lighting', label: 'Smooth lighting', help: 'Corners where blocks meet are a little darker, so shapes read better.', type: 'toggle' },
+  { key: 'antiAlias', tab: 'video', group: 'World and lighting', label: 'Smooth edges', help: 'Takes the jagged steps off the edges of blocks and players.', type: 'toggle' },
+  { key: 'colour', tab: 'video', group: 'World and lighting', label: 'Colour', help: 'The colour style of the picture.', type: 'choice',
+    choices: [{ v: 'natural', label: 'Natural' }, { v: 'vivid', label: 'Vivid' }, { v: 'warm', label: 'Warm' }, { v: 'cool', label: 'Cool' }] },
+
+  { key: 'fov', tab: 'video', group: 'Camera', label: 'Field of view', help: 'How wide you see. 70 is the classic value.', type: 'range', min: 50, max: 110, step: 1, fmt: (v) => `${Math.round(v)}` },
+  { key: 'viewBob', tab: 'video', group: 'Camera', label: 'View bobbing', help: 'Your view moves a little with each step.', type: 'toggle', advanced: true },
+  { key: 'fovFx', tab: 'video', group: 'Camera', label: 'Sprint view widening', help: 'Your view widens a little while you sprint, like in Minecraft.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
+  { key: 'tilt', tab: 'video', group: 'Camera', label: 'Damage tilt', help: 'Your view tilts when you are hit.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
+  { key: 'autoLower', tab: 'video', group: 'Performance', label: 'Keep the frame rate steady', help: 'Lowers render sharpness and effects for a moment when the game starts to stutter.', type: 'toggle' },
+  { key: 'renderScale', tab: 'video', group: 'Performance', label: 'Render sharpness', help: 'Draws the 3D view at fewer pixels. Lower is faster and a little blurrier.', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, advanced: true },
+  { key: 'showFps', tab: 'video', group: 'Performance', label: 'Show frame rate', help: 'Shows frames per second in the corner.', type: 'toggle', advanced: true },
+
+  { key: 'uiLook', tab: 'menus', group: 'Menus', label: 'Menu look', help: 'How panels and buttons look. Block is the default; Glass is the original look. Screens and layout stay the same.', type: 'choice',
+    choices: [{ v: 'block', label: 'Block' }, { v: 'crafted', label: 'Crafted' }, { v: 'smooth', label: 'Smooth' }, { v: 'glass', label: 'Glass' }] },
+  { key: 'guiScale', tab: 'menus', group: 'Menus', label: 'Interface size', help: 'Makes menus and the in-game display bigger or smaller.', type: 'range', min: 0.8, max: 1.4, step: 0.05, fmt: pct },
+  { key: 'uiMotion', tab: 'menus', group: 'Menus', label: 'Menu motion', help: 'How much menus slide and count up. Off makes every change instant.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
+
+  { key: 'fxPack', tab: 'effects', label: 'Effect pack', help: 'The style of every hit, trail and kill effect. Clean, Sharp, Minimal or Heavy impact.', type: 'choice',
+    choices: [{ v: 'clean', label: 'Clean' }, { v: 'sharp', label: 'Sharp' }, { v: 'minimal', label: 'Minimal' }, { v: 'heavy', label: 'Heavy impact' }] },
+  { key: 'fxIntensity', tab: 'effects', label: 'Intensity', help: 'Scales particles, shake and flashes together.', type: 'range', min: 0.25, max: 1.5, step: 0.05, fmt: pct },
+  { key: 'particles', tab: 'effects', label: 'Particles', help: 'How many sparks, trails and bits fly. Lower is faster on slow computers.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
+  { key: 'shake', tab: 'effects', label: 'Screen shake', help: 'A small shake on critical hits, smashes and blasts.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
+  { key: 'flashes', tab: 'effects', label: 'Flashes', help: 'The rings on strong hits and the white in kill effects. Never covers your opponent.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
+  { key: 'slowMo', tab: 'effects', label: 'Final-kill slow motion', help: 'How slow the final-kill replay plays. Off skips the replay. The match itself never slows.', type: 'range', min: 0, max: 1, step: 0.1, fmt: (v) => (v <= 0 ? 'Off' : pct(v)) },
+  { key: 'hitStop', tab: 'effects', label: 'Hit-stop', help: 'The picture pauses for a blink on big hits. The game itself never pauses.', type: 'toggle', advanced: true },
 
   { key: 'volMaster', tab: 'audio', label: 'Master volume', help: 'All game sound.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volCombat', tab: 'audio', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
@@ -182,6 +297,7 @@ export const DEFS: Def[] = [
   { key: 'hudHitMarker', tab: 'hud', label: 'Hit marker', help: 'A small cross flashes on the crosshair when your hit lands.', type: 'toggle' },
   { key: 'hudCombo', tab: 'hud', label: 'Combo counter', help: 'Counts your hits in a row.', type: 'toggle' },
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
+  { key: 'showCustomSkins', tab: 'hud', label: "Others' custom skins", help: 'Show skins other players uploaded or drew. Off shows their parts look instead.', type: 'toggle' },
   { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
   { key: 'hudOpacity', tab: 'hud', label: 'Display opacity', help: 'Fades the in-game display.', type: 'range', min: 0.4, max: 1, step: 0.05, fmt: pct, advanced: true },
 
@@ -220,11 +336,21 @@ class SettingsStore {
     }
   }
 
+  /** Settings from a pasted code (section 22): checked like any other, laid over the current ones, then saved. */
+  importFrom(p: Record<string, unknown>): void {
+    const next = merge({ ...this.s, ...p } as Partial<Settings>);
+    // Progress stays as it is on this account, whatever the code says.
+    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    this.patch(next);
+  }
+
   set<K extends keyof Settings>(k: K, v: Settings[K]): void {
     this.patch({ [k]: v } as Partial<Settings>);
   }
 
   patch(p: Partial<Settings>): void {
+    // Picking a Graphics preset sets every world and lighting switch with it (unless the same patch sets them).
+    if (p.quality && p.quality !== this.s.quality) p = { ...presetFx(p.quality), ...p };
     const changed = (Object.keys(p) as (keyof Settings)[]).filter((k) => JSON.stringify(this.s[k]) !== JSON.stringify(p[k]));
     if (!changed.length) return;
     this.s = { ...this.s, ...p };
@@ -291,10 +417,36 @@ function merge(p: Partial<Settings>): Settings {
   }
   out['keys'] = { ...DEFAULT_KEYS, ...((p.keys as Record<string, string> | undefined) ?? {}) };
   if (!isKit(out['lastKit'])) out['lastKit'] = 'sword';
-  for (const k of ['queueKits', 'favMaps', 'tipsSeen'] as const) {
+  if (!['clean', 'sharp', 'minimal', 'heavy'].includes(out['fxPack'] as string)) out['fxPack'] = 'clean';
+  if (!QUALITIES.includes(out['quality'] as Quality)) out['quality'] = d.quality;
+  // Settings saved before the world and lighting switches existed take them from their own Graphics preset.
+  const fx = WORLD_FX[out['quality'] as Quality] as Record<string, unknown>;
+  for (const k of WORLD_FX_KEYS) if (p[k] === undefined && k in fx) out[k] = fx[k];
+  const pickOf = (k: keyof WorldFx, ok: string[]) => { if (!ok.includes(out[k] as string)) out[k] = (fx[k] ?? d[k]) as never; };
+  pickOf('shadows', ['off', 'soft', 'sharp']);
+  pickOf('water', ['simple', 'fancy']);
+  pickOf('clouds', ['off', 'flat', 'fancy']);
+  pickOf('colour', ['natural', 'vivid', 'warm', 'cool']);
+  out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
+  if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
+  if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';
+  out['hudLayout'] = cleanLayout(p.hudLayout);
+  out['cross'] = cleanCross(p.cross);
+  out['slotOrder'] = cleanSlotOrder(p.slotOrder, Object.keys(KITS));
+  out['banner'] = cleanBanner(p.banner);
+  out['badges'] = pickList(p.badges, (id) => isUnlocked(cosItem('badge', id)), BADGES_MAX);
+  out['showcase'] = Array.isArray(p.showcase) ? pickList(p.showcase, (id) => SHOWCASE.some((x) => x.id === id), SHOWCASE_MAX) : [...SHOWCASE_DEFAULT];
+  if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = 'cloudstep';
+  if (!MENU_TIMES.some((t) => t.id === out['menuTime'])) out['menuTime'] = 'day';
+  for (const k of ['queueKits', 'favMaps', 'tipsSeen', 'emotes', 'hiddenSkins'] as const) {
     const v = out[k];
     out[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 64) : d[k];
   }
+  const pr = out['presets'];
+  out['presets'] = Array.isArray(pr)
+    ? pr.filter((x): x is Preset => !!x && typeof x === 'object' && typeof (x as Preset).name === 'string' && typeof (x as Preset).skin === 'string' && typeof (x as Preset).gear === 'string')
+      .slice(0, 5).map((x) => ({ name: x.name.slice(0, 24), skin: x.skin.slice(0, 160), gear: x.gear.slice(0, 160) }))
+    : [];
   if (!out['lessons'] || typeof out['lessons'] !== 'object' || Array.isArray(out['lessons'])) out['lessons'] = {};
   const rec = out['botRecord'];
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) out['botRecord'] = {};

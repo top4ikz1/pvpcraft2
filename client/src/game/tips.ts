@@ -36,7 +36,7 @@ export function tipText(id: TipId, kit: KitId): string {
     case 'bow': return `Hold ${key('use')} to draw the bow; a full draw (1 second) hits hardest. Arrows are limited, so make them count.`;
     case 'potion': return `Low on health: press ${key('potion')} to throw a healing potion at your feet. Potions are 3 seconds apart.`;
     case 'apple': return `Low on health: take a golden apple (${slotKey(kit, 'golden_apple') ?? '?'}) and hold ${key('use')} to eat it.`;
-    case 'crystal': return 'A crystal goes off 1.5 seconds after it lands and hurts everyone in its ring. Get out, or face it with your shield up.';
+    case 'crystal': return 'Your opponent set a crystal. A hit makes it explode and hurt everyone close: keep away from it, or pop it yourself when they stand next to it.';
     case 'ice': return 'Ice is slippery: you keep sliding after you let go, and knockback sends you further.';
     case 'lava': return 'Lava burns 4 HP every half second. Jump out at once.';
   }

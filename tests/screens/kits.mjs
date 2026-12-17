@@ -1,7 +1,7 @@
 /**
  * A bot duel in every kit in a real browser (development build), the arenas taking turns (sections 7, 8, 18). The
  * test player walks in and swings when charged, and uses the kit: raises the shield, throws potions and eats apples
- * when low, places crystals and throws wind charges. Every event both players cause is counted, so the log shows
+ * when low, places crystals (its swings at the other player pop one in the way) and throws wind charges. Every event both players cause is counted, so the log shows
  * that each kit's items really work for the player and for the bot. One screenshot per kit mid-fight:
  * tests/screens/out/kit-<kit>.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/kits.mjs [kit ...]   (SECS=25 per duel by default)

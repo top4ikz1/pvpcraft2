@@ -54,15 +54,60 @@ async function startPlaying(p) {
   const locked = await p.page.evaluate(() => window.__game.input.locked);
   if (!locked) await p.page.evaluate(() => { const g = window.__game; g.input.locked = true; g.input.onLock('locked'); });
 }
-/** Aim at the opponent; returns what the loop needs. */
+/**
+ * Aim for the opponent; returns what the loop needs. Not every arena has a straight way across (Neon Rooftops'
+ * catwalks are off to the sides, Snowfall Yard's fountain stands in the middle), so further off it follows a walkable
+ * path (step up one, drop up to three, as maps.test.ts checks) and heads for a cell a little way along it, jumping
+ * where the path steps up; close in, it looks straight at the opponent.
+ */
 const aim = (p) => p.page.evaluate(() => {
   const g = window.__game;
   if (!g || window.__pvp.nav.id !== 'game') return null;
-  const h = g.host, me = h.self(), o = h.pose(1 - h.me), d = h.duel;
+  const h = g.host, me = h.self(), o = h.pose(1 - h.me), d = h.duel, w = d.map.world;
   const dx = o.x - me.x, dz = o.z - me.z, dy = o.y + 1.2 - (me.y + 1.62), dist = Math.hypot(dx, dz);
-  g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
+  let tx = o.x, tz = o.z, jump = false;
+  if (dist > 3 && me.onGround) {
+    const st = (x, y, z) => w.solid(x, y - 1, z) && !w.solid(x, y, z) && !w.solid(x, y + 1, z);
+    const key = (c) => c.join();
+    const from = [Math.floor(me.x), Math.floor(me.y + 0.01), Math.floor(me.z)];
+    const goal = `${Math.floor(o.x)},${Math.floor(o.z)}`;
+    const t = (window.__navTest ??= {});
+    const onPath = t.path?.findIndex((c) => c[0] === from[0] && c[2] === from[2]) ?? -1;
+    if (!t.path || t.goal !== goal || onPath < 0 || Date.now() - t.at > 3000) {
+      const prev = new Map([[key(from), null]]), todo = [from];
+      let end = null;
+      for (let i = 0; i < todo.length && i < 120000 && !end; i++) {
+        const c = todo[i];
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          for (let up = 1; up >= -3; up--) {
+            const n = [c[0] + ax, c[1] + up, c[2] + az];
+            if (!st(...n)) continue;
+            if (up === 1 && w.solid(c[0], c[1] + 2, c[2])) break;
+            if (!prev.has(key(n))) {
+              prev.set(key(n), c);
+              todo.push(n);
+              if (`${n[0]},${n[2]}` === goal) end = n;
+            }
+            break;
+          }
+        }
+      }
+      const path = [];
+      for (let c = end; c; c = prev.get(key(c))) path.unshift(c);
+      Object.assign(t, { path: end ? path : null, goal, at: Date.now() });
+    }
+    const path = t.path;
+    if (path) {
+      const i = Math.max(0, path.findIndex((c) => c[0] === from[0] && c[2] === from[2]));
+      const next = path[Math.min(i + 3, path.length - 1)];
+      tx = next[0] + 0.5;
+      tz = next[2] + 0.5;
+      jump = !!path[i + 1] && path[i + 1][1] > from[1];
+    }
+  }
+  g.input.yaw = (-Math.atan2(tx - me.x, tz - me.z) * 180) / Math.PI;
   g.input.pitch = (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
-  return { phase: d.phase, round: d.round, score: [...d.score], me: h.me, dist, ticker: me.attackTicker, hp: d.players.map((q) => q.health), away: h.opponentAway ?? null, state: h.state, onGround: me.onGround, speed: Math.hypot(me.vx, me.vz), pos: [me.x, me.y, me.z].map((v) => +v.toFixed(2)), opp: [o.x, o.y, o.z].map((v) => +v.toFixed(2)) };
+  return { jump, phase: d.phase, round: d.round, score: [...d.score], me: h.me, dist, ticker: me.attackTicker, hp: d.players.map((q) => q.health), away: h.opponentAway ?? null, state: h.state, onGround: me.onGround, speed: Math.hypot(me.vx, me.vz), pos: [me.x, me.y, me.z].map((v) => +v.toFixed(2)), opp: [o.x, o.y, o.z].map((v) => +v.toFixed(2)) };
 });
 /**
  * One step of fighting: walk in and swing at full charge (17 ticks covers the sword and the spear). Walking into a
@@ -74,7 +119,7 @@ async function fightStep(p, s) {
     // Stuck: walking but no closer than a moment ago.
     p.stuck = s.dist > 2.4 && s.onGround && p.lastDist !== undefined && p.lastDist - s.dist < 0.05 ? (p.stuck ?? 0) + 1 : 0;
     p.lastDist = s.dist;
-    if (p.stuck >= 3) {
+    if (p.stuck >= 3 || (s.jump && s.onGround)) {
       await p.page.keyboard.down('Space');
       await sleep(110); // keys are read once a tick
       await p.page.keyboard.up('Space');
@@ -83,7 +128,7 @@ async function fightStep(p, s) {
     if (s.dist < 3.2 && s.ticker >= 17) { await p.page.mouse.down(); await p.page.mouse.up(); }
   } else await p.page.keyboard.up('KeyW');
 }
-/** Answer a map ban if one is showing: a key 1 to 3, or 'none' for the No ban button. */
+/** Answer a map ban if one is showing: a number key (one per map), or 'none' for the No ban button. */
 async function answerBan(p, choice) {
   if (!(await waitFor(p, () => !!document.querySelector('.ban'), null, 15000))) return false;
   if (choice === 'none') await p.page.locator('.ban .btn', { hasText: 'No ban' }).click();
@@ -117,7 +162,7 @@ await B.page.click('.findbtn');
 const banA = await waitFor(A, () => !!document.querySelector('.ban'), null, 15000), banB = await waitFor(B, () => !!document.querySelector('.ban'), null, 15000);
 check(banA && banB, 'both see the map ban (A over the paused warm-up, B over the Play screen)');
 const banText = await A.page.textContent('.ban').catch(() => '');
-check(banText.includes('Mace and Spear duel') && (await A.page.locator('.bancard').count()) === 3, 'the ban names the kit both ticked (Mace and Spear) and shows 3 maps');
+check(banText.includes('Mace and Spear duel') && (await A.page.locator('.bancard').count()) === 6, 'the ban names the kit both ticked (Mace and Spear) and shows the 6 open arenas');
 await A.page.screenshot({ path: `${OUT}/online-A-ban.png` });
 const tBan = Date.now();
 await answerBan(A, '1');

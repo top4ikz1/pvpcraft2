@@ -9,8 +9,11 @@ import { NET, TICK_MS, isKit, type KitId } from '../../shared/src/config/game.ts
 import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
 import { Duel, IDLE, type DuelInput, type DuelEvent } from '../../shared/src/sim/duel.ts';
 import {
-  C2S, S2C, Reader, Writer, jsonMsg, readInputs, writeSnap, type InfoMsg, type MatchResult, type SeqInput, type Welcome,
+  C2S, EMOTE_GAP_MS, S2C, Reader, Writer, jsonMsg, readInputs, readJson, writeSnap,
+  type EmoteMsg, type InfoMsg, type MatchResult, type Welcome,
 } from '../../shared/src/net/protocol.ts';
+import { cosItem, isUnlocked } from '../../shared/src/cosmetics/catalog.ts';
+import { Feed } from '../../shared/src/net/feed.ts';
 import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { REGION_NAMES } from './lobby.ts';
@@ -20,17 +23,20 @@ export interface MatchConfig {
   kit: KitId;
   map: string;
   region: string;
-  players: { uid: number; username: string; nick: string; skin?: string }[];
+  players: { uid: number; username: string; nick: string; skin?: string; gear?: string }[];
 }
 
 interface Slot {
   ws: WebSocket | null;
-  queue: SeqInput[];
-  last: DuelInput;
-  ack: number;
+  /** The player's inputs: a jitter buffer that never drops a step (net/feed.ts, net/inputs.ts). */
+  feed: Feed;
   droppedAt: number | null;
   msgs: number;
   msgWindow: number;
+  /** When this player last emoted (emotes are passed on at most one per EMOTE_GAP_MS). */
+  lastEmote: number;
+  /** This player's ping as their computer measured it (sent with each Ping, shown to the other player). */
+  ping: number;
 }
 
 const NO_SHOW_MS = 20_000;
@@ -57,8 +63,8 @@ export class Match extends DurableObject<Env> {
     });
   }
 
-  private newSlot(): Slot {
-    return { ws: null, queue: [], last: { ...IDLE }, ack: 0, droppedAt: null, msgs: 0, msgWindow: 0 };
+  private newSlot(i: number): Slot {
+    return { ws: null, feed: new Feed(i, { ...IDLE }), droppedAt: null, msgs: 0, msgWindow: 0, lastEmote: 0, ping: 0 };
   }
 
   /** Called by the Lobby (or by a finished match for a rematch) before anyone connects. */
@@ -73,8 +79,8 @@ export class Match extends DurableObject<Env> {
       const cfg = this.cfg!;
       this.duel = new Duel((MAPS[cfg.map] ?? cloudstep)(), isKit(cfg.kit) ? cfg.kit : 'sword');
       this.duel.drain();
-      this.slots = [this.newSlot(), this.newSlot()];
-      for (let i = 0; i < 2; i++) this.slots[i]!.last = { ...IDLE, yaw: this.duel.players[i]!.yaw };
+      this.slots = [this.newSlot(0), this.newSlot(1)];
+      for (let i = 0; i < 2; i++) this.slots[i]!.feed.q.last = { ...IDLE, yaw: this.duel.players[i]!.yaw };
     }
     return this.duel;
   }
@@ -101,12 +107,11 @@ export class Match extends DurableObject<Env> {
       }
     }
     slot.ws = server;
-    slot.queue = [];
-    slot.ack = 0;
+    slot.feed.reset();
     slot.droppedAt = null;
     const welcome: Welcome = {
       you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.world.diff(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
-      players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, skin: p.skin ?? 's1', bot: false, connected: !!this.slots[i]!.ws || i === idx })),
+      players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, skin: p.skin ?? 's1', gear: p.gear ?? '', bot: false, connected: !!this.slots[i]!.ws || i === idx })),
     };
     server.send(jsonMsg(S2C.Welcome, welcome));
     if (this.result) server.send(jsonMsg(S2C.Info, { kind: 'result', result: this.result, votes: this.votes } satisfies InfoMsg));
@@ -161,40 +166,25 @@ export class Match extends DurableObject<Env> {
     const duel = this.duel!;
     const inputs: [DuelInput, DuelInput] = [IDLE, IDLE];
     for (let i = 0; i < 2; i++) {
+      // One input per player per tick from the jitter buffer: bursts are caught up as extra steps, late inputs are
+      // stood in for and undone when they arrive (net/feed.ts).
       const s = this.slots[i]!;
-      // Too far behind: merge the oldest inputs so the player does not lag further and further (one-tick presses -
-      // attack, F and the potion key - are kept).
-      while (s.queue.length > 3) {
-        const x = s.queue.shift()!;
-        s.ack = x.seq;
-        const n = s.queue[0];
-        if (!n) continue;
-        if (x.attack && !n.attack) Object.assign(n, { attack: true, target: x.target, viewTick: x.viewTick });
-        if (x.swap) n.swap = !n.swap; // two F presses cancel out
-        if (x.potion) n.potion = true;
-      }
-      const inp = s.queue.shift();
-      if (inp) {
-        s.ack = inp.seq;
-        s.last = { ...inp, attack: false, target: -1, swap: false, potion: false };
-        inputs[i] = inp;
-      } else if (s.ws) inputs[i] = s.last; // starved for a tick: keep moving the same way
-      else inputs[i] = { ...IDLE, yaw: duel.players[i]!.yaw, pitch: duel.players[i]!.pitch };
+      inputs[i] = s.feed.next(duel, !!s.ws, { ...IDLE, yaw: duel.players[i]!.yaw, pitch: duel.players[i]!.pitch });
     }
     duel.step(inputs);
     const events: DuelEvent[] = duel.drain();
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]!;
       if (!s.ws) continue;
-      this.sendTo(i, this.snap(s.ack));
+      this.sendTo(i, this.snap(s.feed.q.ack, s.feed.provisional));
       if (events.length) this.sendTo(i, jsonMsg(S2C.Events, events));
     }
     if (duel.phase === 'matchEnd') this.finish(false);
   }
 
-  private snap(ack: number): ArrayBuffer {
+  private snap(ack: number, provisional = false): ArrayBuffer {
     const d = this.duel!;
-    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, players: d.players, projectiles: d.projectiles, crystals: d.crystals });
+    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players: d.players, projectiles: d.projectiles, crystals: d.crystals });
   }
 
   private finish(forfeit: boolean): void {
@@ -208,7 +198,7 @@ export class Match extends DurableObject<Env> {
       for (let i = 0; i < 2; i++) {
         const s = this.slots[i]!;
         if (!s.ws) continue;
-        this.sendTo(i, this.snap(s.ack));
+        this.sendTo(i, this.snap(s.feed.q.ack));
         this.sendTo(i, jsonMsg(S2C.Events, events));
       }
     }
@@ -271,16 +261,14 @@ export class Match extends DurableObject<Env> {
     switch (type) {
       case C2S.Inputs: {
         if (this.ended) return;
-        for (const inp of readInputs(r)) {
-          if (inp.seq <= s.ack || s.queue.some((q) => q.seq === inp.seq)) continue;
-          s.queue.push(inp);
-        }
-        if (s.queue.length > NET.maxInputsQueued) s.queue.splice(0, s.queue.length - NET.maxInputsQueued);
+        s.feed.q.push(readInputs(r), NET.maxInputsQueued);
         break;
       }
       case C2S.Ping: {
         const t = r.f64();
-        ws.send(new Writer(16).u8(S2C.Pong).f64(t).u32(this.duel?.tick ?? 0).done());
+        if (r.left >= 2) s.ping = Math.min(5000, r.u16());
+        const other = this.slots[1 - idx];
+        ws.send(new Writer(16).u8(S2C.Pong).f64(t).u32(this.duel?.tick ?? 0).u16(other?.ws ? other.ping : 0).done());
         break;
       }
       case C2S.Leave:
@@ -292,6 +280,20 @@ export class Match extends DurableObject<Env> {
       case C2S.Rematch:
         await this.vote(idx);
         break;
+      case C2S.Emote: {
+        // Drawing only (section 21): the duel never sees it. Known emotes that are unlocked, one per EMOTE_GAP_MS.
+        if (!this.duel || now - s.lastEmote < EMOTE_GAP_MS) return;
+        let id = '';
+        try {
+          id = String(readJson<{ id?: unknown }>(r).id ?? '');
+        } catch {
+          return;
+        }
+        if (!isUnlocked(cosItem('emote', id))) return;
+        s.lastEmote = now;
+        this.sendTo(1 - idx, jsonMsg(S2C.Emote, { p: idx, id } satisfies EmoteMsg));
+        break;
+      }
       default:
         break;
     }
@@ -348,7 +350,7 @@ export class Match extends DurableObject<Env> {
       return;
     }
     s.droppedAt = Date.now();
-    s.queue = [];
+    s.feed.reset();
     this.sendTo(1 - i, jsonMsg(S2C.Info, { kind: 'opponentLeft', graceS: NET.reconnectGraceMs / 1000 } satisfies InfoMsg));
     if (!this.timer && this.slots.every((x) => !x.ws)) {
       // Nobody connected and the match never started.

@@ -1,5 +1,6 @@
 /** Loading the pixel art: the block atlas, 64x64 skins and 16x16 item sprites, all with crisp nearest filtering. */
 import * as THREE from 'three';
+import { applyShieldDesign, applyWeaponLook, isWeaponSprite } from './item-looks.ts';
 
 const loader = new THREE.TextureLoader();
 const cache = new Map<string, Promise<THREE.Texture>>();
@@ -61,15 +62,18 @@ export function loadAtlas(): Promise<Atlas> {
   return atlasP;
 }
 
-/** Pixels of a 16x16 sprite as RGBA bytes. */
-async function spritePixels(name: string): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
+/** Pixels of a 16x16 sprite as RGBA bytes, with a weapon look or shield design applied (item-looks.ts). */
+export async function spritePixels(name: string, look = ''): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
   const im = await loadImage(`/assets/items/${name}.png`);
   const c = document.createElement('canvas');
   c.width = im.width;
   c.height = im.height;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(im, 0, 0);
-  return { data: g.getImageData(0, 0, im.width, im.height).data, w: im.width, h: im.height };
+  const data = g.getImageData(0, 0, im.width, im.height).data;
+  if (look && isWeaponSprite(name)) applyWeaponLook(name, look, data, im.width, im.height);
+  else if (look && name === 'shield') applyShieldDesign(look, data, im.width, im.height);
+  return { data, w: im.width, h: im.height };
 }
 
 const itemGeo = new Map<string, Promise<THREE.BufferGeometry>>();
@@ -79,11 +83,11 @@ const itemGeo = new Map<string, Promise<THREE.BufferGeometry>>();
  * little darker. Units are pixels, the sprite centre at 0, x along columns and y up; `depth` in pixels
  * (0.6, thinner than Minecraft's 1, owner's call 2026-12-04).
  */
-export function itemGeometry(name: string, depth = 0.6): Promise<THREE.BufferGeometry> {
-  const key = `${name}:${depth}`;
+export function itemGeometry(name: string, depth = 0.6, look = ''): Promise<THREE.BufferGeometry> {
+  const key = `${name}:${depth}:${look}`;
   let p = itemGeo.get(key);
   if (!p) {
-    p = spritePixels(name).then(({ data, w, h }) => {
+    p = spritePixels(name, look).then(({ data, w, h }) => {
       const pos: number[] = [], col: number[] = [], nrm: number[] = [];
       const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : data[(y * w + x) * 4 + 3]!);
       const rgb = (x: number, y: number): [number, number, number] => {

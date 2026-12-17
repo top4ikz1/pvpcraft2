@@ -11,17 +11,39 @@ import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, same
 import type { Env } from './env.ts';
 import { isKit } from '../../shared/src/config/game.ts';
 import { MAPS } from '../../shared/src/world/maps.ts';
+import { cleanGearCode, cleanSkinCode } from '../../shared/src/cosmetics/gear.ts';
+import { encodeAppearance, parseAppearance } from '../../shared/src/cosmetics/look.ts';
+import { baseIsOpaque } from '../../shared/src/cosmetics/skin.ts';
+import { readSkinPng, writeSkinPng } from './png.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
 const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
-/** The look a player picked in setup or Settings, or one chosen from their id until they pick. */
-export function skinOf(id: number, settings: string): string {
+/**
+ * The look a player picked (a premade id or a parts look with cape, hat, accessory and maybe an uploaded skin), checked:
+ * rare items nobody has earned are removed, and an uploaded skin that does not exist or was removed is dropped.
+ * Until they pick, one of the first eight looks chosen from their id.
+ */
+export function skinOf(id: number, settings: string, uploadOk: (id: string) => boolean = () => true): string {
+  const fallback = SKINS[id % SKINS.length]!;
+  let s: unknown;
   try {
-    const s = (JSON.parse(settings) as { skin?: unknown }).skin;
-    if (typeof s === 'string' && SKINS.includes(s)) return s;
+    s = (JSON.parse(settings) as { skin?: unknown }).skin;
   } catch { /* fall through */ }
-  return SKINS[id % SKINS.length]!;
+  if (typeof s !== 'string' || !s) return fallback;
+  const code = cleanSkinCode(s, fallback);
+  const a = parseAppearance(code);
+  if (a?.upload && !uploadOk(a.upload)) return encodeAppearance({ ...a, upload: '' });
+  return code;
+}
+
+/** The cosmetics other players see besides the look (weapon look, trail, kill effect and so on), checked. */
+export function gearOfSettings(settings: string): string {
+  try {
+    return cleanGearCode((JSON.parse(settings) as { gear?: unknown }).gear);
+  } catch {
+    return cleanGearCode('');
+  }
 }
 
 export interface PublicUser {
@@ -31,8 +53,10 @@ export interface PublicUser {
   created: number;
   owner: boolean;
   hasQuestions: boolean;
-  /** Premade look s1..s8 (stage 2); uploaded skins arrive with stage 4. */
+  /** Look code (shared/src/cosmetics/look.ts), checked by skinOf. */
   skin: string;
+  /** Gear code (shared/src/cosmetics/gear.ts), checked. */
+  gear: string;
   stats: UserStats;
 }
 
@@ -113,6 +137,10 @@ const MIGRATIONS: string[] = [
    CREATE TABLE user_matches (user_id INTEGER NOT NULL, match_id TEXT NOT NULL, ended INTEGER NOT NULL, row TEXT NOT NULL);
    CREATE INDEX user_matches_user ON user_matches(user_id, ended);
    CREATE TABLE log (at INTEGER NOT NULL, user_id INTEGER, kind TEXT NOT NULL, detail TEXT NOT NULL);`,
+  // Stage 4: uploaded and drawn skins (section 22), with reports and the owner's removal.
+  `CREATE TABLE skins (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, png BLOB NOT NULL, slim INTEGER NOT NULL, created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX skins_user ON skins(user_id, created);
+   CREATE TABLE skin_reports (skin_id TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (skin_id, user_id));`,
 ];
 
 function emptyStats(): UserStats {
@@ -195,7 +223,7 @@ export class Accounts extends DurableObject<Env> {
   private pub(u: UserRow): PublicUser {
     return {
       id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
-      hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings), stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
+      hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings, (sid) => this.skinLive(sid)), gear: gearOfSettings(u.settings), stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
     };
   }
 
@@ -367,6 +395,97 @@ export class Accounts extends DurableObject<Env> {
 
   // ------------------------------------------------------------ backups (section 43)
   // Cloudflare keeps 30 days of this database's history (point-in-time recovery of SQLite-backed Durable Objects).
+  // ---------------------------------------------------------------- uploaded and drawn skins (section 22)
+
+  /** An uploaded skin that exists and was not removed. */
+  skinLive(id: string): boolean {
+    if (!/^[0-9a-f]{16}$/.test(id)) return false;
+    return !!this.sql.exec('SELECT 1 FROM skins WHERE id = ? AND removed = 0', id).toArray()[0];
+  }
+
+  /**
+   * Store a 64x64 skin. The server reads every pixel: wrong size or format is refused, a see-through body is refused
+   * (nobody may be harder to see), and only a clean copy of the pixels is kept. The id comes from the pixels, so the
+   * same skin uploaded twice is one file.
+   */
+  async uploadSkin(token: string, b64: string, slim: boolean): Promise<R<{ id: string }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const w = this.limited(`skin:${a.user.id}`, 20, 3_600_000);
+    if (w) return this.tooMany(w);
+    if (typeof b64 !== 'string' || b64.length > 22_000 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) return { ok: false, status: 400, error: 'The skin file must be a small PNG (under 16 kB).' };
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    } catch {
+      return { ok: false, status: 400, error: 'That is not a PNG picture.' };
+    }
+    const r = await readSkinPng(bytes);
+    if (!r.ok) return { ok: false, status: 400, error: r.error };
+    if (!baseIsOpaque(new Uint8ClampedArray(r.px.buffer, r.px.byteOffset, r.px.byteLength), slim)) {
+      return { ok: false, status: 400, error: 'Every pixel of the head, body, arms and legs must be solid, so nobody is see-through.' };
+    }
+    const png = await writeSkinPng(r.px);
+    const hash = await crypto.subtle.digest('SHA-256', png);
+    const id = [...new Uint8Array(hash)].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('');
+    const had = this.sql.exec<{ removed: number }>('SELECT removed FROM skins WHERE id = ?', id).toArray()[0];
+    if (had?.removed) return { ok: false, status: 403, error: 'This skin was removed by the owner and cannot be used.' };
+    if (!had) {
+      this.sql.exec('INSERT INTO skins (id, user_id, png, slim, created) VALUES (?, ?, ?, ?, ?)', id, a.user.id, png, slim ? 1 : 0, Date.now());
+      // Keep each player's 30 newest uploads; older ones nobody is wearing are deleted.
+      const old = this.sql.exec<{ id: string }>('SELECT id FROM skins WHERE user_id = ? AND removed = 0 ORDER BY created DESC LIMIT -1 OFFSET 30', a.user.id).toArray();
+      for (const o of old) this.sql.exec('DELETE FROM skins WHERE id = ?', o.id);
+      this.log(a.user.id, 'skin', id);
+    }
+    return { ok: true, id };
+  }
+
+  /** The stored PNG, or null when it does not exist or was removed. */
+  skinPng(id: string): ArrayBuffer | null {
+    if (!/^[0-9a-f]{16}$/.test(id)) return null;
+    const r = this.sql.exec<{ png: ArrayBuffer }>('SELECT png FROM skins WHERE id = ? AND removed = 0', id).toArray()[0];
+    return r ? r.png : null;
+  }
+
+  /** Report a custom skin (section 22: allow report and hide); one report per player per skin. */
+  async reportSkin(token: string, id: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (!this.skinLive(id)) return { ok: false, status: 404, error: 'That skin is not in use any more.' };
+    const w = this.limited(`report:${a.user.id}`, 30, 3_600_000);
+    if (w) return this.tooMany(w);
+    this.sql.exec('INSERT OR IGNORE INTO skin_reports (skin_id, user_id, at) VALUES (?, ?, ?)', id, a.user.id, Date.now());
+    return { ok: true };
+  }
+
+  /** Owner: reported skins, most reports first. */
+  async ownerSkins(token: string): Promise<R<{ skins: { id: string; reports: number; by: string; last: number }[] }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (!a.user.owner) return { ok: false, status: 403, error: 'Only the owner can see this.' };
+    const rows = this.sql.exec<{ id: string; reports: number; last: number; username: string }>(
+      `SELECT s.id AS id, COUNT(r.user_id) AS reports, MAX(r.at) AS last, u.username AS username
+         FROM skin_reports r JOIN skins s ON s.id = r.skin_id JOIN users u ON u.id = s.user_id
+        WHERE s.removed = 0 GROUP BY s.id ORDER BY reports DESC, last DESC LIMIT 100`).toArray();
+    return { ok: true, skins: rows.map((r) => ({ id: r.id, reports: r.reports, by: r.username, last: r.last })) };
+  }
+
+  /** Owner: remove a skin everywhere (section 22: give the owner a removal tool). Wearers see their parts look. */
+  async ownerRemoveSkin(token: string, id: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (!a.user.owner) return { ok: false, status: 403, error: 'Only the owner can do this.' };
+    if (!/^[0-9a-f]{16}$/.test(id)) return { ok: false, status: 400, error: 'Unknown skin.' };
+    this.sql.exec('UPDATE skins SET removed = 1, png = ? WHERE id = ?', new Uint8Array(0), id);
+    this.sql.exec('DELETE FROM skin_reports WHERE skin_id = ?', id);
+    this.log(a.user.id, 'skin-removed', id);
+    return { ok: true };
+  }
+
   // These two are reached only through the maintenance route, which is off unless RESTORE_KEY is set (docs/DEPLOY.md).
 
   /** A bookmark for this moment: write it down before a risky change to come back to exactly here. */

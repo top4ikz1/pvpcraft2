@@ -49,8 +49,9 @@
 
 ## Stage 3 deliverables
 
-- **Play it:** https://pvpcraft2-final.trybanme.workers.dev, or offline from one file: `release/PvPCraft2-stage3.html`
-  (made by `node tools/singlefile.mjs`; bot duels, tutorial and lessons with no internet).
+- **Play it:** https://pvpcraft2-final.trybanme.workers.dev, or from one file: `release/PvPCraft2.html` (made by
+  `node tools/singlefile.mjs`; the whole game with online play and no redirecting, and bot duels, tutorial and
+  lessons when the server cannot be reached).
 - `docs/stage3/PLAN.md`: every stage 3 rule, ticked after it was run and checked.
 - `docs/stage3/CHECKLIST.md`: what to try, step by step.
 - `docs/stage3/COMBAT.md`: every Minecraft combat value with its source, and where the game cannot match Java.

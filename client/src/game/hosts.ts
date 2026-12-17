@@ -3,7 +3,8 @@
  * - LocalHost: bot duels, warm-up and offline training run the shared simulation right here, 20 ticks a second.
  * - OnlineHost: the server runs the duel (section 41). This side sends inputs, predicts its own player with the same
  *   control and movement code the server runs (items, shield, bow, eating, timers and movement), and corrects it when
- *   the server's answer comes back. The opponent is shown 100 ms in the past, smoothly interpolated. Swings carry the
+ *   the server's answer comes back. The opponent is shown a little in the past (about 70 ms on a steady connection,
+ *   more when it is jittery), smoothly interpolated, and carried on for a moment when an update is late. Swings carry the
  *   tick that was on screen so the server can judge them as the attacker saw them. Placed blocks and water arrive as
  *   events and are applied to this side's copy of the world. A dropped connection retries for 30 s.
  */
@@ -15,13 +16,14 @@ import type { NamedBot } from '../../../shared/src/bot/roster.ts';
 import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
-  C2S, S2C, Reader, Writer, readJson, readSnap, writeInputs,
-  type InfoMsg, type MatchResult, type SeqInput, type Snapshot, type Welcome,
+  C2S, S2C, Reader, Writer, jsonMsg, readJson, readSnap, writeInputs,
+  type EmoteMsg, type InfoMsg, type MatchResult, type SeqInput, type Snapshot, type Welcome,
 } from '../../../shared/src/net/protocol.ts';
 import { socketUrl, ApiError } from '../core/api.ts';
 import { note } from '../core/errors.ts';
 
-export interface Who { nick: string; username: string; skin: string; bot: boolean; connected: boolean }
+/** A player in the match. `gear`: weapon look, shield, trail, hit particles, kill effect and pose (cosmetics/gear.ts). */
+export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean }
 
 /** What the renderer needs about one player at this moment. */
 export interface Pose {
@@ -53,7 +55,7 @@ function makeDuel(map: string, kits: [KitId, KitId], seed = 1): Duel {
 
 /** The same controls and movement the server applies to one player in Duel.step. */
 function predict(d: Duel, p: PlayerState, inp: DuelInput, locked: boolean): Intents {
-  const it = control(d.world, p, inp, locked, d.tick);
+  const it = control(d.world, p, inp, locked, d.tick, (pp) => d.swingReachesCrystal(pp));
   if (p.alive) moveSelf(d.world, p, inp, locked);
   return it;
 }
@@ -69,6 +71,8 @@ export abstract class Host {
   /** Duel state for the display: phase, round, score, health, the world. Online it mirrors the server. */
   duel: Duel;
   ping = 0;
+  /** The other player's own ping, as their computer measured it (online only; 0 until known). */
+  oppPing = 0;
   paused = false;
   /** 0..1 between the last two local ticks. */
   alpha = 0;
@@ -138,8 +142,8 @@ export class LocalHost extends Host {
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
     const who: Who = named
-      ? { nick: named.name, username: 'bot', skin: named.skin, bot: true, connected: true }
-      : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', bot: true, connected: true };
+      ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
+      : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
     super([me, who], map, kit, seed);
     this.kind = kind;
     this.level = level;
@@ -235,6 +239,8 @@ export class OnlineHost extends Host {
   reconnectUntil = 0;
   region: string;
   onInfo: (m: InfoMsg) => void = () => {};
+  /** The other player played an emote (section 21). */
+  onEmote: (p: number, id: string) => void = () => {};
   private ws: WebSocket | null = null;
   private pred: PlayerState;
   private pending: SeqInput[] = [];
@@ -243,7 +249,10 @@ export class OnlineHost extends Host {
   private lastSent = { yaw: 0, pitch: 0, use: false };
   private snaps: Snapshot[] = [];
   private clockOff: number | null = null;
+  /** How late snapshots arrive compared with the earliest (ms, smoothed): sets how far in the past the opponent is drawn. */
+  private jitter = 0;
   private smooth = { x: 0, y: 0, z: 0 };
+  private lastKeys = '';
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
@@ -328,7 +337,7 @@ export class OnlineHost extends Host {
         this.me = w.you;
         this.who = [0, 1].map((i) => {
           const p = w.players[i]!;
-          return { nick: p.nick, username: p.name, skin: p.skin, bot: p.bot, connected: p.connected };
+          return { nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected };
         }) as [Who, Who];
         this.region = w.region;
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
@@ -344,6 +353,7 @@ export class OnlineHost extends Host {
         this.outbox = [];
         this.snaps = [];
         this.clockOff = null;
+        this.jitter = 0;
         if (this.state !== 'ended') this.state = 'playing';
         // Before the first tick the opponent has simply not joined yet: that is waiting, not a lost connection.
         this.opponentAway = this.who[this.opp]!.connected || w.tick === 0 ? null : Date.now() + NET.reconnectGraceMs;
@@ -373,6 +383,11 @@ export class OnlineHost extends Host {
         const sent = r.f64();
         const rtt = performance.now() - sent;
         this.ping = this.ping ? Math.round(this.ping * 0.7 + rtt * 0.3) : Math.round(rtt);
+        // Newer servers add the other player's ping after the tick.
+        if (r.left >= 6) {
+          r.u32();
+          this.oppPing = r.u16();
+        }
         break;
       }
       case S2C.Info: {
@@ -397,6 +412,11 @@ export class OnlineHost extends Host {
         this.onChange();
         break;
       }
+      case S2C.Emote: {
+        const m = readJson<EmoteMsg>(r);
+        if (typeof m.id === 'string' && (m.p === 0 || m.p === 1)) this.onEmote(m.p, m.id);
+        break;
+      }
       case S2C.Error: {
         const m = readJson<{ error: string }>(r);
         note(`match error ${m.error}`);
@@ -406,7 +426,8 @@ export class OnlineHost extends Host {
   }
 
   private sendPing(): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(16).u8(C2S.Ping).f64(performance.now()).done());
+    // My own ping goes along so the server can show it to the other player.
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(16).u8(C2S.Ping).f64(performance.now()).u16(Math.min(65535, this.ping)).done());
   }
 
   private snapshot(s: Snapshot): void {
@@ -414,9 +435,15 @@ export class OnlineHost extends Host {
     const off = now - s.tick * TICK_MS;
     if (this.clockOff === null || off < this.clockOff) this.clockOff = off;
     else this.clockOff += (off - this.clockOff) * 0.02;
+    // Lateness of this snapshot against the earliest seen: a slow average up, a slower one down.
+    const late = Math.max(0, off - this.clockOff);
+    this.jitter += (late - this.jitter) * (late > this.jitter ? 0.2 : 0.02);
     this.snaps.push(s);
     if (this.snaps.length > 40) this.snaps.shift();
     this.duel.applySnapshot(s);
+    // The server stood in for some of my late inputs and may still undo those steps (net/feed.ts): keep predicting
+    // instead of jumping there and back.
+    if (s.provisional) return;
     // Reconcile: start from the server's answer and replay the inputs it has not used yet.
     this.pending = this.pending.filter((p) => p.seq > s.ack);
     const was = { x: this.pred.x, y: this.pred.y, z: this.pred.z };
@@ -479,7 +506,11 @@ export class OnlineHost extends Host {
       // lowering the shield go out at once.
       const still = inp.forward === 0 && inp.strafe === 0 && !inp.jump && !inp.attack && !inp.attackHeld && !inp.use && inp.yaw === this.lastSent.yaw && inp.pitch === this.lastSent.pitch;
       const batch = still ? NET.idleBatchTicks : NET.inputBatchTicks;
-      if (inp.attack || inp.swap || inp.potion || inp.use !== this.lastSent.use || this.outbox.length >= batch) this.flush();
+      // Pressing or letting go of a movement key goes out at once too (50 ms sooner on the server).
+      const keys = `${inp.forward}${inp.strafe}${+inp.jump}${+inp.sneak}${+inp.sprintKey}`;
+      const turned = keys !== this.lastKeys;
+      this.lastKeys = keys;
+      if (turned || inp.attack || inp.swap || inp.potion || inp.use !== this.lastSent.use || this.outbox.length >= batch) this.flush();
     }
     this.onTick({ swung });
   }
@@ -492,16 +523,26 @@ export class OnlineHost extends Host {
     this.outbox = [];
   }
 
-  /** Server tick shown on screen: 100 ms behind the newest snapshot, by this computer's clock. */
+  /**
+   * How far in the past the opponent is drawn: one snapshot gap plus room for the measured jitter, 70-200 ms. Before
+   * 2026-12-15 it was always 100 ms: too little on a jittery connection (the opponent froze and jumped) and more than
+   * needed on a steady one.
+   */
+  get interpMs(): number {
+    return Math.max(NET.interpMinMs, Math.min(NET.interpMaxMs, TICK_MS + 10 + this.jitter * 1.5));
+  }
+
+  /** Server tick shown on screen, by this computer's clock; up to 3 ticks past the newest snapshot (carried on). */
   private renderTick(): number {
     if (this.clockOff === null || !this.snaps.length) return this.duel.tick;
-    const t = (performance.now() - this.clockOff) / TICK_MS - NET.interpDelayMs / TICK_MS;
+    const t = (performance.now() - this.clockOff - this.interpMs) / TICK_MS;
     const newest = this.snaps[this.snaps.length - 1]!.tick;
-    return Math.max(this.snaps[0]!.tick, Math.min(newest, t));
+    return Math.max(this.snaps[0]!.tick, Math.min(newest + 3, t));
   }
 
   viewTick(): number {
-    return Math.floor(this.renderTick());
+    const newest = this.snaps.length ? this.snaps[this.snaps.length - 1]!.tick : this.duel.tick;
+    return Math.floor(Math.min(newest, this.renderTick()));
   }
 
   pose(i: number): Pose {
@@ -529,6 +570,20 @@ export class OnlineHost extends Host {
       return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: p.alive, onGround: p.onGround, sprinting: p.sprinting, hurtTime: p.hurtTime, health: p.health, swing: 0, ...itemPose(p) };
     }
     const pa = a.players[i]!, pb = b.players[i]!;
+    // Past the newest snapshot (it is late): carry the opponent on along their last movement for up to 3 ticks
+    // instead of freezing them, as long as they are not stuck in a block.
+    if (rt > b.tick && a === b) {
+      const k = Math.min(3, rt - b.tick);
+      const prev = this.snaps.length > 1 ? this.snaps[this.snaps.length - 2]!.players[i]! : pb;
+      const dx = pb.x - prev.x, dy = pb.y - prev.y, dz = pb.z - prev.z;
+      const ok = pb.alive && Math.hypot(dx, dy, dz) < 1.2;
+      const x = ok ? pb.x + dx * k : pb.x, y = ok && !pb.onGround ? pb.y + dy * k : pb.y, z = ok ? pb.z + dz * k : pb.z;
+      const sw = (rt - pb.swingTick) / 6;
+      return {
+        x, y, z, yaw: pb.yaw, pitch: pb.pitch, vx: pb.vx, vz: pb.vz, sneaking: pb.sneaking, alive: pb.alive, onGround: pb.onGround,
+        sprinting: pb.sprinting, hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(pb),
+      };
+    }
     const t = b.tick === a.tick ? 1 : (rt - a.tick) / (b.tick - a.tick);
     // A respawn (big jump) snaps instead of sliding across the map.
     const jump = Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z) > 4;
@@ -540,6 +595,11 @@ export class OnlineHost extends Host {
       vx: pb.vx, vz: pb.vz, sneaking: pb.sneaking, alive: pb.alive, onGround: pb.onGround, sprinting: pb.sprinting,
       hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(pb),
     };
+  }
+
+  /** Play an emote for the other player (the server checks it and passes it on). */
+  emote(id: string): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Emote, { id }));
   }
 
   /** Vote for a rematch (both players must). */

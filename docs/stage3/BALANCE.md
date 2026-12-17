@@ -31,6 +31,23 @@ What changed in the answers below:
   little over the target (it was inside it).
 - Pot and NethOP are still far above the 55% line in mixed duels; nothing else is above it.
 
+## Crystal Lite measured again after its change (2026-12-10)
+
+Crystal Lite changed on 2026-12-09 (your answers: a hit pops the crystal, either player can pop it, blast power 2.5,
+no timer). Only its mirror was run again, the same way as above (24 duels, the three arenas, levels taking turns); the
+rows above and the mixed-kit table still show Crystal Lite from before the change.
+
+| | Before (timer, power 6) | After (hit to pop, power 2.5) |
+|---|---|---|
+| Per round | 8.0 s | 10.3 s (Cloudstep 10.4, Frostforge 9.3, Vine Court 10.8) |
+| Fighting time per match | 39.8 s | 43.9 s |
+| Crystals set | 78 | 62, of which 34 were popped (the rest were replaced or left when the round ended) |
+| Kills by a blast | 46 of 133 | 21 of 112 |
+
+- A popped crystal hit the other player 33 times for 10.7 on average, and the one who popped it 31 times for 5.0.
+- 7 deaths were in lava or the rift on Frostforge, each 1 to 2 s after a sword hit knocked a bot there with little
+  health left (Crystal Lite has no healing). The other kits had 1 such death in the run above.
+
 ## How it was measured
 
 - `tools/balance.ts`: bots of the same level (Easy, Normal and Hard taking turns) play full first-to-3 duels with the
@@ -104,3 +121,18 @@ weapon damage across the board), and the section 6 starting damage table would c
    about 2 times slower.
 2. Should any number change now? Since every mode uses the same kit on both sides, the mixed-kit numbers above do not
    affect any mode that exists. Nothing changes until you say which.
+
+## Crystal Lite measured again after your 2026-12-15 change
+
+The change: set on any block, no cooldown, 8 a round, two standing at once, a blast takes at most 9 (was up to 14).
+48 bot mirror duels (`tools/crystal-mirror.ts`), same bots and maps as the run above:
+
+| | Before (one every 10 s) | After |
+|---|---|---|
+| Time per round | 10.3 s | 8.9 s (the other kits: 6.5 to 8 s) |
+| Crystals set | (not counted then) | 140, of which 83 were popped |
+| Blast hits | | 76, 8.2 on average |
+| Deaths by blast | 21 of 112 | 27 of 209 |
+
+Rounds are a little quicker and still slower than the sword kits. Blasts now decide about one death in eight (one in
+five before), because a blast hits for less. No number here is final: tell me if crystals should hit harder or come slower.

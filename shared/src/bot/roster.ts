@@ -21,6 +21,8 @@ export interface NamedBot {
   kit: KitId;
   map: string;
   skin: string;
+  /** Its weapon look, trail, hit particles and kill effect, like a player's (cosmetics/gear.ts); free items only. */
+  gear?: string;
   /** How it plays, in one line. */
   blurb: string;
   lines: Record<LineKind, string[]>;
@@ -39,7 +41,7 @@ export const HONEST = "I'm a bot. The BOT tag stays on me everywhere.";
 export const ROSTER: NamedBot[] = [
   // ------------------------------------------------------------------ Easy
   {
-    id: 'bramble', name: 'Bramble', style: 'rusher', level: 0, kit: 'sword', map: 'cloudstep', skin: 's2',
+    id: 'bramble', name: 'Bramble', style: 'rusher', level: 0, kit: 'sword', map: 'cloudstep', skin: 's2', gear: 'g1.leather.plain.leaf.sparks.leaves.flex..lime',
     blurb: 'Runs straight at you swinging. Step aside and hit back.',
     lines: {
       hello: ['Here I come!', 'Ready? I am charging in.'],
@@ -52,7 +54,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'oakshield', name: 'Oakshield', style: 'defender', level: 0, kit: 'axe_shield', map: 'vine_court', skin: 's4',
+    id: 'oakshield', name: 'Oakshield', style: 'defender', level: 0, kit: 'axe_shield', map: 'vine_court', skin: 's4', gear: 'g1.standard.oak.none.puff.smoke.salute..white',
     blurb: 'Hides behind a shield. An axe hit knocks it out for a while.',
     lines: {
       hello: ['Slow and careful. Good luck.', 'Let us see how this goes. Good luck.'],
@@ -65,7 +67,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'maple', name: 'Coach Maple', style: 'coach', level: 0, kit: 'sword', map: 'cloudstep', skin: 's7',
+    id: 'maple', name: 'Coach Maple', style: 'coach', level: 0, kit: 'sword', map: 'cloudstep', skin: 's7', gear: 'g1.standard.plain.clean.sparks.burst.bow..white',
     blurb: 'Easy practice partner. Backs off after your mistakes, gives a tip at the end.',
     lines: {
       hello: ['Hi! Take your time, this is practice.', 'Hello! Let us practise some timing.'],
@@ -79,7 +81,7 @@ export const ROSTER: NamedBot[] = [
   },
   // ------------------------------------------------------------------ Normal
   {
-    id: 'torrent', name: 'Torrent', style: 'rusher', level: 1, kit: 'uhc', map: 'frostforge', skin: 's3',
+    id: 'torrent', name: 'Torrent', style: 'rusher', level: 1, kit: 'uhc', map: 'frostforge', skin: 's3', gear: 'g1.ocean.plain.frost.shards.shatter.raise..sky',
     blurb: 'Sprints in and keeps swinging. Overextends when it is winning.',
     lines: {
       hello: ['No waiting around. Let us go.', 'Ready when you are.'],
@@ -92,7 +94,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'jinx', name: 'Jinx', style: 'trickster', level: 1, kit: 'mace_spear', map: 'cloudstep', skin: 's6',
+    id: 'jinx', name: 'Jinx', style: 'trickster', level: 1, kit: 'mace_spear', map: 'cloudstep', skin: 's6', gear: 'g1.crimson.checker.spark.stars.firework.lean..rose',
     blurb: 'Feints, odd strafes and wind charge jumps. Sometimes swings at nothing.',
     lines: {
       hello: ['Watch closely.', 'Now you see me...'],
@@ -105,7 +107,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'rowan', name: 'Coach Rowan', style: 'coach', level: 1, kit: 'smp', map: 'vine_court', skin: 's8',
+    id: 'rowan', name: 'Coach Rowan', style: 'coach', level: 1, kit: 'smp', map: 'vine_court', skin: 's8', gear: 'g1.leather.plain.clean.puff.leaves.salute..white',
     blurb: 'Steady practice partner. Eases off after your mistakes, gives a tip at the end.',
     lines: {
       hello: ['Hi! Let us work on your fights.', 'Hello. Play your game, I will watch.'],
@@ -119,7 +121,7 @@ export const ROSTER: NamedBot[] = [
   },
   // ------------------------------------------------------------------ Hard
   {
-    id: 'bastion', name: 'Bastion', style: 'defender', level: 2, kit: 'mace_spear', map: 'frostforge', skin: 's5',
+    id: 'bastion', name: 'Bastion', style: 'defender', level: 2, kit: 'mace_spear', map: 'frostforge', skin: 's5', gear: 'g1.engraved.border.ink.puff.smoke.raise..white',
     blurb: 'Keeps you at spear length, waits for the full charge, counters.',
     lines: {
       hello: ['Keep your distance. I will keep mine.', 'Good luck. Spacing is everything.'],
@@ -132,7 +134,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'mirage', name: 'Mirage', style: 'trickster', level: 2, kit: 'crystal', map: 'vine_court', skin: 's8',
+    id: 'mirage', name: 'Mirage', style: 'trickster', level: 2, kit: 'crystal', map: 'vine_court', skin: 's8', gear: 'g1.ivory.halves.ink.pixels.lightning.lean..violet',
     blurb: 'Hard to pin down: feints, strafes the odd way, tricks with items.',
     lines: {
       hello: ['Catch me if you can.', 'Good luck finding me.'],
@@ -145,7 +147,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'juniper', name: 'Coach Juniper', style: 'coach', level: 2, kit: 'axe_shield', map: 'frostforge', skin: 's2',
+    id: 'juniper', name: 'Coach Juniper', style: 'coach', level: 2, kit: 'axe_shield', map: 'frostforge', skin: 's2', gear: 'g1.standard.cross.clean.sparks.burst.bow..white',
     blurb: 'Tough practice partner. Eases off after your mistakes, gives a tip at the end.',
     lines: {
       hello: ['Hi. This one will be a real test.', 'Hello. Show me your best.'],
@@ -159,7 +161,7 @@ export const ROSTER: NamedBot[] = [
   },
   // ------------------------------------------------------------------ Expert
   {
-    id: 'redcomet', name: 'Red Comet', style: 'rusher', level: 3, kit: 'sword', map: 'frostforge', skin: 's3',
+    id: 'redcomet', name: 'Red Comet', style: 'rusher', level: 3, kit: 'sword', map: 'frostforge', skin: 's3', gear: 'g1.crimson.stripes.ember.sparks.firework.raise..coral',
     blurb: 'Fast, aggressive, sprint resets every hit. Punish its overreach.',
     lines: {
       hello: ['Let us make it quick. Good luck.', 'Full speed today.'],
@@ -172,7 +174,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'ironwall', name: 'Ironwall', style: 'defender', level: 3, kit: 'axe_shield', map: 'vine_court', skin: 's5',
+    id: 'ironwall', name: 'Ironwall', style: 'defender', level: 3, kit: 'axe_shield', map: 'vine_court', skin: 's5', gear: 'g1.engraved.cross.clean.shards.shatter.salute..white',
     blurb: 'Shield nearly always up, counters every opening. Bring an axe.',
     lines: {
       hello: ['The wall is up. Good luck.', 'Let us see if you get through.'],
@@ -185,7 +187,7 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'featherfall', name: 'Featherfall', style: 'trickster', level: 3, kit: 'mace_spear', map: 'cloudstep', skin: 's6',
+    id: 'featherfall', name: 'Featherfall', style: 'trickster', level: 3, kit: 'mace_spear', map: 'cloudstep', skin: 's6', gear: 'g1.ocean.halves.frost.petals.leaves.flex..sky',
     blurb: 'Mace jumper: launches with wind charges and smashes from above.',
     lines: {
       hello: ['Good luck. I like the high ground.', 'Hello! Mind the jumps.'],

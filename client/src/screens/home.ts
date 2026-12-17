@@ -3,7 +3,7 @@
  * three suggested activities, who is online, and the activity feed. Friends, quests and tiers arrive with their
  * stages and are hidden until then (section 44: no placeholder buttons).
  */
-import { h, btn, icon, clear, head, botTag, ago, kbd, item } from '../core/dom.ts';
+import { h, btn, icon, clear, head, botTag, ago, kbd, item, headImg } from '../core/dom.ts';
 import { register, nav, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
@@ -14,7 +14,7 @@ import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { KIT_ART } from './play.ts';
 import { BOT_LEVELS, KITS, isKit } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS } from '../../../shared/src/world/maps.ts';
 import { sound } from '../core/sound.ts';
 
 export const STATE_TEXT: Record<string, string> = {
@@ -67,7 +67,7 @@ register({
     const kits = queueKits();
     const kitLabel = s.lastMode === 'bot' || kits.length === 1 ? KITS[s.lastMode === 'bot' ? s.lastKit : kits[0]!].name : `${kits.length} kits`;
     const last = s.lastMode === 'bot' ? `Bot duel · ${BOT_LEVELS[s.botLevel]?.name ?? 'Normal'} · ${kitLabel}` : `Quick Duel · ${kitLabel}`;
-    const botMap = DUEL_MAPS.includes(s.botMap) ? s.botMap : null;
+    const botMap = ARENAS.includes(s.botMap) ? s.botMap : null;
     const shownMap = mapInfo(s.lastMode === 'bot' ? botMap ?? s.lastMap : s.lastMap);
     const mapLine = s.lastMode === 'bot'
       ? botMap ? `Map: ${shownMap.name}, ${shownMap.theme.toLowerCase()}` : 'Map: random'
@@ -75,8 +75,8 @@ register({
 
     // Hero: my character on a stone block, drawn live by the 3D view.
     const stage3d = h('div', { class: 'me3d', role: 'img', 'aria-label': 'Your character on a stone block. Drag to turn.' });
-    const hero = h('div', { class: 'hero' }, h('div', { class: 'light' }), h('span', { class: 'nametag' }, u.nick), stage3d,
-      h('span', { class: 'dim tiny' }, `@${u.username}`));
+    // One name over the character (the sidebar already shows the account): calmer than three (owner 2026-12-15).
+    const hero = h('div', { class: 'hero' }, h('div', { class: 'light' }), h('span', { class: 'nametag' }, u.nick), stage3d);
 
     // The Play module.
     const facts = h('div', { class: 'facts' });
@@ -92,20 +92,24 @@ register({
       h('div', { class: 'pbody' }, h('div', { class: 'forge' }, playBtn), facts, lastFive,
         h('div', { class: 'row between small' }, h('span', { class: 'muted' }, mapLine), btn('More ways to play', { cls: 'ghost sm', onClick: () => nav.go('play') }))));
 
+    // One quiet status line under Play (it was three boxes): wait time, who is waiting, your record against people.
+    let factsKey = '';
     const drawFacts = () => {
-      clear(facts);
       const waiting = lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
-      if (!lobby.connected) {
-        facts.append(h('div', { class: 'fact' }, h('span', { class: 'dot off' }), h('div', { class: 't' }, h('b', null, 'Offline'), h('span', null, 'Bot duels still work'))));
-      } else {
-        const est = lobby.est;
+      const est = lobby.est;
+      const key = `${lobby.connected} ${est} ${waiting.map((w) => w.username + w.kit + w.skin).join()} ${u.stats.wins} ${u.stats.losses}`;
+      if (key === factsKey) return;
+      factsKey = key;
+      clear(facts);
+      if (!lobby.connected) facts.append(h('span', { class: 'fact' }, h('span', { class: 'dot off' }), h('b', null, 'Offline'), h('span', null, 'bot duels still work')));
+      else {
         facts.append(
-          h('div', { class: 'fact' }, icon('clock'), h('div', { class: 't' }, h('b', null, est === null ? 'Bot ready now' : `About ${est} s`), h('span', null, est === null ? 'Nobody else online' : 'Bot offer after 15 s'))),
-          h('div', { class: 'fact' }, h('span', { class: 'live' }), h('div', { class: 't' }, h('b', null, `${waiting.length} waiting`),
-            h('span', { class: 'row', style: 'gap:6px' }, waiting.length ? h('span', { class: 'heads' }, ...waiting.slice(0, 3).map((w) => h('img', { src: `/assets/heads/h${(w.skin || 's1').slice(1)}.png`, alt: w.nick }))) : null, waiting.length ? [...new Set(waiting.map((w) => KITS[isKit(w.kit) ? w.kit : 'sword'].short))].join(', ') : 'For a duel'))),
-        );
+          h('span', { class: 'fact' }, icon('clock'), h('b', null, est === null ? 'Bot ready now' : `About ${est} s`), h('span', null, est === null ? 'nobody else online' : 'bot offer after 15 s')),
+          h('span', { class: 'fact' }, h('span', { class: 'live' }), h('b', null, `${waiting.length} waiting`),
+            waiting.length ? h('span', { class: 'heads' }, ...waiting.slice(0, 3).map((w) => headImg(w.skin, 0))) : null,
+            h('span', null, waiting.length ? [...new Set(waiting.map((w) => KITS[isKit(w.kit) ? w.kit : 'sword'].short))].join(', ') : 'for a duel')));
       }
-      facts.append(h('div', { class: 'fact' }, item('sword', 'ico'), h('div', { class: 't' }, h('b', null, `${u.stats.wins}W ${u.stats.losses}L`), h('span', null, 'Duels against people'))));
+      facts.append(h('span', { class: 'fact' }, item('sword', 'ico'), h('b', null, `${u.stats.wins} wins, ${u.stats.losses} losses`), h('span', null, 'against people')));
     };
 
     // Three suggested activities.
@@ -124,17 +128,23 @@ register({
     const onlineList = h('ul');
     const onlineMeta = h('span', { class: 'meta' });
     const feedList = h('ul', { class: 'feed' });
+    // Redrawn only when what they show changed: rebuilding them on every lobby message made the heads blink.
+    let lobbyKey = '';
     const drawLobby = () => {
       drawFacts();
+      const others = lobby.online.filter((o) => o.username !== u.username);
+      const key = JSON.stringify([lobby.connected, lobby.problem, others.slice(0, 8).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
+        lobby.feed.slice(0, 5).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
+      if (key === lobbyKey) return;
+      lobbyKey = key;
       clear(onlineList);
       clear(feedList);
-      const others = lobby.online.filter((o) => o.username !== u.username);
       onlineMeta.textContent = lobby.connected ? `${others.length} online` : 'Offline';
       if (!lobby.connected) onlineList.append(errorBox(lobby.problem || "Can't reach the game server.", () => lobby.refresh()));
       else if (!others.length) onlineList.append(h('li', { class: 'empty muted small' }, 'Nobody else is online right now. Bot duels are always ready.'));
       for (const o of others.slice(0, 8)) onlineList.append(onlineRow(o));
       if (!lobby.feed.length) feedList.append(h('li', { class: 'empty muted small' }, lobby.connected ? 'No duels yet. Win one and it shows here.' : 'The feed shows when you are online.'));
-      for (const f of lobby.feed.slice(0, 6)) feedList.append(feedRow(f));
+      for (const f of lobby.feed.slice(0, 5)) feedList.append(feedRow(f));
     };
     ctx.cleanup(lobby.on(drawLobby));
     drawLobby();
@@ -160,7 +170,7 @@ register({
     ctx.root.append(h('div', { class: 'home' },
       h('section', null, h('div', { class: 'stage' }, hero, playcard), sugg),
       h('aside', { class: 'col' },
-        h('div', { class: 'card marks' }, h('span', { class: 'mk tr' }), h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online now'), onlineMeta), onlineList),
+        h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online now'), onlineMeta), onlineList),
         h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Activity'), h('span', { class: 'meta' }, 'Everyone')), feedList))));
 
     const view = characterView(stage3d, account.skin);
@@ -176,11 +186,12 @@ register({
   },
 });
 
+/** A suggested activity: one slim row (owner 2026-12-15: less on the screen); the longer text is its hover hint. */
 function activity(ico: string, kind: string, title: string, sub: string, go: () => void, bot: boolean): HTMLElement {
-  const a = h('button', { class: 'card hover act marks', type: 'button' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk br' }),
-    h('div', { class: 'top' }, h('span', { class: 'itile sm' }, icon(ico)), h('span', { class: 'kind' }, kind)),
-    h('div', { class: 'txt' }, h('h3', null, title), h('div', { class: 'small muted', style: 'margin-top:2px' }, sub)),
-    h('div', { class: 'foot' }, bot ? botTag() : null, bot ? h('span', { class: 'dim tiny' }, 'Never changes ranked tiers') : null));
+  const a = h('button', { class: 'card hover act', type: 'button', title: bot ? `${sub} Bot duels never change ranked tiers.` : sub },
+    h('span', { class: 'itile sm' }, icon(ico)),
+    h('span', { class: 'txt' }, h('span', { class: 'kind' }, kind), h('b', null, title)),
+    bot ? botTag() : null);
   a.addEventListener('click', () => {
     sound.ui('click');
     go();

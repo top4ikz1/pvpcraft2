@@ -1,38 +1,101 @@
 /**
  * Things in flight and on the ground: arrows (pointing along their flight, stuck where they land), wind charges
- * (a spinning puff) and Crystal Lite's crystals with their warning (section 7: "a visible warning"): the crystal
- * bobs and spins, a red ring on the ground pulses faster as the blast nears, the crystal flashes white in the last
- * half second, and a tick sounds each pulse.
+ * (a spinning puff) and Crystal Lite's crystals. A crystal looks like a simple end crystal (owner 2026-12-09: "like
+ * real crystal but simplified but not like right now like its a C4"): a pink core turning inside two glass cube
+ * frames, floating and bobbing over a small obsidian base, with a soft pink glow. No timer and no warning ring: the
+ * crystal itself, standing there, is the warning, and it stays until a hit pops it.
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { itemGeometry } from './textures.ts';
-import { CRYSTAL } from '../../../shared/src/config/game.ts';
 import type { Crystal, Projectile } from '../../../shared/src/sim/duel.ts';
 
 const D = Math.PI / 180;
 
-/** The warning ring: at this distance a power-6 blast still does about 14 HP before armor (Minecraft formula); it fades out at 12. */
-export const CRYSTAL_RING = 9;
+/** The twelve edges of a cube `size` across, as bars `bar` thick, in one geometry. */
+function frameGeometry(size: number, bar: number): THREE.BufferGeometry {
+  const h = size / 2, pos: number[] = [], nrm: number[] = [];
+  for (const axis of [0, 1, 2]) {
+    for (const a of [-1, 1]) {
+      for (const b of [-1, 1]) {
+        const dims = [bar, bar, bar];
+        dims[axis] = size + bar;
+        const g = new THREE.BoxGeometry(dims[0], dims[1], dims[2]).toNonIndexed();
+        const at = [0, 0, 0];
+        const [o1, o2] = [0, 1, 2].filter((k) => k !== axis) as [number, number];
+        at[o1] = a * h;
+        at[o2] = b * h;
+        g.translate(at[0]!, at[1]!, at[2]!);
+        pos.push(...(g.getAttribute('position').array as Float32Array));
+        nrm.push(...(g.getAttribute('normal').array as Float32Array));
+        g.dispose();
+      }
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return out;
+}
+
+/** A soft round glow (drawn once). */
+function glowTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,140,230,0.9)');
+  r.addColorStop(0.35, 'rgba(240,90,210,0.35)');
+  r.addColorStop(1, 'rgba(200,60,200,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Turns a cube so it stands on one corner (as an end crystal's frames do). */
+const ON_CORNER = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan(Math.SQRT1_2), 0, 45 * D, 'ZXY'));
+
+interface CrystalView {
+  root: THREE.Group;
+  float: THREE.Group;
+  outer: THREE.Group;
+  inner: THREE.Group;
+  core: THREE.Mesh;
+  glow: THREE.Sprite;
+}
 
 export class Props {
   private group = new THREE.Group();
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private geo: Record<string, THREE.BufferGeometry | null> = { arrow: null, wind: null, crystal: null };
+  private geo: Record<string, THREE.BufferGeometry | null> = { arrow: null, wind: null };
   private arrows = new Map<number, THREE.Mesh>();
   private winds = new Map<number, THREE.Mesh>();
-  private crystals = new Map<number, { gem: THREE.Mesh; ring: THREE.Mesh; lastPulse: number }>();
-  private ringGeo = new THREE.RingGeometry(0.86, 1, 48);
+  private crystals = new Map<number, CrystalView>();
   private seen = new Set<number>();
-  /** A crystal's warning pulse (the screen plays a tick there). */
-  onPulse: (x: number, y: number, z: number, left: number) => void = () => {};
+  // The crystal's parts, shared by every crystal.
+  private cr = {
+    baseGeo: new THREE.BoxGeometry(0.8, 0.22, 0.8),
+    rimGeo: new THREE.BoxGeometry(0.56, 0.05, 0.56),
+    outerGeo: frameGeometry(0.78, 0.065),
+    innerGeo: frameGeometry(0.56, 0.055),
+    paneGeo: new THREE.BoxGeometry(0.76, 0.76, 0.76),
+    coreGeo: new THREE.BoxGeometry(0.3, 0.3, 0.3),
+    baseMat: new THREE.MeshLambertMaterial({ color: 0x1d1428 }),
+    rimMat: new THREE.MeshLambertMaterial({ color: 0x4a3566 }),
+    outerMat: new THREE.MeshBasicMaterial({ color: 0xe4f6ff, transparent: true, opacity: 0.92 }),
+    innerMat: new THREE.MeshBasicMaterial({ color: 0xb8e2f8, transparent: true, opacity: 0.85 }),
+    paneMat: new THREE.MeshBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.13, depthWrite: false }),
+    coreMat: new THREE.MeshLambertMaterial({ color: 0xff74de, emissive: 0xa01c94 }),
+    glowMat: new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }),
+  };
 
   constructor() {
     engine.dynamic.add(this.group);
     void itemGeometry('arrow').then((g) => (this.geo['arrow'] = g));
     void itemGeometry('wind-charge').then((g) => (this.geo['wind'] = g));
-    void itemGeometry('crystal').then((g) => (this.geo['crystal'] = g));
   }
 
   /** Per frame. `alpha` is how far into the next tick the picture is. */
@@ -81,64 +144,76 @@ export class Props {
       }
     }
 
-    const cg = this.geo['crystal'];
     const live = new Set<number>();
     for (const c of list.crystals) {
       live.add(c.id);
       let e = this.crystals.get(c.id);
-      if (!e && cg) {
-        const gem = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true }));
-        gem.matrixAutoUpdate = false;
-        const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-        ring.rotation.x = -Math.PI / 2;
-        ring.renderOrder = 3;
-        e = { gem, ring, lastPulse: -1 };
+      if (!e) {
+        e = this.makeCrystal();
         this.crystals.set(c.id, e);
-        this.group.add(gem, ring);
+        this.group.add(e.root);
       }
-      if (!e) continue;
-      const left = Math.max(0, c.t - alpha); // ticks to the blast
-      const done = 1 - left / CRYSTAL.warnTicks;
-      // Pulses: every 10 ticks at first, every 3 at the end.
-      const period = 10 - 7 * done;
-      const phase = ((CRYSTAL.warnTicks - left) % period) / period;
-      const pulse = Math.floor((CRYSTAL.warnTicks - left) / period);
-      if (pulse !== e.lastPulse) {
-        e.lastPulse = pulse;
-        this.onPulse(c.x, c.y, c.z, left);
-      }
-      const bob = Math.sin(time * 4) * 0.08;
-      const gm = new THREE.Matrix4().makeTranslation(c.x, c.y + 0.75 + bob, c.z);
-      gm.multiply(new THREE.Matrix4().makeRotationY(time * 3));
-      const s = (0.8 + 0.15 * Math.sin(phase * Math.PI)) / 16;
-      gm.multiply(new THREE.Matrix4().makeScale(s, s, s));
-      e.gem.matrix.copy(gm);
-      e.gem.matrixWorldNeedsUpdate = true;
-      const gmat = e.gem.material as THREE.MeshBasicMaterial;
-      const flash = left < 10 && Math.floor(left / 2) % 2 === 0;
-      gmat.color.setScalar(flash ? 2.2 : 1);
-      const r = CRYSTAL_RING * (0.92 + 0.08 * phase);
-      e.ring.position.set(c.x, c.y + 0.04, c.z);
-      e.ring.scale.setScalar(r);
-      (e.ring.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.5 * (1 - phase) * (0.5 + done * 0.5);
+      // Each crystal turns at its own phase, so two never move in step.
+      const t = time + c.id * 0.37;
+      const grow = Math.min(1, (c.age + alpha) / 5); // it appears over a quarter of a second
+      e.root.position.set(c.x, c.y, c.z);
+      e.root.scale.setScalar(0.35 + 0.65 * grow * (2 - grow));
+      e.float.position.y = 1.0 + Math.sin(t * 2.2) * 0.1;
+      e.outer.rotation.y = t * 1.6;
+      e.inner.rotation.y = -t * 2.3;
+      e.core.rotation.set(t * 1.1, t * 1.9, 0);
+      const breathe = 0.5 + 0.5 * Math.sin(t * 3);
+      e.glow.material.opacity = 0.45 + 0.2 * breathe;
+      e.glow.scale.setScalar(1.25 + 0.15 * breathe);
     }
     for (const [id, e] of this.crystals) {
       if (live.has(id)) continue;
-      this.group.remove(e.gem, e.ring);
-      (e.gem.material as THREE.Material).dispose();
-      (e.ring.material as THREE.Material).dispose();
+      this.group.remove(e.root);
+      e.glow.material.dispose();
       this.crystals.delete(id);
     }
   }
 
+  /** One crystal: the base on the block, and the floating part (glass frames, core, glow) above it. */
+  private makeCrystal(): CrystalView {
+    const k = this.cr;
+    const root = new THREE.Group();
+    const base = new THREE.Mesh(k.baseGeo, k.baseMat);
+    base.position.y = 0.11;
+    const rim = new THREE.Mesh(k.rimGeo, k.rimMat);
+    rim.position.y = 0.245;
+    const float = new THREE.Group();
+    const frame = (geo: THREE.BufferGeometry, mat: THREE.Material, turn: number) => {
+      const spin = new THREE.Group();
+      const m = new THREE.Mesh(geo, mat);
+      m.quaternion.copy(ON_CORNER);
+      m.rotateY(turn);
+      spin.add(m);
+      return spin;
+    };
+    const outer = frame(k.outerGeo, k.outerMat, 0);
+    const pane = new THREE.Mesh(k.paneGeo, k.paneMat);
+    pane.quaternion.copy(ON_CORNER);
+    pane.renderOrder = 2;
+    outer.children[0]!.add(pane);
+    const inner = frame(k.innerGeo, k.innerMat, 30 * D);
+    const core = new THREE.Mesh(k.coreGeo, k.coreMat);
+    const glow = new THREE.Sprite(k.glowMat.clone());
+    glow.renderOrder = 3;
+    float.add(outer, inner, core, glow);
+    root.add(base, rim, float);
+    return { root, float, outer, inner, core, glow };
+  }
+
   dispose(): void {
     engine.dynamic.remove(this.group);
-    for (const e of this.crystals.values()) {
-      (e.gem.material as THREE.Material).dispose();
-      (e.ring.material as THREE.Material).dispose();
-    }
+    for (const e of this.crystals.values()) e.glow.material.dispose();
     this.mat.dispose();
     this.glowMat.dispose();
-    this.ringGeo.dispose();
+    const k = this.cr;
+    for (const g of [k.baseGeo, k.rimGeo, k.outerGeo, k.innerGeo, k.paneGeo, k.coreGeo]) g.dispose();
+    for (const m of [k.baseMat, k.rimMat, k.outerMat, k.innerMat, k.paneMat, k.coreMat]) m.dispose();
+    k.glowMat.map?.dispose();
+    k.glowMat.dispose();
   }
 }

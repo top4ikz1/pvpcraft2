@@ -1,5 +1,12 @@
 /**
- * Builds the whole game as one HTML file that opens from disk with no internet (release/PvPCraft2-stage3.html).
+ * Builds the whole game as one HTML file (release/PvPCraft2.html). Owner, 2026-12-14: "make online work in the file",
+ * "i dont want any redirecting or anything". Opened from disk, the game inside the file starts at once and talks to
+ * the game's server itself (log in, online duels, everything the site has); it never opens or loads the website.
+ * When the server cannot be reached, the log in screen offers what runs on this computer: bot duels, the tutorial and
+ * the lessons (section 4: "say so and offer offline bots").
+ *
+ * PVP2_API=<address> builds a file for another server (the automated test uses the local one). PVP2_OFFLINE=1 builds
+ * a file that plays on this computer only and contacts nothing.
  *
  * Vite builds the client into client/dist-single with everything in one script. Then every file under /assets
  * (pictures, sounds, fonts, atlas.json) goes into the page as a data URL: the stylesheet's url(...) are rewritten at
@@ -19,7 +26,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT = join(ROOT, 'client');
 const OUT = join(CLIENT, 'dist-single');
-const name = process.argv[2] ?? 'PvPCraft2-stage3.html';
+const name = process.argv[2] ?? 'PvPCraft2.html';
+if (process.env.PVP2_API) process.env.VITE_API_BASE = process.env.PVP2_API;
+if (process.env.PVP2_OFFLINE === '1') process.env.VITE_OFFLINE_ONLY = '1';
 
 await build({
   root: CLIENT,
@@ -95,6 +104,7 @@ const patch = `(() => {
     return setAttr.call(this, n, v);
   };
 })();`;
+
 
 const icon = assets['/assets/icon-32.png'] ?? '';
 const boot = assets['/assets/icon-192.png'] ?? '';

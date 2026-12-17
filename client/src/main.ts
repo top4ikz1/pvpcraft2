@@ -5,6 +5,8 @@
  */
 import './styles/ds.css';
 import './styles/app.css';
+import './styles/looks.css';
+import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
 import { account } from './core/account.ts';
@@ -14,6 +16,8 @@ import { nav, popup, searchOpen, closeSearch, openSearch } from './core/ui.ts';
 import { lobby } from './net/lobby.ts';
 import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
+import { dropSkinCache, skinRules } from './game/skin-art.ts';
+import { applyTheme } from './core/theme.ts';
 import './net/queue.ts';
 import './screens/auth.ts';
 import './screens/home.ts';
@@ -23,6 +27,8 @@ import './screens/result.ts';
 import './screens/profile.ts';
 import './screens/settings.ts';
 import './screens/setup.ts';
+import './screens/customize.ts';
+import { loading } from './core/loading.ts';
 
 installErrorBoundary();
 
@@ -34,11 +40,25 @@ function applyLook(): void {
   b.classList.toggle('noflash', s.noFlash);
   b.dataset['cb'] = s.colorblind;
   document.documentElement.style.setProperty('--gui', String(s.guiScale));
+  b.classList.toggle('still', s.uiMotion <= 0);
+  document.documentElement.dataset['look'] = s.uiLook;
+  applyTheme();
 }
 applyLook();
 settings.on((_, ch) => {
-  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale'].includes(k))) applyLook();
+  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'uiLook'].includes(k))) applyLook();
+  if (ch.some((k) => ['skin', 'showCustomSkins', 'hiddenSkins'].includes(k))) applySkinRules(ch.includes('showCustomSkins') || ch.includes('hiddenSkins'));
 });
+
+/** Which custom skins show (section 22: players can turn off others' custom skins and hide one). */
+function applySkinRules(changed: boolean): void {
+  skinRules.showCustom = settings.s.showCustomSkins;
+  skinRules.hidden = new Set(settings.s.hiddenSkins);
+  skinRules.ownCode = account.skin;
+  if (changed) dropSkinCache();
+}
+applySkinRules(false);
+account.on(() => applySkinRules(false));
 
 // ---------------------------------------------------------------- the login ending elsewhere
 setAuthLostHandler((msg) => {
@@ -100,11 +120,18 @@ addEventListener('click', (e) => {
   if (b && !(b as HTMLButtonElement).disabled && nav.id !== 'game') sound.ui('click');
 }, { capture: true });
 
+// Hover hints drawn in the menu look instead of the browser's plain tooltips.
+installHints();
+
 // Save settings before the page closes.
 addEventListener('pagehide', () => void settings.flush());
 
 // ---------------------------------------------------------------- start
 async function start(): Promise<void> {
+  // The start-up screen (index.html) fades when the menu world is built (menu-scene.ts) or a match loading screen
+  // covers it; this is only the safety net if neither happens.
+  loading.bootProgress(0.2);
+  setTimeout(() => loading.bootDone(), 12000);
   let ok = false;
   try {
     ok = await account.restore();

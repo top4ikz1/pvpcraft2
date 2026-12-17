@@ -19,6 +19,9 @@ ban, the tutorial). Each line names its spec section and is ticked only after it
   6 HP and a 3 s cooldown; SMP Simple with slow regeneration; everything restored between rounds).
 - Crystal Lite: the blast also hurts the player who placed it.
 - Crystal Lite: 1.5 s warning before the blast, 10 s cooldown between crystals.
+- Changed 2026-12-09 (you: "like real crystal but simplified but not like right now like its a C4"): no timer; a hit
+  pops it, from either player; the blast hurts everyone close, whoever popped it too; blast power 2.5 instead of 6
+  (radius 5 instead of 12); 10 s cooldown kept.
 - NethOP Lite: yes, casual only (netherite armor, a sword, golden apples, healing potions thrown with one key on a
   cooldown, no totems, no inventory refilling). The 6 ranked kits and the approved title points stay as they are.
 - NethOP Lite numbers: netherite armor 24% (with Minecraft's 40% knockback resistance), 3 golden apples, 6 healing
@@ -77,8 +80,14 @@ Answered by the spec, so not asked:
 - [x] Frostforge (lava and ice) and Vine Court (temple and jungle), mirrored or rotationally symmetric, no spawn traps
 - [ ] A top-down layout and screenshot of each, with size, spawns, hazards, void edges, jump pads and wind spots,
       shown to you before finalizing
-      `docs/stage3/MAPS.md`. On 2026-12-05 you said the arenas look too plain and some are too small: they are
-      being reworked, and the new layouts and shots replace these before you are asked to approve them.
+      `docs/stage3/MAPS.md`. On 2026-12-09 you said they were "way too boring and plain and small" and asked for
+      several in each size: there are now seven (three medium, two large, two huge with zones), each with its
+      layout and in-game tour there. You approved all seven on 2026-12-09 ("they are good to go") and asked for
+      some small ones too, which you can still pick: three small ones (64 x 64: Blossom Shrine, Snowfall Yard, Neon
+      Rooftops) were shown there too. You then found them "just some hide and seek maps" and asked for open
+      ones, two in each size: six open arenas (Meadow Isle, Cinder Knoll, Moss Hollow, Neon Park, Highland Isle,
+      Glacier Flats) are at the top of MAPS.md for your OK. Quick Duel and the map ban use only those six; on my
+      recommendation (for your OK) the other ten stay for bot duels and the menu background.
 - [x] Quick Duel: each player may ban one map, then random without immediate repeats; 10 s timer, default random
 
 ### Learning the game (section 12; moved here in stage 2 because it needs shields and axes)
@@ -100,3 +109,5 @@ Answered by the spec, so not asked:
       with the map ban), `tests/screens/offline.mjs` (server unreachable: bot duel, tutorial, lesson),
       `tests/live/site.mjs` on the live site.
 - [ ] Deployed; link and test checklist; PROGRESS, CHANGELOG and KNOWN_PROBLEMS updated
+      Live update 2026-12-10 (owner: "Update live"): hit-to-pop crystal, six open arenas, network version 5. Server
+      c4e6c546-68a6-476c-ba44-f9d56ed674fc, game c6382a46-a863-4354-be97-9c61d30ac9f8; release/PvPCraft2.html rebuilt.

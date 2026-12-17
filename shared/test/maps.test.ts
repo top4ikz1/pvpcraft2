@@ -1,6 +1,6 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { DUEL_MAPS, MAPS, pickMap } from '../src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, MAPS, pickMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
 
 /** Cells a player can stand in: solid below, two free cells, no lava. */
@@ -59,12 +59,15 @@ function distanceToFloor(w: World, cells: [number, number, number][]): (x: numbe
 }
 
 describe('duel arenas', () => {
-  it('there are the three duel arenas of section 18', () => {
-    expect(DUEL_MAPS).toEqual(['cloudstep', 'frostforge', 'vine_court']);
-    for (const id of DUEL_MAPS) expect(MAPS[id]!().id).toBe(id);
+  it('Quick Duel uses the six open arenas, two in each size; every arena is still there for bot duels', () => {
+    expect(DUEL_MAPS).toEqual(['meadow_isle', 'cinder_knoll', 'moss_hollow', 'neon_park', 'highland_isle', 'glacier_flats']);
+    expect(DUEL_MAPS.map((id) => MAPS[id]!().world.sx)).toEqual([64, 64, 96, 96, 128, 128]);
+    expect(ARENAS.slice(DUEL_MAPS.length)).toContain('cloudstep');
+    expect(ARENAS.length).toBe(16);
+    for (const id of ARENAS) expect(MAPS[id]!().id).toBe(id);
   });
 
-  for (const id of DUEL_MAPS) {
+  for (const id of ARENAS) {
     describe(id, () => {
       const m = MAPS[id]!();
       const w = m.world;
@@ -132,14 +135,17 @@ describe('duel arenas', () => {
 describe('Quick Duel map pick (section 16)', () => {
   const r = (v: number) => () => v;
   it('never picks a banned map', () => {
-    for (let i = 0; i < 20; i++) expect(['frostforge']).toContain(pickMap(['cloudstep', 'vine_court'], [], r(i / 20)));
+    for (let i = 0; i < 20; i++) expect(['meadow_isle', 'moss_hollow']).not.toContain(pickMap(['meadow_isle', 'moss_hollow'], [], r(i / 20)));
   });
   it('avoids a map either player just played when another is left', () => {
-    for (let i = 0; i < 20; i++) expect(pickMap([null, null], ['cloudstep', 'frostforge'], r(i / 20))).toBe('vine_court');
-    for (let i = 0; i < 20; i++) expect(pickMap(['vine_court', null], ['cloudstep', ''], r(i / 20))).toBe('frostforge');
+    for (let i = 0; i < 20; i++) expect(['meadow_isle', 'cinder_knoll']).not.toContain(pickMap([null, null], ['meadow_isle', 'cinder_knoll'], r(i / 20)));
+    for (let i = 0; i < 20; i++) expect(['moss_hollow', 'meadow_isle']).not.toContain(pickMap(['moss_hollow', null], ['meadow_isle', ''], r(i / 20)));
   });
   it('repeats only when nothing else is left', () => {
-    expect(pickMap(['vine_court', 'frostforge'], ['cloudstep', 'cloudstep'], r(0.5))).toBe('cloudstep');
+    const bans = ['moss_hollow', 'cinder_knoll'];
+    const left = DUEL_MAPS.filter((m) => !bans.includes(m));
+    // Both players just played everything that is left: one of those comes back.
+    for (let i = 0; i < 10; i++) expect(left).toContain(pickMap(bans, left, r(i / 10)));
   });
   it('no bans and no history: any map, at random', () => {
     const seen = new Set([0.1, 0.5, 0.9].map((v) => pickMap([null, null], [], r(v))));

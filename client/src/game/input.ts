@@ -26,6 +26,11 @@ export class Input {
   enabled = true;
   onLock: ((s: LockState) => void) | null = null;
   onScoreboard: ((show: boolean) => void) | null = null;
+  /** The emote wheel while its key is held: the mouse points at an emote instead of turning the view. */
+  wheel: { x: number; y: number } | null = null;
+  /** open: the key went down; release: it came up (pick where the mouse points); pick: a number key chose one;
+   *  cancel: the wheel closed without an emote (focus or pointer lock lost). */
+  onWheel: ((e: 'open' | 'release' | 'pick' | 'cancel', i?: number) => void) | null = null;
   /** Mouse moved this frame (for the arm sway). */
   turnX = 0;
   turnY = 0;
@@ -133,6 +138,19 @@ export class Input {
     else this.held.delete(code);
     if (!down || repeat) {
       if (a === 'scoreboard' && !down) this.onScoreboard?.(false);
+      if (a === 'emote' && !down && this.wheel) {
+        this.onWheel?.('release');
+        this.wheel = null;
+      }
+      return;
+    }
+    if (this.wheel && a.startsWith('slot')) {
+      // While the wheel is open, 1 to 4 pick an emote (the hotbar stays as it was).
+      const n = Number(a.slice(4));
+      if (n <= 4) {
+        this.onWheel?.('pick', n - 1);
+        this.wheel = null;
+      }
       return;
     }
     if (a === 'attack') this.attackPresses++;
@@ -142,11 +160,19 @@ export class Input {
     else if (a === 'sprint' && settings.s.toggleSprint) this.sprintOn = !this.sprintOn;
     else if (a === 'sneak' && settings.s.toggleSneak) this.sneakOn = !this.sneakOn;
     else if (a === 'scoreboard') this.onScoreboard?.(true);
+    else if (a === 'emote' && this.onWheel) {
+      this.wheel = { x: 0, y: 0 };
+      this.onWheel('open');
+    }
   }
 
   private releaseAll(): void {
     this.held.clear();
     this.onScoreboard?.(false);
+    if (this.wheel) {
+      this.wheel = null;
+      this.onWheel?.('cancel');
+    }
   }
 
   /** Minecraft's mouse curve: f = s x 0.6 + 0.2, turn = dx x f^3 x 8 x 0.15 degrees. Our 100% is Minecraft's 50%. */
@@ -157,6 +183,18 @@ export class Input {
     const k = f * f * f * 8 * 0.15;
     // Some browsers report one huge jump right after locking; ignore it.
     if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+    if (this.wheel) {
+      // Point at an emote: the view holds still while the wheel is open.
+      const w = this.wheel;
+      w.x += e.movementX;
+      w.y += e.movementY;
+      const r = Math.hypot(w.x, w.y);
+      if (r > 120) {
+        w.x *= 120 / r;
+        w.y *= 120 / r;
+      }
+      return;
+    }
     const dx = e.movementX * k, dy = e.movementY * k * (settings.s.invertY ? -1 : 1);
     this.yaw += dx;
     this.pitch = Math.max(-90, Math.min(90, this.pitch + dy));

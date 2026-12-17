@@ -14,6 +14,7 @@ export interface LobbyUser {
   username: string;
   nick: string;
   skin: string;
+  gear: string;
   state: 'menu' | 'queue' | 'ban' | 'bot' | 'match' | 'warmup' | 'training';
   /** The kit shown to others (the first ticked kit while queued). */
   kit: string;
@@ -56,7 +57,7 @@ interface Pending {
   last: [string, string];
   deadline: number;
   region: string;
-  players: { uid: number; username: string; nick: string; skin: string }[];
+  players: { uid: number; username: string; nick: string; skin: string; gear: string }[];
   waits: number[];
 }
 
@@ -150,7 +151,7 @@ export class Lobby extends DurableObject<Env> {
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
     const att: LobbyUser = {
-      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false,
+      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, gear: user.gear, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false,
       cont: req.headers.get('X-Cont') ?? '', lon: Number(req.headers.get('X-Lon') ?? 0),
     };
     server.serializeAttachment(att);
@@ -349,7 +350,7 @@ export class Lobby extends DurableObject<Env> {
     const p: Pending = {
       id, kit, uids: [a.uid, b.uid], bans: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
       deadline: now + QUEUE.banMs, region: regionFor(a.cont, a.lon),
-      players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin }],
+      players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear }],
       waits: [a, b].map((x) => (x.state === 'queue' ? now - x.since : -1)),
     };
     this.pending.set(id, p);
@@ -365,7 +366,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(ws, me);
       ws.send(JSON.stringify({
         t: 'ban', id, kit, maps: DUEL_MAPS, ms: QUEUE.banMs, last: me.last ?? '',
-        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin },
+        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
       }));
     }
   }
@@ -429,7 +430,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(me.ws, me.a);
       me.ws.send(JSON.stringify({
         t: 'matched', matchId: id, kit: p.kit, map, bans: [p.bans[i], p.bans[1 - i]], region: p.region, regionName: REGION_NAMES[p.region],
-        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin },
+        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
       }));
     }
     this.broadcast();

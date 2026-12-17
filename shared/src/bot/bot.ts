@@ -16,15 +16,19 @@
  * - Habits: each bot has a favourite strafe side and its own rhythm; personalities (rusher, defender, trickster,
  *   coach) change spacing, shield use, aggression and tricks; within a match it adapts a little (leads your usual
  *   strafe side, keeps the axe out against a shield user, gets careful after losing a round).
+ * - Finding the way (2026-12-09, bigger maps with levels, buildings and caves): when walking straight at you would not
+ *   get there (you are up a tower, across a bridge, through a cave), it follows a path a player could walk (nav.ts),
+ *   looking where it goes, and fights as usual once you are close and on its level.
  * Its swings and items go through the same checks as a player's. Bots always carry the BOT tag in the UI.
  */
 import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type BotLevel, type ItemId, type UseKind } from '../config/game.ts';
-import type { Duel } from '../sim/duel.ts';
+import type { Crystal, Duel } from '../sim/duel.ts';
 import { aimBlock, charge } from '../sim/control.ts';
 import { eyeHeight, lookVector } from '../sim/physics.ts';
-import { blocking, countOf, IDLE, type DuelInput, type PlayerState } from '../sim/state.ts';
+import { blocking, countOf, IDLE, mainItem, type DuelInput, type PlayerState } from '../sim/state.ts';
 import { Block, isSolidBlock } from '../world/world.ts';
 import { rng } from '../util/rng.ts';
+import { findPath, groundCell, lineClear, pathLength, type Cell } from './nav.ts';
 
 /** Personalities (section 35). 'plain' is the level's own way of playing. */
 export type BotStyle = 'plain' | 'rusher' | 'defender' | 'trickster' | 'coach';
@@ -167,6 +171,9 @@ export class Bot {
   private easeUntil = 0;
   private myHitsInRow = 0;
   private lastStats = { myHits: 0, oppSwings: 0, oppHits: 0 };
+  // ---- the way to the other player when a straight walk does not get there
+  private route: Cell[] | null = null;
+  private routeAt = -99;
 
   constructor(readonly me: number, level: number, seed = 1, style: BotStyle = 'plain') {
     this.level = BOT_LEVELS[Math.max(0, Math.min(BOT_LEVELS.length - 1, level))]!;
@@ -287,26 +294,19 @@ export class Bot {
     const dist = Math.hypot(tx - p.x, tz - p.z);
     const [aimYaw, aimPitch] = lookAt(p.x, eyeY, p.z, tx, view.y + 1.15, tz);
 
-    // ---- a crystal about to go off: get away, or face it with the shield up when it is too late to run.
-    const danger = d.crystals.find((c) => Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < 9);
-    if (this.noticed('crystal', !!danger, 2) && danger) {
-      const hasShield = p.off.id === 'shield' && p.shieldCd === 0;
-      if (hasShield && danger.t <= 8 && this.r() < L.block * 2) {
-        const [cy, cp] = lookAt(p.x, eyeY, p.z, danger.x, danger.y, danger.z);
-        this.track(cy, cp, 1.5);
-        inp.use = true;
-      } else {
-        const away = (Math.atan2(-(p.x - danger.x), p.z - danger.z) * 180) / Math.PI;
-        this.track(away, 0, 1.5);
-        inp.forward = 1;
-        inp.sprintKey = true;
-        inp.jump = p.hCollision;
+    // ---- crystals on the ground (Crystal Lite): pop one the other player stands by, keep away from one they could pop.
+    if (d.crystals.length && this.mode !== 'crystal') {
+      const out = this.nearCrystals(d, p, inp, view, eyeY);
+      if (out) return out;
+    }
+
+    // ---- the way there, when walking straight at them would not get there
+    if (this.mode === 'fight') {
+      const walked = this.walkRoute(d, p, inp, view, dist);
+      if (walked) {
+        this.climb(d, p, walked);
+        return walked;
       }
-      this.setMode('fight');
-      this.edgeGuard(d, p, inp);
-      inp.yaw = this.yaw;
-      inp.pitch = this.pitch;
-      return inp;
     }
 
     // ---- decide (a few times a second), then do
@@ -318,12 +318,72 @@ export class Bot {
       case 'eat': out = this.eat(d, p, inp, aimYaw, aimPitch, dist); break;
       case 'bow': out = this.bow(d, p, inp, view, dist); break;
       case 'launch': out = this.launch(d, p, inp, aimYaw, aimPitch, dist, tx, tz, view); break;
-      case 'crystal': out = this.crystal(d, p, inp, aimYaw, aimPitch); break;
+      case 'crystal': out = this.crystal(d, p, inp, view, aimYaw, aimPitch); break;
       case 'wind': out = this.wind(d, p, inp, view); break;
       default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist, tx, tz, deciding);
     }
     if (this.mode !== 'launch') this.climb(d, p, out);
     return out;
+  }
+
+  /**
+   * Following a path to the other player (nav.ts), looked up about three times a second. Not used when they are close
+   * and on about the same level, or when the path is about as short as the straight line and stays on one level (the
+   * usual fighting already walks that, jumping single steps).
+   */
+  private walkRoute(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, dist: number): DuelInput | null {
+    const dy = view.y - p.y;
+    if (dist < 4.5 && Math.abs(dy) < 1.5) {
+      this.route = null;
+      return null;
+    }
+    if (this.t - this.routeAt >= 7 || !this.route) {
+      this.routeAt = this.t;
+      const a = groundCell(d.world, p.x, p.y, p.z), b = groundCell(d.world, view.x, view.y, view.z);
+      let r = a && b ? findPath(d.world, a, b) : null;
+      if (r) {
+        let climbs = 0;
+        for (let i = 1; i < r.length; i++) climbs += Math.abs(r[i]![1] - r[i - 1]![1]);
+        const straight = Math.hypot(dist, dy);
+        if (pathLength(r) <= straight * 1.2 + 1.5 && climbs <= 1 && Math.abs(dy) < 1.5 && lineClear(d.world, a!, b!)) r = null;
+      }
+      this.route = r;
+    }
+    const r = this.route;
+    if (!r || r.length < 2) return null;
+    // Where along the path it is now: the nearest of the next cells.
+    const fx = Math.floor(p.x), fz = Math.floor(p.z), fy = Math.floor(p.y + 0.01);
+    let at = 0, best = Infinity;
+    for (let i = 0; i < Math.min(r.length, 14); i++) {
+      const c = r[i]!;
+      const dd = Math.abs(c[0] - fx) + Math.abs(c[2] - fz) + Math.abs(c[1] - fy) * 2;
+      if (dd < best) { best = dd; at = i; }
+    }
+    if (best > 3) {
+      this.route = null;
+      return null;
+    }
+    // Aim a few cells ahead, but no further than the next change of level (walk into the step, not past it).
+    let to = Math.min(r.length - 1, at + 3);
+    for (let i = at + 1; i <= to; i++) {
+      if (r[i]![1] !== r[i - 1]![1]) {
+        to = i;
+        break;
+      }
+    }
+    const c = r[to]!;
+    const tx = c[0] + 0.5, tz = c[2] + 0.5;
+    const wantYaw = (Math.atan2(-(tx - p.x), tz - p.z) * 180) / Math.PI;
+    this.track(wantYaw, 6, 1.2);
+    inp.yaw = this.yaw;
+    inp.pitch = this.pitch;
+    const off = Math.abs(((wantYaw - this.yaw + 540) % 360) - 180);
+    inp.forward = off < 70 ? 1 : 0;
+    inp.sprintKey = off < 25 && this.r() < 0.97;
+    const next = r[Math.min(r.length - 1, at + 1)]!;
+    if (next[1] > fy && p.onGround && Math.hypot(next[0] + 0.5 - p.x, next[2] + 0.5 - p.z) < 1.4) inp.jump = true;
+    if (this.t < this.pauseUntil) inp.forward = 0;
+    return inp;
   }
 
   /** What it picks up during the match: your usual strafe side, how much you shield, your mistakes (coach). */
@@ -733,26 +793,88 @@ export class Bot {
     return inp;
   }
 
-  /** Crystal Lite: aim at the top of the chosen block and place it from the off-hand, then run (the danger check). */
-  private crystal(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number): DuelInput {
+  /**
+   * Crystal Lite: set the crystal from the off-hand on the block just past the other player, then pop it with a hit
+   * while they are by it, from as far back as its reach allows (the blast is weaker further off).
+   */
+  private crystal(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number, aimPitch: number): DuelInput {
+    const mine = d.crystals.find((k) => k.owner === this.me);
     const c = this.crystalAt;
-    if (!c || p.crystalCd > 0 || this.modeTicks > 24) {
+    const eyeY = p.y + eyeHeight(p);
+    if (this.modeTicks > 70 || (!mine && (!c || p.crystalCd > 0 || this.modeTicks > 24))) {
       this.setMode('fight');
       this.track(aimYaw, aimPitch);
       inp.yaw = this.yaw;
       inp.pitch = this.pitch;
       return inp;
     }
-    const [y, pt] = lookAt(p.x, p.y + eyeHeight(p), p.z, c.x + 0.5, c.y + 1, c.z + 0.5);
-    this.track(y, pt, 1.3);
+    if (!mine) {
+      const [y, pt] = lookAt(p.x, eyeY, p.z, c!.x + 0.5, c!.y + 1, c!.z + 0.5);
+      this.track(y, pt, 1.3);
+      inp.yaw = this.yaw;
+      inp.pitch = this.pitch;
+      const probe = { ...p, yaw: this.yaw, pitch: this.pitch };
+      const hit = aimBlock(d.world, probe, (x, yy, z) => isSolidBlock(d.world.get(x, yy, z)));
+      if (hit && hit.x === c!.x && hit.y === c!.y && hit.z === c!.z && hit.ny === 1 && p.useDelay === 0) inp.use = true;
+      return inp;
+    }
+    const theirs = Math.hypot(mine.x - view.x, mine.z - view.z), own = Math.hypot(mine.x - p.x, mine.z - p.z);
+    const reach = weaponStats(mainItem(p)).reach + CRYSTAL.boxHalf;
+    const [y, pt] = lookAt(p.x, eyeY, p.z, mine.x, mine.y + 1, mine.z);
+    this.track(y, pt, 1.5);
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
-    const probe = { ...p, yaw: this.yaw, pitch: this.pitch };
-    const hit = aimBlock(d.world, probe, (x, yy, z) => isSolidBlock(d.world.get(x, yy, z)));
-    if (hit && hit.x === c.x && hit.y === c.y && hit.z === c.z && hit.ny === 1 && p.useDelay === 0) inp.use = true;
+    if (own < reach - 0.8) inp.forward = -1; // a step back first
+    const onIt = Math.abs(wrapDeg(y - this.yaw)) < 10 && Math.abs(pt - this.pitch) < 10;
+    if (onIt && own <= reach - 0.3 && theirs < 3 && p.missTime === 0) {
+      inp.attack = true;
+      inp.target = -1;
+      this.setMode('fight');
+    } else if (theirs > 5 && this.modeTicks > 30) this.setMode('fight'); // they walked off: leave it standing
+    this.edgeGuard(d, p, inp);
+    return inp;
+  }
+
+  /**
+   * Crystals on the ground, any player's (a hit pops one). When the other player stands by a crystal the bot can
+   * reach, and the bot is further from it, it pops it. When the bot is close to one the other player could reach, it
+   * backs away, or lifts its shield when it has one.
+   */
+  private nearCrystals(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, eyeY: number): DuelInput | null {
+    const L = this.level;
+    const reach = weaponStats(mainItem(p)).reach + CRYSTAL.boxHalf;
+    let popIt: Crystal | null = null, danger: Crystal | null = null;
+    for (const c of d.crystals) {
+      const own = Math.hypot(c.x - p.x, c.z - p.z), theirs = Math.hypot(c.x - view.x, c.z - view.z);
+      if (Math.abs(c.y - p.y) > 3) continue;
+      if (own <= reach - 0.3 && theirs < 2.6 && own > theirs + 1) popIt = c;
+      else if (own < CRYSTAL.power * 2 - 0.5 && theirs <= reach && own <= theirs + 1) danger = c;
+    }
+    if (this.noticed('crystal-pop', !!popIt, 2) && popIt && this.r() < 0.4 + L.items * 0.6) {
+      const [y, pt] = lookAt(p.x, eyeY, p.z, popIt.x, popIt.y + 1, popIt.z);
+      this.track(y, pt, 1.6);
+      if (Math.abs(wrapDeg(y - this.yaw)) < 10 && Math.abs(pt - this.pitch) < 10 && p.missTime === 0) {
+        inp.attack = true;
+        inp.target = -1;
+      }
+    } else if (this.noticed('crystal', !!danger, 2) && danger) {
+      const hasShield = p.off.id === 'shield' && p.shieldCd === 0;
+      if (hasShield && this.r() < L.block * 2) {
+        const [cy, cp] = lookAt(p.x, eyeY, p.z, danger.x, danger.y, danger.z);
+        this.track(cy, cp, 1.5);
+        inp.use = true;
+      } else {
+        const away = (Math.atan2(-(p.x - danger.x), p.z - danger.z) * 180) / Math.PI;
+        this.track(away, 0, 1.5);
+        inp.forward = 1;
+        inp.sprintKey = true;
+        inp.jump = p.hCollision;
+      }
+    } else return null;
+    this.setMode('fight');
+    this.edgeGuard(d, p, inp);
+    inp.yaw = this.yaw;
+    inp.pitch = this.pitch;
     return inp;
   }
 }
-
-/** How many ticks the crystal warning lasts (kept for callers that show it). */
-export const CRYSTAL_WARN_TICKS = CRYSTAL.warnTicks;

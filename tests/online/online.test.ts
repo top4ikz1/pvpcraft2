@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, NET } from '../../shared/src/config/game.ts';
-import { cloudstep } from '../../shared/src/world/maps.ts';
+import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
 import { Duel } from '../../shared/src/sim/duel.ts';
 import { Bot } from '../../shared/src/bot/bot.ts';
 import {
@@ -108,6 +108,8 @@ class BotClient {
     this.ws.addEventListener('message', (e) => this.onMsg(e.data));
     const w = await welcome;
     this.you = w.you;
+    // The bot plans on the match's own map (Quick Duel picks one of the open arenas).
+    this.local = new Duel((MAPS[w.map] ?? cloudstep)(), w.kits);
     this.bot = new Bot(w.you, this.level, this.seed + w.you);
     return w;
   }
@@ -249,7 +251,15 @@ describe('online duel', () => {
     ca.play();
     cb.play();
     const t0 = Date.now();
-    while (!(ca.result && cb.result) && Date.now() - t0 < 360_000) await new Promise((r) => setTimeout(r, 500));
+    let shown = 0;
+    while (!(ca.result && cb.result) && Date.now() - t0 < 360_000) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (Date.now() - t0 > shown + 30_000) {
+        shown += 30_000;
+        const d = ca.local;
+        console.log(`${Math.round((Date.now() - t0) / 1000)} s: round ${d.round} ${d.phase}, score ${d.score.join('-')}, health ${d.players.map((p) => p.health.toFixed(1)).join(' / ')}, snaps ${ca.snaps}, map ${wa.map}`);
+      }
+    }
     ca.stop();
     cb.stop();
     expect(ca.result).toBeTruthy();

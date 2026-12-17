@@ -4,21 +4,24 @@
  * bar, hit marker, combo counter, Minecraft hearts with golden absorption hearts, and the hotbar with each slot's key,
  * item counts and cooldowns, plus the off-hand slot (F). The held item's name shows for a moment when it changes.
  * Banners for the countdown, rounds and the result, the death recap, a Tab scoreboard, and notices when someone's
- * connection drops. In training the bow shows its draw meter (section 8). Every part follows its HUD setting.
+ * connection drops. In training the bow shows its draw meter (section 8). Every part follows its HUD setting, and
+ * the HUD editor's layout (section 22: moved, resized, recolored, faded or hidden; core/custom.ts), the crosshair
+ * editor's crosshair and the kit's saved hotbar order.
  */
-import { h, clear, botTag, kbd, fmtTime, item, append } from '../core/dom.ts';
+import { h, clear, botTag, kbd, fmtTime, item, append, headImg } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { DUEL, BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, weaponStats, type ItemId } from '../../../shared/src/config/game.ts';
 import { charge, type Duel, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { mainItem, blocking } from '../../../shared/src/sim/state.ts';
 import type { Who } from './hosts.ts';
+import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '../core/custom.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
 function cooldownOf(p: PlayerState, id: ItemId | null): number {
   switch (id) {
     case 'wind_charge': return p.windCd / WIND.cooldownTicks;
     case 'healing_potion': return p.potionCd / POTION.cooldownTicks;
-    case 'crystal': return p.crystalCd / CRYSTAL.cooldownTicks;
+    case 'crystal': return CRYSTAL.cooldownTicks ? p.crystalCd / CRYSTAL.cooldownTicks : 0; // no reload since 2026-12-15
     case 'shield': return p.shieldCd / SHIELD.axeDisableTicks;
     default: return 0;
   }
@@ -75,8 +78,25 @@ export class Hud {
   /** A named bot's short line (section 34), bottom left like a chat line; muted with Settings, Bot chat. */
   private sayEl = h('div', { class: 'botsay', role: 'log', 'aria-live': 'polite' });
   private sayTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Emotes (section 21): the wheel while its key is held, and a short line when someone emotes. */
+  private wheelEl = h('div', { class: 'ewheel', 'aria-hidden': 'true' });
+  private emoEl = h('div', { class: 'botsay emo', role: 'status' });
+  private emoTimer: ReturnType<typeof setTimeout> | null = null;
   private boardEl = h('div', { class: 'board' });
+  /** What the open scoreboard shows: it is rebuilt only when this changes (not every frame). */
+  private boardKey = '';
+  /** The two players' heads, drawn once and reused by the scoreboard. */
+  private boardHeads: HTMLImageElement[] | null = null;
   private vig = h('div', { class: 'vig' });
+  private crossEl = h('div', { class: 'cross' });
+  /** The parts the HUD editor moves (data-hud names them); the bot and emote lines share one box. */
+  private parts = {} as Record<HudPart, HTMLElement>;
+  private bottomEl!: HTMLElement;
+  private hbrowEl!: HTMLElement;
+  /** The kit's hotbar order: position i shows slot order[i] (section 22). Rearranges only. */
+  order = [0, 1, 2, 3, 4, 5];
+  /** A layout being edited (the HUD editor); null uses the saved one. */
+  editLayout: HudLayout | null = null;
   private last: Record<string, string | number | boolean> = {};
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private hitmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -86,16 +106,20 @@ export class Hud {
 
   constructor(parent: HTMLElement, private who: [Who, Who], private me: number, private online: boolean) {
     const opp = 1 - me;
+    const score = h('div', { class: 'score' },
+      h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
+      h('div', { class: 'mid' }, this.roundTxt, this.pips),
+      h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts));
+    const target = h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp, this.hints);
+    this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
+    this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
+    const chat = h('div', { class: 'chatbox' }, this.emoEl, this.sayEl);
+    this.parts = { score, target, ping: this.pingEl, charge: this.chargeEl, combo: this.comboEl, hearts: this.hearts, hotbar: this.bottomEl, chat };
+    for (const [id, el] of Object.entries(this.parts)) el.dataset['hud'] = id;
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
-      h('div', { class: 'score' },
-        h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
-        h('div', { class: 'mid' }, this.roundTxt, this.pips),
-        h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts)),
-      h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp, this.hints),
-      this.pingEl,
-      h('div', { class: 'cross' }), this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
-      h('div', { class: 'bottom' }, this.itemName, this.hearts, h('div', { class: 'hbrow' }, this.offEl, this.bar6)),
-      this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl, this.sayEl);
+      score, target, this.pingEl,
+      this.crossEl, this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
+      this.bottomEl, this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl, chat, this.wheelEl);
     this.chargeEl.append(this.chargeFill);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
@@ -112,6 +136,8 @@ export class Hud {
 
   setWho(who: [Who, Who]): void {
     this.who = who;
+    this.boardHeads = null;
+    this.boardKey = '';
     const opp = 1 - this.me;
     clear(this.targetName);
     append(this.targetName, [who[opp]!.nick, who[opp]!.bot ? ' ' : '', who[opp]!.bot ? botTag() : null]);
@@ -133,8 +159,57 @@ export class Hud {
     const s = settings.s;
     this.root.style.opacity = String(s.hudOpacity);
     this.root.style.setProperty('--gui', String(s.guiScale));
-    this.pingEl.hidden = !s.hudPing || !this.online;
+    this.pingEl.hidden = !this.online;
     this.root.classList.toggle('noflash', s.noFlash);
+    const svg = crossSvg(cleanCross(s.cross));
+    if (this.crossEl.dataset['svg'] !== svg) {
+      this.crossEl.dataset['svg'] = svg;
+      this.crossEl.innerHTML = svg;
+    }
+    this.applyLayout();
+  }
+
+  /** Put each part where the layout says (section 22). Parts it does not mention keep their places in the CSS. */
+  applyLayout(): void {
+    const layout = this.editLayout ?? settings.s.hudLayout;
+    for (const p of HUD_PARTS) {
+      const el = this.parts[p.id];
+      const L = layout[p.id] ?? {};
+      const placed = L.x !== undefined && L.y !== undefined;
+      // Your health sits over the hotbar until it is moved on its own.
+      if (p.id === 'hearts') {
+        if (placed && el.parentElement !== this.root) this.root.append(el);
+        else if (!placed && el.parentElement !== this.bottomEl) this.bottomEl.insertBefore(el, this.hbrowEl);
+      }
+      el.classList.toggle('placed', placed);
+      el.style.left = placed ? `${(L.x! * 100).toFixed(2)}%` : '';
+      el.style.top = placed ? `${(L.y! * 100).toFixed(2)}%` : '';
+      if (L.s && L.s !== 1) el.style.setProperty('--hs', String(L.s));
+      else el.style.removeProperty('--hs');
+      el.style.filter = L.o !== undefined && L.o < 1 ? `opacity(${L.o})` : '';
+      if (p.color) {
+        if (L.c) el.style.setProperty(p.color.v, `#${L.c}`);
+        else el.style.removeProperty(p.color.v);
+      }
+      const off = p.setting ? !settings.s[p.setting] : !!L.hide;
+      el.classList.toggle('hud-off', off);
+    }
+  }
+
+  /** The movable parts, for the HUD editor. */
+  partEl(id: HudPart): HTMLElement {
+    return this.parts[id];
+  }
+
+  /** Sample contents for the HUD editor: a combo, a bot line and an emote line that stay up. */
+  sample(who: Who): void {
+    this.root.classList.add('sample');
+    clear(this.comboEl);
+    this.comboEl.append(h('b', { class: 'num' }, '4'), h('span', null, 'COMBO'));
+    clear(this.sayEl);
+    this.sayEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, 'Nice block!'));
+    clear(this.emoEl);
+    this.emoEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, 'waves'));
   }
 
   /** The six hotbar slots and the off-hand slot; their contents are filled in by update(). */
@@ -206,16 +281,17 @@ export class Hud {
   }
 
   /** Per frame; touches the page only when something changed. */
-  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; hurt: boolean; myProtected: boolean; oppProtected: boolean; self: PlayerState; them: PlayerState; bow: number | null }): void {
+  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; oppPing: number; hurt: boolean; myProtected: boolean; oppProtected: boolean; self: PlayerState; them: PlayerState; bow: number | null }): void {
     const me = this.me, opp = 1 - me;
     // Hotbar: what each slot holds, counts (arrows on the bow), cooldown sweeps; then the off-hand.
     const p = o.self;
     // Stacks show their count when above 1; the bow shows the arrows left (limited arrows, section 6).
     const label = (id: ItemId | null, n: number) => (id === 'bow' ? String(p.arrows) : n > 1 ? String(n) : '');
     for (let i = 0; i < 6; i++) {
-      const st = p.inv[i]!;
+      const k = this.order[i] ?? i;
+      const st = p.inv[k]!;
       const id = st.n > 0 ? st.id : null;
-      this.fillSlot(this.slots[i]!, id, label(id, st.n), cooldownOf(p, id), i === p.slot);
+      this.fillSlot(this.slots[i]!, id, label(id, st.n), cooldownOf(p, id), k === p.slot);
     }
     const offId = p.off.n > 0 ? p.off.id : null;
     if (this.offSlot) this.fillSlot(this.offSlot, offId, label(offId, p.off.n), cooldownOf(p, offId), false);
@@ -296,9 +372,10 @@ export class Hud {
       this.targetBar.style.width = w;
       this.plateBar.style.width = w;
     }
-    if (this.online && this.set('ping', o.ping)) {
+    if (this.online && (this.set('ping', o.ping) || this.set('oping', o.oppPing))) {
       clear(this.pingEl);
-      this.pingEl.append(h('img', { class: 'ico s', src: '/assets/ui/signal.png', alt: '' }), o.ping ? `${o.ping} ms` : '...');
+      this.pingEl.append(h('img', { class: 'ico s', src: '/assets/ui/signal.png', alt: '' }), o.ping ? `${o.ping} ms` : '...',
+        ...(o.oppPing ? [h('span', { class: 'opp', title: `${this.who[1 - this.me]!.nick}'s ping` }, `them ${o.oppPing} ms`)] : []));
       this.pingEl.classList.toggle('bad', o.ping > 150);
     }
     // Charge: hidden when full, gold when nearly there (crit and sprint hits need 90%).
@@ -373,7 +450,7 @@ export class Hud {
       return;
     }
     const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava'
-      : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in your own crystal blast' : `${killer} with ${article(r.weapon || 'hit')}`;
+      : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in a crystal blast you set off' : `${killer} with ${article(r.weapon || 'hit')}`;
     this.recapEl.append(
       h('div', { class: 'h' }, 'You died'),
       h('div', { class: 'row', style: 'gap:8px' }, h('img', { class: 'ico s', src: `/assets/ui/${r.cause === 'hit' ? 'swords' : 'heart'}.png`, alt: '' }), h('span', null, how)),
@@ -388,10 +465,36 @@ export class Hud {
   say(who: Who, text: string): void {
     if (!settings.s.botChat) return;
     clear(this.sayEl);
-    this.sayEl.append(h('img', { class: 'hh', src: `/assets/heads/h${(who.skin || 's1').slice(1)}.png`, alt: '' }), h('b', null, who.nick), botTag(), h('span', null, text));
+    this.sayEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, text));
     this.sayEl.classList.add('on');
     if (this.sayTimer) clearTimeout(this.sayTimer);
     this.sayTimer = setTimeout(() => this.sayEl.classList.remove('on'), 4500);
+  }
+
+  /** The emote wheel: four emotes at the top, right, bottom and left (1 to 4), the one pointed at lit; null hides it. */
+  emoteWheel(names: string[] | null, sel = -1, x = 0, y = 0): void {
+    if (!names) {
+      this.wheelEl.classList.remove('on');
+      return;
+    }
+    if (this.wheelEl.dataset['names'] !== names.join()) {
+      this.wheelEl.dataset['names'] = names.join();
+      clear(this.wheelEl);
+      ['n', 'e', 's', 'w'].forEach((d, i) => this.wheelEl.append(h('div', { class: `eo ${d}` }, h('i', null, String(i + 1)), names[i] ?? '')));
+      this.wheelEl.append(h('b', { class: 'ptr' }));
+    }
+    this.wheelEl.classList.add('on');
+    this.wheelEl.querySelectorAll('.eo').forEach((el, i) => el.classList.toggle('on', i === sel));
+    (this.wheelEl.querySelector('.ptr') as HTMLElement).style.transform = `translate(${x * 0.28}px, ${y * 0.28}px)`;
+  }
+
+  /** A short line when a player emotes, like "Jinx waves" (never muted: it is not chat). */
+  emoteLine(who: Who, text: string): void {
+    clear(this.emoEl);
+    this.emoEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), ...(who.bot ? [botTag()] : []), h('span', null, text));
+    this.emoEl.classList.add('on');
+    if (this.emoTimer) clearTimeout(this.emoTimer);
+    this.emoTimer = setTimeout(() => this.emoEl.classList.remove('on'), 3000);
   }
 
   notice(text: string | null, kind: '' | 'bad' = ''): void {
@@ -399,22 +502,45 @@ export class Hud {
       this.noticeEl.classList.remove('on');
       return;
     }
+    // Called every frame: touch the page only when something changed (each change made the browser restyle).
     if (this.noticeEl.textContent !== text) this.noticeEl.textContent = text;
-    this.noticeEl.className = `notice on ${kind}`;
+    const cls = `notice on ${kind}`;
+    if (this.noticeEl.className !== cls) this.noticeEl.className = cls;
   }
 
   /** Hold Tab: both players, rounds, hits and damage (section 10). */
-  board(show: boolean, d: Duel, ping: number): void {
+  /**
+   * The Tab scoreboard. Called every frame while the key is held, so it only rebuilds when a number changes; the heads
+   * are drawn once (drawing them every frame made the game stutter while Tab was held).
+   */
+  board(show: boolean, d: Duel, ping: number, oppPing = 0): void {
     this.boardEl.classList.toggle('on', show);
-    if (!show) return;
+    if (!show) {
+      this.boardKey = '';
+      return;
+    }
+    const pingOf = (i: number): string => {
+      const w = this.who[i]!;
+      if (w.bot) return '-';
+      if (!w.connected && i !== this.me) return 'away';
+      const v = i === this.me ? ping : oppPing;
+      return this.online ? (v ? `${v} ms` : '...') : '-';
+    };
+    const vals = [this.me, 1 - this.me].map((i) => {
+      const s = d.stats[i]!;
+      return [d.score[i], s.hits, s.swings ? Math.round((s.hits / s.swings) * 100) : 0, s.damageDealt.toFixed(1), pingOf(i)] as const;
+    });
+    const key = JSON.stringify(vals) + this.who.map((w) => w.nick + w.skin).join('|');
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.boardHeads ??= this.who.map((w) => headImg(w.skin, 0, 'hh'));
     clear(this.boardEl);
-    const rows = [this.me, 1 - this.me].map((i) => {
-      const w = this.who[i]!, s = d.stats[i]!;
-      const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
+    const rows = [this.me, 1 - this.me].map((i, k) => {
+      const w = this.who[i]!, [score, hits, acc, dmg, pg] = vals[k]!;
       return h('tr', { class: i === this.me ? 'you' : '' },
-        h('td', null, h('span', { class: 'row', style: 'gap:8px' }, h('img', { class: 'hh', src: `/assets/heads/h${(w.skin || 's1').slice(1)}.png`, alt: '' }), w.nick, w.bot ? botTag() : null)),
-        h('td', { class: 'num' }, String(d.score[i])), h('td', { class: 'num' }, String(s.hits)), h('td', { class: 'num' }, `${acc}%`),
-        h('td', { class: 'num' }, s.damageDealt.toFixed(1)), h('td', { class: 'num' }, i === this.me && this.online ? `${ping} ms` : w.bot ? '-' : w.connected ? '' : 'away'));
+        h('td', null, h('span', { class: 'row', style: 'gap:8px' }, this.boardHeads![i]!, w.nick, w.bot ? botTag() : null)),
+        h('td', { class: 'num' }, String(score)), h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
+        h('td', { class: 'num' }, dmg), h('td', { class: 'num' }, pg));
     });
     this.boardEl.append(h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, 'Rounds'), h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
@@ -424,7 +550,7 @@ export class Hud {
 
   dispose(): void {
     this.unsub();
-    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.sayTimer]) if (t) clearTimeout(t);
+    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.sayTimer, this.emoTimer]) if (t) clearTimeout(t);
     this.root.remove();
   }
 }

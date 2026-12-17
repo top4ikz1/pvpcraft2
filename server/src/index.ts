@@ -13,9 +13,14 @@ export { Match } from './match.ts';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
+/**
+ * Pages allowed to read the server's answers: the game's site, local development, and the game file opened from disk
+ * (release/PvPCraft2.html, owner 2026-12-14: online play in the file, no redirecting), whose origin browsers send as
+ * "null". Logins travel in the Authorization header, never in cookies, so another page cannot act for a player.
+ */
 function cors(origin: string | null, env: Env): Record<string, string> {
   const allowed = env.CLIENT_ORIGINS.split(',').map((s) => s.trim());
-  const ok = origin && (allowed.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin));
+  const ok = origin && (allowed.includes(origin) || origin === 'null' || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin));
   return ok
     ? { 'Access-Control-Allow-Origin': origin!, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
     : { Vary: 'Origin' };
@@ -66,6 +71,13 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
   const b = await body(req);
   const s = (k: string) => String(b[k] ?? '');
   const route = `${req.method} ${url.pathname}`;
+  // A stored skin picture: public, never changes (its id comes from its pixels), so browsers keep it.
+  const sk = /^\/api\/skins\/([0-9a-f]{16})\.png$/.exec(url.pathname);
+  if (req.method === 'GET' && sk) {
+    const png = await acc.skinPng(sk[1]!);
+    if (!png) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+  }
   switch (route) {
     case 'GET /api/status': {
       const st = await env.LOBBY.getByName('main').status();
@@ -120,6 +132,14 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
       return out(await acc.recoverWithQuestions(s('username'), (b['answers'] as string[]) ?? [], s('password'), device, ip));
     case 'POST /api/ticket':
       return out(await acc.ticket(token));
+    case 'POST /api/skins':
+      return out(await acc.uploadSkin(token, s('png'), b['slim'] !== false));
+    case 'POST /api/skins/report':
+      return out(await acc.reportSkin(token, s('id')));
+    case 'GET /api/owner/skins':
+      return out(await acc.ownerSkins(token));
+    case 'POST /api/owner/skins/remove':
+      return out(await acc.ownerRemoveSkin(token, s('id')));
     case 'GET /api/history':
       return out(await acc.history(token));
     case 'POST /api/bot-result': {

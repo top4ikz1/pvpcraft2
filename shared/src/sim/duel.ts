@@ -56,12 +56,21 @@ export interface Projectile {
   dmg: number;
 }
 
+/**
+ * A Crystal Lite crystal (owner 2026-12-09: "like real crystal but simplified"): it stands on its block until a swing
+ * or an arrow from either player, or another crystal's blast, pops it. (x, y, z) is the middle of the block's top.
+ */
 export interface Crystal {
   id: number;
   owner: number;
   x: number; y: number; z: number;
-  /** Ticks until it goes off. */
-  t: number;
+  /** Ticks since it was set (for the picture). */
+  age: number;
+}
+
+/** The box a swing or an arrow must reach to pop a crystal. */
+export function crystalBox(c: Crystal): Box {
+  return { x0: c.x - CRYSTAL.boxHalf, y0: c.y, z0: c.z - CRYSTAL.boxHalf, x1: c.x + CRYSTAL.boxHalf, y1: c.y + CRYSTAL.boxHeight, z1: c.z + CRYSTAL.boxHalf };
 }
 
 export type DuelEvent =
@@ -127,6 +136,9 @@ export class Duel {
   events: DuelEvent[] = [];
   projectiles: Projectile[] = [];
   crystals: Crystal[] = [];
+  /** Counts everything done to each player by others or the world (damage, knockback, blasts, blocked hits): the
+   *  server undoes stood-in steps for a late player only if nothing touched them meanwhile (net/feed.ts). */
+  readonly touched: [number, number] = [0, 0];
   private nextId = 1;
   private history: Pose[][] = [];
   private random: () => number;
@@ -210,9 +222,10 @@ export class Duel {
    * Apply damage with Minecraft's hurt rules (immunity window, armor, absorption, the 14 HP cap). Returns damage done
    * and whether it was a fresh hit (knockback and the red flash happen only then).
    */
-  private hurt(v: number, raw: number, from: number, useArmor: boolean): { dealt: number; full: boolean } {
+  private hurt(v: number, raw: number, from: number, useArmor: boolean, cap: number = COMBAT.maxHitDamage): { dealt: number; full: boolean } {
     const t = this.players[v]!;
     if (!t.alive || raw <= 0) return { dealt: 0, full: false };
+    this.touch(v);
     if (from >= 0 && from !== v && t.protectedTicks > 0) return { dealt: 0, full: false }; // spawn protection
     let amount: number, full: boolean;
     if (t.invulnerableTime > COMBAT.immunityTicks) {
@@ -228,7 +241,7 @@ export class Duel {
       full = true;
     }
     if (useArmor) amount *= 1 - ARMOR[t.armor as ArmorId].reduction;
-    amount = Math.min(amount, COMBAT.maxHitDamage);
+    amount = Math.min(amount, cap, COMBAT.maxHitDamage);
     amount = Math.round(amount * 100) / 100;
     // Absorption takes it first (golden apples).
     const soak = Math.min(t.absorption, amount);
@@ -290,15 +303,16 @@ export class Duel {
     const intents: Intents[] = [noIntents(), noIntents()];
     for (let i = 0; i < 2; i++) {
       const p = this.players[i]!;
-      intents[i] = control(this.world, p, inp[i]!, locked, this.tick);
+      intents[i] = control(this.world, p, inp[i]!, locked, this.tick, (pp) => this.swingReachesCrystal(pp));
       if (intents[i]!.swing) {
         this.stats[i]!.swings++;
         this.events.push({ t: 'swing', p: i });
       }
     }
 
-    // 2. Melee, applied together so it is fair to both.
+    // 2. Melee, applied together so it is fair to both. A crystal in front of the player takes the hit instead.
     const hits: { a: number; v: number; it: Intents; dist: number; w: WeaponStats }[] = [];
+    const pops: { a: number; c: Crystal }[] = [];
     for (let a = 0; a < 2; a++) {
       const it = intents[a]!;
       if (!it.swing) continue;
@@ -306,10 +320,13 @@ export class Duel {
       const v = 1 - a;
       let dist = -1;
       if (it.target === v && this.players[v]!.alive) dist = this.hitDistance(a, v, inp[a]!.yaw, inp[a]!.pitch, inp[a]!.viewTick, w.reach, COMBAT.reachTolerance);
-      if (dist >= 0) hits.push({ a, v, it, dist, w });
+      const cr = this.crystalAimed(this.players[a]!, w.reach + COMBAT.reachTolerance);
+      if (cr && (dist < 0 || cr.d <= dist)) pops.push({ a, c: cr.c });
+      else if (dist >= 0) hits.push({ a, v, it, dist, w });
       else if (it.smash) this.stagger(a);
     }
     for (const h of hits) this.melee(h.a, h.v, h.it, h.dist, h.w);
+    for (const { a, c } of pops) this.pop(c, a);
 
     // 3. Projectiles and crystals already out, then this tick's items (new ones start moving next tick).
     this.flyProjectiles();
@@ -402,6 +419,34 @@ export class Duel {
     this.record();
   }
 
+  /**
+   * One extra step for player i between ticks: the server catching up on a player whose inputs came in a burst (after
+   * the connection froze for a moment), so none of their steps is thrown away (net/inputs.ts). The same controls, items
+   * and movement the tick gives that player, and fall damage; swings, F and the potion key are never in it (the queue
+   * moves them to the next tick's input), and the round's timers do not run.
+   */
+  catchUp(i: number, inp: DuelInput): void {
+    if (this.phase === 'matchEnd') return;
+    const locked = this.locked;
+    const p = this.players[i]!;
+    const it = control(this.world, p, { ...inp, attack: false, swap: false, potion: false, target: -1 }, locked, this.tick, (pp) => this.swingReachesCrystal(pp));
+    this.useItems(i, it);
+    if (!p.alive) return;
+    const r = moveSelf(this.world, p, inp, locked);
+    if (r.fallDamage > 0 && !locked) {
+      const { dealt } = this.hurt(i, r.fallDamage, -1, false);
+      if (dealt > 0) {
+        this.book(-1, i, dealt);
+        this.events.push({ t: 'env', p: i, dmg: dealt, cause: 'fall' });
+        if (p.health <= 0) this.kill(i, 'fall', 'Fall');
+      }
+    }
+  }
+
+  private touch(i: number): void {
+    if (i === 0 || i === 1) this.touched[i]++;
+  }
+
   /** A melee hit that reached its target: shields, damage, crits, smash, knockback (C-Player, C-Living). */
   private melee(a: number, v: number, it: Intents, dist: number, w: WeaponStats): void {
     const att = this.players[a]!, tgt = this.players[v]!;
@@ -428,6 +473,7 @@ export class Duel {
     if (shieldFaces(tgt, att.x, att.z) && tgt.protectedTicks <= 0) {
       const disabled = w.kind === 'axe';
       if (disabled) disableShield(tgt);
+      this.touch(v);
       this.stats[v]!.blocked++;
       this.events.push({ t: 'block', a, v, disabled, x: hx, y: hy, z: hz });
       if (smash) this.stagger(a);
@@ -564,9 +610,19 @@ export class Duel {
       const c = it.crystal;
       const free = !this.bodyBlocks(c.x, c.y + 1, c.z) && !this.bodyBlocks(c.x, c.y + 2, c.z) && !this.crystals.some((k) => Math.floor(k.x) === c.x && Math.floor(k.z) === c.z && Math.floor(k.y) === c.y + 1);
       if (free) {
-        this.crystals.push({ id: this.nextId++, owner: i, x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5, t: CRYSTAL.warnTicks });
+        // At most CRYSTAL.maxStanding each: a new one takes the place of your oldest (it goes without a blast).
+        const mine = this.crystals.filter((k) => k.owner === i);
+        if (mine.length >= CRYSTAL.maxStanding) {
+          const oldest = mine.reduce((a, b) => (a.id < b.id ? a : b));
+          this.crystals = this.crystals.filter((k) => k !== oldest);
+        }
+        this.crystals.push({ id: this.nextId++, owner: i, x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5, age: 0 });
         this.events.push({ t: 'use', p: i, what: 'crystal', x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5 });
-      } else p.crystalCd = 0; // nothing placed: the cooldown does not start
+      } else {
+        // Nothing placed (a player or a crystal is in the way): the crystal is given back.
+        p.crystalCd = 0;
+        if (p.off.id === 'crystal' || p.off.id === null) p.off = { id: 'crystal', n: p.off.n + 1 };
+      }
     }
   }
 
@@ -618,6 +674,21 @@ export class Duel {
           who = k;
         }
       }
+      // An arrow that reaches a crystal first pops it, and is used up.
+      let crystal: Crystal | null = null;
+      if (pr.kind === 'arrow') {
+        for (const c of this.crystals) {
+          const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, crystalBox(c));
+          if (t >= 0 && t <= len && t < tHit) {
+            tHit = t;
+            crystal = c;
+          }
+        }
+      }
+      if (crystal) {
+        this.pop(crystal, pr.owner);
+        continue;
+      }
       if (who >= 0) {
         const hx = pr.x + dx * tHit, hy = pr.y + dy * tHit, hz = pr.z + dz * tHit;
         this.projectileHit(pr, who, hx, hy, hz);
@@ -656,6 +727,7 @@ export class Duel {
     const tgt = this.players[v]!;
     const weapon = pr.kind === 'arrow' ? 'Bow' : 'Wind Charge';
     if (shieldFaces(tgt, x - pr.vx, z - pr.vz)) {
+      this.touch(v);
       this.stats[v]!.blocked++;
       this.events.push({ t: 'block', a: pr.owner, v, disabled: false, x, y, z });
       return;
@@ -676,6 +748,7 @@ export class Duel {
       if (!p.alive) continue;
       const b = blastAt(this.world, x, y, z, WIND.power, WIND.knockbackMul, false, p);
       if (!b || b.impact <= 0) continue;
+      this.touch(k);
       p.vx += b.push[0];
       p.vy += b.push[1];
       p.vz += b.push[2];
@@ -689,33 +762,56 @@ export class Duel {
   }
 
   private tickCrystals(): void {
-    const keep: Crystal[] = [];
-    for (const c of this.crystals) {
-      c.t--;
-      if (c.t > 0) {
-        keep.push(c);
-        continue;
-      }
-      this.crystalBlast(c);
-    }
-    this.crystals = keep;
+    for (const c of this.crystals) c.age = Math.min(65535, c.age + 1);
   }
 
-  /** Crystal Lite's blast: Minecraft's power-6 explosion, no block damage, capped at 14 like every hit. */
-  private crystalBlast(c: Crystal): void {
+  /** A swing now would reach a standing crystal (the same reach the melee step pops it with). */
+  swingReachesCrystal(p: PlayerState): boolean {
+    return this.crystalAimed(p, weaponStats(mainItem(p)).reach + COMBAT.reachTolerance) !== null;
+  }
+
+  /** The nearest standing crystal the player's look reaches within `reach`, with no block in front of it. */
+  crystalAimed(p: Pick<PlayerState, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'sneaking'>, reach: number): { c: Crystal; d: number } | null {
+    if (!this.crystals.length) return null;
+    const [dx, dy, dz] = lookVector(p.yaw, p.pitch);
+    const ox = p.x, oy = p.y + eyeHeight(p), oz = p.z;
+    let best: { c: Crystal; d: number } | null = null;
+    for (const c of this.crystals) {
+      const d = rayBox(ox, oy, oz, dx, dy, dz, crystalBox(c));
+      if (d < 0 || d > reach || (best && d >= best.d)) continue;
+      if (rayBlock(this.world, ox, oy, oz, dx, dy, dz, d) < d) continue;
+      best = { c, d };
+    }
+    return best;
+  }
+
+  /**
+   * A crystal is hit: it goes off at once. `by` is the player whose swing or arrow hit it; the blast is theirs. Any
+   * other crystal inside the blast goes off too, as in Minecraft.
+   */
+  private pop(c: Crystal, by: number): void {
+    const i = this.crystals.indexOf(c);
+    if (i < 0) return;
+    this.crystals.splice(i, 1);
+    this.crystalBlast(c, by);
+    for (const k of [...this.crystals]) if (Math.hypot(k.x - c.x, k.y - c.y, k.z - c.z) <= CRYSTAL.power * 2) this.pop(k, by);
+  }
+
+  /** Crystal Lite's blast: Minecraft's explosion at power 2.5, no block damage, at most CRYSTAL.maxDamage after armor. */
+  private crystalBlast(c: Crystal, by: number): void {
     this.events.push({ t: 'burst', kind: 'crystal', x: c.x, y: c.y, z: c.z });
     for (let k = 0; k < 2; k++) {
       const p = this.players[k]!;
       if (!p.alive) continue;
-      if (k === c.owner && !CRYSTAL.hurtsPlacer) continue;
       const b = blastAt(this.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p);
       if (!b || b.impact <= 0) continue;
+      this.touch(k);
       if (shieldFaces(p, c.x, c.z)) {
         this.stats[k]!.blocked++;
-        this.events.push({ t: 'block', a: c.owner, v: k, disabled: false, x: p.x, y: p.y + 1, z: p.z });
+        this.events.push({ t: 'block', a: by, v: k, disabled: false, x: p.x, y: p.y + 1, z: p.z });
       } else {
-        const from = k === c.owner ? -1 : c.owner;
-        const { dealt } = this.hurt(k, b.damage, from, true);
+        const from = k === by ? -1 : by;
+        const { dealt } = this.hurt(k, b.damage, from, true, CRYSTAL.maxDamage);
         if (dealt > 0) {
           this.book(from, k, dealt);
           if (from >= 0) this.events.push({ t: 'hit', a: from, v: k, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon: 'Crystal', x: p.x, y: p.y + 1.1, z: p.z });

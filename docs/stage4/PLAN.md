@@ -6,6 +6,11 @@ the bot work was done (stage 3 still waits for your OK on its checklist).
 Every spec rule for that list is below. Each line names its spec section and is ticked only after it was run and
 checked. Where the spec gives no number, the choice is listed under "Choices" so you can change it.
 
+Added 2026-12-10: you want "an INSANE customization of like EVERYTHING in the game" and "more things that u can
+unlock for like coins tiers and more" (docs/SPEC_ADDITIONS.md). So this stage goes well past section 37's launch
+minimums, and the counts below are a floor, not the target. The full list of what can be customized and how many
+of each will be shown to you before building.
+
 ## Asked before building
 
 - Section 11 (Training area: aim and tracking drills, combo and sprint reset trainer, mace and wind charge courses,

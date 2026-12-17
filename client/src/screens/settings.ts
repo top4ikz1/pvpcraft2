@@ -4,7 +4,7 @@
  * Changes apply at once (sound plays a sample, the interface resizes live). The same panel opens inside the pause
  * menu, without the Account tab.
  */
-import { h, btn, clear, toggle, head, ago } from '../core/dom.ts';
+import { h, btn, clear, toggle, head, ago, slider } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -12,13 +12,29 @@ import { settings, DEFS, ACTIONS, PRESETS, DEFAULT_KEYS, keyName, defaults, type
 import { sound } from '../core/sound.ts';
 import { lobby } from '../net/lobby.ts';
 import { field, errText, codesPanel } from './auth.ts';
-import { showMenuWorld } from '../game/menu-scene.ts';
+import { characterView, showMenuWorld, type CharacterView } from '../game/menu-scene.ts';
+import { PACKS } from '../game/fx-pack.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { KITS } from '../../../shared/src/config/game.ts';
+import { hudTools, openSettingsCode, slotOrderTools } from './settings-tools.ts';
+import { accentTools, menuBackgroundTools } from './look-tools.ts';
 import { NICK_RULE, PASSWORD_RULE, SECURITY_QUESTIONS, MIN_ANSWER, checkPassword, cleanNick } from '../../../shared/src/account/rules.ts';
 
 type AnyTab = Tab | 'account';
-const TABS: { id: AnyTab; label: string }[] = [
-  { id: 'controls', label: 'Controls' }, { id: 'video', label: 'Video' }, { id: 'audio', label: 'Audio' },
-  { id: 'hud', label: 'HUD' }, { id: 'access', label: 'Accessibility' }, { id: 'account', label: 'Account' },
+/**
+ * One tab per thing, each saying what it holds (owner 2026-12-15: "make the customization more organized ... its very
+ * hard to find where to like edit the look of the game"). How the game looks is here: the world (Graphics), the menus
+ * and colours, the in-game display (HUD) and the hit effects; your character and what you wear are in Customize.
+ */
+const TABS: { id: AnyTab; label: string; about: string }[] = [
+  { id: 'controls', label: 'Controls', about: 'Mouse or trackpad, sensitivity and every key.' },
+  { id: 'video', label: 'Graphics', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and colour, the camera, and frame rate.' },
+  { id: 'menus', label: 'Menus and colours', about: 'How the menus look: the panel style, the accent colour on every button, the size, motion, and the arena behind them.' },
+  { id: 'hud', label: 'HUD', about: 'What shows on your screen during a match: crosshair, numbers, markers, ping, and where everything sits.' },
+  { id: 'effects', label: 'Effects', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
+  { id: 'audio', label: 'Audio', about: 'Volume of everything, combat, menus and footsteps.' },
+  { id: 'access', label: 'Accessibility', about: 'Less motion, no flashes, and colour vision.' },
+  { id: 'account', label: 'Account', about: '' },
 ];
 export const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 
@@ -36,7 +52,7 @@ function row(d: Def): HTMLElement {
     }, d.label);
   } else if (d.type === 'range') {
     const out = h('span', { class: 'val num' }, d.fmt ? d.fmt(Number(v)) : String(v));
-    const r = h('input', { type: 'range', class: 'range', min: d.min!, max: d.max!, step: d.step!, value: String(v), 'aria-label': d.label });
+    const r = slider(d.min!, d.max!, d.step!, Number(v), d.label);
     r.addEventListener('input', () => {
       out.textContent = d.fmt ? d.fmt(Number(r.value)) : r.value;
       settings.set(d.key, Number(r.value) as never);
@@ -169,14 +185,41 @@ export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTML
     }
     const defs = DEFS.filter((d) => d.tab === tab && (advanced || !d.advanced));
     const hidden = DEFS.filter((d) => d.tab === tab && d.advanced && !advanced).length;
-    body.append(...defs.map(row));
+    const about = TABS.find((t) => t.id === tab)?.about;
+    if (about) body.append(h('p', { class: 'tababout' }, about));
+    if (tab === 'effects' && !o.inGame) body.append(fxPreview());
+    let group: string | undefined;
+    for (const d of defs) {
+      if (d.group && d.group !== group) body.append(h('h3', { class: 'kh' }, d.group));
+      group = d.group;
+      body.append(row(d));
+    }
     if (hidden) body.append(h('div', { class: 'tiny dim more' }, `${hidden} more in Advanced.`));
-    if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame));
+    if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame), slotOrderTools());
+    if (tab === 'hud') body.append(hudTools());
+    if (tab === 'menus') {
+      body.append(h('h3', { class: 'kh' }, 'Colours'), accentTools());
+      if (!o.inGame) body.append(h('h3', { class: 'kh' }, 'Menu background'), menuBackgroundTools());
+    }
+    if (tab === 'effects' && !o.inGame) body.append(h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'Your own hit particles, kill effect and weapon looks are in Customize.'),
+      btn('Weapons and effects', { cls: 'sm', onClick: () => nav.go('customize', { tab: 'combat' }) })));
     if (tab === 'access') body.append(colourPreview());
   };
   // Redraw the visible rows when a setting changes (keeps reset buttons and segments right).
   const unsub = settings.on((_, ch) => {
     if (!wrap.isConnected) return unsub();
+    // The slider being dragged must stay: redrawing the whole tab under it ended the drag after one step (the owner's
+    // sensitivity slider that "you can't scroll", 2026-12-15). Then only the other rows are redrawn.
+    const active = document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>('.srow') : null;
+    if (active && ch.includes(active.dataset['key'] as keyof Settings)) {
+      for (const old of body.querySelectorAll<HTMLElement>('.srow[data-key]')) {
+        if (old === active) continue;
+        const d = DEFS.find((x) => x.key === old.dataset['key']);
+        if (d) old.replaceWith(row(d));
+      }
+      return;
+    }
     if (ch.some((k) => k === 'keys' || k === 'preset' || k === 'quality' || k === 'colorblind' || k === 'sens' || k === 'toggleSprint')) drawBody();
     else for (const k of ch) {
       const old = body.querySelector(`.srow[data-key="${k}"]`);
@@ -186,8 +229,71 @@ export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTML
   });
   drawTabs();
   drawBody();
-  wrap.append(h('div', { class: 'row between wrap', style: 'gap:12px' }, tabs, tab === 'account' ? null : h('label', { class: 'row small muted', style: 'gap:8px' }, 'Advanced', advBtn)), body);
+  const tools = h('div', { class: 'row', style: 'gap:14px;align-items:center' },
+    o.inGame ? null : btn('Settings code', { cls: 'ghost sm', title: 'Copy all your settings as one line of text, or use a code', onClick: () => openSettingsCode() }),
+    tab === 'account' ? null : h('label', { class: 'row small muted', style: 'gap:8px' }, 'Advanced', advBtn));
+  wrap.append(h('div', { class: 'row between wrap', style: 'gap:12px' }, tabs, tools), body);
   return wrap;
+}
+
+/**
+ * The effect pack on your character (section 24): two hits, a strong hit with its ring and shake, then your kill
+ * effect, in turn, through the chosen pack and the sliders below. A new pack plays a strong hit at once.
+ * Reduce motion stops the loop; the buttons still play one.
+ */
+function fxPreview(): HTMLElement {
+  const stage = h('div', { class: 'fxstage', role: 'img', 'aria-label': 'Effect preview' });
+  const name = h('b', { class: 'fxname' });
+  const help = h('p', { class: 'small muted' });
+  let view: CharacterView | null = null;
+  const play = (what: 'hit' | 'strong' | 'kill') => {
+    const g = gearOf(settings.s.gear);
+    if (what === 'kill') view?.fx('kill', g.kill);
+    else view?.fx(what === 'strong' ? 'strong' : 'hitfx', g.hitfx);
+  };
+  const caption = () => {
+    const p = PACKS[settings.s.fxPack] ?? PACKS.clean;
+    name.textContent = p.name;
+    help.textContent = p.help;
+  };
+  caption();
+  const box = h('div', { class: 'fxprev' }, stage,
+    h('div', { class: 'col fxside' },
+      h('span', { class: 'tiny muted' }, 'Effect pack preview'), name, help,
+      h('div', { class: 'row wrap', style: 'gap:8px' },
+        btn('Hit', { cls: 'sm', onClick: () => play('hit') }),
+        btn('Strong hit', { cls: 'sm', onClick: () => play('strong') }),
+        btn('Kill', { cls: 'sm', onClick: () => play('kill') })),
+      h('p', { class: 'tiny dim' }, 'Your hit particles and kill effect from Customize. Effects never cover your opponent or the crosshair.')));
+  queueMicrotask(() => {
+    if (!box.isConnected) return;
+    view = characterView(stage, account.skin, { plinth: false, yaw: 28 });
+    const k = KITS[settings.s.lastKit];
+    view?.model.setGear(settings.s.gear);
+    view?.setHeld(k.hotbar[0]?.[0] ?? 'diamond_sword', k.offhand?.[0] ?? null);
+  });
+  const seq = ['hit', 'hit', 'strong', 'kill'] as const;
+  let step = 0, ticks = 0;
+  const unsub = settings.on((_, ch) => {
+    if (!ch.includes('fxPack')) return;
+    caption();
+    play('strong');
+    ticks = 0;
+  });
+  // Checked often so the 3D view goes as soon as the tab or the screen changes.
+  const timer = setInterval(() => {
+    if (!box.isConnected) {
+      clearInterval(timer);
+      unsub();
+      view?.dispose();
+      view = null;
+      return;
+    }
+    if (++ticks < 7 || settings.s.reducedMotion || document.hidden) return;
+    ticks = 0;
+    play(seq[step++ % seq.length]!);
+  }, 200);
+  return box;
 }
 
 function colourPreview(): HTMLElement {
@@ -437,6 +543,8 @@ addSearch(() => account.user ? [
     }
     nav.go('settings', { tab: d.tab, focus: d.key });
   } })),
+  { label: 'Accent colour', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'accent color colour theme buttons red blue', run: () => nav.go('settings', { tab: 'menus' }) },
+  { label: 'Menu background', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'menu background arena map time of day night sunset', run: () => nav.go('settings', { tab: 'menus' }) },
   { label: 'Key bindings', hint: 'Settings · Controls', icon: 'gear', keywords: 'keys rebind controls keyboard mouse', run: () => nav.go('settings', { tab: 'controls' }) },
   { label: 'Change password', hint: 'Settings · Account', icon: 'lock', keywords: 'password security', run: () => nav.go('settings', { tab: 'account' }) },
   { label: 'Display name', hint: 'Settings · Account', icon: 'head', keywords: 'nickname name', run: () => nav.go('settings', { tab: 'account' }) },

@@ -1,0 +1,22 @@
+/* UI look mockup C, "Current, game-tuned": today's colors and fonts, with the website feel taken out. No glass blur,
+   gradient rims, glow or moving sheen; corners nearly square; panels solid with a thin pixel edge; buttons flat with
+   a block-style lip at the bottom. Laid over the real game for the picture only. */
+:root { --r-card: 3px; --r-btn: 3px; }
+.card, .card.solid { background: rgba(15, 20, 31, 0.95); border: 1px solid rgba(255, 255, 255, 0.07); backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.05), inset 0 -2px 0 rgba(0, 0, 0, 0.3); }
+.card::before, .card::after { display: none; }
+.card.hover:hover { transform: none; box-shadow: 0 0 0 2px var(--accent), inset 0 2px 0 rgba(255, 255, 255, 0.05); }
+.side { background: #0b0f17; box-shadow: inset -2px 0 0 rgba(0, 0, 0, 0.6); }
+.nav.on { background: rgb(var(--accent-rgb) / 0.16); box-shadow: none; border-color: rgb(var(--accent-rgb) / 0.4); }
+.nav.on::before { border-radius: 0; box-shadow: none; }
+.btn { background: #222b3d; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.07), inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
+.btn.primary { background: var(--accent); border-color: #0d1f45; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.24), inset 0 -6px 0 rgba(0, 0, 0, 0.26), 0 0 0 2px #0a1430; }
+.btn.primary::after { display: none; }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.xl { border-radius: 4px; }
+.pill { background: #1b2232; border-radius: 3px; }
+.fact { border-radius: 2px; background: rgba(0, 0, 0, 0.3); }
+.tabs { border-radius: 4px; } .tab { border-radius: 2px; }
+.label::before { box-shadow: none; border-radius: 0; }
+.bar i { box-shadow: none; }
+.avatar { border-radius: 3px; }

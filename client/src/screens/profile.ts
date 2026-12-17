@@ -1,6 +1,8 @@
 /**
  * Profile (sections 21, 29): my character, names, join date, stats against people with bot duels kept apart,
  * and the match history. Tiers and rankings arrive in stage 8 and are not shown until then (section 44).
+ * The header shows what the player chose in Customize (section 22): banner, name color, title, up to three badges
+ * and up to four showcased stats.
  */
 import { h, btn, clear, botTag, fmtTime, ago, item } from '../core/dom.ts';
 import { register, nav, errorBox } from '../core/ui.ts';
@@ -11,6 +13,12 @@ import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { errText } from './auth.ts';
 import { KIT_ART } from './play.ts';
 import { isKit } from '../../../shared/src/config/game.ts';
+import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { SHOWCASE, statValue } from '../core/custom.ts';
+import { bannerCanvas, drawBanner } from '../game/banner-art.ts';
+import { badgePicture } from '../game/cos-art.ts';
+import { accentHex } from '../core/theme.ts';
 
 register({
   id: 'profile', title: 'Profile', layout: 'menu', nav: 'profile', auth: true,
@@ -26,14 +34,34 @@ register({
     const kv = (ico: string, v: string, k: string, isItem = false) => h('div', null,
       isItem ? item(ico, 'ico s') : h('img', { class: 'ico s', src: `/assets/ui/${ico}.png`, alt: '' }), h('div', null, h('div', { class: 'v num' }, v), h('div', { class: 'k' }, k)));
 
+    const bannerCv = bannerCanvas(settings.s.banner, 4, 'pbanner');
+    const info = h('div', { class: 'col pinfo', style: 'gap:6px;min-width:0' });
+    const drawInfo = () => {
+      clear(info);
+      const g = gearOf(settings.s.gear);
+      const nc = cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8';
+      const title = g.title ? cosItem('title', g.title)?.name ?? '' : '';
+      const badges = settings.s.badges.map((id) => cosItem('badge', id)).filter((b) => !!b);
+      const show = settings.s.showcase.map((id) => SHOWCASE.find((x) => x.id === id)).filter((x) => !!x);
+      info.append(h('h1', { class: 'nick', style: `color:#${nc}` }, u.nick));
+      if (title) info.append(h('div', { class: 'ptitle' }, title));
+      info.append(h('div', { class: 'row wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, `@${u.username}`), h('span', { class: 'pill' }, `Joined ${new Date(u.created).toLocaleDateString()}`)));
+      if (badges.length) info.append(h('div', { class: 'pbadges' }, ...badges.map((b) => h('span', { class: 'pbadge', title: b.desc ?? b.name }, badgePicture(b.id, accentHex()), b.name))));
+      if (show.length) info.append(h('div', { class: 'pshow' }, ...show.map((x) => h('div', null, h('b', { class: 'num' }, statValue(x.id, st)), h('span', null, x.label)))));
+      else info.append(h('div', { class: 'small muted' }, st.played ? `${st.wins} wins, ${st.losses} losses against people` : 'No duels against people yet.'));
+    };
+    drawInfo();
+    ctx.cleanup(settings.on((s, ch) => {
+      if (ch.includes('banner')) drawBanner(bannerCv, s.banner, 4);
+      if (ch.some((k) => k === 'gear' || k === 'badges' || k === 'showcase' || k === 'accent')) drawInfo();
+    }));
     const headCard = h('div', { class: 'phead' },
+      bannerCv, h('div', { class: 'pshade' }),
       me3d,
-      h('div', { class: 'col', style: 'gap:6px;min-width:0' },
-        h('h1', null, u.nick),
-        h('div', { class: 'row wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, `@${u.username}`), h('span', { class: 'pill' }, `Joined ${new Date(u.created).toLocaleDateString()}`)),
-        h('div', { class: 'small muted' }, st.played ? `${st.wins} wins, ${st.losses} losses against people` : 'No duels against people yet.')),
+      info,
       h('div', { class: 'acts col', style: 'gap:8px' },
-        btn('Change look or name', { cls: 'sm', icon: 'gear', onClick: () => nav.go('settings', { tab: 'account' }) })));
+        btn('Customize profile', { cls: 'sm', icon: 'tunic', onClick: () => nav.go('customize', { tab: 'profile', group: 'banner' }) }),
+        btn('Change name', { cls: 'ghost sm', icon: 'gear', onClick: () => nav.go('settings', { tab: 'account' }) })));
 
     const people = h('div', { class: 'card' },
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/swords.png', alt: '' })), h('h3', null, 'Against people'), h('span', { class: 'meta' }, 'Quick Duel')),

@@ -45,6 +45,20 @@ the reload gets the new one.
 
 Each deploy prints a "Current Version ID". Keep it with the date if you want to roll back to exactly that version.
 
+## The HTML file (release/PvPCraft2.html)
+
+One file players can keep and double-click. Since 2026-12-14 the whole game runs inside it, online too (owner: "make
+online work in the file", "i dont want any redirecting or anything"). It never opens or loads the website: the game
+in the file talks to the game's server itself, so log in, Quick Duel, ranked and everything else work from the file.
+The server accepts the file because it allows the "null" origin that browsers give files opened from disk (logins
+are in the Authorization header, never cookies). When the server cannot be reached, the log in screen offers bot
+duels, the tutorial and the lessons.
+
+Build it after deploying the server: `node tools/singlefile.mjs`. Check it: `node tests/screens/html-file.mjs` (needs
+the dev API: logs in from a copy of the file, two copies meet online and start a match, and with the server blocked
+the offline offer works). `PVP2_OFFLINE=1 node tools/singlefile.mjs` builds a file that plays on this computer only
+and contacts nothing. Rebuild the file whenever the game changes.
+
 ## Roll back (undo an update)
 
 Roll back the part that broke. If both broke, roll back the game first, then the server.

@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-08).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-14).
 
 ## Not measured or not tested
 
@@ -25,9 +25,10 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
 - The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.
-- The offline file (`release/PvPCraft2-stage3.html`) has no log in and no online play: opened from disk, the page
-  has no web address, and the server accepts only the game's own site. Lesson bests and settings made in the file
-  stay in that browser only.
+- The game file (`release/PvPCraft2.html`) plays online by talking to the game's server directly. On a network that
+  blocks the server's address (your school blocks Cloudflare addresses) it cannot reach it and offers offline play
+  instead. Log in from the file was tested against the local server, not with an account on the live one. A login
+  in the file is kept apart from a login on the website (the browser keeps them separately).
 - The balance targets (section 6) are measured but not judged: docs/stage3/BALANCE.md waits for your two answers.
 - Spear charge attack and shield durability are not built (docs/stage3/COMBAT.md says why).
 - The simple versions of other hard modes (docs/stage3/HARD_MODES.md) wait for your answer; none is built.
@@ -50,4 +51,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The stage 1 mockups use made-up sample data (levels, coins, quests, ping, waiting counts, rewards, recent duels)
   and load their fonts from Google Fonts. The game itself shows only real data and serves its own fonts.
 - Crystal Lite's rules were answered on 2026-12-05 (the blast hurts the placer, 1.5 s warning, 10 s cooldown, no
-  block breaking).
+  block breaking) and changed on 2026-12-09 (hit to pop, either player, power 2.5, no timer).
+- In Crystal Lite bot duels on Frostforge, bots sometimes die in the lava or the rift after a sword hit, because the
+  kit has no healing (7 of 112 deaths, docs/stage3/BALANCE.md).
+- The crystal in your off-hand sits low at the screen's left edge in first person: Minecraft's usual place for any
+  flat item there.

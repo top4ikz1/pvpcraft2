@@ -8,7 +8,7 @@ import { Duel, IDLE, smashBonus, type DuelEvent, type DuelInput, type PlayerStat
 import { arrowDamage, bowPower, moveSelf } from '../src/sim/control.ts';
 import { spawnPlayer, countOf } from '../src/sim/state.ts';
 import { blastAt } from '../src/sim/explosion.ts';
-import { ARMOR, COMBAT, KITS, weaponStats, type KitId } from '../src/config/game.ts';
+import { ARMOR, COMBAT, CRYSTAL, KITS, weaponStats, type KitId } from '../src/config/game.ts';
 
 const FLOOR = 9; // floor blocks at y = 9, so players stand at y = 10
 
@@ -592,25 +592,128 @@ describe('blocks and water', () => {
   });
 });
 
+/**
+ * Crystal Lite (owner 2026-12-09: "like real crystal but simplified", not a timed bomb): right mouse sets a crystal, it
+ * stands until a hit pops it (from either player, or an arrow), and the blast is power 2.5.
+ */
 describe('crystal', () => {
-  it('crystal blast', () => {
-    const d = fight('crystal', 12);
-    const a = d.players[0], b = d.players[1];
-    const DOWN = (Math.atan2(1.62, 2) * 180) / Math.PI;
+  const DOWN = (Math.atan2(1.62, 2) * 180) / Math.PI;
+  /** Player 0 sets a crystal two blocks ahead (on the block at z 22, so it stands at z 22.5). */
+  function placed(gap = 8): Duel {
+    const d = fight('crystal', gap);
     d.step([A({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(1);
-    expect(a.crystalCd).toBe(200);
+    expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5, owner: 0 });
+    return d;
+  }
+  const expected = (d: Duel, p: PlayerState) => {
     const c = d.crystals[0]!;
-    const forB = blastAt(d.world, c.x, c.y, c.z, 6, 1, true, b)!;
-    const forA = blastAt(d.world, c.x, c.y, c.z, 6, 1, true, a)!;
-    let t = 0;
-    while (d.crystals.length && t < 40) {
-      d.step([A(), B()]);
-      t++;
+    return Math.min(CRYSTAL.maxDamage, r2(blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p)!.damage * (1 - ARMOR.iron.reduction)));
+  };
+
+  it('stands until it is hit, then goes off at once and hurts everyone close, the one who hit it too', () => {
+    const d = placed();
+    const a = d.players[0], b = d.players[1];
+    expect(a.crystalCd).toBe(0); // no reload
+    expect(a.off).toEqual({ id: 'crystal', n: CRYSTAL.perRound - 1 });
+    for (let i = 0; i < 100; i++) d.step([A(), B()]);
+    expect(d.crystals.length).toBe(1); // no timer
+    Object.assign(a, { z: 19, vz: 0 });
+    Object.assign(b, { z: 23.5, vz: 0 });
+    const forA = expected(d, a), forB = expected(d, b);
+    expect(forB).toBeGreaterThan(forA);
+    d.drain();
+    d.step([A({ attack: true, target: -1 }), B()]);
+    const ev = d.drain();
+    expect(d.crystals.length).toBe(0);
+    expect(ev.filter((e) => e.t === 'burst' && e.kind === 'crystal').length).toBe(1);
+    expect(20 - b.health).toBeCloseTo(forB, 1);
+    expect(20 - a.health).toBeCloseTo(forA, 1);
+    expect(ev.some((e) => e.t === 'hit' && e.a === 0 && e.v === 1 && e.weapon === 'Crystal')).toBe(true);
+    expect(a.missTime).toBe(0); // a hit on the crystal is not a swing at air
+    expect(a.attackTicker).toBe(0); // and it uses up the charge, as a hit on a player does
+  });
+
+  it('the blast is power 2.5: after iron armor at most 9 close by (three for a kill), about 4 at four blocks, nothing from five', () => {
+    const d = placed();
+    const b = d.players[1];
+    for (const [z, want] of [[23.5, CRYSTAL.maxDamage], [26.5, 4.2], [27.6, 0]] as const) {
+      Object.assign(b, { z });
+      const c = d.crystals[0]!;
+      const hit = blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, b);
+      const got = hit && hit.impact > 0 ? Math.min(CRYSTAL.maxDamage, r2(hit.damage * (1 - ARMOR.iron.reduction))) : 0;
+      expect(got).toBeCloseTo(want, 0);
     }
-    expect(t).toBe(30); // the 1.5 s warning
-    expect(20 - b.health).toBeCloseTo(Math.min(14, r2(forB.damage * 0.8)), 1);
-    expect(20 - a.health).toBeCloseTo(Math.min(14, r2(forA.damage * 0.8)), 1); // the placer too
-    expect(20 - a.health).toBeLessThanOrEqual(14);
+  });
+
+  it('either player can pop it: the other player popping yours is their hit on you', () => {
+    const d = placed();
+    const a = d.players[0], b = d.players[1];
+    Object.assign(b, { z: 25.8, vz: 0 });
+    const forA = expected(d, a);
+    d.drain();
+    d.step([A(), B({ attack: true, target: -1 })]);
+    const ev = d.drain();
+    expect(d.crystals.length).toBe(0);
+    expect(20 - a.health).toBeCloseTo(forA, 1);
+    expect(ev.some((e) => e.t === 'hit' && e.a === 1 && e.v === 0 && e.weapon === 'Crystal')).toBe(true);
+  });
+
+  it('an arrow pops it, and is used up', () => {
+    const d = placed();
+    d.projectiles.push({ id: 99, kind: 'arrow', owner: 1, x: 32.5, y: 11, z: 27, vx: 0, vy: 0, vz: -1.5, age: 0, stuck: false, dmg: 6 });
+    for (let i = 0; i < 6 && d.crystals.length; i++) d.step([A(), B()]);
+    expect(d.crystals.length).toBe(0);
+    expect(d.projectiles.some((q) => q.id === 99)).toBe(false);
+  });
+
+  it('no reload: the next one goes down 0.2 s later; two stand at once and a third takes the oldest one\'s place', () => {
+    const d = placed();
+    const first = d.crystals[0]!.id;
+    for (let i = 0; i < 4; i++) d.step([A(), B()]); // the right-click repeat (0.2 s)
+    d.players[0].z = 21.5;
+    d.step([A({ pitch: DOWN, use: true }), B()]);
+    expect(d.crystals.length).toBe(2);
+    for (let i = 0; i < 4; i++) d.step([A(), B()]);
+    d.players[0].z = 22.5;
+    d.step([A({ pitch: DOWN, use: true }), B()]);
+    expect(d.crystals.length).toBe(CRYSTAL.maxStanding);
+    expect(d.crystals.some((c) => c.id === first)).toBe(false);
+    expect(d.crystals.map((c) => c.z).sort()).toEqual([23.5, 24.5]);
+    expect(d.players[0].off.n).toBe(CRYSTAL.perRound - 3);
+  });
+
+  it('eight a round: the last one used up, none is set; the next round gives eight again', () => {
+    const d = placed();
+    d.players[0].off = { id: 'crystal', n: 0 };
+    for (let i = 0; i < 4; i++) d.step([A(), B()]);
+    d.players[0].z = 21.5;
+    d.step([A({ pitch: DOWN, use: true }), B()]);
+    expect(d.crystals.length).toBe(1);
+  });
+
+  it('any block, any face: on top of a low wall, or on the floor in front of a high one', () => {
+    const d = fight('crystal', 8);
+    for (const y of [10, 11, 12]) d.world.set(32, y, 23, Block.Stone); // a wall three high in front of player 0
+    d.step([A({ pitch: 10, use: true }), B()]);
+    expect(d.crystals.length).toBe(1);
+    expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5 });
+  });
+
+  it('a crystal that cannot stand (a player in the way) is given back', () => {
+    const d = fight('crystal', 2);
+    d.step([A({ pitch: DOWN, use: true }), B()]);
+    expect(d.crystals.length).toBe(0);
+    expect(d.players[0].off).toEqual({ id: 'crystal', n: CRYSTAL.perRound });
+  });
+
+  it('a blast sets off any other crystal inside it', () => {
+    const d = placed();
+    d.crystals.push({ id: 77, owner: 1, x: 34.5, y: 10, z: 22.5, age: 0 });
+    Object.assign(d.players[0], { z: 19 });
+    d.drain();
+    d.step([A({ attack: true, target: -1 }), B()]);
+    expect(d.crystals.length).toBe(0);
+    expect(d.drain().filter((e) => e.t === 'burst' && e.kind === 'crystal').length).toBe(2);
   });
 });

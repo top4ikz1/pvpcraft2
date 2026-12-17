@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Duel } from '../src/sim/duel.ts';
 import { Bot } from '../src/bot/bot.ts';
 import { HONEST, LinePicker, ROSTER, coachTip, type LineKind } from '../src/bot/roster.ts';
-import { MAPS, DUEL_MAPS } from '../src/world/maps.ts';
+import { ARENAS, MAPS } from '../src/world/maps.ts';
 import { BOT_LEVELS, KIT_ORDER, KITS, weaponStats, type KitId } from '../src/config/game.ts';
 import { eyeHeight } from '../src/sim/physics.ts';
 import { IDLE, type DuelInput } from '../src/sim/state.ts';
@@ -14,7 +14,7 @@ function play(a: (me: number, seed: number) => Brain, b: (me: number, seed: numb
   let ra = 0, rb = 0;
   for (let i = 0; i < n; i++) {
     const swap = i % 2 === 1, seed = 500 + i * 37;
-    const d = new Duel(MAPS[DUEL_MAPS[i % DUEL_MAPS.length]!]!(), kit, seed);
+    const d = new Duel(MAPS[ARENAS[i % ARENAS.length]!]!(), kit, seed);
     const pa = a(swap ? 1 : 0, seed), pb = b(swap ? 0 : 1, seed + 1);
     for (let t = 0; d.phase !== 'matchEnd' && t < 20 * 60 * 6; t++) {
       const ia = pa.think(d), ib = pb.think(d);
@@ -28,11 +28,12 @@ function play(a: (me: number, seed: number) => Brain, b: (me: number, seed: numb
 }
 
 // Section 45 and the stage 3 plan: "bot duels finish in every kit", on every duel arena (Vine Court's raised middle
-// once stalled two bots at its step for good).
+// once stalled two bots at its step for good). Every arena: the open ones in Quick Duel and the others, which can still
+// be picked for a bot duel.
 it('bot duels finish in every kit on every arena, decided by hits', () => {
   const stuck: string[] = [];
   for (const kit of KIT_ORDER) {
-    for (const [i, map] of DUEL_MAPS.entries()) {
+    for (const [i, map] of ARENAS.entries()) {
       const seed = 11 + i * 7 + KIT_ORDER.indexOf(kit) * 31;
       const d = new Duel(MAPS[map]!(), kit, seed);
       const bots = [new Bot(0, 2, seed), new Bot(1, 2, seed + 500)];
@@ -46,7 +47,7 @@ it('bot duels finish in every kit on every arena, decided by hits', () => {
     }
   }
   expect(stuck).toEqual([]);
-}, 60_000);
+}, 180_000);
 
 // Section 34: human-like reaction delay. The owner found the old bots reacted at once (0 to 100 ms).
 it('bots react like people: from someone stepping into reach to the first swing', () => {
@@ -59,7 +60,9 @@ it('bots react like people: from someone stepping into reach to the first swing'
       const bot = new Bot(0, lv, 900 + k);
       const a = d.players[0]!, w = d.players[1]!;
       a.protectedTicks = w.protectedTicks = 0;
-      const cx = d.world.sx / 2, cz = d.world.sz / 2 - 4;
+      // On the open path in front of spawn A (flat for 20 blocks on the 2026-12-09 Cloudstep).
+      const sp = d.map.spawns[0]!;
+      const cx = sp.x, cz = sp.z + 9;
       Object.assign(a, { x: cx, z: cz - 4, vx: 0, vz: 0 });
       Object.assign(w, { x: cx, z: cz + 4, vx: 0, vz: 0 });
       // Let the bot settle, then a player walks straight at it.
@@ -122,7 +125,7 @@ describe('named bots (sections 34 and 35)', () => {
     }
     for (const b of ROSTER) {
       expect(KITS[b.kit]).toBeTruthy();
-      expect(DUEL_MAPS).toContain(b.map);
+      expect(ARENAS).toContain(b.map); // any arena: a bot duel can be on any of them
       expect(b.skin).toMatch(/^s[2-8]$/); // never the default player skin s1
       expect(b.level).toBeGreaterThanOrEqual(0);
       expect(b.level).toBeLessThan(BOT_LEVELS.length);

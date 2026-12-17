@@ -3,11 +3,11 @@
  * Run: npx esbuild tools/maps/dump.ts --bundle --platform=node --format=esm --outfile=tools/maps/.dump.mjs && node tools/maps/.dump.mjs
  */
 import { writeFileSync } from 'node:fs';
-import { DUEL_MAPS, MAPS } from '../../shared/src/world/maps.ts';
+import { ARENAS, MAPS } from '../../shared/src/world/maps.ts';
 import { BLOCK_NAMES } from '../../shared/src/world/world.ts';
 
 const out: Record<string, unknown> = {};
-for (const id of DUEL_MAPS) {
+for (const id of process.argv.length > 2 ? process.argv.slice(2) : ARENAS) {
   const m = MAPS[id]!();
   const w = m.world;
   const top: number[][] = [], height: number[][] = [];
