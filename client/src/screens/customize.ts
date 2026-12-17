@@ -33,13 +33,13 @@ type Group = Cat | 'body' | 'draw' | 'banner' | 'stats' | 'accent' | 'menubg';
 /** Groups that are panels rather than catalog items. */
 const PANELS: Group[] = ['body', 'draw', 'banner', 'stats', 'accent', 'menubg'];
 
-const TABS: { id: TabId; label: string; groups: Group[] }[] = [
-  { id: 'character', label: 'Character', groups: ['skin', 'body', 'hair', 'top', 'bottom', 'shoes', 'cape', 'hat', 'acc', 'draw'] },
-  { id: 'combat', label: 'Weapons and effects', groups: ['weapon', 'shield', 'trail', 'hitfx', 'hitsound', 'kill', 'pose', 'emote'] },
+const TABS: { id: TabId; label: string; icon: string; hc: string; about: string; groups: Group[] }[] = [
+  { id: 'character', label: 'Character', icon: 'tunic', hc: 'blue', about: 'Your skin, face, clothes and cape', groups: ['skin', 'body', 'hair', 'top', 'bottom', 'shoes', 'cape', 'hat', 'acc', 'draw'] },
+  { id: 'combat', label: 'Weapons and effects', icon: 'swords', hc: 'red', about: 'What you hold and what your hits look like', groups: ['weapon', 'shield', 'trail', 'hitfx', 'hitsound', 'kill', 'pose', 'emote'] },
   // The accent colour and the menu background moved to Settings > Menus and colours (2026-12-15): how the game looks
   // is in Settings, what you wear is here.
-  { id: 'profile', label: 'Profile', groups: ['banner', 'title', 'namecolor', 'badge', 'stats'] },
-  { id: 'presets', label: 'Presets', groups: [] },
+  { id: 'profile', label: 'Profile', icon: 'crown', hc: 'gold', about: 'What other players see on your card', groups: ['banner', 'title', 'namecolor', 'badge', 'stats'] },
+  { id: 'presets', label: 'Presets', icon: 'chest', hc: 'green', about: 'Save a whole look and switch back to it', groups: [] },
 ];
 
 const GROUP_NAMES: Record<Group, string> = { ...CAT_NAMES, body: 'Body and face', draw: 'Draw or upload', banner: 'Banner', stats: 'Showcased stats', accent: 'Accent color', menubg: 'Menu background' };
@@ -60,8 +60,10 @@ let lastGroup: Group = 'skin';
 register({
   id: 'customize',
   title: 'Customize',
+  icon: 'tunic',
   layout: 'menu',
   nav: 'customize',
+  root: true,
   auth: true,
   render(ctx) {
     void showMenuWorld();
@@ -182,7 +184,8 @@ register({
     const drawTabs = () => {
       clear(tabsEl);
       for (const t of TABS) {
-        const b = h('button', { class: `tab${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) }, t.label);
+        const b = h('button', { class: `tab ctab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
+          h('span', { class: 'itile sm' }, icon(t.icon)), t.label.toUpperCase());
         b.addEventListener('click', () => {
           if (tab === t.id) return;
           sound.ui('toggle');
@@ -207,11 +210,13 @@ register({
       drawPreview();
       drawDemo();
       clear(right);
+      const t = TABS.find((x) => x.id === tab)!;
+      right.className = `cust-right card solid hc-${t.hc}`;
+      right.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(t.icon)), h('h3', null, t.label.toUpperCase()), h('span', { class: 'meta' }, t.about)));
       if (tab === 'presets') {
         right.append(presetsPanel());
         return;
       }
-      const t = TABS.find((x) => x.id === tab)!;
       const search = h('input', { class: 'field', type: 'search', placeholder: `Search ${t.label.toLowerCase()}`, value: query, 'aria-label': 'Search cosmetics', spellcheck: 'false' });
       search.addEventListener('input', () => {
         query = search.value;

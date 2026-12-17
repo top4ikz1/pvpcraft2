@@ -27,7 +27,8 @@ check(offer, 'the log in screen says the server is unreachable and offers offlin
 await page.waitForTimeout(800);
 await page.screenshot({ path: 'tests/screens/out/offline-login.png' });
 const opts = await page.evaluate(() => [...document.querySelectorAll('.offline select')].map((s) => s.options.length));
-check(opts.length === 4 && opts[0] === 8 && opts[1] === 4 && opts[2] === 4 && opts[3] === 8, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
+// Maps: Random plus all 16 arenas (the ten built arenas and the six open ones since 2026-12-10).
+check(opts.length === 4 && opts[0] === 8 && opts[1] === 17 && opts[2] === 4 && opts[3] === 8, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
 
 async function inGame() {
   await page.waitForSelector('.gover.on .resume', { timeout: 20000 });
@@ -76,14 +77,14 @@ check(await leave(/^Leave/), 'leaving the duel comes back to the offer');
 // The tutorial.
 await page.locator('.offline .btn', { hasText: 'Tutorial' }).click();
 const tut = await inGame();
-check(tut.t === 'Tutorial', `the tutorial starts (${tut.t})`);
+check(/^tutorial$/i.test(tut.t), `the tutorial starts (${tut.t})`);
 check(await leave('Leave the tutorial'), 'leaving the tutorial comes back to the offer');
 
 // A lesson.
 await page.selectOption('.offline select[aria-label="Lesson"]', 'uhc-bow');
 await page.locator('.offline .btn', { hasText: 'Start lesson' }).click();
 const les = await inGame();
-check(les.t === 'Archery', `the Archery lesson starts (${les.t})`);
+check(/^archery$/i.test(les.t), `the Archery lesson starts (${les.t})`);
 await page.click('.gover.on .resume');
 await page.waitForTimeout(1500);
 const playing = await page.evaluate(() => document.querySelector('.hud .coach h3')?.textContent ?? '');

@@ -46,6 +46,7 @@ function regions(slim: boolean): Region[] {
 register({
   id: 'skineditor',
   title: 'Skin editor',
+  icon: 'tunic',
   layout: 'menu',
   nav: 'customize',
   auth: true,

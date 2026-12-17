@@ -130,8 +130,8 @@ export async function runBusy(b: HTMLButtonElement, fn: () => void | Promise<unk
   }
 }
 
-/** A slider. The track fills up to the handle: --v (0 to 1) is set here and on every move, and each menu look
- * draws the track, the fill and the handle from it (app.css, looks.css). */
+/** A slider. The track fills up to the handle: --v (0 to 1) is set here and on every move, and app.css draws
+ * the track, the fill and the handle from it. */
 export function slider(min: number, max: number, step: number, value: number, label: string): HTMLInputElement {
   const r = h('input', { type: 'range', class: 'range', min, max, step, value: String(value), 'aria-label': label });
   const fill = () => r.style.setProperty('--v', String(Math.max(0, Math.min(1, (Number(r.value) - min) / (max - min || 1)))));

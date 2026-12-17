@@ -1,210 +1,570 @@
 /**
- * Home (sections 22, 25): my character in the animated 3D scene, one large Play button that starts my last mode,
- * three suggested activities, who is online, and the activity feed. Friends, quests and tiers arrive with their
- * stages and are hidden until then (section 44: no placeholder buttons).
+ * Home and Play in one screen (2026-12-17 rework; the owner: "something just feels weird in the game when u like
+ * choose the gamemodes", and picked the mix of docs/aaa/rework/direction-ab-*.png). My character large on the left
+ * with my numbers, who is online and the latest duels; the three ways to play as big coloured cards on the right
+ * (Quick Duel blue, Bot duel red, Training green; keys 1 2 3), the options of the one picked under them, and a PLAY
+ * button in its colour (Enter).
+ *
+ * Everything the old Play page had is here (sections 7 to 9, 12, 16, 19, 20, 26, 28, 34, 35): every kit with its
+ * queue tick (the first match found wins), the maps with favourites, who is waiting, the wait, Cancel, warm-up and
+ * the bot offer after 15 s; four bot levels, the named bots with their style and your record, kit and map; the
+ * tutorial and one lesson per kit with its goal and your best.
  */
-import { h, btn, icon, clear, head, botTag, ago, kbd, item, headImg } from '../core/dom.ts';
-import { register, nav, errorBox, addSearch } from '../core/ui.ts';
+import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable, ago, item, headImg } from '../core/dom.ts';
+import { register, nav, errorBox, toast, popup, addSearch, type Ctx } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
-import { mapInfo } from '../game/map-info.ts';
-import { KIT_ART } from './play.ts';
-import { BOT_LEVELS, KITS, isKit } from '../../../shared/src/config/game.ts';
+import { mapInfo, mapsInOrder, isFav, toggleFav } from '../game/map-info.ts';
+import { KIT_ART } from '../game/kit-art.ts';
+import { LESSONS, best } from '../game/coach.ts';
+import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { ARENAS } from '../../../shared/src/world/maps.ts';
+import { STYLE_NAMES, botById, botsAtLevel } from '../../../shared/src/bot/roster.ts';
 import { sound } from '../core/sound.ts';
+import { newsButton } from '../core/updates.ts';
+
+export { KIT_ART };
 
 export const STATE_TEXT: Record<string, string> = {
   menu: 'In menus', queue: 'Looking for a duel', ban: 'Starting a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
+};
+
+type Mode = 'quick' | 'bot' | 'train';
+
+/** Each kit's colour: its slot glows in it when picked. */
+export const KIT_COLOR: Record<KitId, string> = {
+  sword: '#36c9f0', axe_shield: '#ff9a3c', mace_spear: '#a77bff', uhc: '#d9a35a', pot: '#ff6fb0', smp: '#ffd23f', crystal: '#ff4fd8', nethop: '#8d3cff',
+};
+
+const LEVEL_COLOR = ['#43b84f', '#d8b32a', '#f07a1e', '#e0313d'];
+
+const BOT_TEXT = [
+  'Slow to react, swings early and often misses. A good first opponent.',
+  'Reacts like a casual player, strafes a little and sometimes resets its sprint.',
+  'Quick, strafes a lot, uses sprint resets and the odd critical hit.',
+  'Fast reactions, steady aim, sprint resets and crit jumps. Strafe well and it still misses.',
+];
+
+const HEALING: Record<Kit['healing'], string> = {
+  none: 'No healing',
+  apples: 'Golden apples',
+  potions: 'Potions, 3 s apart',
+  apples_regen: 'Apples, slow regen',
+  apples_potions: 'Apples and potions',
 };
 
 function kitName(k: string): string {
   return isKit(k) ? KITS[k].name : 'Sword';
 }
 
-/** Start the player's last mode: Quick Duel, or a bot duel at their last level. */
+/** Start the player's last mode: Quick Duel, or a bot duel at their last level (search, other screens). */
 export function playLast(): void {
   sound.ui('click');
   if (settings.s.lastMode === 'bot') {
     nav.go('game', { mode: 'bot', level: settings.s.botLevel, kit: settings.s.lastKit, map: settings.s.botMap });
     return;
   }
-  if (!lobby.connected) {
-    nav.go('play');
-    return;
-  }
-  queue.start();
-  nav.go('play');
+  if (lobby.connected) queue.start();
+  nav.reset('home', { mode: 'quick' });
 }
 
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
-  return h('li', null, icon(f.winner.bot ? 'target' : 'trophy'),
-    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser), ` ${f.score[0]}-${f.score[1]} in a ${kitName(f.kit)} duel`),
+  return h('li', null, item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
+    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser), ` ${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
 function onlineRow(o: OnlineEntry): HTMLElement {
   const st = o.state === 'match' || o.state === 'bot' ? 'game' : o.state === 'menu' ? '' : 'away';
-  const hd = head(o.skin || 's1', 40);
+  const hd = head(o.skin || 's1', 30);
   hd.append(h('span', { class: `st ${st}` }));
   const kit = o.state === 'queue' || o.state === 'match' || o.state === 'ban' ? `, ${kitName(o.kit)}` : '';
-  return h('li', { class: 'friend' }, hd,
-    h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `@${o.username} · ${STATE_TEXT[o.state] ?? 'Online'}${kit}`)));
+  return h('li', { class: 'friend', title: `@${o.username}` }, hd,
+    h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `${STATE_TEXT[o.state] ?? 'Online'}${kit}`)));
 }
 
-register({
-  id: 'home', title: 'Home', layout: 'menu', root: true, auth: true,
-  render(ctx) {
-    void showMenuWorld();
-    lobby.connect();
-    const u = account.user!;
-    const s = settings.s;
-    // Kit and map preselected from last time (section 20).
-    const kits = queueKits();
-    const kitLabel = s.lastMode === 'bot' || kits.length === 1 ? KITS[s.lastMode === 'bot' ? s.lastKit : kits[0]!].name : `${kits.length} kits`;
-    const last = s.lastMode === 'bot' ? `Bot duel · ${BOT_LEVELS[s.botLevel]?.name ?? 'Normal'} · ${kitLabel}` : `Quick Duel · ${kitLabel}`;
-    const botMap = ARENAS.includes(s.botMap) ? s.botMap : null;
-    const shownMap = mapInfo(s.lastMode === 'bot' ? botMap ?? s.lastMap : s.lastMap);
-    const mapLine = s.lastMode === 'bot'
-      ? botMap ? `Map: ${shownMap.name}, ${shownMap.theme.toLowerCase()}` : 'Map: random'
-      : 'Map: each player bans one, then random';
+function render(ctx: Ctx): void {
+  void showMenuWorld();
+  lobby.connect();
+  const u = account.user!;
+  const st = u.stats;
+  const p = ctx.params;
+  if (p['training']) settings.set('homeMode', 'train');
+  else if (p['mode'] === 'quick' || p['mode'] === 'bot' || p['mode'] === 'train') settings.set('homeMode', p['mode']);
+  let mode: Mode = settings.s.homeMode;
+  let kit: KitId = settings.s.lastKit;
+  let level = Math.max(0, Math.min(3, settings.s.botLevel));
 
-    // Hero: my character on a stone block, drawn live by the 3D view.
-    const stage3d = h('div', { class: 'me3d', role: 'img', 'aria-label': 'Your character on a stone block. Drag to turn.' });
-    // One name over the character (the sidebar already shows the account): calmer than three (owner 2026-12-15).
-    const hero = h('div', { class: 'hero' }, h('div', { class: 'light' }), h('span', { class: 'nametag' }, u.nick), stage3d);
+  // ------------------------------------------------------------------ left: my numbers, my character, the lobby
+  const winRate = st.played ? `${Math.round((st.wins / st.played) * 100)}%` : '-';
+  const acc = st.swings ? `${Math.round((st.hits / st.swings) * 100)}%` : '-';
+  const badge = (cls: string, ico: string, v: string, k: string) => h('div', { class: `lbadge ${cls}` }, icon(ico), h('b', { class: 'num' }, v), h('span', null, k));
+  const lastFive = h('div', { class: 'wl' });
+  const stats = h('div', { class: 'lstats' },
+    badge('b-gold', 'trophy', String(st.wins), st.wins === 1 ? 'win' : 'wins'),
+    badge('b-blue', 'star', winRate, 'win rate'),
+    badge('b-fire', 'fire', String(st.bestStreak), 'best streak'),
+    badge('b-aim', 'target', acc, 'accuracy'),
+    lastFive,
+    newsButton('UPDATES AND IDEAS', "What's new, and send us your ideas", () => { sound.ui('click'); nav.go('news'); }));
+  const stage3d = h('div', { class: 'me3d', role: 'img', 'aria-label': 'Your character. Drag to turn.' });
+  const stage = h('div', { class: 'lstage' }, h('span', { class: 'nametag' }, u.nick), stage3d);
 
-    // The Play module.
-    const facts = h('div', { class: 'facts' });
-    const lastFive = h('div', { class: 'row small wrap', style: 'gap:10px' });
-    const playBtn = h('button', { class: 'btn primary playbtn', type: 'button' }, icon('swords', 'l'), h('span', { class: 'big' }, 'PLAY'),
-      h('span', { class: 'sub' }, 'Starts your last mode', h('br'), last, ' ', kbd('Enter')));
-    playBtn.addEventListener('click', () => playLast());
-    const playcard = h('div', { class: 'card playcard' },
-      h('div', { class: 'banner', style: `background-image:url(${shownMap.img})` },
-        h('div', { class: 'in' },
-          h('div', { class: 'col', style: 'gap:8px' }, h('span', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' }, 'First to 3'), h('span', { class: 'pill' }, '1v1')), h('h2', null, s.lastMode === 'bot' ? 'Bot duel' : 'Quick Duel')),
-          h('img', { class: 'kitart px', src: `/assets/items/${KIT_ART[s.lastMode === 'bot' ? s.lastKit : kits[0]!]}.png`, alt: '' }))),
-      h('div', { class: 'pbody' }, h('div', { class: 'forge' }, playBtn), facts, lastFive,
-        h('div', { class: 'row between small' }, h('span', { class: 'muted' }, mapLine), btn('More ways to play', { cls: 'ghost sm', onClick: () => nav.go('play') }))));
+  const onlineList = h('ul', { class: 'olist' });
+  const feedList = h('ul', { class: 'feed' });
+  const onlineMeta = h('span', { class: 'meta' });
+  const lobbyBox = h('div', { class: 'card lobbybox hc-teal' },
+    h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online'), onlineMeta), onlineList,
+    h('div', { class: 'ph sub hc-gold' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Latest duels')), feedList);
+  let lobbyKey = '';
+  const drawLobby = () => {
+    const others = lobby.online.filter((o) => o.username !== u.username);
+    const key = JSON.stringify([lobby.connected, lobby.problem, others.slice(0, 5).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
+      lobby.feed.slice(0, 3).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
+    if (key === lobbyKey) return;
+    lobbyKey = key;
+    clear(onlineList);
+    clear(feedList);
+    onlineMeta.textContent = lobby.connected ? `${others.length} online` : 'Offline';
+    if (!lobby.connected) onlineList.append(h('li', { class: 'empty' }, 'Offline. Bot duels and training still work.'));
+    else if (!others.length) onlineList.append(h('li', { class: 'empty' }, 'Nobody else right now. A bot is always ready.'));
+    for (const o of others.slice(0, 4)) onlineList.append(onlineRow(o));
+    if (others.length > 4) onlineList.append(h('li', { class: 'more' }, `and ${others.length - 4} more`));
+    if (!lobby.feed.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet. Win one and it shows here.' : 'Shows when you are online.'));
+    for (const f of lobby.feed.slice(0, 3)) feedList.append(feedRow(f));
+  };
 
-    // One quiet status line under Play (it was three boxes): wait time, who is waiting, your record against people.
-    let factsKey = '';
-    const drawFacts = () => {
-      const waiting = lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
-      const est = lobby.est;
-      const key = `${lobby.connected} ${est} ${waiting.map((w) => w.username + w.kit + w.skin).join()} ${u.stats.wins} ${u.stats.losses}`;
-      if (key === factsKey) return;
-      factsKey = key;
-      clear(facts);
-      if (!lobby.connected) facts.append(h('span', { class: 'fact' }, h('span', { class: 'dot off' }), h('b', null, 'Offline'), h('span', null, 'bot duels still work')));
-      else {
-        facts.append(
-          h('span', { class: 'fact' }, icon('clock'), h('b', null, est === null ? 'Bot ready now' : `About ${est} s`), h('span', null, est === null ? 'nobody else online' : 'bot offer after 15 s')),
-          h('span', { class: 'fact' }, h('span', { class: 'live' }), h('b', null, `${waiting.length} waiting`),
-            waiting.length ? h('span', { class: 'heads' }, ...waiting.slice(0, 3).map((w) => headImg(w.skin, 0))) : null,
-            h('span', null, waiting.length ? [...new Set(waiting.map((w) => KITS[isKit(w.kit) ? w.kit : 'sword'].short))].join(', ') : 'for a duel')));
+  // ------------------------------------------------------------------ right: the three ways to play
+  const cards = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Way to play' });
+  const panel = h('section', { class: 'card mpanel' });
+  const playBtn = h('button', { class: 'bigplay', type: 'button' });
+  const waitingHere = () => lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
+
+  const drawCards = () => {
+    clear(cards);
+    const tut = settings.s.tutorialDone;
+    const lessonsMet = LESSONS.filter((l) => { const b = best(l.id); return b !== null && b >= l.goal; }).length;
+    const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; pill?: Node }[] = [
+      { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
+        pill: lobby.connected ? h('span', { class: 'mpill2' }, h('i'), String(waitingHere().length)) : h('span', { class: 'mpill2 off' }, 'OFFLINE') },
+      { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-cinder_knoll.jpg', sub: `12 bots, 4 levels` },
+      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons done` : 'Start with the tutorial' },
+    ];
+    defs.forEach((d, i) => {
+      const on = d.id === mode;
+      const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
+        h('span', { class: 'ic' }, icon(d.ico)),
+        d.pill ?? null,
+        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [h('br'), t.toUpperCase()] : [t.toUpperCase()])), h('span', null, d.sub)),
+        h('span', { class: 'kn' }, String(i + 1)),
+        on ? h('span', { class: 'chk' }, icon('check')) : null);
+      c.addEventListener('click', () => pick(d.id));
+      cards.append(c);
+    });
+  };
+
+  const pick = (m: Mode) => {
+    if (m === mode) return;
+    mode = m;
+    settings.set('homeMode', m);
+    sound.ui('toggle');
+    drawAll();
+  };
+
+  // ------------------------------------------------------------------ kit slots (Quick Duel and Bot duel)
+  const requeue = () => {
+    if (queue.state === 'queued') lobby.queue();
+  };
+  const setTicks = (list: KitId[]) => {
+    settings.set('queueKits', KIT_ORDER.filter((k) => list.includes(k)));
+    requeue();
+  };
+  const kitSlots = (withTicks: boolean) => {
+    const row = h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Kit' });
+    const ticked = queueKits();
+    for (const id of KIT_ORDER) {
+      const k = KITS[id];
+      const on = id === kit, tick = ticked.includes(id);
+      const s = h('button', { class: `kslot${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `${k.name}: ${k.rule}`, style: `--k:${KIT_COLOR[id]}` },
+        h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '', draggable: 'false' }),
+        k.casual ? h('span', { class: 'cas' }, 'CASUAL') : null);
+      s.addEventListener('click', () => {
+        if (kit === id) return;
+        kit = id;
+        settings.set('lastKit', id);
+        if (withTicks && !settings.s.queueKits.includes(id)) setTicks([...queueKits(), id]);
+        sound.ui('toggle');
+        drawAll();
+      });
+      const cell = h('div', { class: 'kcell' }, s);
+      if (withTicks) {
+        const t = h('button', { class: `ktick${tick ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(tick), 'aria-label': `Queue for ${k.name}`, title: tick ? `Queueing for ${k.name}. Click to stop.` : `Also queue for ${k.name}` });
+        t.addEventListener('click', () => {
+          const now = queueKits();
+          if (tick && now.length === 1) {
+            toast('Queue for at least one kit.', 'info');
+            return;
+          }
+          setTicks(tick ? now.filter((x) => x !== id) : [...now, id]);
+          sound.ui('toggle');
+          drawAll();
+        });
+        cell.append(t);
       }
-      facts.append(h('span', { class: 'fact' }, item('sword', 'ico'), h('b', null, `${u.stats.wins} wins, ${u.stats.losses} losses`), h('span', null, 'against people')));
+      row.append(cell);
+    }
+    return row;
+  };
+  const kitInfo = () => {
+    const k = KITS[kit];
+    const a = ARMOR[k.armor];
+    const main = k.hotbar[0]?.[0];
+    const w = main ? weaponStats(main) : null;
+    const hot = h('div', { class: 'khot' }, ...k.hotbar.filter((x) => !!x).map((x) => {
+      const it = ITEMS[x![0] as keyof typeof ITEMS];
+      return h('span', { class: 'hs', title: it.name }, h('img', { class: 'px', src: `/assets/items/${it.sprite}.png`, alt: '' }), x![0] === 'bow' ? h('i', null, String(k.arrows)) : x![1] > 1 ? h('i', null, String(x![1])) : null);
+    }), k.offhand ? h('span', { class: 'hs off', title: `Off-hand: ${ITEMS[k.offhand[0] as keyof typeof ITEMS].name}` }, h('img', { class: 'px', src: `/assets/items/${ITEMS[k.offhand[0] as keyof typeof ITEMS].sprite}.png`, alt: '' })) : null);
+    return h('div', { class: 'kinfo' },
+      h('div', { class: 'row', style: 'gap:10px' }, h('b', { class: 'kname' }, k.name.toUpperCase()), hot),
+      h('div', { class: 'chips' },
+        h('span', { class: 'ichip' }, icon('heart', 's'), HEALING[k.healing]),
+        h('span', { class: 'ichip' }, icon('lock', 's'), `${a.name}, blocks ${Math.round(a.reduction * 100)}%`),
+        w ? h('span', { class: 'ichip' }, icon('bolt', 's'), `${w.damage} damage, ${w.reach} reach`) : null));
+  };
+
+  // ------------------------------------------------------------------ maps
+  const openMaps = (forBot: boolean) => {
+    const grid = h('div', { class: 'mapgrid' });
+    const draw = () => {
+      clear(grid);
+      if (forBot) {
+        const favs = settings.s.favMaps.filter((m) => ARENAS.includes(m));
+        const r = h('button', { class: `mapcard rnd${settings.s.botMap === 'random' ? ' on' : ''}`, type: 'button' }, icon('search'), h('b', null, favs.length ? 'RANDOM FAVOURITE' : 'RANDOM'));
+        r.addEventListener('click', () => { settings.set('botMap', 'random'); sound.ui('toggle'); draw(); drawAll(); });
+        grid.append(r);
+      }
+      for (const id of mapsInOrder(forBot ? ARENAS : undefined)) {
+        const m = mapInfo(id);
+        const fav = isFav(id);
+        const on = forBot && settings.s.botMap === id;
+        const c = h(forBot ? 'button' : 'div', { class: `mapcard${on ? ' on' : ''}`, style: `background-image:url(${m.img})`, title: m.blurb },
+          h('span', { class: 't' }, h('b', null, m.name), h('span', null, m.theme)));
+        if (forBot) c.addEventListener('click', () => { settings.set('botMap', id); sound.ui('toggle'); draw(); drawAll(); });
+        const star = h('button', { class: `star${fav ? ' on' : ''}`, type: 'button', 'aria-pressed': String(fav), title: fav ? 'Favourite: listed first, and random bot duels use favourites' : 'Add to favourites' }, fav ? '★' : '☆');
+        star.addEventListener('click', (e) => { e.stopPropagation(); toggleFav(id); sound.ui('toggle'); draw(); });
+        grid.append(h('div', { class: 'mapcell' }, c, star));
+      }
     };
+    draw();
+    popup.show({
+      title: forBot ? 'Bot duel map' : 'Maps', wide: true,
+      body: h('div', { class: 'col', style: 'gap:10px' },
+        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favourites.' : 'In Quick Duel each player bans one map, then one of the rest is picked at random, never your last. Star your favourites: they are listed first.'),
+        grid),
+      actions: [{ label: 'Done', cls: 'primary' }],
+    });
+  };
 
-    // Three suggested activities.
-    const level = Math.max(0, Math.min(3, s.botLevel));
-    // New players are offered the tutorial first (section 12); it stays under Training on the Play screen.
-    const sugg = h('div', { class: 'sugg' },
-      !s.tutorialDone
-        ? activity('star', 'New here', 'Tutorial', 'Move, hit, crit, block and win a round, in under 3 minutes.', () => nav.go('game', { mode: 'tutorial' }), false)
-        : activity('target', 'Warm up', `Bot duel · ${BOT_LEVELS[Math.max(0, level - 1)]!.name}`, 'A quick first-to-3 against an easier bot.', () => nav.go('game', { mode: 'bot', level: Math.max(0, level - 1) }), true),
-      activity('star', 'Next challenge', `Beat a ${BOT_LEVELS[Math.min(3, level + 1)]!.name} bot`, 'Faster reactions, more sprint resets.', () => nav.go('game', { mode: 'bot', level: Math.min(3, level + 1) }), true),
-      u.stats.played + u.stats.botPlayed < 3
-        ? activity('gear', 'Set up', 'Keys and sensitivity', 'Mouse or trackpad, sensitivity and every key.', () => nav.go('settings', { tab: 'controls' }), false)
-        : activity('fire', 'Your duels', 'Stats and history', 'Accuracy, longest combo and every match.', () => nav.go('profile'), false));
+  // ------------------------------------------------------------------ the panel for each way to play
+  const qline = h('div', { class: 'qline' });
+  const botNow = toggle(settings.s.fillBotNow, (v) => settings.set('fillBotNow', v), 'Offer a bot right away');
+  const drawQuick = () => {
+    const ticked = queueKits();
+    const names = ticked.map((k) => KITS[k].short);
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, 'Kit'),
+        h('span', { class: 'meta' }, ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)),
+      kitSlots(true),
+      h('div', { class: 'tiny dim khelp' }, 'Click a kit to pick it. The green corner queues more kits too: the first match found wins.'),
+      kitInfo(),
+      h('div', { class: 'prow' },
+        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps: each player bans one, then random'),
+        h('label', { class: 'row tiny', style: 'gap:8px;margin-left:auto' }, h('span', { class: 'muted' }, 'Bot right away'), botNow)),
+      qline);
+    drawQline();
+  };
+  let qKey = '';
+  const drawQline = () => {
+    if (mode !== 'quick') return;
+    const waiting = waitingHere();
+    const key = `${lobby.connected} ${lobby.est} ${queue.state} ${queue.offerBot} ${Math.floor(queue.waitedS)} ${waiting.map((w) => w.username + w.kit).join()}`;
+    if (key === qKey) return;
+    qKey = key;
+    clear(qline);
+    if (!lobby.connected) {
+      qline.append(errorBox(lobby.problem || "Can't reach the game server. Bot duels still work.", () => lobby.refresh()));
+      return;
+    }
+    if (queue.state === 'queued') {
+      const box = h('div', { class: 'qstate' },
+        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'LOOKING FOR A PLAYER')), h('b', { class: 'num' }, fmtTime(queue.waitedS))),
+        h('div', { class: 'row wrap', style: 'gap:8px' },
+          btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
+          btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
+      if (queue.offerBot) {
+        box.append(h('div', { class: 'botoffer' },
+          h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'No one yet. Play a bot while you wait?')),
+          h('div', { class: 'tiny muted' }, 'If a person queues before round 1 ends, you can switch to them.'),
+          btn(`Bot duel: ${BOT_LEVELS[settings.s.botLevel]!.name}, ${KITS[kit].name}`, { cls: 'primary sm', onClick: () => startBotFromQueue(kit) })));
+      }
+      qline.append(box);
+      return;
+    }
+    if (queue.state === 'ban') {
+      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'PLAYER FOUND: BANNING MAPS'))));
+      return;
+    }
+    const e = lobby.est;
+    qline.append(h('div', { class: 'qidle' },
+      icon('clock', 's'), h('b', null, e === null ? 'No one else online' : `About ${e} s`),
+      h('span', { class: 'muted' }, e === null ? 'a bot duel is offered at once' : 'no player after 15 s? a bot is offered'),
+      waiting.length ? h('span', { class: 'heads', title: waiting.map((w) => w.nick).join(', ') }, ...waiting.slice(0, 4).map((w) => headImg(w.skin, 0))) : null));
+  };
 
-    // Online now and the activity feed (one shared lobby list, section 19).
-    const onlineList = h('ul');
-    const onlineMeta = h('span', { class: 'meta' });
-    const feedList = h('ul', { class: 'feed' });
-    // Redrawn only when what they show changed: rebuilding them on every lobby message made the heads blink.
-    let lobbyKey = '';
-    const drawLobby = () => {
-      drawFacts();
-      const others = lobby.online.filter((o) => o.username !== u.username);
-      const key = JSON.stringify([lobby.connected, lobby.problem, others.slice(0, 8).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
-        lobby.feed.slice(0, 5).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
-      if (key === lobbyKey) return;
-      lobbyKey = key;
-      clear(onlineList);
-      clear(feedList);
-      onlineMeta.textContent = lobby.connected ? `${others.length} online` : 'Offline';
-      if (!lobby.connected) onlineList.append(errorBox(lobby.problem || "Can't reach the game server.", () => lobby.refresh()));
-      else if (!others.length) onlineList.append(h('li', { class: 'empty muted small' }, 'Nobody else is online right now. Bot duels are always ready.'));
-      for (const o of others.slice(0, 8)) onlineList.append(onlineRow(o));
-      if (!lobby.feed.length) feedList.append(h('li', { class: 'empty muted small' }, lobby.connected ? 'No duels yet. Win one and it shows here.' : 'The feed shows when you are online.'));
-      for (const f of lobby.feed.slice(0, 5)) feedList.append(feedRow(f));
+  const drawBot = () => {
+    const levels = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Bot level' });
+    BOT_LEVELS.forEach((l, i) => {
+      const b = h('button', { class: `lvl${i === level ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(i === level), style: `--l:${LEVEL_COLOR[i]}` },
+        h('b', null, l.name.toUpperCase()), h('small', null, `Reacts in ${l.reactMs} ms`));
+      b.addEventListener('click', () => {
+        if (level === i) return;
+        level = i;
+        settings.set('botLevel', i);
+        if (botById(settings.s.botPick)?.level !== i) settings.set('botPick', '');
+        sound.ui('toggle');
+        drawAll();
+      });
+      levels.append(b);
+    });
+    const pool = botsAtLevel(level);
+    const picked = pool.find((b) => b.id === settings.s.botPick) ?? null;
+    const opps = h('div', { class: 'opps', role: 'radiogroup', 'aria-label': 'Opponent' });
+    const opp = (id: string, face: Node, label: string, title: string) => {
+      const on = (picked?.id ?? '') === id;
+      const b = h('button', { class: `opp${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title }, face, label.toUpperCase());
+      b.addEventListener('click', () => {
+        settings.set('botPick', id);
+        sound.ui('toggle');
+        drawAll();
+      });
+      opps.append(b);
     };
-    ctx.cleanup(lobby.on(drawLobby));
-    drawLobby();
+    opp('', icon('people'), 'Any', `A different ${BOT_LEVELS[level]!.name} bot each duel`);
+    for (const b of pool) opp(b.id, headImg(b.skin, 28), b.name, `${STYLE_NAMES[b.style]}: ${b.blurb}`);
+    const prof = h('div', { class: 'botprof' });
+    if (!picked) prof.append(h('span', { class: 'small muted' }, BOT_TEXT[level] ?? ''));
+    else {
+      const rec = settings.s.botRecord[picked.id];
+      prof.append(
+        h('div', { class: 'col', style: 'gap:3px;min-width:0;flex:1' },
+          h('div', { class: 'row wrap', style: 'gap:8px' }, h('b', { class: 'kname' }, picked.name.toUpperCase()), h('span', { class: 'ichip' }, icon('shield' in ITEMS ? 'lock' : 'lock', 's'), STYLE_NAMES[picked.style]),
+            h('span', { class: 'ichip' }, item(KIT_ART[picked.kit], 'px ico s'), KITS[picked.kit].name)),
+          h('span', { class: 'small' }, picked.blurb),
+          h('span', { class: 'tiny dim' }, `Likes ${mapInfo(picked.map).name}`, ' · ', rec ? `You: ${rec[0]} won, ${rec[1]} lost` : 'Not played yet')),
+        btn('Use their kit and map', {
+          cls: 'sm', onClick: () => {
+            kit = picked.kit;
+            settings.set('lastKit', picked.kit);
+            settings.set('botMap', picked.map);
+            sound.ui('toggle');
+            drawAll();
+          },
+        }));
+    }
+    const mapId = settings.s.botMap === 'random' || ARENAS.includes(settings.s.botMap) ? settings.s.botMap : 'random';
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('target')), h('h3', null, 'Bot level'), h('span', { class: 'meta' }, botTag(), 'Never changes ranked tiers')),
+      levels, opps, prof,
+      h('div', { class: 'sublbl' }, icon('chest', 's'), 'KIT'),
+      kitSlots(false),
+      h('div', { class: 'prow' },
+        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(true) }, icon('search', 's'), `Map: ${mapId === 'random' ? (settings.s.favMaps.some((m) => ARENAS.includes(m)) ? 'random favourite' : 'random') : mapInfo(mapId).name}`),
+        h('span', { class: 'tiny dim', style: 'margin-left:auto' }, `${KITS[kit].name} · first to 3`)));
+  };
 
-    const drawLast = (rows: HistoryRow[]) => {
-      clear(lastFive);
-      const people = rows.filter((r) => !r.bot).slice(0, 5);
-      const any = people.length ? people : rows.slice(0, 5);
-      if (!any.length) {
-        lastFive.append(h('span', { class: 'muted' }, 'No duels yet. Your last five show here.'));
+  const drawTrain = () => {
+    const tutBest = best('tutorial');
+    const done = settings.s.tutorialDone;
+    const sel = settings.s.homeLesson;
+    const tut = h('button', { class: `lesson tut${sel === '' ? ' on' : ''}`, type: 'button' },
+      h('span', { class: 'lk' }, icon('star')),
+      h('span', { class: 'lt' }, h('b', null, 'TUTORIAL'), h('span', null, 'Move, sprint hit, charge, crit, shield, axe disable, win a round. Under 3 minutes.')),
+      h('span', { class: `bs${done ? ' met' : ''}` }, done ? (tutBest !== null ? `Done · best ${fmtTime(tutBest)}` : 'Skipped') : 'Not done yet'));
+    tut.addEventListener('click', () => { settings.set('homeLesson', ''); sound.ui('toggle'); drawAll(); });
+    tut.addEventListener('dblclick', () => start());
+    const grid = h('div', { class: 'lessons' }, ...LESSONS.map((l) => {
+      const b = best(l.id);
+      const met = b !== null && b >= l.goal;
+      const el = h('button', { class: `lesson${sel === l.id ? ' on' : ''}`, type: 'button', title: `${l.title}: ${l.goalText}`, style: `--k:${KIT_COLOR[l.kit]}` },
+        h('span', { class: 'lk' }, h('img', { class: 'px', src: `/assets/items/${KIT_ART[l.kit]}.png`, alt: '' })),
+        h('span', { class: 'lt' }, h('b', null, l.title.toUpperCase()), h('span', null, l.goalText)),
+        h('span', { class: `bs${met ? ' met' : ''}` }, b === null ? 'Not tried' : met ? `✓ Best ${b}` : `Best ${b}`));
+      el.addEventListener('click', () => { settings.set('homeLesson', l.id); sound.ui('toggle'); drawAll(); });
+      el.addEventListener('dblclick', () => start());
+      return el;
+    }));
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('star')), h('h3', null, 'Training'), h('span', { class: 'meta' }, 'On this computer, never ranked')),
+      tut, h('div', { class: 'sublbl' }, icon('target', 's'), 'LESSONS: ONE SKILL PER KIT'), grid);
+  };
+
+  // ------------------------------------------------------------------ PLAY
+  const drawPlay = () => {
+    clear(playBtn);
+    playBtn.className = `bigplay m-${mode}`;
+    let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
+    if (mode === 'quick') {
+      const ticked = queueKits();
+      sub = `QUICK DUEL · ${ticked.length === 1 ? KITS[ticked[0]!].short.toUpperCase() : `${ticked.length} KITS`}`;
+      if (queue.state === 'queued') {
+        label = 'SEARCHING';
+        sub = `${fmtTime(queue.waitedS)} · CLICK TO CANCEL`;
+        playBtn.classList.add('busy');
+      } else if (queue.state === 'ban') {
+        label = 'FOUND!';
+        sub = 'BANNING MAPS';
+        playBtn.classList.add('busy');
+      } else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
+    } else if (mode === 'bot') {
+      ico = 'target';
+      const picked = botById(settings.s.botPick);
+      sub = `BOT DUEL · ${BOT_LEVELS[level]!.name.toUpperCase()}${picked && picked.level === level ? ` · ${picked.name.toUpperCase()}` : ''}`;
+    } else {
+      ico = 'star';
+      const l = LESSONS.find((x) => x.id === settings.s.homeLesson);
+      label = 'START';
+      sub = l ? `LESSON · ${l.title.toUpperCase()}` : 'TUTORIAL';
+    }
+    playBtn.append(h('span', { class: 'ic' }, icon(ico)), h('b', null, label), h('span', { class: 'r' }, h('span', null, sub), kbd('Enter')));
+    disable(playBtn, off);
+  };
+
+  const start = () => {
+    if (mode === 'quick') {
+      if (queue.state === 'queued') {
+        queue.cancel();
+        sound.ui('back');
         return;
       }
-      lastFive.append(h('span', { class: 'muted' }, people.length ? 'Your last duels' : 'Your last bot duels'),
-        h('span', { class: 'wl' }, ...any.map((r) => h('i', { class: r.won ? 'w' : 'l', title: `${r.won ? 'Won' : 'Lost'} ${r.score[0]}-${r.score[1]} vs ${r.opponent}` }, r.won ? 'W' : 'L'))));
-    };
-    lastFive.append(h('span', { class: 'muted' }, 'Loading your last duels'));
-    api<{ rows: HistoryRow[] }>('GET', '/api/history').then((r) => !ctx.gone && drawLast(r.rows), () => {
-      if (ctx.gone) return;
-      clear(lastFive);
-      lastFive.append(h('span', { class: 'muted' }, "Couldn't load your last duels."));
-    });
-
-    ctx.root.append(h('div', { class: 'home' },
-      h('section', null, h('div', { class: 'stage' }, hero, playcard), sugg),
-      h('aside', { class: 'col' },
-        h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online now'), onlineMeta), onlineList),
-        h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Activity'), h('span', { class: 'meta' }, 'Everyone')), feedList))));
-
-    const view = characterView(stage3d, account.skin, { poses: true });
-    ctx.cleanup(() => view?.dispose());
-    ctx.cleanup(settings.on((st, ch) => ch.includes('skin') && view?.setSkin(st.skin)));
-  },
-  onKey(e) {
-    if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement)) {
-      playLast();
-      return true;
+      if (queue.state !== 'idle') return;
+      sound.ui('click');
+      settings.set('lastMode', 'quickduel');
+      if (!queue.start()) toast("Can't reach the game server. Try a bot duel.", 'bad');
+      return;
     }
-    return false;
-  },
-});
-
-/** A suggested activity: one slim row (owner 2026-12-15: less on the screen); the longer text is its hover hint. */
-function activity(ico: string, kind: string, title: string, sub: string, go: () => void, bot: boolean): HTMLElement {
-  const a = h('button', { class: 'card hover act', type: 'button', title: bot ? `${sub} Bot duels never change ranked tiers.` : sub },
-    h('span', { class: 'itile sm' }, icon(ico)),
-    h('span', { class: 'txt' }, h('span', { class: 'kind' }, kind), h('b', null, title)),
-    bot ? botTag() : null);
-  a.addEventListener('click', () => {
     sound.ui('click');
-    go();
-  });
-  return a;
+    if (mode === 'bot') {
+      settings.set('lastMode', 'bot');
+      nav.go('game', { mode: 'bot', level, bot: botById(settings.s.botPick)?.level === level ? settings.s.botPick : undefined, kit, map: settings.s.botMap });
+      return;
+    }
+    const l = LESSONS.find((x) => x.id === settings.s.homeLesson);
+    nav.go('game', l ? { mode: 'lesson', lesson: l.id } : { mode: 'tutorial' });
+  };
+  playBtn.addEventListener('click', start);
+  startFn = start;
+  pickFn = pick;
+
+  const drawAll = () => {
+    drawCards();
+    clear(panel);
+    panel.className = `card mpanel p-${mode}`;
+    qKey = '';
+    if (mode === 'quick') drawQuick();
+    else if (mode === 'bot') drawBot();
+    else drawTrain();
+    drawPlay();
+  };
+  drawAll();
+
+  // Live parts: the queue, who is waiting and online, without redrawing the panel (no flicker).
+  let cardKey = '';
+  const live = () => {
+    drawLobby();
+    drawQline();
+    drawPlay();
+    const k = `${lobby.connected} ${waitingHere().length}`;
+    if (k !== cardKey) {
+      cardKey = k;
+      drawCards();
+    }
+  };
+  ctx.cleanup(lobby.on(live));
+  ctx.cleanup(queue.on(live));
+  live();
+  if (p['autoQueue'] && queue.state === 'idle' && mode === 'quick') start();
+
+  // Free daily limit (section 41): say so before anyone queues.
+  api<{ hoursLeft: number; resetAt: number }>('GET', '/api/status').then((s) => {
+    if (ctx.gone || s.hoursLeft > 0.2) return;
+    toast(`Today's free server time is almost used up. Online duels come back at ${new Date(s.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Bot duels always work.`, 'info');
+  }, () => {});
+
+  const drawLast = (rows: HistoryRow[]) => {
+    clear(lastFive);
+    const people = rows.filter((r) => !r.bot).slice(0, 5);
+    const any = people.length ? people : rows.slice(0, 5);
+    if (!any.length) return;
+    lastFive.append(h('span', null, people.length ? 'LAST DUELS' : 'LAST BOT DUELS'),
+      ...any.map((r) => h('i', { class: r.won ? 'w' : 'l', title: `${r.won ? 'Won' : 'Lost'} ${r.score[0]}-${r.score[1]} vs ${r.opponent}` }, r.won ? 'W' : 'L')));
+  };
+  api<{ rows: HistoryRow[] }>('GET', '/api/history').then((r) => !ctx.gone && drawLast(r.rows), () => {});
+
+  ctx.root.append(h('div', { class: 'lobby' },
+    h('div', { class: 'lleft' }, stats, stage, lobbyBox),
+    h('div', { class: 'lright' }, cards, panel, h('div', { class: 'playwrap' }, playBtn))));
+
+  const view = characterView(stage3d, account.skin, { poses: true });
+  ctx.cleanup(() => view?.dispose());
+  ctx.cleanup(settings.on((s2, ch) => ch.includes('skin') && view?.setSkin(s2.skin)));
+  ctx.cleanup(() => { startFn = null; pickFn = null; });
 }
 
+let startFn: (() => void) | null = null;
+let pickFn: ((m: Mode) => void) | null = null;
+
+/** Accept the bot offer: play a bot duel in the kit picked and stay open to a human for round 1 (section 20). */
+function startBotFromQueue(kit: KitId): void {
+  queue.cancel();
+  settings.set('lastMode', 'quickduel');
+  nav.go('game', { mode: 'bot', level: settings.s.botLevel, switchable: true, kit, map: settings.s.botMap });
+}
+
+function onKey(e: KeyboardEvent): boolean {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return false;
+  if (e.key === 'Escape' && queue.state === 'queued') {
+    queue.cancel();
+    sound.ui('back');
+    return true;
+  }
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+    startFn?.();
+    return true;
+  }
+  const m = ({ '1': 'quick', '2': 'bot', '3': 'train' } as const)[e.key as '1' | '2' | '3'];
+  if (m && pickFn) {
+    pickFn(m);
+    return true;
+  }
+  return false;
+}
+
+const HINTS: [string, string][] = [['Enter', 'Play'], ['1 2 3', 'Mode']];
+// Home is the Play tab; "play" is the same screen (other screens and links open it by that name).
+register({ id: 'home', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
+register({ id: 'play', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
+
 addSearch(() => account.user ? [
-  { label: 'Home', hint: 'Main menu', icon: 'swords', run: () => nav.reset('home') },
-  { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => { queue.start(); nav.go('play'); } },
-  ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Training against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
+  { label: 'Home', hint: 'Pick a way to play', icon: 'swords', run: () => nav.reset('home') },
+  { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => nav.reset('home', { mode: 'quick', autoQueue: true }) },
+  ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
   { label: 'Tutorial', hint: 'The basics in under 3 minutes', icon: 'star', keywords: 'learn help how to play training lesson', run: () => nav.go('game', { mode: 'tutorial' }) },
-  { label: 'Lessons', hint: 'One skill per kit, with a goal', icon: 'star', keywords: 'learn training practice lesson drill', run: () => nav.go('play', { training: true }) },
+  { label: 'Lessons', hint: 'One skill per kit, with a goal', icon: 'star', keywords: 'learn training practice lesson drill', run: () => nav.reset('home', { mode: 'train' }) },
   { label: 'Profile', hint: 'Stats and match history', icon: 'head', keywords: 'stats history wins', run: () => nav.go('profile') },
   { label: 'Rules and privacy', hint: 'What is allowed and what we keep', icon: 'lock', run: () => nav.go('rules') },
 ] : []);

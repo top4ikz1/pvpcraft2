@@ -151,14 +151,14 @@ const B = await player('onb');
 console.log(`players: ${A.username} (A), ${B.username} (B)`);
 
 // ------------------------------------------------------------------ 1. kits ticked, warm-up while queued, map ban, matched
-await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'axe_shield'); s.set('queueKits', ['axe_shield', 'mace_spear']); window.__pvp.nav.go('play'); });
-await B.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'mace_spear'); s.set('queueKits', ['mace_spear']); window.__pvp.nav.go('play'); });
-check((await A.page.textContent('.qd .sub .r'))?.includes('Axe and Mace'), 'A\'s Play screen says it queues for Axe and Mace');
-await A.page.click('.findbtn');
+await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'axe_shield'); s.set('queueKits', ['axe_shield', 'mace_spear']); window.__pvp.nav.go('play', { mode: 'quick' }); });
+await B.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'mace_spear'); s.set('queueKits', ['mace_spear']); window.__pvp.nav.go('play', { mode: 'quick' }); });
+check((await A.page.textContent('.mpanel.p-quick .ph .meta'))?.includes('Axe and Mace'), 'A\'s Home says it queues for Axe and Mace');
+await A.page.click('.bigplay');
 check(await waitFor(A, () => !!document.querySelector('.qstate')), 'A is queued (queue box shows)');
 await A.page.locator('.qstate .btn', { hasText: 'Warm up while you wait' }).click();
 check(await waitFor(A, () => window.__pvp.nav.id === 'game' && window.__game?.host?.kind === 'warmup'), 'A is in the warm-up arena while queued');
-await B.page.click('.findbtn');
+await B.page.click('.bigplay');
 const banA = await waitFor(A, () => !!document.querySelector('.ban'), null, 15000), banB = await waitFor(B, () => !!document.querySelector('.ban'), null, 15000);
 check(banA && banB, 'both see the map ban (A over the paused warm-up, B over the Play screen)');
 const banText = await A.page.textContent('.ban').catch(() => '');
@@ -245,15 +245,15 @@ check((await B.page.evaluate(() => document.body.innerText)).includes('Your oppo
 // ------------------------------------------------------------------ 6. bot duel switch to a person
 await B.page.evaluate(() => window.__pvp.nav.reset('home'));
 // A's bot duel is in Mace and Spear, the kit B queues for, so B can take the bot's place.
-await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('fillBotNow', true); s.set('lastKit', 'mace_spear'); window.__pvp.nav.go('play'); });
-await A.page.click('.findbtn');
+await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('fillBotNow', true); s.set('lastKit', 'mace_spear'); window.__pvp.nav.go('play', { mode: 'quick' }); });
+await A.page.click('.bigplay');
 const offer = A.page.locator('.botoffer .btn');
 await offer.waitFor({ timeout: 8000 });
 await offer.click();
 check(await waitFor(A, () => window.__pvp.nav.id === 'game' && window.__game?.host?.kind === 'bot'), 'A took the bot offer and is in a bot duel');
 await startPlaying(A);
-await B.page.evaluate(() => window.__pvp.nav.go('play'));
-await B.page.click('.findbtn');
+await B.page.evaluate(() => window.__pvp.nav.go('play', { mode: 'quick' }));
+await B.page.click('.bigplay');
 const sw = A.page.locator('.pop .acts .btn', { hasText: 'Switch to player' });
 const gotOffer = await sw.waitFor({ timeout: 8000 }).then(() => true, () => false);
 check(gotOffer, 'A is offered the switch to B during the bot duel');

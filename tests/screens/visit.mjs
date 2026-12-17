@@ -109,7 +109,7 @@ for (const size of SIZES) {
         // Inside a scrolling area is fine; sticking out of the window sideways is clipping.
         if (r.right > vw + 2 && !el.closest('.tabs, .results, .gover, .board')) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} right=${Math.round(r.right)} vw=${vw}`);
       }
-      const way = !!document.querySelector('.backbtn, .side .nav, .gover.on .btn, .btn');
+      const way = !!document.querySelector('.backbtn, .nav[data-nav], .gover.on .btn, .btn');
       return { overflow: out.slice(0, 5), way, screen: window.__pvp.nav.id };
     });
     if (check.overflow.length) problems.push(`${size.name} ${tag}: sticks out sideways: ${check.overflow.join(' | ')}`);

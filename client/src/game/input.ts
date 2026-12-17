@@ -16,6 +16,8 @@ export class Input {
   private held = new Set<string>();
   /** Presses since the last tick (a click between two ticks is never lost). */
   private attackPresses = 0;
+  /** A right click shorter than one game tick (a slow computer draws few frames) still counts once. */
+  private usePresses = 0;
   private swapPresses = 0;
   private potionPresses = 0;
   private sprintOn = true;
@@ -154,6 +156,7 @@ export class Input {
       return;
     }
     if (a === 'attack') this.attackPresses++;
+    else if (a === 'use' || a === 'useAlt') this.usePresses++;
     else if (a === 'swap') this.swapPresses++;
     else if (a === 'potion') this.potionPresses++;
     else if (a.startsWith('slot')) this.slot = Number(a.slice(4)) - 1;
@@ -218,6 +221,8 @@ export class Input {
     if (this.swapPresses > 0) this.swapPresses--;
     const potion = this.potionPresses > 0;
     if (this.potionPresses > 0) this.potionPresses--;
+    const tapped = this.usePresses > 0;
+    if (this.usePresses > 0) this.usePresses--;
     if (!attack && canHoldAttack && s.holdAttack && charged && this.down('attack')) attack = true;
     const sneak = s.toggleSneak ? this.sneakOn : this.down('sneak');
     const sprintKey = s.toggleSprint ? this.sprintOn && f > 0 : this.down('sprint');
@@ -227,7 +232,7 @@ export class Input {
       forward: this.enabled ? f : 0, strafe: this.enabled ? st : 0, jump: this.enabled && this.down('jump'),
       sneak: this.enabled && sneak, sprintKey: this.enabled && sprintKey, yaw: this.yaw, pitch: this.pitch, slot: this.slot,
       attack: this.enabled && attack, attackHeld: this.enabled && this.down('attack'),
-      use: this.enabled && (this.down('use') || this.down('useAlt')), swap: this.enabled && swap, potion: this.enabled && potion,
+      use: this.enabled && (tapped || this.down('use') || this.down('useAlt')), swap: this.enabled && swap, potion: this.enabled && potion,
     };
   }
 
@@ -238,6 +243,7 @@ export class Input {
 
   clearAttacks(): void {
     this.attackPresses = 0;
+    this.usePresses = 0;
     this.swapPresses = 0;
     this.potionPresses = 0;
   }

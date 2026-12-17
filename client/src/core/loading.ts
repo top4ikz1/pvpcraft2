@@ -36,6 +36,8 @@ export interface MatchLoad {
   /** "Quick Duel", "Bot duel", "Training"... */
   mode: string;
   kit: KitId;
+  /** The mode's colour, the same as its card on Home: Quick Duel blue, bot red, Training green. */
+  tone?: 'qd' | 'bt' | 'tr';
 }
 
 class Loading {
@@ -62,7 +64,7 @@ class Loading {
       h('div', { class: 'ld-art', style: `background-image:url("${info.img}")` }),
       h('div', { class: 'ld-shade' }),
       h('div', { class: 'ld-main' },
-        h('div', { class: 'ld-mode' }, `${o.mode}, ${kit.name}`),
+        h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, `${o.mode}, ${kit.name}`),
         h('h1', { class: 'ld-name' }, info.name),
         h('div', { class: 'ld-theme' }, info.theme),
         h('p', { class: 'ld-blurb' }, info.blurb)),

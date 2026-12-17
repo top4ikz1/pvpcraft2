@@ -1,5 +1,37 @@
 # Changelog
 
+## 2026-12-17: new menus, no seeing through walls, updates and the Ideas board (LIVE_PENDING)
+
+- **Every menu rebuilt** ("i DONT like the UI AT ALL ... make it look like an actual AAA game UI", "everything
+  colored and have icons", "Yes, build it" for the merged A+B mockup). One look, Forged: tabs along the top (Q and E),
+  Home is where you pick Quick Duel (blue), Bot duel (red) or Training (green), each with its own panel and a big
+  PLAY button. Every panel has a coloured header with an icon. Settings, Customize, Profile, the result screen,
+  first-time setup, log-in and the rules page all use it. The four menu looks are gone. Before and after pictures in
+  docs/aaa/rework/.
+- **Neat and matching** ("make sure everything is neat and corresponds to each other"): a mode keeps its colour on
+  Home, the loading screen, every card in a match (start, pause, connecting, tutorial, lessons) and the result; first-
+  time setup steps wear the colour and icon of their Settings tab; key labels never wrap.
+- **No ESP** ("remove the esp ... u can see their health but not esp health", "put it somewhere fixed"): over the
+  opponent only their name, hidden when a block is between you. Their health is only in the fixed panel at the top.
+  `tests/screens/no-esp.mjs` builds a wall and checks the name hides and comes back.
+- **Updates and ideas** ("a change list ... of what changes we made", "an option for anyone to send messages or
+  edits they want", "everybody can see it", "the button is big"): a big button on Home and on the log-in screen opens
+  every update, newest first, and the Ideas board, where any player posts an idea, a bug or a message that everybody
+  can read. Take down your own post, report someone else's. `tests/screens/ideas.mjs` checks it with two players.
+- **Fixed while testing**:
+  - Settings opened with a tab name it does not know (an old link or an older saved tab) crashed the screen; it opens
+    Controls now.
+  - A right click shorter than one game tick was lost on a slow computer (a Chromebook drawing few frames), so a quick
+    tap could fail to set a crystal. Right clicks now count like left clicks: a tap acts as a short hold.
+  - With the mouse resting on a button's bottom edge, the hover lift made the button jump up and down without end.
+  - Quick Duel's PLAY button follows the accent colour (with a red accent it was still blue).
+  - The new Home did not offer the tutorial to a new player; first-time setup now ends on Training with the tutorial
+    picked, so PLAY starts it.
+  - The Ideas board's Report button turned back on after reporting; it shows "Reported" now. The owner sees how often
+    each post was reported and can take down any post; deleting an account also deletes the reports it made.
+- Screen tests follow the new Home (bots, lessons, crystal, online, emotes, offline, tutorial, the game file);
+  `looks.mjs` removed; stale checks fixed (crystals have no reload, 16 arenas offline).
+
 ## 2026-12-16 (evening): slider, shield designs, menus that move (live 2026-12-17: site version 433da971, server unchanged, game file and GitHub page rebuilt, release stage3-2026-12-17)
 
 - **The slider "still broken"**: every slider was tested in all four menu looks, at three interface sizes, with the

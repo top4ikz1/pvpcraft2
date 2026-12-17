@@ -126,3 +126,38 @@ every 10 s. Now: any block you aim at, no cooldown, 8 a round, two standing at o
 To keep it balanced a blast takes at most 9. The section 6 hit rule still holds (no single hit takes a full-health
 player below 6 HP). Full-speed crystal PvP (section 7) is still out: no fast clicking, no hotbar swapping, one button.
 Measured in docs/stage3/BALANCE.md.
+
+## Menus rebuilt, one look (2026-12-17)
+
+Your words: "i DONT like the UI AT ALL ... fullyy rework every bit of it and make it look like an actual AAA game
+UI", then "i want everything to be like colored and have icons, i like A and B", "Yes, build it" (the merged A+B
+mockup, docs/aaa/rework/direction-ab-*.png) and "make sure everything is neat and corresponds to each other".
+This replaces the four switchable menu looks (Block, Crafted, Smooth, Glass): there is one look now, Forged.
+- Tabs along the top: Play, Customize, Profile, Settings (Q and E switch them, Esc goes Home).
+- Home is where you pick how to play: Quick Duel blue, Bot duel red, Training green, each with its own panel and one
+  big PLAY button in that colour (1, 2, 3 pick, Enter plays). The old Play screen is gone.
+- Every panel has a coloured header with an icon, and a thing keeps its colour everywhere: a mode's colour is the
+  same on Home, the loading screen, the cards in a match and the result; a Settings tab's colour is the same in
+  first-time setup.
+- The accent colour (Settings, Menus and colours) still paints every primary button.
+
+## What you see of the opponent (2026-12-17)
+
+Your words: "remove the esp in game because u can see a lot of stuff about ur opponent ... make it so u can see
+their health but not esp health", then "dont put the health on them put it somewhere fixed on the opponent screen".
+- Over the opponent: their name only (and "Protected" in the first seconds of a round). No health bar, no charge,
+  no hints.
+- A wall or block between you hides the name too. It never shows through walls.
+- Their health is in one fixed panel at the top of your screen, under the score.
+
+## Updates and the Ideas board (2026-12-17)
+
+Your words: "make like a change list or a log list of what changes we made", "add an option for anyone to send like
+messages or edits they want in the game to us", "make it so everybody can see it", "add so the button is big and
+everybody can see the button". Spec section 34 (Extras) asked for in-game patch notes and a feedback and bug button.
+- A big Updates and ideas button on Home and a big What's new button on the log-in screen, marked NEW until you open
+  the newest update.
+- The Updates and ideas page: every update, newest first, and the Ideas board.
+- The Ideas board: any player posts an idea, a bug or a message (3 to 500 letters, 5 an hour). Everybody who is
+  logged in reads every post with its author. You take down your own post; the owner can take down any. Anyone can
+  report a post; the owner sees the reports. Deleting your account deletes your posts. The rules page says all this.

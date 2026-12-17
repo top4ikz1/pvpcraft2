@@ -6,7 +6,7 @@
  * online matches keep running behind it.
  */
 import * as THREE from 'three';
-import { h, btn, clear, botTag, kbd, fmtTime, headImg } from '../core/dom.ts';
+import { h, btn, clear, botTag, kbd, fmtTime, headImg, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account } from '../core/account.ts';
@@ -156,7 +156,7 @@ register({
     const training = mode === 'training' || learning;
     // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
     // the first picture of the match is ready, instead of a black screen or a freeze.
-    loading.show({ map: host.duel.map.id, mode: lesson ? lesson.title : MODE_NAMES[mode], kit });
+    loading.show({ map: host.duel.map.id, mode: lesson ? lesson.title : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd' });
     engine.covered = true;
     let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
@@ -285,6 +285,14 @@ register({
       }
       return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick() };
     };
+
+    /** True when no solid block is between the camera and a point (the opponent's name plate needs this). */
+    function canSee(from: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
+      const dx = x - from.x, dy = y - from.y, dz = z - from.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 0.01) return true;
+      return rayBlock(host.duel.world, from.x, from.y, from.z, dx / d, dy / d, dz / d, d) >= d;
+    }
 
     function aim(yaw: number, pitch: number, reach: number): number {
       const o = host.pose(host.opp);
@@ -832,9 +840,12 @@ register({
       }
       fx.frame(dt, cam);
 
-      // Name plate over the opponent's head.
-      tmpV.set(o.x, o.y + (o.sneaking ? BODY.sneakHeight : BODY.height) + 0.35, o.z).project(cam);
-      const onScreen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.2 && Math.abs(tmpV.y) < 1.2 && o.alive;
+      // Name plate over the opponent's head: their name only, and only while you can see them. A block
+      // between your eye and both their head and their chest hides it (owner 2026-12-17: no ESP through walls).
+      const topY = o.y + (o.sneaking ? BODY.sneakHeight : BODY.height);
+      const seen = canSee(cam.position, o.x, topY - 0.2, o.z) || canSee(cam.position, o.x, o.y + 0.9, o.z);
+      tmpV.set(o.x, topY + 0.35, o.z).project(cam);
+      const onScreen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.2 && Math.abs(tmpV.y) < 1.2 && o.alive && seen;
       hud.plate((tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight, onScreen);
 
       // HUD.
@@ -1009,6 +1020,14 @@ register({
         row('Scoreboard', keyName(k.scoreboard)), learning ? null : row('Emote wheel', keyName(k.emote)), row('Menu', 'Esc'));
     }
 
+    /** Every card in a match wears its mode's colour in the header, like the mode cards on Home: Quick Duel blue,
+     * bot duels red, Training green. */
+    const modeHc = mode === 'bot' ? 'hc-red' : learning ? 'hc-green' : 'hc-blue';
+    const gHead = (pic: Node, title: string, sub?: (Node | string | null)[] | string | null, right?: Node | null): HTMLElement =>
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, pic),
+        h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', null, title.toUpperCase()), sub ? h('span', { class: 'phsub' }, ...(Array.isArray(sub) ? sub : [sub])) : null),
+        right ? h('span', { class: 'meta' }, right) : null);
+
     function drawOverlay(): void {
       clear(overlay);
       overlay.className = 'gover';
@@ -1016,15 +1035,15 @@ register({
         overlay.classList.add('on');
         const st = online.state;
         if (st === 'failed') {
-          overlay.append(h('div', { class: 'gcard card' }, h('h2', null, 'The match ended'), h('p', { class: 'muted' }, online.failReason),
+          overlay.append(h('div', { class: `gcard card ${modeHc}` }, gHead(icon('swords'), 'The match ended'), h('p', { class: 'muted' }, online.failReason),
             btn('Back to Home', { cls: 'primary', key: 'Enter', onClick: () => leaveTo('home') })));
           rememberMatch(null);
           input.unlock();
           return;
         }
         const left = Math.max(0, Math.ceil((online.reconnectUntil - Date.now()) / 1000));
-        overlay.append(h('div', { class: 'gcard card' },
-          h('div', { class: 'row', style: 'gap:12px' }, h('span', { class: 'spin' }), h('h2', null, st === 'connecting' ? 'Joining the duel' : 'Reconnecting')),
+        overlay.append(h('div', { class: `gcard card ${modeHc}` },
+          gHead(h('span', { class: 'spin' }), st === 'connecting' ? 'Joining the duel' : 'Reconnecting'),
           h('p', { class: 'muted' }, st === 'connecting'
             ? `Connecting to the match server${online.region ? ` in ${online.region}` : ''}.`
             : `The connection dropped. Trying again for ${left} s; after that the match counts as a loss.`),
@@ -1045,8 +1064,8 @@ register({
       if (view === 'start') {
         const what = mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
         const kd = KITS[host.duel.kit];
-        overlay.append(h('div', { class: 'gcard card start' },
-          h('div', { class: 'row', style: 'gap:10px' }, h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, `${kd.name} duel`), h('span', { class: 'muted small' }, what, ' · ', host.duel.map.name, mode !== 'online' ? ' ' : '', mode !== 'online' ? botTag() : null))),
+        overlay.append(h('div', { class: `gcard card start ${modeHc}` },
+          gHead(h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
           h('div', { class: 'small muted' }, kd.rule),
           controlsList(),
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
@@ -1079,8 +1098,8 @@ register({
           h('div', { class: 'small muted' }, online ? 'The duel keeps running while this menu is open.' : 'The duel is paused.'),
           btn(mode === 'warmup' ? 'Leave warm-up' : 'Leave duel', { cls: 'danger', onClick: () => void askLeave() }));
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
-      overlay.append(h('div', { class: `gcard card pause${pauseTab === 'menu' ? '' : ' wide'}` },
-        h('div', { class: 'row between' }, h('h2', null, online ? 'Menu' : 'Paused'), tabs), body));
+      overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? '' : ' wide'}` },
+        gHead(icon('gear'), online ? 'Menu' : 'Paused', null, tabs), body));
     }
 
     // ------------------------------------------------------------------ the tutorial and lessons: start and end cards
@@ -1089,9 +1108,8 @@ register({
     function learnStart(): HTMLElement {
       if (!lesson) {
         const b = best('tutorial');
-        return h('div', { class: 'gcard card start learn' },
-          h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, 'Tutorial'),
-            h('span', { class: 'muted small' }, `${KITS[host.duel.kit].name} · ${host.duel.map.name} · under 3 minutes`))),
+        return h('div', { class: `gcard card start learn ${modeHc}` },
+          gHead(kitImg(), 'Tutorial', `${KITS[host.duel.kit].name}, ${host.duel.map.name}, under 3 minutes`),
           h('ol', { class: 'tutsteps' }, ...TUTORIAL_TITLES.map((t) => h('li', null, t))),
           h('div', { class: 'small muted' }, 'The panel on the left says what to do. Nobody can lose until the last step.'),
           controlsList(),
@@ -1100,9 +1118,8 @@ register({
             b !== null ? h('span', { class: 'tiny dim' }, `Your best: ${fmtTime(b)}`) : null));
       }
       const b = best(lesson.id);
-      return h('div', { class: 'gcard card start learn' },
-        h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, lesson.title),
-          h('span', { class: 'muted small' }, `Lesson · ${KITS[lesson.kit].name} · ${host.duel.map.name}`))),
+      return h('div', { class: `gcard card start learn ${modeHc}` },
+        gHead(kitImg(), lesson.title, `Lesson, ${KITS[lesson.kit].name}, ${host.duel.map.name}`),
         h('p', { class: 'small', style: 'margin:0' }, lesson.text()),
         h('div', { class: 'goal' }, h('b', null, `Goal: ${lesson.goalText}`), h('span', { class: 'muted' }, b === null ? 'No best yet' : `Your best: ${b} ${lesson.unit}`)),
         controlsList(),
@@ -1112,8 +1129,8 @@ register({
 
     function learnEnd(r: CoachResult): HTMLElement {
       if (r.kind === 'tutorial') {
-        return h('div', { class: 'gcard card start learn' },
-          h('div', { class: 'row', style: 'gap:10px' }, h('img', { class: 'ico', src: '/assets/ui/check.png', alt: '' }), h('h2', null, 'Tutorial complete')),
+        return h('div', { class: `gcard card start learn ${modeHc}` },
+          gHead(h('img', { class: 'ico', src: '/assets/ui/check.png', alt: '' }), 'Tutorial complete'),
           h('p', { class: 'muted', style: 'margin:0' }, `Done in ${fmtTime(r.secs)}. You can move, sprint hit, time your charge, land crits, block and knock a shield down.`),
           r.best < r.secs ? h('div', { class: 'tiny dim' }, `Your best: ${fmtTime(r.best)}`) : null,
           h('div', { class: 'small muted' }, 'Each kit has a lesson under Training on the Play screen.'),
@@ -1122,8 +1139,8 @@ register({
             btn('Home', { cls: 'ghost', onClick: () => leaveTo('home') })));
       }
       const l = r.lesson;
-      return h('div', { class: 'gcard card start learn' },
-        h('div', { class: 'row', style: 'gap:10px' }, kitImg(), h('div', { class: 'col', style: 'gap:0' }, h('h2', null, l.title), h('span', { class: 'muted small' }, `Lesson · ${KITS[l.kit].name}`))),
+      return h('div', { class: `gcard card start learn ${modeHc}` },
+        gHead(kitImg(), l.title, `Lesson, ${KITS[l.kit].name}`),
         h('div', { class: 'lscore' }, h('b', { class: 'num' }, String(r.score)), h('span', null, l.unit)),
         h('div', { class: `goal${r.met ? ' met' : ''}` }, h('b', null, r.met ? '✓ Goal met' : `Goal: ${l.goalText}`),
           h('span', { class: 'muted' }, r.newBest && r.score > 0 ? 'New best' : `Your best: ${r.best}`)),

@@ -47,6 +47,11 @@ Profile). Pictures: docs/aaa/part2/menu-poses-21s.png (21 s of Home: a swing, th
 button-flash.png, settings-part2-switches.png. Still to do in part 2: polish of the Play, Profile, Customize and
 Result screens.
 
+2026-12-17: you did not like the menus at all, so every screen was rebuilt in one new look, Forged (the merged A+B
+mockup in docs/aaa/rework/): coloured headers with icons on every panel, tabs along the top, Home as the place to
+pick a mode. The four switchable menu looks are gone (one look). This also did the Play, Profile, Customize and
+Result polish. Before and after pictures: docs/aaa/rework/before-*.png and after-*.png.
+
 ## Part 3: characters and weapons
 
 Smoother walking, swinging and hit animations, better held items, stronger hit and kill effects. Each with its own

@@ -34,6 +34,9 @@ const scan = () => page.evaluate(() => {
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.display === 'none') continue;
     if (el.closest('svg[aria-label="PvPCraft 2"]')) continue; // the game logo keeps its own colours (the brand, not a button)
+    // Fixed colours on purpose: the big Updates button is purple so everybody sees it (owner 2026-12-17: "the button is
+    // big and everybody can see the button"), and the CASUAL tag marks casual kits (a label, not a button).
+    if (el.closest('.newsbtn, .cas')) continue;
     for (const p of ['color', 'background-color', 'background-image', 'border-top-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'box-shadow', 'text-shadow', 'fill', 'stroke']) {
       const v = cs.getPropertyValue(p);
       if (p.startsWith('border') && parseFloat(cs.getPropertyValue(p.replace('color', 'width'))) === 0) continue;
@@ -61,9 +64,8 @@ async function screen(name, go) {
   for (const [k, v] of found.slice(0, 25)) console.log(`       ${k}: ${v}`);
 }
 const nav = (id, params) => () => page.evaluate(([i, p]) => window.__pvp.nav.reset(i, p), [id, params ?? {}]);
-// Every menu look (Settings > Video > Menu look) draws its own buttons, so each is scanned.
-for (look of ['block', 'crafted', 'smooth', 'glass']) {
-  await page.evaluate((l) => { window.__pvp.settings.patch({ uiLook: l }); document.documentElement.dataset.look = l; }, look);
+// One menu look since 2026-12-17 (Forged).
+for (look of ['forged']) {
   await screen('home', nav('home'));
   await screen('play', nav('play'));
   await screen('training', nav('play', { training: true }));
@@ -72,8 +74,7 @@ for (look of ['block', 'crafted', 'smooth', 'glass']) {
   await screen('settings', nav('settings'));
   await screen('rankings', nav('rankings'));
 }
-look = 'block';
-await page.evaluate(() => { window.__pvp.settings.patch({ uiLook: 'block' }); document.documentElement.dataset.look = 'block'; });
+look = 'forged';
 await screen('game', async () => {
   await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'training', level: 1, kit: 'sword', map: 'meadow_isle' }));
   await page.waitForSelector('.gover.on .resume', { timeout: 20000 });

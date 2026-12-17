@@ -141,7 +141,15 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE skins (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, png BLOB NOT NULL, slim INTEGER NOT NULL, created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
    CREATE INDEX skins_user ON skins(user_id, created);
    CREATE TABLE skin_reports (skin_id TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (skin_id, user_id));`,
+  // 2026-12-17: the ideas board (section 34, "feedback and bug button"; the owner: "make it so everybody can see it").
+  `CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX feedback_created ON feedback(created);
+   CREATE TABLE feedback_reports (feedback_id INTEGER NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (feedback_id, user_id));`,
 ];
+
+export type FeedbackKind = 'idea' | 'bug' | 'other';
+export interface FeedbackPost { id: number; kind: FeedbackKind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; reports?: number }
+const FEEDBACK_MAX = 500;
 
 function emptyStats(): UserStats {
   return { played: 0, wins: 0, losses: 0, botPlayed: 0, botWins: 0, streak: 0, bestStreak: 0, damageDealt: 0, damageTaken: 0, hits: 0, swings: 0, crits: 0, longestCombo: 0 };
@@ -460,6 +468,71 @@ export class Accounts extends DurableObject<Env> {
     return { ok: true };
   }
 
+  // ---------------------------------------------------------------- the ideas board (everybody can read it)
+
+  /** The newest 100 posts on the ideas board, newest first. Every player sees the same list. */
+  async feedbackList(token: string): Promise<R<{ posts: FeedbackPost[] }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; username: string; nick: string; settings: string; reports: number }>(
+      `SELECT f.id AS id, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings,
+              (SELECT COUNT(*) FROM feedback_reports r WHERE r.feedback_id = f.id) AS reports
+         FROM feedback f JOIN users u ON u.id = f.user_id
+        WHERE f.removed = 0 AND u.deleted = 0 ORDER BY f.created DESC LIMIT 100`).toArray();
+    return {
+      ok: true,
+      posts: rows.map((r) => ({
+        id: r.id, kind: (r.kind === 'bug' || r.kind === 'other' ? r.kind : 'idea') as FeedbackKind, text: r.text, at: r.created,
+        username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
+        // Only the owner sees how often a post was reported (section 41: reports go to the owner).
+        ...(a.user.owner ? { reports: Number(r.reports) } : {}),
+      })),
+    };
+  }
+
+  /** Post an idea, a bug or a message. Plain text only (the page shows it as text, never as code); 5 an hour. */
+  async feedbackPost(token: string, kind: string, text: string): Promise<R<{ id: number }>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (kind !== 'idea' && kind !== 'bug' && kind !== 'other') return { ok: false, status: 400, error: 'Pick idea, bug or message.' };
+    const t = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (t.length < 3) return { ok: false, status: 400, error: 'Write a few words first.' };
+    if (t.length > FEEDBACK_MAX) return { ok: false, status: 400, error: `Keep it under ${FEEDBACK_MAX} letters.` };
+    const w = this.limited(`fb:${a.user.id}`, 5, 3_600_000);
+    if (w) return this.tooMany(w);
+    const id = Number(this.sql.exec<{ id: number }>('INSERT INTO feedback (user_id, kind, text, created) VALUES (?, ?, ?, ?) RETURNING id', a.user.id, kind, t, Date.now()).one().id);
+    this.log(a.user.id, 'feedback', String(id));
+    return { ok: true, id };
+  }
+
+  /** Take down your own post (the owner can take down any). */
+  async feedbackDelete(token: string, id: number): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const r = this.sql.exec<{ user_id: number }>('SELECT user_id FROM feedback WHERE id = ? AND removed = 0', Number(id) || 0).toArray()[0];
+    if (!r) return { ok: false, status: 404, error: 'That post is gone already.' };
+    if (r.user_id !== a.user.id && !a.user.owner) return { ok: false, status: 403, error: 'You can only take down your own posts.' };
+    this.sql.exec('UPDATE feedback SET removed = 1 WHERE id = ?', Number(id));
+    this.log(a.user.id, 'feedback-remove', String(id));
+    return { ok: true };
+  }
+
+  /** Report a post (section 41: report everywhere); one report per player per post, kept for the owner. */
+  async feedbackReport(token: string, id: number): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    const r = this.sql.exec<{ user_id: number }>('SELECT user_id FROM feedback WHERE id = ? AND removed = 0', Number(id) || 0).toArray()[0];
+    if (!r) return { ok: false, status: 404, error: 'That post is gone already.' };
+    const w = this.limited(`report:${a.user.id}`, 30, 3_600_000);
+    if (w) return this.tooMany(w);
+    this.sql.exec('INSERT OR IGNORE INTO feedback_reports (feedback_id, user_id, at) VALUES (?, ?, ?)', Number(id), a.user.id, Date.now());
+    return { ok: true };
+  }
+
   /** Owner: reported skins, most reports first. */
   async ownerSkins(token: string): Promise<R<{ skins: { id: string; reports: number; by: string; last: number }[] }>> {
     this.tally();
@@ -520,6 +593,9 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM recovery WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM user_matches WHERE user_id = ?', u.id);
+    // Their Ideas board posts, the reports on them, and the reports they made.
+    this.sql.exec('DELETE FROM feedback_reports WHERE user_id = ? OR feedback_id IN (SELECT id FROM feedback WHERE user_id = ?)', u.id, u.id);
+    this.sql.exec('DELETE FROM feedback WHERE user_id = ?', u.id);
     this.log(u.id, 'delete', '');
     return { ok: true };
   }

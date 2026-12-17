@@ -47,7 +47,7 @@ async function signUp(p) {
   await page.check('#codes-saved');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Skip, use defaults' }).click();
-  await page.waitForSelector('.home', { timeout: 20000 });
+  await page.waitForSelector('.lobby', { timeout: 20000 });
   check(true, `${p.tag}: signed up and reached Home`);
 }
 
@@ -83,7 +83,7 @@ try {
 
   // 3. Log out and back in.
   await A.page.goto(SITE);
-  await A.page.waitForSelector('.home', { timeout: 20000 });
+  await A.page.waitForSelector('.lobby', { timeout: 20000 });
   await A.page.locator('[data-nav="settings"]').click();
   await A.page.getByRole('tab', { name: 'Account' }).click();
   await A.page.getByRole('button', { name: 'Log out', exact: true }).click();
@@ -94,14 +94,14 @@ try {
   await A.page.fill('#li-user', A.username);
   await A.page.fill('#li-pass', PASS);
   await A.page.locator('form.authcard button[type="submit"]').click();
-  await A.page.waitForSelector('.home', { timeout: 20000 }).then(() => check(true, 'log in with the same name and password works'), () => check(false, 'log in with the same name and password works'));
+  await A.page.waitForSelector('.lobby', { timeout: 20000 }).then(() => check(true, 'log in with the same name and password works'), () => check(false, 'log in with the same name and password works'));
 
   // 4. Online: both press Find duel.
   const B = await open('lvb');
   await signUp(B);
   for (const p of [A, B]) {
     await p.page.locator('[data-nav="play"]').click();
-    await p.page.locator('.findbtn').click();
+    await p.page.locator('.bigplay').click();
   }
   const matched = await Promise.all([A, B].map((p) => p.page.waitForSelector('.gover.on .resume, .hud, .hbanner', { timeout: 40000 }).then(() => true, () => false)));
   check(matched.every(Boolean), 'online: both players are matched into a duel');

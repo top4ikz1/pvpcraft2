@@ -25,10 +25,11 @@ const check = (ok, what) => {
 
 // The Crystal placement lesson, from the Training card.
 await page.evaluate(() => window.__pvp.nav.reset('play', { training: true }));
-await page.waitForSelector('.traincard .lesson');
+await page.waitForSelector('.lessons .lesson');
 await page.waitForTimeout(400);
-const idx = await page.evaluate(() => [...document.querySelectorAll('.traincard .lesson b')].findIndex((b) => /crystal/i.test(b.textContent)));
-await page.click(`.traincard .lesson:nth-child(${idx + 1})`);
+const idx = await page.evaluate(() => [...document.querySelectorAll('.lessons .lesson b')].findIndex((b) => /crystal/i.test(b.textContent)));
+await page.click(`.lessons .lesson:nth-child(${idx + 1})`);
+await page.click('.bigplay');
 await page.waitForFunction(() => window.__pvp.nav.id === 'game' && window.__game && document.querySelector('.gover.on .resume'));
 await page.waitForTimeout(500);
 await page.click('.gover .resume');
@@ -87,7 +88,8 @@ await page.waitForTimeout(120);
 await page.mouse.up({ button: 'right' });
 await page.waitForTimeout(150);
 st = await state();
-check(st.crystals === 1 && st.cd > 0, `a crystal is set (${st.crystals} standing, ${st.own.toFixed(1)} blocks away)`);
+// No reload since 2026-12-15 (owner: "theres no reload"), so the cooldown stays at 0.
+check(st.crystals === 1 && st.cd === 0, `a crystal is set (${st.crystals} standing, ${st.own.toFixed(1)} blocks away), no reload (${st.cd})`);
 await page.evaluate(() => { window.__aim = 'crystal'; });
 await page.waitForTimeout(900);
 await page.screenshot({ path: `${OUT}/crystal-placed.png` });

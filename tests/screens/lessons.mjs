@@ -1,6 +1,6 @@
 /**
  * The lessons (section 12) in a real browser (development build), played as a player would with mouse and keys.
- * - The Training card on Play lists the tutorial and the eight lessons.
+ * - The Training panel on Home lists the tutorial and the eight lessons (click picks one, PLAY starts it).
  * - Each lesson starts from its button with its start card, its kit, its opponent (the dummy or a bot) and its timer.
  * - The dummy lessons score as they are played: sprint hits, hits on a lowered shield, mace smashes, arrow hits,
  *   crystal blast hits (set the crystal, step back, hit it); the potion lesson counts the health potions heal.
@@ -34,19 +34,19 @@ const check = (ok, what) => {
 
 async function openTraining() {
   await page.evaluate(() => window.__pvp.nav.reset('play', { training: true }));
-  await page.waitForSelector('.traincard .lesson');
+  await page.waitForSelector('.lessons .lesson');
   await page.waitForTimeout(400);
 }
 
 // ------------------------------------------------------------------------------ the Training card
 await openTraining();
 const card = await page.evaluate(() => ({
-  lessons: document.querySelectorAll('.traincard .lesson').length,
-  tut: document.querySelector('.traincard .tut')?.textContent ?? '',
-  inView: (() => { const r = document.querySelector('.traincard').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2; })(),
+  lessons: document.querySelectorAll('.lessons .lesson').length,
+  tut: document.querySelector('.lesson.tut')?.textContent ?? '',
+  inView: (() => { const r = document.querySelector('.mpanel.p-train').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2; })(),
 }));
 check(card.lessons === 8, `Training card lists ${card.lessons} lessons (8 kits)`);
-check(card.tut.includes('Tutorial'), 'Training card has the tutorial');
+check(/tutorial/i.test(card.tut), 'Training card has the tutorial');
 check(card.inView, 'Training card scrolled into view');
 await page.screenshot({ path: 'tests/screens/out/lesson-card.png' });
 
@@ -74,8 +74,9 @@ async function tapRight(ms = 120) {
 
 async function startLesson(index) {
   await openTraining();
-  const name = await page.evaluate((i) => document.querySelectorAll('.traincard .lesson')[i].querySelector('b').textContent, index);
-  await page.click(`.traincard .lesson:nth-child(${index + 1})`);
+  const name = await page.evaluate((i) => document.querySelectorAll('.lessons .lesson')[i].querySelector('b').textContent, index);
+  await page.click(`.lessons .lesson:nth-child(${index + 1})`);
+  await page.click('.bigplay');
   await page.waitForFunction(() => window.__pvp.nav.id === 'game' && window.__game && document.querySelector('.gover.on .resume'));
   await page.waitForTimeout(500);
   const start = await page.evaluate(() => ({ h2: document.querySelector('.gover.on h2')?.textContent ?? '', goal: document.querySelector('.gover.on .goal')?.textContent ?? '' }));
@@ -282,7 +283,7 @@ for (const [i, L] of LESSONS.entries()) {
     await page.waitForFunction(() => window.__game && document.querySelector('.gover.on .resume'));
     await page.waitForTimeout(400);
     const again = await page.evaluate(() => ({ h2: document.querySelector('.gover.on h2')?.textContent, best: document.querySelector('.gover.on .goal')?.textContent }));
-    check(again.h2 === 'Sprint resets' && /best: \d/.test(again.best), `Try again: start card again, "${again.best}"`);
+    check(again.h2?.toLowerCase() === 'sprint resets' && /best: \d/i.test(again.best), `Try again: start card again, "${again.best}"`);
     await play();
     await page.waitForTimeout(600);
     const fresh = await state();
@@ -294,9 +295,9 @@ for (const [i, L] of LESSONS.entries()) {
     check(buttons.includes('Restart the lesson') && buttons.includes('Back to Training'), `pause menu: ${buttons.join(' | ')}`);
     await page.screenshot({ path: 'tests/screens/out/lesson-pause.png' });
     await page.evaluate(() => [...document.querySelectorAll('.gover.on button')].find((b) => b.textContent.trim() === 'Back to Training').click());
-    await page.waitForSelector('.traincard .lesson');
+    await page.waitForSelector('.lessons .lesson');
     await page.waitForTimeout(500);
-    const shown = await page.evaluate(() => document.querySelector('.traincard .lesson .bs')?.textContent ?? '');
+    const shown = await page.evaluate(() => document.querySelector('.lessons .lesson .bs')?.textContent ?? '');
     check(/best \d/i.test(shown), `Training card shows the best: "${shown}"`);
   } else if (L.id === 'smp-round') {
     await page.waitForFunction(() => document.querySelector('.gover.on .lscore'), null, { timeout: 30000 }).catch(() => {});
@@ -306,7 +307,7 @@ for (const [i, L] of LESSONS.entries()) {
   }
 }
 await page.evaluate(() => window.__pvp.nav.reset('play', { training: true }));
-await page.waitForSelector('.traincard .lesson');
+await page.waitForSelector('.lessons .lesson');
 await page.waitForTimeout(500);
 await page.screenshot({ path: 'tests/screens/out/lesson-card-after.png' });
 console.log('page errors:', errors.length ? errors.slice(0, 8) : 'none');

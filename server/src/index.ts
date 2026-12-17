@@ -142,6 +142,14 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
       return out(await acc.ownerRemoveSkin(token, s('id')));
     case 'GET /api/history':
       return out(await acc.history(token));
+    case 'GET /api/feedback':
+      return out(await acc.feedbackList(token));
+    case 'POST /api/feedback':
+      return out(await acc.feedbackPost(token, s('kind'), s('text')));
+    case 'POST /api/feedback/delete':
+      return out(await acc.feedbackDelete(token, Number(b['id'])));
+    case 'POST /api/feedback/report':
+      return out(await acc.feedbackReport(token, Number(b['id'])));
     case 'POST /api/bot-result': {
       const r = await acc.botResult(token, b as never);
       if (r.ok) {

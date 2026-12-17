@@ -114,10 +114,10 @@ await S.page.context().close();
 // ------------------------------------------------------------------ 2. online: passed on, rate-limited, locked refused
 const A = await player('ema');
 const B = await player('emb');
-for (const p of [A, B]) await p.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'sword'); s.set('queueKits', ['sword']); s.set('emotes', ['wave', 'clap', 'nod', 'cheer']); window.__pvp.nav.go('play'); });
-await A.page.click('.findbtn');
+for (const p of [A, B]) await p.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'sword'); s.set('queueKits', ['sword']); s.set('emotes', ['wave', 'clap', 'nod', 'cheer']); window.__pvp.nav.go('play', { mode: 'quick' }); });
+await A.page.click('.bigplay');
 await sleep(500);
-await B.page.click('.findbtn');
+await B.page.click('.bigplay');
 for (const p of [A, B]) {
   if (await waitFor(p, () => !!document.querySelector('.ban'), null, 20000)) await p.page.locator('.ban .btn', { hasText: 'No ban' }).click();
 }

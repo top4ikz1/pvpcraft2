@@ -18,21 +18,21 @@ await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
 
 // ---- Play screen: Normal level, then Coach Rowan picked.
-await page.evaluate(() => window.__pvp.nav.go('play'));
+await page.evaluate(() => window.__pvp.nav.go('play', { mode: 'bot' }));
 await page.waitForTimeout(900);
-await page.click('.lvlbtn:nth-child(2)');
+await page.click('.levels .lvl:nth-child(2)');
 await page.waitForTimeout(200);
-const chips = await page.$$eval('.chipbtn.opp', (els) => els.map((e) => e.textContent.trim()));
+const chips = await page.$$eval('.opps .opp', (els) => els.map((e) => e.textContent.trim()));
 console.log('opponent chips (Normal):', chips.join(' | '));
 if (chips.length !== 4) problems.push(`expected 4 opponent chips, got ${chips.length}`);
-await page.locator('.botcard').scrollIntoViewIfNeeded();
-await page.locator('.botcard').screenshot({ path: 'tests/screens/out/bots-play-any.png' });
-await page.click('.chipbtn.opp:has-text("Coach Rowan")');
+await page.locator('.mpanel').scrollIntoViewIfNeeded();
+await page.locator('.mpanel').screenshot({ path: 'tests/screens/out/bots-play-any.png' });
+await page.click('.opps .opp:has-text("Coach Rowan")');
 await page.waitForTimeout(200);
-const prof = await page.$eval('.botprof', (e) => e.textContent);
+const prof = await page.$eval('.mpanel', (e) => e.querySelector('.botprof').textContent + ' ' + (e.querySelector('.ph .bot')?.textContent ?? ''));
 console.log('profile:', prof);
-if (!/Coach Rowan/.test(prof) || !/BOT/.test(prof)) problems.push('profile does not name the bot with its BOT tag');
-await page.locator('.botcard').screenshot({ path: 'tests/screens/out/bots-play-rowan.png' });
+if (!/Coach Rowan/i.test(prof) || !/BOT/.test(prof)) problems.push('profile does not name the bot with its BOT tag');
+await page.locator('.mpanel').screenshot({ path: 'tests/screens/out/bots-play-rowan.png' });
 
 // The same card at 150% zoom on a 1366x768 screen (the page is 911 CSS pixels wide): nothing sticks out.
 {
@@ -40,11 +40,11 @@ await page.locator('.botcard').screenshot({ path: 'tests/screens/out/bots-play-r
   await small.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
   await small.goto(APP);
   await small.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-  await small.evaluate(() => { window.__pvp.settings.set('botLevel', 1); window.__pvp.settings.set('botPick', 'rowan'); window.__pvp.nav.go('play'); });
+  await small.evaluate(() => { window.__pvp.settings.set('botLevel', 1); window.__pvp.settings.set('botPick', 'rowan'); window.__pvp.nav.go('play', { mode: 'bot' }); });
   await small.waitForTimeout(900);
-  await small.locator('.botcard').scrollIntoViewIfNeeded();
-  await small.locator('.botcard').screenshot({ path: 'tests/screens/out/bots-play-rowan-150.png' });
-  const out = await small.evaluate(() => [...document.querySelectorAll('.botcard *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 2).length);
+  await small.locator('.mpanel').scrollIntoViewIfNeeded();
+  await small.locator('.mpanel').screenshot({ path: 'tests/screens/out/bots-play-rowan-150.png' });
+  const out = await small.evaluate(() => [...document.querySelectorAll('.mpanel *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 2).length);
   if (out) problems.push(`${out} elements of the bot card stick out at 150% zoom`);
   await small.close();
 }

@@ -58,21 +58,21 @@ check(!(await A.$('.offline')), 'the file reaches the server: no "server unreach
 await A.fill('#li-user', users[0].user.username);
 await A.fill('#li-pass', PASS);
 await A.click('.authcard button[type=submit]');
-const inA = await A.waitForSelector('nav.side', { timeout: 20000 }).then(() => true, () => false);
+const inA = await A.waitForSelector('.nav[data-nav=play]', { timeout: 20000 }).then(() => true, () => false);
 check(inA, 'logged in from the file');
-await A.click('nav.side a[data-nav=play]');
-await A.waitForSelector('.findbtn', { timeout: 20000 });
+await A.click('.nav[data-nav=play]');
+await A.waitForSelector('.bigplay', { timeout: 20000 });
 await A.waitForTimeout(800);
 await A.screenshot({ path: 'tests/screens/out/htmlfile-play.png' });
 
 // ---- 3: two files meet online.
 const B = await player(users[1].token);
-await B.waitForSelector('nav.side', { timeout: 30000 });
-await B.click('nav.side a[data-nav=play]');
-await B.waitForSelector('.findbtn', { timeout: 20000 });
-await A.click('.findbtn');
+await B.waitForSelector('.nav[data-nav=play]', { timeout: 30000 });
+await B.click('.nav[data-nav=play]');
+await B.waitForSelector('.bigplay', { timeout: 20000 });
+await A.click('.bigplay');
 await B.waitForTimeout(500);
-await B.click('.findbtn');
+await B.click('.bigplay');
 const ban = await Promise.all([A, B].map((p) => p.waitForSelector('.ban', { timeout: 20000 }).then(() => true, () => false)));
 check(ban[0] && ban[1], 'both files are matched online and see the map ban');
 await A.screenshot({ path: 'tests/screens/out/htmlfile-ban.png' });

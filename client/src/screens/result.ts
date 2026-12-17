@@ -13,7 +13,7 @@ import { heldMatch, holdMatch } from '../game/hosts.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { engine } from '../game/engine.ts';
 import { mapInfo } from '../game/map-info.ts';
-import { KIT_ART } from './play.ts';
+import { KIT_ART } from '../game/kit-art.ts';
 import { BOT_LEVELS, KITS, weaponStats } from '../../../shared/src/config/game.ts';
 import type { ResultData } from './game.ts';
 import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
@@ -76,24 +76,25 @@ register({
     });
     if (!d.rounds.length) rounds.append(h('div', { class: 'muted small' }, 'No rounds were finished.'));
 
-    const left = h('div', { class: 'card col marks', style: 'gap:10px' }, h('span', { class: 'mk tl' }), h('span', { class: 'mk tr' }),
-      h('div', { class: 'row between' }, h('span', { class: 'h', style: 'font-size:16px' }, 'vs ', d.who[opp]!.nick), d.who[opp]!.bot ? botTag() : h('span', { class: 'tiny muted' }, `@${d.who[opp]!.username}`)),
-      h('div', { class: 'ph', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
+    const left = h('div', { class: `card col ${d.who[opp]!.bot ? 'hc-red' : 'hc-blue'}`, style: 'gap:10px' },
+      h('div', { class: 'ph', style: 'margin-bottom:0' }, h('span', { class: 'itile' }, head(d.who[opp]!.skin, 26)), h('h3', null, `VS ${d.who[opp]!.nick.toUpperCase()}`),
+        h('span', { class: 'meta' }, d.who[opp]!.bot ? botTag() : `@${d.who[opp]!.username}`)),
+      h('div', { class: 'ph hc-gold', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
       rounds,
       record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null);
 
-    const stat = (ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: 'card stat' },
+    const stat = (hc: string, ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: `card stat hc-${hc}` },
       h('span', { class: 'itile' }, isItem ? item(ico, 'ico') : h('img', { class: 'ico', src: `/assets/ui/${ico}.png`, alt: '' })),
       h('div', null, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v), h('div', { class: 't' }, t)));
     const stats = h('div', { class: 'stats' },
-      stat('sword', 'Damage dealt', s.damageDealt.toFixed(1), `taken ${s.damageTaken.toFixed(1)}`, true),
-      stat('target', 'Accuracy', `${acc}%`, `${s.hits} of ${s.swings} swings`),
-      stat('fire', 'Longest combo', String(s.longestCombo), 'hits in a row'),
-      stat('bolt', 'Critical hits', String(s.crits), 'falling, 90%+ charge'),
+      stat('red', 'sword', 'Damage dealt', s.damageDealt.toFixed(1), `taken ${s.damageTaken.toFixed(1)}`, true),
+      stat('blue', 'target', 'Accuracy', `${acc}%`, `${s.hits} of ${s.swings} swings`),
+      stat('orange', 'fire', 'Longest combo', String(s.longestCombo), 'hits in a row'),
+      stat('gold', 'bolt', 'Critical hits', String(s.crits), 'falling, 90%+ charge'),
       KITS[d.kit].offhand?.[0] === 'shield' || s.blocked
-        ? stat('shield', 'Hits blocked', String(s.blocked), 'with your shield', true)
-        : stat('swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
-      stat('check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
+        ? stat('teal', 'shield', 'Hits blocked', String(s.blocked), 'with your shield', true)
+        : stat('teal', 'swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
+      stat('green', 'check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
 
     // A coach bot gives its own tip from what it saw in the fight (section 35); otherwise the usual one (section 13).
     const coach = bot?.style === 'coach' && !d.forfeit ? bot : null;

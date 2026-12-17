@@ -4,7 +4,7 @@
  * Changes apply at once (sound plays a sample, the interface resizes live). The same panel opens inside the pause
  * menu, without the Account tab.
  */
-import { h, btn, clear, toggle, head, ago, slider } from '../core/dom.ts';
+import { h, btn, clear, toggle, head, ago, slider, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -26,15 +26,15 @@ type AnyTab = Tab | 'account';
  * hard to find where to like edit the look of the game"). How the game looks is here: the world (Graphics), the menus
  * and colours, the in-game display (HUD) and the hit effects; your character and what you wear are in Customize.
  */
-const TABS: { id: AnyTab; label: string; about: string }[] = [
-  { id: 'controls', label: 'Controls', about: 'Mouse or trackpad, sensitivity and every key.' },
-  { id: 'video', label: 'Graphics', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and colour, the camera, and frame rate.' },
-  { id: 'menus', label: 'Menus and colours', about: 'How the menus look: the panel style, the accent colour on every button, the size, motion, and the arena behind them.' },
-  { id: 'hud', label: 'HUD', about: 'What shows on your screen during a match: crosshair, numbers, markers, ping, and where everything sits.' },
-  { id: 'effects', label: 'Effects', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
-  { id: 'audio', label: 'Audio', about: 'Volume of everything, combat, menus and footsteps.' },
-  { id: 'access', label: 'Accessibility', about: 'Less motion, no flashes, and colour vision.' },
-  { id: 'account', label: 'Account', about: '' },
+const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string }[] = [
+  { id: 'controls', label: 'Controls', icon: 'target', hc: 'blue', about: 'Mouse or trackpad, sensitivity and every key.' },
+  { id: 'video', label: 'Graphics', icon: 'star', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and colour, the camera, and frame rate.' },
+  { id: 'menus', label: 'Menus and colours', icon: 'crown', hc: 'purple', about: 'How the menus look: the panel style, the accent colour on every button, the size, motion, and the arena behind them.' },
+  { id: 'hud', label: 'HUD', icon: 'heart', hc: 'red', about: 'What shows on your screen during a match: crosshair, numbers, markers, ping, and where everything sits.' },
+  { id: 'effects', label: 'Effects', icon: 'bolt', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
+  { id: 'audio', label: 'Audio', icon: 'bell', hc: 'teal', about: 'Volume of everything, combat, menus and footsteps.' },
+  { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and colour vision.' },
+  { id: 'account', label: 'Account', icon: 'lock', hc: 'pink', about: 'Your name, password, recovery codes, devices and data.' },
 ];
 export const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 
@@ -154,12 +154,23 @@ function keysBox(inGame: boolean): HTMLElement {
   return box;
 }
 
+/** Other names a link, a search or an older version may use for a tab. */
+const TAB_ALIAS: Record<string, AnyTab> = { accessibility: 'access', graphics: 'video', sound: 'audio', menu: 'menus', looks: 'menus', keys: 'controls' };
+
+/** The tab to open: a name this version does not know opens Controls instead of failing. */
+function tabOf(x: unknown): AnyTab {
+  const s = String(x ?? '');
+  const id = TAB_ALIAS[s] ?? s;
+  return TABS.find((t) => t.id === id)?.id ?? 'controls';
+}
+
 /** The settings of one tab. Also used inside the pause menu (`inGame`). */
-export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTMLElement {
+export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTMLElement {
+  const start = tabOf(first);
   let tab: AnyTab = start;
-  const wrap = h('div', { class: 'settings' });
-  const tabs = h('div', { class: 'tabs', role: 'tablist' });
-  const body = h('div', { class: 'sbody' });
+  const wrap = h('div', { class: `settings${o.inGame ? ' ingame' : ''}` });
+  const tabs = h('div', { class: 'stablist', role: 'tablist', 'aria-orientation': 'vertical' });
+  const body = h('div', { class: 'card sbody' });
   const advBtn = toggle(advanced, (v) => {
     advanced = v;
     localStorage.setItem('pvp2.advanced', v ? '1' : '0');
@@ -171,7 +182,8 @@ export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTML
       if (t.id === 'account' && (o.inGame || !account.user)) continue;
       if (o.inGame && t.id === 'controls' && start !== 'controls') continue;
       if (o.inGame && start === 'controls' && t.id !== 'controls') continue;
-      const b = h('button', { class: `tab${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) }, t.label);
+      const b = h('button', { class: `stab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
+        h('span', { class: 'itile' }, icon(t.icon)), h('span', null, t.label.toUpperCase()));
       b.addEventListener('click', () => {
         tab = t.id;
         sound.ui('toggle');
@@ -183,14 +195,16 @@ export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTML
   };
   const drawBody = () => {
     clear(body);
+    const t = TABS.find((x) => x.id === tab) ?? TABS[0]!;
+    body.className = `card sbody hc-${t.hc}`;
+    body.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(t.icon)), h('h3', null, t.label.toUpperCase())));
+    if (t.about) body.append(h('p', { class: 'tababout' }, t.about));
     if (tab === 'account') {
       body.append(accountPanel());
       return;
     }
     const defs = DEFS.filter((d) => d.tab === tab && (advanced || !d.advanced));
     const hidden = DEFS.filter((d) => d.tab === tab && d.advanced && !advanced).length;
-    const about = TABS.find((t) => t.id === tab)?.about;
-    if (about) body.append(h('p', { class: 'tababout' }, about));
     if (tab === 'effects' && !o.inGame) body.append(fxPreview());
     let group: string | undefined;
     for (const d of defs) {
@@ -233,10 +247,10 @@ export function settingsPanel(start: AnyTab, o: { inGame?: boolean } = {}): HTML
   });
   drawTabs();
   drawBody();
-  const tools = h('div', { class: 'row', style: 'gap:14px;align-items:center' },
-    o.inGame ? null : btn('Settings code', { cls: 'ghost sm', title: 'Copy all your settings as one line of text, or use a code', onClick: () => openSettingsCode() }),
-    tab === 'account' ? null : h('label', { class: 'row small muted', style: 'gap:8px' }, 'Advanced', advBtn));
-  wrap.append(h('div', { class: 'row between wrap', style: 'gap:12px' }, tabs, tools), body);
+  const tools = h('div', { class: 'stools' },
+    h('label', { class: 'row small', style: 'gap:10px;justify-content:space-between' }, h('span', null, 'Show advanced'), advBtn),
+    o.inGame ? null : btn('Settings code', { cls: 'ghost sm wide', icon: 'chest', title: 'Copy all your settings as one line of text, or use a code', onClick: () => openSettingsCode() }));
+  wrap.append(h('div', { class: 'stabs' }, tabs, tools), body);
   return wrap;
 }
 
@@ -521,12 +535,12 @@ function questionsPopup(): void {
 }
 
 register({
-  id: 'settings', title: 'Settings', layout: 'menu', nav: 'settings', auth: true,
+  id: 'settings', title: 'Settings', layout: 'menu', nav: 'settings', root: true, auth: true, icon: 'gear',
   render(ctx) {
     void showMenuWorld();
-    const tab = (ctx.params['tab'] as AnyTab) ?? 'controls';
-    ctx.root.append(h('div', { class: 'card setcard' }, settingsPanel(tab)),
-      h('div', { class: 'tiny dim', style: 'margin-top:10px' }, 'Settings save to your account and follow you to any computer. Esc goes back.'));
+    const tab = tabOf(ctx.params['tab']);
+    ctx.root.append(settingsPanel(tab),
+      h('div', { class: 'tiny dim', style: 'margin-top:10px' }, 'Settings save to your account and follow you to any computer.'));
     const focusKey = ctx.params['focus'] as string | undefined;
     if (focusKey) {
       queueMicrotask(() => {

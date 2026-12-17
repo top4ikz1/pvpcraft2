@@ -95,6 +95,10 @@ export interface Settings {
   setupDone: boolean;
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
+  /** The way to play picked on Home: Quick Duel, Bot duel or Training (2026-12-17 rework). */
+  homeMode: 'quick' | 'bot' | 'train';
+  /** The lesson picked under Training on Home ('' is the tutorial). */
+  homeLesson: string;
   /** The kit shown on the Play screen and used for bot duels (section 20: preselected from last time). */
   lastKit: KitId;
   /** Kits ticked for the Quick Duel queue (section 19: tick several, the first to fill wins). */
@@ -151,7 +155,7 @@ export interface Settings {
   hitStop: boolean;
   // effects (section 24: effect packs and their sliders)
   fxPack: 'clean' | 'sharp' | 'minimal' | 'heavy';
-  /** How menus look (looks.css): Block is the default (owner, 2026-12-08); Glass is the original look. */
+  /** No longer used: since 2026-12-17 every menu has the one Forged look. Kept so older settings codes still load. */
   uiLook: 'block' | 'crafted' | 'smooth' | 'glass';
   fxIntensity: number;
   flashes: number;
@@ -207,7 +211,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -279,8 +283,6 @@ export const DEFS: Def[] = [
   { key: 'renderScale', tab: 'video', group: 'Performance', label: 'Render sharpness', help: 'Draws the 3D view at fewer pixels. Lower is faster and a little blurrier.', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, advanced: true },
   { key: 'showFps', tab: 'video', group: 'Performance', label: 'Show frame rate', help: 'Shows frames per second in the corner.', type: 'toggle', advanced: true },
 
-  { key: 'uiLook', tab: 'menus', group: 'Menus', label: 'Menu look', help: 'How panels and buttons look. Block is the default; Glass is the original look. Screens and layout stay the same.', type: 'choice',
-    choices: [{ v: 'block', label: 'Block' }, { v: 'crafted', label: 'Crafted' }, { v: 'smooth', label: 'Smooth' }, { v: 'glass', label: 'Glass' }] },
   { key: 'guiScale', tab: 'menus', group: 'Menus', label: 'Interface size', help: 'Makes menus and the in-game display bigger or smaller.', type: 'range', min: 0.8, max: 1.4, step: 0.05, fmt: pct },
   { key: 'uiMotion', tab: 'menus', group: 'Menus', label: 'Menu motion', help: 'How much menus slide and count up. Off makes every change instant.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
   { key: 'screenFx', tab: 'menus', group: 'Menus', label: 'Screen changes', help: 'A new screen slides in and its panels follow one after another. Off shows it at once.', type: 'toggle' },
@@ -437,6 +439,8 @@ function merge(p: Partial<Settings>): Settings {
   pickOf('colour', ['natural', 'vivid', 'warm', 'cool']);
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
+  if (!['quick', 'bot', 'train'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
+  if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';
   out['hudLayout'] = cleanLayout(p.hudLayout);
   out['cross'] = cleanCross(p.cross);

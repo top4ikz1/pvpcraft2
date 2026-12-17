@@ -11,6 +11,7 @@ import { sound } from '../core/sound.ts';
 import { checkUsername, checkPassword, USERNAME_RULE, PASSWORD_RULE, MIN_ANSWER } from '../../../shared/src/account/rules.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { wordmark } from '../core/logo.ts';
+import { newsButton, showUpdates } from '../core/updates.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { LESSONS } from '../game/coach.ts';
 import { BOT_LEVELS, KITS, KIT_ORDER, isKit } from '../../../shared/src/config/game.ts';
@@ -45,6 +46,11 @@ function brandBlock(): HTMLElement {
   return h('div', { class: 'authbrand' },
     h('img', { src: '/assets/icon-192.png', alt: '', width: 88, height: 88 }),
     h('div', null, wordmark(), h('div', { class: 'muted' }, 'Minecraft-style PvP duels in your browser')));
+}
+
+/** The coloured strip at the top of a sign-in card: an icon and the card's title. */
+function authHead(ico: string, title: string): HTMLElement {
+  return h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(ico)), h('h2', null, title.toUpperCase()));
 }
 
 function authFrame(ctx: { root: HTMLElement }, ...content: (Node | null)[]): void {
@@ -110,7 +116,7 @@ reg({
     const p = field('Password', { id: 'li-pass', type: 'password', auto: 'current-password' });
     const err = h('div', { class: 'formerr', role: 'alert' });
     const submit = btn('Log in', { cls: 'primary wide', type: 'submit', key: 'Enter' });
-    const form = h('form', { class: 'card authcard', novalidate: true }, h('h2', null, 'Log in'), u.wrap, p.wrap, err, submit,
+    const form = h('form', { class: 'card authcard hc-blue', novalidate: true }, authHead('swords', 'Log in'), u.wrap, p.wrap, err, submit,
       h('div', { class: 'row between wrap' },
         btn('Forgot password?', { cls: 'ghost sm', onClick: () => nav.go('forgot', { username: u.input.value.trim() }) }),
         btn('Rules and privacy', { cls: 'ghost sm', onClick: () => nav.go('rules') })),
@@ -142,7 +148,10 @@ reg({
         }
       });
     });
-    authFrame(ctx, form, offline);
+    // What's new, big and on the first screen anyone sees (owner 2026-12-17).
+    const news = newsButton("WHAT'S NEW", 'Every update, newest first', () => { sound.ui('click'); showUpdates({ all: true }); });
+    news.classList.add('authnews');
+    authFrame(ctx, form, news, offline);
     if (ctx.params['msg']) err.append(String(ctx.params['msg']));
     if (ctx.params['offline'] || unreachable) offline.append(offlineOffer());
     else {
@@ -204,7 +213,7 @@ reg({
     };
     for (const el of [u.input, p.input, p2.input, agree]) el.addEventListener('input', check);
     check();
-    const form = h('form', { class: 'card authcard', novalidate: true }, h('h2', null, 'Create an account'),
+    const form = h('form', { class: 'card authcard hc-green', novalidate: true }, authHead('plus', 'Create an account'),
       h('p', { class: 'small muted' }, 'Only a username and a password. No email, no real name.'),
       u.wrap, p.wrap, p2.wrap, agreeRow, err, submit,
       h('div', { class: 'row between' }, h('span', { class: 'muted small' }, 'Have an account?'), btn('Log in', { onClick: () => nav.reset('login') })));
@@ -264,7 +273,7 @@ reg({
       return;
     }
     const next = String(ctx.params['next'] ?? 'home');
-    authFrame(ctx, h('div', { class: 'card authcard' }, h('h2', null, 'Save your recovery codes'), codesPanel(codes, account.user?.username ?? '', () => nav.reset(next))));
+    authFrame(ctx, h('div', { class: 'card authcard hc-gold' }, authHead('lock', 'Save your recovery codes'), codesPanel(codes, account.user?.username ?? '', () => nav.reset(next))));
   },
 });
 
@@ -363,7 +372,7 @@ reg({
     };
     drawTabs();
     drawBody();
-    authFrame(ctx, h('div', { class: 'card authcard' }, h('h2', null, 'Forgot password'), u.wrap, tabs, body,
+    authFrame(ctx, h('div', { class: 'card authcard hc-orange' }, authHead('lock', 'Forgot password'), u.wrap, tabs, body,
       h('div', { class: 'row between' }, h('span', { class: 'muted small' }, 'Remembered it?'), btn('Log in', { onClick: () => nav.reset('login') }))));
     u.input.focus();
   },
@@ -374,9 +383,9 @@ reg({
 reg({
   id: 'rules', title: 'Rules and privacy', layout: 'auth',
   render(ctx) {
-    const sec = (title: string, ...items: string[]) => h('section', { class: 'col', style: 'gap:6px' }, h('h3', null, title), h('ul', { class: 'plain' }, ...items.map((t) => h('li', null, t))));
-    authFrame(ctx, h('article', { class: 'card authcard rules' },
-      h('h2', null, 'Rules and privacy'),
+    const sec = (title: string, ...items: string[]) => h('section', { class: 'col', style: 'gap:6px' }, h('h3', null, title), h('ul', { class: 'updl' }, ...items.map((t) => h('li', null, t))));
+    authFrame(ctx, h('article', { class: 'card authcard wide rules hc-purple' },
+      authHead('star', 'Rules and privacy'),
       h('p', { class: 'muted small' }, 'Short and plain. PvPCraft 2 is an unofficial fan project, not made by or linked to Mojang or Microsoft.'),
       sec('Play fair and be kind',
         'No harassment, bullying or hate of any kind.',
@@ -390,10 +399,12 @@ reg({
         'Your recovery codes and security answers, only as hashes, so nobody can read them.',
         'For the device list: a name like "Chrome on ChromeOS" and when you last used it.',
         'Account events (log in, password changed) for 30 days, then they are deleted.',
-        'Your network address only for a day, to slow down password guessing. Your rough region picks a nearby match server and is not stored.'),
+        'Your network address only for a day, to slow down password guessing. Your rough region picks a nearby match server and is not stored.',
+        'What you post on the Ideas board, with your name. Everybody can read it. Take it down at any time; deleting your account removes it too.'),
       sec('Your choices',
         'Change your display name, password, recovery codes and questions in Settings, Account.',
-        'Log out other devices or delete your account at any time in Settings, Account. Deleting removes your name, password, settings and questions.'),
+        'Log out other devices or delete your account at any time in Settings, Account. Deleting removes your name, password, settings, questions and your Ideas board posts.',
+        'Report an Ideas board post that breaks the rules: the owner sees the reports.'),
       sec('Credits',
         'Art: every texture, character, item, icon and the logo is drawn for this game in code. Nothing is taken from Minecraft.',
         'Sounds: Kenney (kenney.nl), RPG Audio, Interface Sounds, Sci-fi Sounds and Impact Sounds packs, public domain (CC0).',

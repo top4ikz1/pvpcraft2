@@ -1,6 +1,6 @@
 /**
  * Hover hints. The browser's own title tooltips are plain system boxes, so while the pointer rests on an element
- * with a title, the game draws the hint itself in the menu look's style (.hint in app.css and looks.css).
+ * with a title, the game draws the hint itself in the menu style (.hint in app.css).
  * The title moves to data-tip only while the pointer is on the element and goes back when it leaves, so the page's
  * titles stay as they were for screen readers. Nothing happens inside a match, where the pointer is locked.
  */

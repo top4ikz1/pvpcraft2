@@ -11,7 +11,7 @@ import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { errText } from './auth.ts';
-import { KIT_ART } from './play.ts';
+import { KIT_ART } from '../game/kit-art.ts';
 import { isKit } from '../../../shared/src/config/game.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
@@ -21,7 +21,7 @@ import { badgePicture } from '../game/cos-art.ts';
 import { accentHex } from '../core/theme.ts';
 
 register({
-  id: 'profile', title: 'Profile', layout: 'menu', nav: 'profile', auth: true,
+  id: 'profile', title: 'Profile', layout: 'menu', nav: 'profile', root: true, auth: true, icon: 'head',
   render(ctx) {
     void showMenuWorld();
     void account.refresh();
@@ -63,15 +63,15 @@ register({
         btn('Customize profile', { cls: 'sm', icon: 'tunic', onClick: () => nav.go('customize', { tab: 'profile', group: 'banner' }) }),
         btn('Change name', { cls: 'ghost sm', icon: 'gear', onClick: () => nav.go('settings', { tab: 'account' }) })));
 
-    const people = h('div', { class: 'card' },
+    const people = h('div', { class: 'card hc-blue' },
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/swords.png', alt: '' })), h('h3', null, 'Against people'), h('span', { class: 'meta' }, 'Quick Duel')),
       h('div', { class: 'kv' },
         kv('trophy', String(st.wins), 'wins'), kv('swords', String(st.played), 'duels'), kv('star', `${winRate}%`, 'win rate'), kv('fire', String(st.bestStreak), 'best streak')));
-    const combat = h('div', { class: 'card' },
+    const combat = h('div', { class: 'card hc-orange' },
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, item('sword', 'ico')), h('h3', null, 'Combat'), h('span', { class: 'meta' }, 'All duels')),
       h('div', { class: 'kv' },
         kv('target', `${acc}%`, 'accuracy'), kv('bolt', String(st.crits), 'critical hits'), kv('fire', String(st.longestCombo), 'longest combo'), kv('sword', st.damageDealt.toFixed(0), 'damage dealt', true)));
-    const bots = h('div', { class: 'card' },
+    const bots = h('div', { class: 'card hc-red' },
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/target.png', alt: '' })), h('h3', null, 'Bot duels '), botTag(), h('span', { class: 'meta' }, 'Kept apart')),
       h('div', { class: 'kv' }, kv('check', String(st.botWins), 'wins'), kv('swords', String(st.botPlayed), 'played')),
       h('div', { class: 'tiny dim', style: 'margin-top:8px' }, 'Bot duels never change ranked tiers or your record against people.'));
@@ -129,7 +129,7 @@ register({
     ctx.root.append(h('div', { class: 'profile' },
       headCard,
       h('div', { class: 'pgrid' }, people, combat, bots),
-      h('div', { class: 'card', style: 'margin-top:14px' },
+      h('div', { class: 'card hc-gold', style: 'margin-top:14px' },
         h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', null, 'Match history'), h('span', { class: 'meta' }, segs)),
         list)));
 

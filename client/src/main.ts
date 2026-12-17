@@ -5,14 +5,13 @@
  */
 import './styles/ds.css';
 import './styles/app.css';
-import './styles/looks.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
 import { account } from './core/account.ts';
 import { settings } from './core/settings.ts';
 import { sound } from './core/sound.ts';
-import { nav, popup, searchOpen, closeSearch, openSearch } from './core/ui.ts';
+import { nav, popup, searchOpen, closeSearch, openSearch, switchTab } from './core/ui.ts';
 import { lobby } from './net/lobby.ts';
 import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
@@ -21,13 +20,13 @@ import { applyTheme } from './core/theme.ts';
 import './net/queue.ts';
 import './screens/auth.ts';
 import './screens/home.ts';
-import './screens/play.ts';
 import './screens/game.ts';
 import './screens/result.ts';
 import './screens/profile.ts';
 import './screens/settings.ts';
 import './screens/setup.ts';
 import './screens/customize.ts';
+import './screens/news.ts';
 import { loading } from './core/loading.ts';
 
 installErrorBoundary();
@@ -43,7 +42,6 @@ function applyLook(): void {
   b.classList.toggle('still', s.uiMotion <= 0);
   b.classList.toggle('noscreenfx', !s.screenFx);
   b.classList.toggle('nobtnfx', !s.btnFx);
-  document.documentElement.dataset['look'] = s.uiLook;
   applyTheme();
 }
 applyLook();
@@ -59,7 +57,7 @@ addEventListener('pointerdown', (e) => {
   t.addEventListener('animationend', () => t.classList.remove('pressfx'), { once: true });
 }, { capture: true });
 settings.on((_, ch) => {
-  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'uiLook', 'screenFx', 'btnFx'].includes(k))) applyLook();
+  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'screenFx', 'btnFx'].includes(k))) applyLook();
   if (ch.some((k) => ['skin', 'showCustomSkins', 'hiddenSkins'].includes(k))) applySkinRules(ch.includes('showCustomSkins') || ch.includes('hiddenSkins'));
 });
 
@@ -116,7 +114,15 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (typing && e.key !== 'Enter') return;
-  if (nav.key(e)) e.preventDefault();
+  if (nav.key(e)) {
+    e.preventDefault();
+    return;
+  }
+  // Q and E switch the tabs at the top of the menus (the screen's own keys come first).
+  if (!typing && account.user && nav.def?.layout === 'menu' && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) {
+    e.preventDefault();
+    switchTab(e.key.toLowerCase() === 'q' ? -1 : 1);
+  }
 });
 
 // Menu sounds: a soft tick on hover, a click on press (section 22). Never inside a match.

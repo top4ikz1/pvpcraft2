@@ -4,7 +4,7 @@
  * 30 seconds. Stage 2 has the steps whose features exist: look, controls, graphics, sound and the optional
  * security questions. The full look and effect steps come with customization in stage 4.
  */
-import { h, btn, clear, head, slider } from '../core/dom.ts';
+import { h, btn, clear, head, slider, icon } from '../core/dom.ts';
 import { register, nav, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -16,6 +16,10 @@ import { SKINS, questionsForm } from './settings.ts';
 import { field, errText } from './auth.ts';
 
 const STEPS = ['Look', 'Controls', 'Graphics', 'Sound', 'Account safety'] as const;
+/** Each step wears the colour and icon of the place it lives later (Customize, Character; Settings tabs). */
+const STEP_LOOK: readonly { icon: string; hc: string }[] = [
+  { icon: 'tunic', hc: 'blue' }, { icon: 'target', hc: 'blue' }, { icon: 'star', hc: 'green' }, { icon: 'bell', hc: 'teal' }, { icon: 'lock', hc: 'pink' },
+];
 
 register({
   id: 'setup', title: 'Set up', layout: 'auth', root: true, auth: true,
@@ -28,7 +32,8 @@ register({
     ctx.cleanup(() => view?.dispose());
 
     const finish = (skipped: boolean) => {
-      settings.patch({ setupDone: true, setupStep: 0 });
+      // A new player lands on Home with Training and the tutorial picked, so PLAY starts it (section 12).
+      settings.patch({ setupDone: true, setupStep: 0, ...(settings.s.tutorialDone ? {} : { homeMode: 'train' as const, homeLesson: '' }) });
       void settings.flush();
       lobby.refresh();
       if (skipped) toast('Using the default settings. Change anything later in Settings.');
@@ -47,13 +52,15 @@ register({
       clear(card);
       const bar = h('div', { class: 'sprog', role: 'progressbar', 'aria-valuemin': 1, 'aria-valuemax': STEPS.length, 'aria-valuenow': step + 1 });
       STEPS.forEach((name, i) => bar.append(h('div', { class: `sp${i < step ? ' done' : i === step ? ' on' : ''}` }, h('i'), h('span', null, name))));
-      const top = h('div', { class: 'row between' },
-        h('div', { class: 'col', style: 'gap:0' }, h('span', { class: 'tiny muted' }, `Step ${step + 1} of ${STEPS.length}`), h('h2', null, STEPS[step]!)),
-        btn('Skip, use defaults', { cls: 'ghost sm', onClick: () => finish(true) }));
+      card.className = `card setup hc-${STEP_LOOK[step]!.hc}`;
+      const top = h('div', { class: 'ph' },
+        h('span', { class: 'itile' }, icon(STEP_LOOK[step]!.icon)),
+        h('div', { class: 'col', style: 'gap:0' }, h('span', { class: 'stepno' }, `Step ${step + 1} of ${STEPS.length}`), h('h2', null, STEPS[step]!.toUpperCase())),
+        h('span', { class: 'meta' }, btn('Skip, use defaults', { cls: 'ghost sm', onClick: () => finish(true) })));
       const body = h('div', { class: 'sbody2' });
       const back = step > 0 ? btn('Back', { cls: 'ghost', onClick: () => go(step - 1) }) : h('span');
       const next = btn(step === STEPS.length - 1 ? 'Finish' : 'Next', { cls: 'primary', key: 'Enter', onClick: () => (step === STEPS.length - 1 ? finish(false) : go(step + 1)) });
-      card.append(bar, top, body, h('div', { class: 'row between', style: 'margin-top:8px' }, back, next));
+      card.append(top, bar, body, h('div', { class: 'row between', style: 'margin-top:8px' }, back, next));
 
       if (step === 0) {
         const stage = h('div', { class: 'me3d setupme', role: 'img', 'aria-label': 'Your character' });

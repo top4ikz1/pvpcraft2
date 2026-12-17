@@ -1,6 +1,6 @@
 /**
  * The fair match display (sections 23, 26), built from the approved HUD mockup: score and round with pips and the
- * round timer, the opponent's name and health with their shield and cooldown hints, ping, crosshair with the charge
+ * round timer, the opponent's name and health in a fixed panel (no hints about their cooldowns: no ESP), ping, crosshair with the charge
  * bar, hit marker, combo counter, Minecraft hearts with golden absorption hearts, and the hotbar with each slot's key,
  * item counts and cooldowns, plus the off-hand slot (F). The held item's name shows for a moment when it changes.
  * Banners for the countdown, rounds and the result, the death recap, a Tab scoreboard, and notices when someone's
@@ -8,11 +8,11 @@
  * the HUD editor's layout (section 22: moved, resized, recolored, faded or hidden; core/custom.ts), the crosshair
  * editor's crosshair and the kit's saved hotbar order.
  */
-import { h, clear, botTag, kbd, fmtTime, item, append, headImg } from '../core/dom.ts';
+import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
-import { DUEL, BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, weaponStats, type ItemId } from '../../../shared/src/config/game.ts';
-import { charge, type Duel, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
-import { mainItem, blocking } from '../../../shared/src/sim/state.ts';
+import { DUEL, BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import type { Duel, PlayerState, RoundRecap } from '../../../shared/src/sim/duel.ts';
+import { mainItem } from '../../../shared/src/sim/state.ts';
 import type { Who } from './hosts.ts';
 import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '../core/custom.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
@@ -63,15 +63,11 @@ export class Hud {
   private offSlot: SlotEl | null = null;
   private itemName = h('div', { class: 'iname' });
   private itemNameTimer: ReturnType<typeof setTimeout> | null = null;
-  private hints = h('div', { class: 'hints' });
-  private plateHints = h('div', { class: 'phints' });
-  private plateCharge = h('i');
   private mineEl = h('div', { class: 'mine' });
   private mineFill = h('i');
   private bowEl = h('div', { class: 'bowm' });
   private bowFill = h('i');
   private plateEl = h('div', { class: 'plate' });
-  private plateBar = h('i');
   /** Spawn protection (section 13): shown on my screen and on the opponent's name plate while it lasts. */
   private protEl = h('div', { class: 'prot', role: 'status' }, 'Spawn protection: ends when you attack');
   private bannerEl = h('div', { class: 'hbanner', role: 'status', 'aria-live': 'polite' });
@@ -112,7 +108,7 @@ export class Hud {
       h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
       h('div', { class: 'mid' }, this.roundTxt, this.pips),
       h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts));
-    const target = h('div', { class: 'target' }, this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp, this.hints);
+    const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp);
     this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
     this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
     const chat = h('div', { class: 'chatbox' }, this.emoEl, this.sayEl);
@@ -125,7 +121,10 @@ export class Hud {
     this.chargeEl.append(this.chargeFill);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
-    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), this.plateHints, h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null), h('div', { class: 'hp' }, this.plateBar), h('div', { class: 'pch', title: 'Their attack charge' }, this.plateCharge));
+    // Their name only (owner 2026-12-17: no ESP, "dont put the health on them put it somewhere fixed"): their health is
+    // in the fixed panel at the top of the screen. Their cooldowns, attack charge and what they are using are not shown;
+    // you read those from their hands, as in Minecraft.
+    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null));
     this.setWho(who);
     this.buildHotbar();
     parent.append(this.root);
@@ -323,41 +322,6 @@ export class Hud {
     }
     // Absorption from golden apples: gold hearts after the red ones.
     const abs = Math.ceil(p.absorption);
-    // What everyone may see about the opponent (section 26): shield raised or knocked down, item cooldowns, and
-    // their attack charge on the name plate.
-    const t = o.them;
-    const chips: string[] = [];
-    const hasShield = t.off.id === 'shield' || t.inv.some((s) => s.id === 'shield');
-    if (hasShield && t.shieldCd > 0) chips.push(`shield-down:${(t.shieldCd / 20).toFixed(1)}`);
-    else if (blocking(t)) chips.push('shield-up');
-    else if (t.using === 'shield') chips.push('shield-raising');
-    for (const [id, cd] of [['wind_charge', t.windCd], ['healing_potion', t.potionCd], ['crystal', t.crystalCd]] as const) {
-      if (cd > 0) chips.push(`${id}:${(cd / 20).toFixed(1)}`);
-    }
-    if (t.using === 'bow') chips.push('bow');
-    if (t.using === 'eat') chips.push('eat');
-    const hk = chips.join('|');
-    if (this.set('hints', hk)) {
-      for (const el of [this.hints, this.plateHints]) {
-        clear(el);
-        for (const c of chips) {
-          const [k, v] = c.split(':');
-          const chip = (img: string, text: string, cls = '') => h('span', { class: `chip ${cls}` }, h('img', { src: `/assets/items/${img}.png`, alt: '' }), text);
-          if (k === 'shield-down') el.append(chip('shield', `Shield down ${v} s`, 'bad'));
-          else if (k === 'shield-up') el.append(chip('shield', 'Blocking', 'up'));
-          else if (k === 'shield-raising') el.append(chip('shield', 'Raising shield'));
-          else if (k === 'bow') el.append(chip('bow', 'Drawing'));
-          else if (k === 'eat') el.append(chip('golden-apple', 'Eating'));
-          else if (k && k in ITEMS) el.append(chip(ITEMS[k as ItemId].sprite, `${v} s`));
-        }
-      }
-    }
-    const tw = weaponStats(mainItem(t));
-    const tc = Math.round(charge(t, tw.cooldownTicks) * 20) / 20;
-    if (this.set('tch', tc)) {
-      this.plateCharge.style.width = `${tc * 100}%`;
-      this.plateCharge.parentElement?.classList.toggle('full', tc >= 1);
-    }
     if (this.set('mp', o.myProtected)) this.protEl.classList.toggle('on', o.myProtected);
     if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('prot', o.oppProtected);
     if (this.set('ys', d.score[me]!)) this.youPts.textContent = String(d.score[me]);
@@ -378,7 +342,6 @@ export class Hud {
       this.targetHp.textContent = String(hp);
       const w = `${Math.max(0, Math.min(100, (o.oppHealth / BODY.maxHealth) * 100))}%`;
       this.targetBar.style.width = w;
-      this.plateBar.style.width = w;
     }
     if (this.online && (this.set('ping', o.ping) || this.set('oping', o.oppPing))) {
       clear(this.pingEl);

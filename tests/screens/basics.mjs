@@ -8,7 +8,7 @@
 import { chromium } from 'playwright-core';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
-const LOOKS = process.argv.slice(2).length ? process.argv.slice(2) : ['block', 'crafted', 'smooth', 'glass'];
+const LOOKS = process.argv.slice(2).length ? process.argv.slice(2) : ['forged'];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
@@ -40,10 +40,9 @@ for (const look of LOOKS) {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const page = await ctx.newPage();
     watch(page);
-    await page.addInitScript((l) => { localStorage.setItem('pvp2.look', l); }, look);
     await page.goto(APP);
     await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-    await page.evaluate((l) => { window.__pvp.settings.set('uiLook', l); window.__pvp.nav.reset('register'); }, look);
+    await page.evaluate(() => window.__pvp.nav.reset('register'));
     await sleep(1200);
     await page.locator('input[type="password"]').first().fill('abc');
     await page.locator('input[type="checkbox"]').first().check().catch(() => {});
@@ -68,7 +67,7 @@ for (const look of LOOKS) {
   await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
   await page.goto(APP);
   await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-  await page.evaluate((l) => window.__pvp.settings.patch({ setupDone: true, uiLook: l }), look);
+  await page.evaluate(() => window.__pvp.settings.patch({ setupDone: true }));
   const go = async (id, p, shot) => {
     await page.evaluate(([id, p]) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go(id, p); }, [id, p]);
     await sleep(1000);

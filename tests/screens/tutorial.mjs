@@ -19,17 +19,18 @@ await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
 await page.evaluate(() => {
   const s = window.__pvp.settings;
-  s.set('setupDone', true);
+  s.patch({ setupDone: true, homeMode: 'train', homeLesson: '' }); // what finishing first-time setup does
   // A sprint key (players can bind one in Settings, Controls); the default is double-tap W.
   s.set('keys', { ...s.s.keys, sprint: 'ControlLeft' });
   window.__pvp.nav.reset('home');
 });
 
 // Home offers the tutorial to a new player.
-await page.waitForSelector('.sugg');
-const offered = await page.evaluate(() => document.querySelector('.sugg')?.textContent ?? '');
-console.log(offered.includes('Tutorial') ? 'PASS Home offers the tutorial' : `FAIL Home does not offer the tutorial: ${offered.slice(0, 80)}`);
-await page.click('.sugg .act');
+// (first-time setup picks Training and the tutorial, so the big PLAY button starts it).
+await page.waitForSelector('.bigplay');
+const offered = await page.evaluate(() => ({ train: !!document.querySelector('.mode.m-train.on'), tut: document.querySelector('.lesson.tut.on')?.textContent ?? '', play: document.querySelector('.bigplay')?.textContent ?? '' }));
+console.log(offered.train && /tutorial/i.test(offered.tut) ? 'PASS Home offers the tutorial' : `FAIL Home does not offer the tutorial: ${JSON.stringify(offered).slice(0, 160)}`);
+await page.click('.bigplay');
 await page.waitForFunction(() => window.__pvp.nav.id === 'game' && window.__game);
 await page.waitForTimeout(1000);
 await page.screenshot({ path: 'tests/screens/out/tut-start.png' });
@@ -178,8 +179,8 @@ await key('w', false); await key('s', false); await key('right', false);
 await page.waitForTimeout(600);
 await page.screenshot({ path: 'tests/screens/out/tut-done.png' });
 const saved = await page.evaluate(() => ({ done: window.__pvp.settings.s.tutorialDone, best: window.__pvp.settings.s.lessons.tutorial, card: document.querySelector('.gover.on')?.textContent ?? '' }));
-console.log(result === 'Tutorial complete' ? 'PASS' : 'FAIL', 'end card:', result, '| saved done:', saved.done, 'best s:', saved.best);
+console.log(/^tutorial complete$/i.test(result) ? 'PASS' : 'FAIL', 'end card:', result, '| saved done:', saved.done, 'best s:', saved.best);
 console.log(`played ${saved.best} s of tutorial (limit 180 s): ${saved.best < 180 ? 'PASS' : 'FAIL'}`);
 console.log('page errors:', errors.length ? errors.slice(0, 8) : 'none');
 await browser.close();
-if (result !== 'Tutorial complete' || !saved.done || errors.length) process.exitCode = 1;
+if (!/^tutorial complete$/i.test(result) || !saved.done || errors.length) process.exitCode = 1;

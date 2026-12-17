@@ -47,9 +47,8 @@ check(Math.abs(after.v - after.want) < 0.001 && String(after.v) !== before, `mov
 const native = await page.evaluate(() => getComputedStyle(document.querySelector('input.range')).appearance);
 check(native === 'none', `the browser's own slider is not drawn (appearance ${native})`);
 
-// ------------------------------------------------------------------ 2. every look
-for (const look of ['block', 'crafted', 'smooth', 'glass']) {
-  await page.evaluate((l) => window.__pvp.settings.set('uiLook', l), look);
+// ------------------------------------------------------------------ 2. the menu look (one since 2026-12-17)
+for (const look of ['forged']) {
   for (const tab of ['video', 'audio']) {
     await go(tab);
     await page.mouse.move(5, 5);
@@ -66,7 +65,6 @@ for (const look of ['block', 'crafted', 'smooth', 'glass']) {
   });
   await page.screenshot({ path: `${OUT}/controls-${look}-close.png`, clip: { x: rows.x, y: rows.y - 6, width: rows.r - rows.x, height: Math.min(420, rows.b - rows.y + 12) } });
 }
-await page.evaluate(() => window.__pvp.settings.set('uiLook', 'block'));
 
 console.log(errors.length ? `page errors:\n  ${[...new Set(errors)].slice(0, 6).join('\n  ')}` : 'no page errors');
 await fetch(`${API}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${user.token}` }, body: JSON.stringify({ password: 'tools-test-pass' }) });

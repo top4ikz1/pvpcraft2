@@ -2,7 +2,7 @@
  * One screen manager with a stack (section 22): every screen has Back, Esc always works, at most one popup at a
  * time, toasts in the top-right corner, and the / search for screens and settings (section 25).
  */
-import { h, icon, clear, btn, head, append } from './dom.ts';
+import { h, icon, clear, btn, head, append, kbd } from './dom.ts';
 import { sound } from './sound.ts';
 import { settings } from './settings.ts';
 import { account } from './account.ts';
@@ -20,9 +20,13 @@ export interface Ctx {
 export interface ScreenDef {
   id: string;
   title: string;
-  /** menu: side bar and content; full: the whole window (game, result); auth: a centred card over the world. */
+  /** menu: top bar, content and key bar; full: the whole window (game, result); auth: a centred card over the world. */
   layout: 'menu' | 'full' | 'auth';
   nav?: 'play' | 'customize' | 'profile' | 'settings';
+  /** The icon beside the screen's title (assets/ui). */
+  icon?: string;
+  /** Keys shown in the bar at the bottom ([key, what it does]); Back, tabs and search are added for every screen. */
+  hints?: [string, string][];
   /** The bottom of its stack: Back is hidden and Esc does nothing (Home, Login). */
   root?: boolean;
   /** Needs a login. */
@@ -54,6 +58,11 @@ class Nav {
   }
 
   go(id: string, params: Record<string, unknown> = {}): void {
+    // A tab's main screen (Home/Play) starts a fresh stack: Esc never walks back through old menus to it.
+    if (screens.get(id)?.root) {
+      this.reset(id, params);
+      return;
+    }
     if (this.id === id && JSON.stringify(this.stack[this.stack.length - 1]?.params) === JSON.stringify(params)) return;
     this.stack.push({ id, params });
     if (this.stack.length > 30) this.stack.splice(1, this.stack.length - 30);
@@ -74,7 +83,14 @@ class Nav {
 
   back(): void {
     const def = screens.get(this.id);
-    if (def?.root) return;
+    // Customize, Profile and Settings are tabs: Esc there goes to Home (Play), the first tab.
+    if (def?.root) {
+      if (def.layout === 'menu' && def.nav !== 'play' && account.user) {
+        sound.ui('back');
+        this.reset('home');
+      }
+      return;
+    }
     sound.ui('back');
     if (this.stack.length > 1) {
       this.stack.pop();
@@ -119,11 +135,12 @@ class Nav {
       const main = this.frame.querySelector<HTMLElement>('.main')!;
       clear(main);
       main.scrollTop = 0;
-      main.append(topbar(def));
+      if (def.nav !== 'play' || !def.root) main.append(topbar(def));
       const body = h('div', { class: 'screen' });
       main.append(body);
       ctx.root = body;
       for (const a of this.frame.querySelectorAll<HTMLElement>('.nav[data-nav]')) a.classList.toggle('on', a.dataset['nav'] === def.nav);
+      fillHints(this.frame.querySelector<HTMLElement>('.mbar')!, def);
     } else {
       this.frame = null;
       clear(app);
@@ -180,52 +197,92 @@ export function setCrashHandler(f: (e: unknown) => void): void {
   crash = f;
 }
 
-// ---------------------------------------------------------------- the menu frame: side bar + content
+// ---------------------------------------------------------------- the menu frame: top bar, content, key bar
 
-function navItem(id: 'play' | 'customize' | 'profile' | 'settings', label: string, ico: string, go: () => void): HTMLElement {
-  const a = h('a', { class: 'nav', href: `#${id}`, 'data-nav': id }, icon(ico), h('span', null, label));
+const TABS: { id: 'play' | 'customize' | 'profile' | 'settings'; label: string; icon: string; go: () => void }[] = [
+  { id: 'play', label: 'Play', icon: 'swords', go: () => nav.reset('home') },
+  { id: 'customize', label: 'Customize', icon: 'tunic', go: () => nav.go('customize') },
+  { id: 'profile', label: 'Profile', icon: 'head', go: () => nav.go('profile') },
+  { id: 'settings', label: 'Settings', icon: 'gear', go: () => nav.go('settings') },
+];
+
+function navItem(t: (typeof TABS)[number]): HTMLElement {
+  const a = h('a', { class: 'nav', href: `#${t.id}`, 'data-nav': t.id, title: t.label }, icon(t.icon), h('span', null, t.label.toUpperCase()));
   a.addEventListener('click', (ev) => {
     ev.preventDefault();
     sound.ui('click');
-    go();
+    t.go();
   });
   return a;
 }
 
+/** Q and E move between the tabs at the top (a menu screen with no tab of its own counts as Play). */
+export function switchTab(dir: -1 | 1): void {
+  const cur = Math.max(0, TABS.findIndex((t) => t.id === (nav.def?.nav ?? 'play')));
+  const next = TABS[(cur + dir + TABS.length) % TABS.length]!;
+  sound.ui('click');
+  next.go();
+}
+
 function menuFrame(): HTMLElement {
-  const me = h('div', { class: 'me' });
+  const me = h('button', { class: 'mechip', type: 'button', title: 'Your profile' });
   const fillMe = () => {
     clear(me);
     const u = account.user;
     if (!u) return;
-    me.append(head(account.skin, 34), h('div', { class: 'who' },
-      h('b', { style: 'font:600 14px var(--head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, u.nick),
-      h('span', { class: 'tiny dim' }, `@${u.username}`)));
+    me.append(head(account.skin, 36), h('span', null,
+      h('b', null, u.nick),
+      h('span', { class: 'w' }, icon('trophy', 's'), `${u.stats.wins} ${u.stats.wins === 1 ? 'win' : 'wins'}`)));
   };
+  me.addEventListener('click', () => {
+    sound.ui('click');
+    nav.go('profile');
+  });
   fillMe();
   account.on(fillMe);
   settings.on((_, ch) => {
     if (ch.includes('skin')) fillMe();
   });
-  const brand = h('a', { class: 'brand', href: '#home', style: 'text-decoration:none;color:inherit' },
-    h('img', { src: '/assets/icon-192.png', alt: 'PvPCraft 2' }),
-    wordmark());
+  const brand = h('a', { class: 'brand', href: '#home', 'aria-label': 'PvPCraft 2, Home' },
+    h('img', { src: '/assets/icon-192.png', alt: '' }),
+    h('span', { class: 'wm' }, wordmark()));
   brand.addEventListener('click', (e) => {
     e.preventDefault();
     nav.reset('home');
   });
-  const search = h('button', { class: 'search', type: 'button', 'aria-label': 'Search (key /)' }, icon('search', 's'), h('span', null, 'Search'), h('span', { class: 'key', style: 'margin-left:auto' }, '/'));
+  const search = h('button', { class: 'search', type: 'button', 'aria-label': 'Search (key /)' }, icon('search', 's'), h('span', null, 'SEARCH'), h('span', { class: 'key' }, '/'));
   search.addEventListener('click', () => openSearch());
-  const side = h('nav', { class: 'side', 'aria-label': 'Main' },
-    brand, search,
-    navItem('play', 'Play', 'swords', () => nav.go('play')),
-    navItem('customize', 'Customize', 'tunic', () => nav.go('customize')),
-    navItem('profile', 'Profile', 'head', () => nav.go('profile')),
+  const conn = h('span', { class: 'mpill region', title: 'Your region and the delay to the game server' });
+  const fill = () => {
+    clear(conn);
+    if (!status.online) {
+      conn.append(h('span', { class: 'dot off' }), 'OFFLINE');
+      conn.title = 'Not connected to the game server. Bot duels and training still work.';
+    } else {
+      append(conn, [icon('signal', 's'), (status.region || 'Online').toUpperCase(), status.ping ? h('span', { class: 'ms' }, `${status.ping} ms`) : null]);
+      conn.title = 'Your region and the delay to the game server';
+    }
+  };
+  fill();
+  statusFill = fill;
+  const top = h('header', { class: 'mtop' },
+    brand,
+    h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, kbd('Q'), ...TABS.map(navItem), kbd('E')),
     h('div', { class: 'grow' }),
-    me,
-    navItem('settings', 'Settings', 'gear', () => nav.go('settings')),
-    h('div', { class: 'fan' }, 'Unofficial fan project. Not made by or linked to Mojang or Microsoft.'));
-  return h('div', { class: 'app' }, side, h('main', { class: 'main' }));
+    h('div', { class: 'right' }, search, conn, me));
+  const bar = h('footer', { class: 'mbar' });
+  return h('div', { class: 'app' }, top, h('main', { class: 'main' }), bar);
+}
+
+/** The key bar at the bottom: the screen's own keys, then Back, the tab keys and search. */
+function fillHints(bar: HTMLElement, def: ScreenDef): void {
+  clear(bar);
+  const hk = (keys: string[], label: string) => h('span', { class: 'hk' }, ...keys.map((k) => kbd(k)), label.toUpperCase());
+  bar.append(h('span', { class: 'legal' }, 'Unofficial fan project. Not made by or linked to Mojang or Microsoft.'));
+  for (const [k, label] of def.hints ?? []) bar.append(hk(k.split(' '), label));
+  if (!def.root) bar.append(hk(['Esc'], 'Back'));
+  else if (def.layout === 'menu' && def.nav !== 'play') bar.append(hk(['Esc'], 'Home'));
+  bar.append(hk(['Q', 'E'], 'Tabs'), hk(['/'], 'Search'));
 }
 
 /** Region and ping, set by the lobby connection. */
@@ -251,20 +308,7 @@ function backButton(): HTMLButtonElement {
 
 function topbar(def: ScreenDef): HTMLElement {
   const back = nav.canGoBack ? backButton() : null;
-  const conn = h('span', { class: 'cur', title: 'Your region and the delay to the game server' });
-  const fill = () => {
-    clear(conn);
-    if (!status.online) {
-      conn.append(h('span', { class: 'dot off' }), h('span', { class: 'muted' }, 'Offline'));
-      conn.title = 'Not connected to the game server. Training against bots still works.';
-    } else {
-      append(conn, [icon('signal', 's'), status.region || 'Online', status.ping ? h('span', { class: 'muted', style: 'font-weight:600' }, `${status.ping} ms`) : null]);
-      conn.title = 'Your region and the delay to the game server';
-    }
-  };
-  fill();
-  statusFill = fill;
-  return h('div', { class: 'topbar' }, back, h('h1', { class: 'ttl' }, def.title), h('div', { class: 'grow' }), h('div', { class: 'acct' }, conn));
+  return h('div', { class: 'topbar' }, back, h('h1', { class: 'ttl' }, def.icon ? icon(def.icon) : null, def.title.toUpperCase()), h('div', { class: 'grow' }));
 }
 
 // ---------------------------------------------------------------- popups: one at a time
@@ -285,7 +329,7 @@ class Popup {
     return !!this.el;
   }
 
-  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; wide?: boolean }): void {
+  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; wide?: boolean; icon?: string }): void {
     this.closeAll();
     sound.ui('open');
     const box = h('div', { class: `pop card${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title });
@@ -300,7 +344,7 @@ class Popup {
       });
       acts.append(b);
     }
-    append(box, [h('h2', null, o.title), typeof o.body === 'string' ? h('p', { class: 'muted' }, o.body) : (o.body ?? null), acts]);
+    append(box, [h('div', { class: 'poph' }, o.icon ? h('span', { class: 'itile sm' }, icon(o.icon)) : null, h('h2', null, o.title)), typeof o.body === 'string' ? h('p', { class: 'muted' }, o.body) : (o.body ?? null), acts]);
     const scrim = h('div', { class: 'scrim pop-scrim' }, box);
     scrim.addEventListener('mousedown', (e) => {
       if (e.target === scrim) this.cancel();
