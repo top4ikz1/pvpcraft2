@@ -141,6 +141,7 @@ class Nav {
     } catch (err) {
       crash(err);
     }
+    if (def.layout === 'menu') panelsEnter(ctx.root);
   }
 
   key(e: KeyboardEvent): boolean {
@@ -150,6 +151,25 @@ class Nav {
   get def(): ScreenDef | null {
     return this.current?.def ?? null;
   }
+}
+
+/**
+ * Screen changes (AAA part 2, docs/aaa/PLAN.md): the panels a screen opens with come in one after another
+ * (app.css .card.enter). Only those: a panel drawn again later, such as a list refreshing, does not animate again.
+ */
+function panelsEnter(root: HTMLElement): void {
+  if (!settings.s.screenFx || settings.s.reducedMotion || settings.s.uiMotion <= 0) return;
+  const cards = [...root.querySelectorAll<HTMLElement>('.card')].filter((c) => !c.parentElement?.closest('.card')).slice(0, 10);
+  cards.forEach((c, i) => {
+    c.style.setProperty('--i', String(i));
+    c.classList.add('enter');
+  });
+  setTimeout(() => {
+    for (const c of cards) {
+      c.classList.remove('enter');
+      c.style.removeProperty('--i');
+    }
+  }, 1000);
 }
 
 export const nav = new Nav();

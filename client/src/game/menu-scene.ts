@@ -17,6 +17,8 @@ import { Effects } from './effects.ts';
 import { fxProfile } from './fx-pack.ts';
 import { accentHex } from '../core/theme.ts';
 import { loading } from '../core/loading.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { cosItem, isUnlocked } from '../../../shared/src/cosmetics/catalog.ts';
 
 let drift: (() => void) | null = null;
 let watching = false;
@@ -98,7 +100,22 @@ export interface CharacterView {
 }
 
 /** The player's character on a stone block, drawn into `el`. */
-export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; plinth?: boolean } = {}): CharacterView | null {
+/** A victory pose or emote of mine for the menu character (Character poses, AAA part 2): the pose and the emotes
+ *  chosen in Customize, unlocked ones only, as in a duel. */
+function myMove(): { id: string; kind: 'pose' | 'emote' } | null {
+  const pose = gearOf(settings.s.gear).pose;
+  const all = [
+    ...(pose && cosItem('pose', pose) ? [{ id: pose, kind: 'pose' as const }] : []),
+    ...settings.s.emotes.filter((id) => isUnlocked(cosItem('emote', id))).map((id) => ({ id, kind: 'emote' as const })),
+  ];
+  return all[Math.floor(Math.random() * all.length)] ?? null;
+}
+
+/**
+ * The player's character on a stone block, drawn into `el`. With `poses` (Home, Profile) it now and then does the
+ * player's victory pose or an emote instead of a swing, while Character poses is on.
+ */
+export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; plinth?: boolean; poses?: boolean } = {}): CharacterView | null {
   if (!engine.init()) return null;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
@@ -126,7 +143,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
   camera.lookAt(look);
   let yaw = o.yaw ?? -24;
   let blocking = false;
-  let age = 0, swingT = -1, nextSwing = 3;
+  let age = 0, swingT = -1, nextSwing = 3, idle = 0;
   let act: { id: string; t: number; len: number } | null = null;
   let dragging = false, lastX = 0;
   let fx: Effects | null = null;
@@ -154,7 +171,10 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     if (!still) {
       nextSwing -= dt;
       if (nextSwing <= 0) {
-        swingT = 0;
+        // Every second idle move is a pose or an emote when the view allows it (the first one stays a swing).
+        const move = o.poses && settings.s.menuPoses && !act && ++idle % 2 === 0 ? myMove() : null;
+        if (move) act = { id: move.id, t: 0, len: move.kind === 'pose' ? POSE_SECONDS : EMOTE_SECONDS };
+        else swingT = 0;
         nextSwing = 5 + Math.random() * 4;
       }
     }

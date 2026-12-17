@@ -133,7 +133,7 @@ register({
         h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', null, 'Match history'), h('span', { class: 'meta' }, segs)),
         list)));
 
-    const view = characterView(me3d, account.skin, { plinth: false, yaw: 20 });
+    const view = characterView(me3d, account.skin, { plinth: false, yaw: 20, poses: true });
     ctx.cleanup(() => view?.dispose());
     ctx.cleanup(settings.on((s, ch) => ch.includes('skin') && view?.setSkin(s.skin)));
   },

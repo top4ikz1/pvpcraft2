@@ -173,7 +173,7 @@ register({
         h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online now'), onlineMeta), onlineList),
         h('div', { class: 'card' }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Activity'), h('span', { class: 'meta' }, 'Everyone')), feedList))));
 
-    const view = characterView(stage3d, account.skin);
+    const view = characterView(stage3d, account.skin, { poses: true });
     ctx.cleanup(() => view?.dispose());
     ctx.cleanup(settings.on((st, ch) => ch.includes('skin') && view?.setSkin(st.skin)));
   },

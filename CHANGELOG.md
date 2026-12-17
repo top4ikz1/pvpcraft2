@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-16 (evening): slider, shield designs, menus that move (not live yet)
+
+- **The slider "still broken"**: every slider was tested in all four menu looks, at three interface sizes, with the
+  mouse (from the knob and from the track) and with touch. All moved where they were dragged except **Interface
+  size**: it zooms the whole menu, the slider too, so while you dragged it the slider moved under the pointer and
+  ran to the end. Now it applies when you let go. `tests/screens/slider-checks.mjs` checks it.
+- **The shield design**: a shield design picked in Customize showed nowhere there (the character held no shield) and
+  the hotbar's off-hand slot always showed the standard blue shield. Now Customize raises a shield in the
+  character's hand while the shield designs are open, and the hotbar shows your shield design and weapon look, as
+  your hands hold them.
+- **The about:blank opener: still not built** (asked again 2026-12-16 evening). Same reason as below: section 4 of
+  the spec.
+- **AAA part 2, menus and animation** (docs/aaa/PLAN.md), each its own switch in Settings, Menus and colours:
+  Screen changes (a new screen's panels come in one after another, only when it opens, so a list refreshing never
+  animates again), Buttons react (lift under the mouse, light up for a moment when clicked), Character poses (your
+  character on Home and Profile now and then does your victory pose or one of your emotes instead of a swing).
+  Menu motion scales all of it; Off or Reduce motion stops it. Pictures in docs/aaa/part2/.
+
 ## 2026-12-16: loading screens, a steadier connection, crystals anywhere, settings in order (live)
 
 Your list from 2026-12-15, item by item:

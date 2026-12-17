@@ -157,6 +157,11 @@ export interface Settings {
   flashes: number;
   slowMo: number;
   uiMotion: number;
+  /** Part 2 of the AAA look (docs/aaa/PLAN.md), each its own switch: screens coming in, buttons reacting, the menu
+   *  character posing. */
+  screenFx: boolean;
+  btnFx: boolean;
+  menuPoses: boolean;
   /** Theme accent colour (hex without #), corrected for contrast (core/theme.ts). */
   accent: string;
   // audio
@@ -207,7 +212,7 @@ export function defaults(): Settings {
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
-    fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, accent: '4c8dff',
+    fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
     hudPing: true, hudDamage: true, hudCombo: true, hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
@@ -278,6 +283,9 @@ export const DEFS: Def[] = [
     choices: [{ v: 'block', label: 'Block' }, { v: 'crafted', label: 'Crafted' }, { v: 'smooth', label: 'Smooth' }, { v: 'glass', label: 'Glass' }] },
   { key: 'guiScale', tab: 'menus', group: 'Menus', label: 'Interface size', help: 'Makes menus and the in-game display bigger or smaller.', type: 'range', min: 0.8, max: 1.4, step: 0.05, fmt: pct },
   { key: 'uiMotion', tab: 'menus', group: 'Menus', label: 'Menu motion', help: 'How much menus slide and count up. Off makes every change instant.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct },
+  { key: 'screenFx', tab: 'menus', group: 'Menus', label: 'Screen changes', help: 'A new screen slides in and its panels follow one after another. Off shows it at once.', type: 'toggle' },
+  { key: 'btnFx', tab: 'menus', group: 'Menus', label: 'Buttons react', help: 'Buttons lift under the mouse and flash when you click them.', type: 'toggle' },
+  { key: 'menuPoses', tab: 'menus', group: 'Menus', label: 'Character poses', help: 'Your character on Home and Profile now and then does your victory pose or one of your emotes.', type: 'toggle' },
 
   { key: 'fxPack', tab: 'effects', label: 'Effect pack', help: 'The style of every hit, trail and kill effect. Clean, Sharp, Minimal or Heavy impact.', type: 'choice',
     choices: [{ v: 'clean', label: 'Clean' }, { v: 'sharp', label: 'Sharp' }, { v: 'minimal', label: 'Minimal' }, { v: 'heavy', label: 'Heavy impact' }] },

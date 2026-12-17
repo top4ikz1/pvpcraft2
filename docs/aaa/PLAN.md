@@ -42,6 +42,11 @@ Started 2026-12-16 with your list of 2026-12-15: loading screens for start-up an
 flicker fixes, and Settings in order (Menus and colours is its own tab). The menu look stays switchable (Block,
 Crafted, Smooth, Glass) and Menu motion still turns the motion down or off.
 
+Built 2026-12-16 evening, each its own switch under Menus: Screen changes, Buttons react, Character poses (Home and
+Profile). Pictures: docs/aaa/part2/menu-poses-21s.png (21 s of Home: a swing, the victory pose, an emote),
+button-flash.png, settings-part2-switches.png. Still to do in part 2: polish of the Play, Profile, Customize and
+Result screens.
+
 ## Part 3: characters and weapons
 
 Smoother walking, swinging and hit animations, better held items, stronger hit and kill effects. Each with its own

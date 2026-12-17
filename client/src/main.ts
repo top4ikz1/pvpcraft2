@@ -41,12 +41,25 @@ function applyLook(): void {
   b.dataset['cb'] = s.colorblind;
   document.documentElement.style.setProperty('--gui', String(s.guiScale));
   b.classList.toggle('still', s.uiMotion <= 0);
+  b.classList.toggle('noscreenfx', !s.screenFx);
+  b.classList.toggle('nobtnfx', !s.btnFx);
   document.documentElement.dataset['look'] = s.uiLook;
   applyTheme();
 }
 applyLook();
+// Buttons react (AAA part 2): a short accent flash round what was clicked. CSS draws it (app.css .pressfx).
+const PRESSABLE = '.btn, .chipbtn, .tab, .nav, .choice, .cust-item, .seg button';
+addEventListener('pointerdown', (e) => {
+  if (!settings.s.btnFx || settings.s.reducedMotion || settings.s.uiMotion <= 0) return;
+  const t = (e.target as Element | null)?.closest?.<HTMLElement>(PRESSABLE);
+  if (!t || (t as HTMLButtonElement).disabled) return;
+  t.classList.remove('pressfx');
+  void t.offsetWidth; // restart the flash on a quick second click
+  t.classList.add('pressfx');
+  t.addEventListener('animationend', () => t.classList.remove('pressfx'), { once: true });
+}, { capture: true });
 settings.on((_, ch) => {
-  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'uiLook'].includes(k))) applyLook();
+  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'uiLook', 'screenFx', 'btnFx'].includes(k))) applyLook();
   if (ch.some((k) => ['skin', 'showCustomSkins', 'hiddenSkins'].includes(k))) applySkinRules(ch.includes('showCustomSkins') || ch.includes('hiddenSkins'));
 });
 

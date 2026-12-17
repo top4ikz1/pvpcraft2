@@ -855,3 +855,13 @@ body.hud-editing #app { visibility: hidden; }
 .fxside { gap: 8px; min-width: 0; }
 .fxname { font: 700 20px var(--head); }
 @media (max-width: 900px) { .fxprev { grid-template-columns: 150px minmax(0, 1fr); } .fxstage { height: 150px; } }
+
+/* AAA part 2 (docs/aaa/PLAN.md): screens that come in and buttons that react, each with its own switch (Settings,
+   Menus and colours). Menu motion scales them; Off, or Reduce motion, stops them (body.still, body.reduced). */
+body:not(.noscreenfx) .card.enter { animation: cardin calc(.36s * var(--motion)) var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms * var(--motion)); }
+@keyframes cardin { from { opacity: 0; transform: translateY(12px) scale(0.985); } }
+body.noscreenfx .main > * { animation: none; }
+body:not(.nobtnfx) :is(.btn, .chipbtn, .choice, .cust-item):not(:disabled):hover { translate: 0 -1px; }
+body:not(.nobtnfx) :is(.btn, .chipbtn, .choice, .cust-item):not(:disabled):active { translate: 0 0; }
+body:not(.nobtnfx) .pressfx { animation: pressfx calc(.3s * var(--motion)) ease-out; }
+@keyframes pressfx { from { filter: brightness(1.45) saturate(1.1); } to { filter: none; } }
