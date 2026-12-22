@@ -98,6 +98,8 @@ class Engine {
   private capUntil = 0;
   private raisedAt = -1e9;
   private sizeKey = '';
+  /** The governor changed the resolution: resize before the next frame is drawn (resizing clears the picture). */
+  private resizeNext = false;
   private lastFrameMs = 16.7;
   private fpsEl: HTMLElement | null = null;
   failed = false;
@@ -227,6 +229,11 @@ class Engine {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.lastFrameMs = now - this.last;
       this.last = now;
+      // Until 2026-12-22 this ran at the end of a frame and left it black: a flicker on every step.
+      if (this.resizeNext) {
+        this.resizeNext = false;
+        this.resize();
+      }
       for (const f of this.hooks) {
         try {
           f(dt, now);
@@ -431,7 +438,7 @@ class Engine {
           }
           this.governor = Math.max(0.55, +(this.governor - 0.1).toFixed(2));
           this.slowFor = 0;
-          this.resize();
+          this.resizeNext = true;
         }
       } else if (this.fps > 58) {
         this.fastFor += 0.5;
@@ -441,7 +448,7 @@ class Engine {
           this.governor = Math.min(top, +(this.governor + 0.1).toFixed(2));
           this.fastFor = 0;
           this.raisedAt = now;
-          this.resize();
+          this.resizeNext = true;
         }
       } else {
         this.slowFor = Math.max(0, this.slowFor - 0.5);
