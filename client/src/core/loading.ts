@@ -11,7 +11,7 @@
  * screen and the bar keep moving.
  */
 import { h } from './dom.ts';
-import { mapInfo } from '../game/map-info.ts';
+import { mapInfo, SIZE_NAMES } from '../game/map-info.ts';
 import { tipText, type TipId } from '../game/tips.ts';
 import { KITS, type KitId } from '../../../shared/src/config/game.ts';
 
@@ -66,7 +66,7 @@ class Loading {
       h('div', { class: 'ld-main' },
         h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, `${o.mode}, ${kit.name}`),
         h('h1', { class: 'ld-name' }, info.name),
-        h('div', { class: 'ld-theme' }, info.theme),
+        h('div', { class: 'ld-theme' }, `${SIZE_NAMES[info.size]} map, ${info.theme.toLowerCase()}`),
         h('p', { class: 'ld-blurb' }, info.blurb)),
       h('div', { class: 'ld-tip' }, h('b', null, 'Tip'), h('p', null, tip)),
       h('div', { class: 'ld-foot' },

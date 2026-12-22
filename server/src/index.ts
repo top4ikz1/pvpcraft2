@@ -183,7 +183,7 @@ function refuseSocket(code: number, reason: string): Response {
 
 async function socket(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
-  if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return refuseSocket(4001, 'A new version of PvPCraft 2 is out. Reload the page.');
+  if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return refuseSocket(4001, 'A new version of PvPCraft 2 is out. Reload the page, or download the new game file.');
   const r = await env.ACCOUNTS.getByName('main').redeem(url.searchParams.get('ticket') ?? '');
   if (!r.ok) return refuseSocket(4401, r.error);
   const cf = (req as Request & { cf?: { continent?: string; longitude?: string } }).cf;

@@ -432,34 +432,38 @@ button.mapcard { cursor: pointer; }
 }
 @media (max-width: 700px) { .lleft { grid-template-columns: minmax(0, 1fr); } .lstage { grid-column: 1; grid-row: auto; } .lobbybox { grid-row: auto; } .kslots { grid-template-columns: repeat(4, minmax(0, 1fr)); } .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lessons { grid-template-columns: minmax(0, 1fr); } }
 
-/* Map ban (section 16): over any screen, under popups. */
-.ban-scrim { position: fixed; inset: 0; z-index: 58; display: grid; place-items: center; padding: 20px; overflow-y: auto; animation: fadein .14s var(--ease); }
-.ban { position: relative; width: min(760px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 22px; overflow: hidden; animation: popin .16s var(--ease); }
-.bantime { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: rgba(0,0,0,0.5); }
-.bantime i { display: block; height: 100%; background: var(--gold); transform-origin: left; transition: transform .1s linear; }
-.bancards { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 10px; }
-.bancards.many .bancard { height: 128px; }
-.ban.wide { width: min(940px, 100%); }
-.bancards.wide .bancard { height: 112px; }
-.bancell { position: relative; min-width: 0; }
-.bancard { position: relative; width: 100%; height: 150px; padding: 0; border: 0; overflow: hidden; cursor: pointer; text-align: left; color: var(--text); background: #1a1c28;
-  box-shadow: var(--bev-s), var(--ol); }
-.bancard .pic { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform .18s var(--ease); }
-.bancard::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(0,0,0,0.85)); }
-.bancard .t { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; display: flex; flex-direction: column; }
-.bancard .t b { font: 14px/1.1 var(--pix); text-shadow: 2px 2px 0 #000; }
-.bancard .t span { font-size: 12px; color: #d6deea; text-shadow: 0 1px 2px #000; }
-.bancard .k { position: absolute; left: 8px; bottom: 50px; z-index: 1; }
-.bancard .tag { top: auto; bottom: 52px; left: 40px; }
-.bancard:not(:disabled):hover { box-shadow: var(--bev-s), 0 0 0 3px var(--ink), 0 0 0 6px var(--bad); }
-.bancard:not(:disabled):hover .pic { transform: scale(1.04); }
-.bancard:disabled { cursor: default; }
-.bancard:disabled:not(.banned) { opacity: 0.75; }
-.bancard.banned { box-shadow: var(--bev-s), 0 0 0 3px var(--ink), 0 0 0 6px var(--bad); }
-.bancard.banned .pic { filter: grayscale(0.85) brightness(0.55); }
-.bancard .x { position: absolute; top: 50%; left: 50%; z-index: 1; transform: translate(-50%, -70%) rotate(-8deg); padding: 3px 12px; border: 2px solid var(--bad); border-radius: 0;
-  font: 16px/1 var(--pix); color: #fff; background: #b3202c; box-shadow: var(--bev-s), var(--ol-s); }
-@media (max-width: 640px) { .bancards { grid-template-columns: minmax(0, 1fr); } .bancard { height: 110px; } }
+/* Map vote (section 16; screens/vote.ts): over any screen, and over the loading screen (900), where it shows the map
+   that won for a moment. Every arena fits on a small laptop. */
+.vote-scrim { position: fixed; inset: 0; z-index: 910; display: grid; place-items: center; padding: 14px; overflow-y: auto; animation: fadein .14s var(--ease); }
+.vote { position: relative; width: min(1060px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 22px; overflow: hidden; animation: popin .16s var(--ease); }
+.votetime { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: rgba(0,0,0,0.5); }
+.votetime i { display: block; height: 100%; background: var(--gold); transform-origin: left; transition: transform .1s linear; }
+.votecards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 3px; }
+.votecell { position: relative; min-width: 0; }
+.votecell .star { width: 24px; height: 24px; font-size: 15px; }
+.votecard { position: relative; display: block; width: 100%; height: clamp(74px, 12.5vh, 104px); padding: 0; border: 0; overflow: hidden; cursor: pointer; text-align: left; color: #fff; background: #1a1c28; box-shadow: var(--bev-s), var(--ol); }
+.votecard .pic { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform .18s var(--ease); }
+.votecard::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(0,0,0,0.85)); }
+.votecard .t { position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 1; display: flex; flex-direction: column; }
+.votecard .t b { font: 12px/1.15 var(--pix); text-shadow: 2px 2px 0 #000; }
+.votecard .t span { font-size: 11px; color: #d6deea; text-shadow: 0 1px 2px #000; }
+/* The size, in the top left corner (map lists use it too). */
+.sz { position: absolute; top: 5px; left: 5px; z-index: 1; padding: 3px 5px 2px; font: 9px/1 var(--pix); color: #10121a; background: #9fe07a; box-shadow: var(--ol-s); }
+.sz-medium { background: #6fc7ff; } .sz-large { background: #ffc24a; } .sz-huge { background: #ff8a7a; }
+.votecard .who { position: absolute; left: 6px; right: 6px; top: 50%; z-index: 2; transform: translateY(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.votecard .vt { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 6px 2px 3px; overflow: hidden; font: 700 12px/16px var(--head); white-space: nowrap; color: #fff; background: #1f5fd0; box-shadow: var(--ol-s); }
+.votecard .vt.them { background: #b3202c; }
+.votecard .vt img { width: 16px; height: 16px; image-rendering: pixelated; }
+.votecard:not(:disabled):hover, .votecard:focus-visible { outline: none; box-shadow: var(--bev-s), 0 0 0 3px var(--ink), 0 0 0 6px #fff; }
+.votecard:not(:disabled):hover .pic { transform: scale(1.04); }
+.votecard.theirs { box-shadow: var(--bev-s), 0 0 0 3px var(--ink), 0 0 0 6px var(--bad); }
+.votecard.mine, .votecard.won, .votecard.lit { box-shadow: var(--bev-s), 0 0 0 3px var(--ink), 0 0 0 6px var(--gold); }
+.votecard:disabled { cursor: default; }
+.votecard.lost .pic { filter: grayscale(0.8) brightness(0.5); }
+.votecard.lost { box-shadow: var(--bev-s), var(--ol); }
+.votecard.won { animation: bump .18s var(--ease); }
+@media (max-width: 900px) { .votecards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .votecards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ------------------------------------------------------------------ profile */
 .phead { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 22px; align-items: end; padding: 14px 24px 18px; border-radius: 0; overflow: hidden;

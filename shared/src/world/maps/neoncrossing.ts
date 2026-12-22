@@ -414,9 +414,11 @@ export function neonCrossing(): MapDef {
     name: 'Neon Crossing',
     theme: 'Neon night city',
     world: w,
+    // Moved in for 1v1 (owner 2026-12-17: "make the big maps usable for 1v1"): 58 apart, not 92. The places the
+    // team modes' homes were built round are at z 18 and S - 18.
     spawns: [
-      { x: C, y: G + 1, z: 18, yaw: 0 },
-      { x: C, y: G + 1, z: S - 18, yaw: 180 },
+      { x: C, y: G + 1, z: 35, yaw: 0 },
+      { x: C, y: G + 1, z: S - 35, yaw: 180 },
     ],
     view: { x: C + 30, y: G + 30, z: -6, yaw: 25, pitch: 28 },
     skyTop: 0x05081a,

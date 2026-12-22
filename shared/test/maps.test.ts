@@ -1,6 +1,6 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, DUEL_MAPS, MAPS, pickMap } from '../src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, MAPS, OPEN_MAPS, voteMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
 
 /** Cells a player can stand in: solid below, two free cells, no lava. */
@@ -59,12 +59,19 @@ function distanceToFloor(w: World, cells: [number, number, number][]): (x: numbe
 }
 
 describe('duel arenas', () => {
-  it('Quick Duel uses the six open arenas, two in each size; every arena is still there for bot duels', () => {
-    expect(DUEL_MAPS).toEqual(['meadow_isle', 'cinder_knoll', 'moss_hollow', 'neon_park', 'highland_isle', 'glacier_flats']);
-    expect(DUEL_MAPS.map((id) => MAPS[id]!().world.sx)).toEqual([64, 64, 96, 96, 128, 128]);
-    expect(ARENAS.slice(DUEL_MAPS.length)).toContain('cloudstep');
-    expect(ARENAS.length).toBe(16);
+  it('Quick Duel uses every arena (owner 2026-12-17: "make the big maps usable for 1v1")', () => {
+    expect(DUEL_MAPS).toEqual(ARENAS);
+    expect(new Set(ARENAS).size).toBe(ARENAS.length);
+    expect(ARENAS.slice(0, OPEN_MAPS.length)).toEqual(OPEN_MAPS);
     for (const id of ARENAS) expect(MAPS[id]!().id).toBe(id);
+  });
+  it('the two players start near enough to meet within about 6 seconds, on the big maps too', () => {
+    for (const id of ARENAS) {
+      const [a, b] = MAPS[id]!().spawns;
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      expect(d, id).toBeGreaterThanOrEqual(24);
+      expect(d, id).toBeLessThanOrEqual(68);
+    }
   });
 
   for (const id of ARENAS) {
@@ -132,23 +139,31 @@ describe('duel arenas', () => {
   }
 });
 
-describe('Quick Duel map pick (section 16)', () => {
+describe('Quick Duel map vote (owner 2026-12-17: "instead of banning maps u vote", a draw is random)', () => {
   const r = (v: number) => () => v;
-  it('never picks a banned map', () => {
-    for (let i = 0; i < 20; i++) expect(['meadow_isle', 'moss_hollow']).not.toContain(pickMap(['meadow_isle', 'moss_hollow'], [], r(i / 20)));
+  const rolls = Array.from({ length: 40 }, (_, i) => i / 40);
+  it('the same vote is played, even if they just played it', () => {
+    for (const v of rolls) expect(voteMap(['jungle_gates', 'jungle_gates'], ['jungle_gates', ''], r(v))).toEqual({ map: 'jungle_gates', how: 'both' });
   });
-  it('avoids a map either player just played when another is left', () => {
-    for (let i = 0; i < 20; i++) expect(['meadow_isle', 'cinder_knoll']).not.toContain(pickMap([null, null], ['meadow_isle', 'cinder_knoll'], r(i / 20)));
-    for (let i = 0; i < 20; i++) expect(['moss_hollow', 'meadow_isle']).not.toContain(pickMap(['moss_hollow', null], ['meadow_isle', ''], r(i / 20)));
+  it('one vote decides when the other takes any map', () => {
+    for (const v of rolls) {
+      expect(voteMap(['moss_hollow', null], [], r(v))).toEqual({ map: 'moss_hollow', how: 'one' });
+      expect(voteMap([null, 'neon_districts'], [], r(v))).toEqual({ map: 'neon_districts', how: 'one' });
+    }
   });
-  it('repeats only when nothing else is left', () => {
-    const bans = ['moss_hollow', 'cinder_knoll'];
-    const left = DUEL_MAPS.filter((m) => !bans.includes(m));
-    // Both players just played everything that is left: one of those comes back.
-    for (let i = 0; i < 10; i++) expect(left).toContain(pickMap(bans, left, r(i / 10)));
+  it('a draw is one of the two, each as often as the other', () => {
+    const got = rolls.map((v) => voteMap(['meadow_isle', 'twin_spires'], [], r(v)));
+    expect(got.every((g) => g.how === 'draw')).toBe(true);
+    expect(got.filter((g) => g.map === 'meadow_isle')).toHaveLength(20);
+    expect(got.filter((g) => g.map === 'twin_spires')).toHaveLength(20);
   });
-  it('no bans and no history: any map, at random', () => {
-    const seen = new Set([0.1, 0.5, 0.9].map((v) => pickMap([null, null], [], r(v))));
-    expect(seen.size).toBe(3);
+  it('no votes: any arena, but not the one either just played', () => {
+    const got = rolls.map((v) => voteMap([null, null], ['meadow_isle', 'cloudstep'], r(v)));
+    expect(got.every((g) => g.how === 'none' && ARENAS.includes(g.map))).toBe(true);
+    expect(got.some((g) => g.map === 'meadow_isle' || g.map === 'cloudstep')).toBe(false);
+    expect(new Set(got.map((g) => g.map)).size).toBe(ARENAS.length - 2);
+  });
+  it('a vote for something that is no arena counts as any map', () => {
+    expect(voteMap(['nope', 'vine_court'], [], r(0.9))).toEqual({ map: 'vine_court', how: 'one' });
   });
 });

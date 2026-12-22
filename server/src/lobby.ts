@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { KIT_ORDER, QUEUE, isKit, type KitId } from '../../shared/src/config/game.ts';
-import { DUEL_MAPS, pickMap } from '../../shared/src/world/maps.ts';
+import { DUEL_MAPS, voteMap } from '../../shared/src/world/maps.ts';
 
 export interface LobbyUser {
   uid: number;
@@ -15,14 +15,14 @@ export interface LobbyUser {
   nick: string;
   skin: string;
   gear: string;
-  state: 'menu' | 'queue' | 'ban' | 'bot' | 'match' | 'warmup' | 'training';
+  state: 'menu' | 'queue' | 'vote' | 'bot' | 'match' | 'warmup' | 'training';
   /** The kit shown to others (the first ticked kit while queued). */
   kit: string;
   /** Kits ticked for the queue (section 20: one or more). */
   kits: KitId[];
   /** The map of this player's last duel (section 16: no immediate repeats). */
   last: string;
-  /** Map ban in progress (id). */
+  /** Map vote in progress (id). */
   pend: string;
   since: number;
   switchable: boolean;
@@ -47,12 +47,13 @@ export interface Usage {
   matchSeconds: number;
 }
 
-/** A Quick Duel map ban in progress (section 16): both players may ban one map within 10 s. */
+/** A Quick Duel map vote in progress (section 16, a vote since 2026-12-21): each player may vote for one map within 10 s. */
 interface Pending {
   id: string;
   kit: KitId;
   uids: [number, number];
-  bans: [string | null, string | null];
+  /** The map each voted for; null: any map. */
+  votes: [string | null, string | null];
   done: [boolean, boolean];
   last: [string, string];
   deadline: number;
@@ -243,8 +244,8 @@ export class Lobby extends DurableObject<Env> {
         const list = Array.isArray(m.kits) ? m.kits : [m.kit];
         const kits = KIT_ORDER.filter((k) => list.includes(k));
         if (!kits.length) kits.push('sword');
-        // Changing the kits ticked while waiting keeps your place (section 20). During a map ban it changes nothing.
-        if (a.state === 'ban') break;
+        // Changing the kits ticked while waiting keeps your place (section 20). During a map vote it changes nothing.
+        if (a.state === 'vote') break;
         if (a.state !== 'queue') a.since = Date.now();
         a.state = 'queue';
         a.kits = kits;
@@ -290,11 +291,11 @@ export class Lobby extends DurableObject<Env> {
         this.offers.delete(ws);
         if (!o || o.expires < Date.now()) break;
         const b = this.att(o.from);
-        if (m.accept && b && b.state === 'queue') await this.startBan([o.from, ws], a.kit as KitId);
+        if (m.accept && b && b.state === 'queue') await this.startVote([o.from, ws], a.kit as KitId);
         break;
       }
-      case 'ban':
-        await this.ban(a, String(m.id ?? ''), m.map ?? null);
+      case 'vote':
+        await this.vote(a, String(m.id ?? ''), typeof m.map === 'string' ? m.map : null);
         break;
       default:
         return;
@@ -318,7 +319,7 @@ export class Lobby extends DurableObject<Env> {
       // The kit both ticked; if several, the one the player who waited longer listed first.
       const theirs = other.a.kits ?? [other.a.kit as KitId];
       const kit = theirs.find((k) => mine.includes(k)) ?? 'sword';
-      await this.startBan([other.ws, ws], kit);
+      await this.startVote([other.ws, ws], kit);
       return;
     }
     // Someone playing a bot whose round 1 has not started can switch to this human (section 20).
@@ -326,12 +327,12 @@ export class Lobby extends DurableObject<Env> {
     if (sw) this.offer(sw.ws, ws);
   }
 
-  // ------------------------------------------------------------ map ban (section 16)
+  // ------------------------------------------------------------ map vote (section 16)
 
   private pending = new Map<string, Pending>();
 
   private async loadPending(id: string): Promise<Pending | null> {
-    const p = this.pending.get(id) ?? (await this.ctx.storage.get<Pending>(`ban:${id}`)) ?? null;
+    const p = this.pending.get(id) ?? (await this.ctx.storage.get<Pending>(`vote:${id}`)) ?? null;
     if (p) this.pending.set(id, p);
     return p;
   }
@@ -340,65 +341,67 @@ export class Lobby extends DurableObject<Env> {
     return this.sockets().filter((s) => s.a.uid === uid && s.a.pend === pend);
   }
 
-  /** Two players found each other: each may ban one map within 10 s. */
-  private async startBan(pair: [WebSocket, WebSocket], kit: KitId): Promise<void> {
+  /** Two players found each other: each may vote for one map within 10 s. */
+  private async startVote(pair: [WebSocket, WebSocket], kit: KitId): Promise<void> {
     const [aw, bw] = pair;
     const a = this.att(aw), b = this.att(bw);
     if (!a || !b) return;
     const now = Date.now();
     const id = crypto.randomUUID();
     const p: Pending = {
-      id, kit, uids: [a.uid, b.uid], bans: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
-      deadline: now + QUEUE.banMs, region: regionFor(a.cont, a.lon),
+      id, kit, uids: [a.uid, b.uid], votes: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
+      deadline: now + QUEUE.voteMs, region: regionFor(a.cont, a.lon),
       players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear }],
       waits: [a, b].map((x) => (x.state === 'queue' ? now - x.since : -1)),
     };
     this.pending.set(id, p);
-    await this.ctx.storage.put(`ban:${id}`, p);
+    await this.ctx.storage.put(`vote:${id}`, p);
     const alarm = await this.ctx.storage.getAlarm();
     if (!alarm || alarm > p.deadline) await this.ctx.storage.setAlarm(p.deadline);
     for (const [ws, me, opp] of [[aw, a, b], [bw, b, a]] as const) {
-      me.state = 'ban';
+      me.state = 'vote';
       me.pend = id;
       me.kit = kit;
       me.since = now;
       me.switchable = false;
       this.setAtt(ws, me);
       ws.send(JSON.stringify({
-        t: 'ban', id, kit, maps: DUEL_MAPS, ms: QUEUE.banMs, last: me.last ?? '',
+        t: 'vote', id, kit, maps: DUEL_MAPS, ms: QUEUE.voteMs, last: me.last ?? '',
         opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
       }));
     }
   }
 
-  /** A ban (a map id) or "no ban" (null). When both have answered, the match starts at once. */
-  private async ban(a: LobbyUser, id: string, map: string | null): Promise<void> {
+  /**
+   * A vote: a map id, or null for any map. The other player sees it, so they can agree; it can be changed until they
+   * have voted too, and then the match starts at once.
+   */
+  private async vote(a: LobbyUser, id: string, map: string | null): Promise<void> {
     const p = await this.loadPending(id);
     if (!p) return;
     const i = p.uids.indexOf(a.uid);
-    if (i < 0 || p.done[i]) return;
-    p.bans[i] = map && DUEL_MAPS.includes(map) ? map : null;
+    if (i < 0) return;
+    p.votes[i] = map && DUEL_MAPS.includes(map) ? map : null;
     p.done[i] = true;
-    await this.ctx.storage.put(`ban:${id}`, p);
-    // Show the other player that this one has chosen (not what).
-    for (const s of this.socketsOf(p.uids[1 - i]!, id)) s.ws.send(JSON.stringify({ t: 'banned', id, who: 'opponent' }));
-    if (p.done[0] && p.done[1]) await this.resolveBan(p);
+    await this.ctx.storage.put(`vote:${id}`, p);
+    for (const s of this.socketsOf(p.uids[1 - i]!, id)) s.ws.send(JSON.stringify({ t: 'voted', id, map: p.votes[i] }));
+    if (p.done[0] && p.done[1]) await this.resolveVote(p);
   }
 
-  private async resolveBan(p: Pending): Promise<void> {
+  private async resolveVote(p: Pending): Promise<void> {
     if (!this.pending.has(p.id)) return;
     this.pending.delete(p.id);
-    await this.ctx.storage.delete(`ban:${p.id}`);
-    const map = pickMap(p.bans, p.last, Math.random);
+    await this.ctx.storage.delete(`vote:${p.id}`);
+    const { map, how } = voteMap(p.votes, p.last, Math.random);
     const sides = p.uids.map((uid) => this.socketsOf(uid, p.id)[0] ?? null);
-    // Someone left during the ban: the other goes back to the queue.
+    // Someone left during the vote: the other goes back to the queue.
     if (!sides[0] || !sides[1]) {
       for (const s of sides) {
         if (!s) continue;
         s.a.state = 'queue';
         s.a.pend = '';
         this.setAtt(s.ws, s.a);
-        s.ws.send(JSON.stringify({ t: 'requeue', reason: 'Your opponent left during the map ban. You are back in the queue.' }));
+        s.ws.send(JSON.stringify({ t: 'requeue', reason: 'Your opponent left during the map vote. You are back in the queue.' }));
         await this.tryMatch(s.ws, s.a);
       }
       this.broadcast();
@@ -429,21 +432,21 @@ export class Lobby extends DurableObject<Env> {
       me.a.since = now;
       this.setAtt(me.ws, me.a);
       me.ws.send(JSON.stringify({
-        t: 'matched', matchId: id, kit: p.kit, map, bans: [p.bans[i], p.bans[1 - i]], region: p.region, regionName: REGION_NAMES[p.region],
+        t: 'matched', matchId: id, kit: p.kit, map, how, votes: [p.votes[i], p.votes[1 - i]], region: p.region, regionName: REGION_NAMES[p.region],
         opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
       }));
     }
     this.broadcast();
   }
 
-  /** Ban timers that ran out: no input counts as "no ban" (section 16: default random). */
+  /** Vote timers that ran out: no vote counts as "any map" (section 16: default random). */
   override async alarm(): Promise<void> {
     const now = Date.now();
-    const all = await this.ctx.storage.list<Pending>({ prefix: 'ban:' });
+    const all = await this.ctx.storage.list<Pending>({ prefix: 'vote:' });
     let next = Infinity;
     for (const p of all.values()) {
       this.pending.set(p.id, this.pending.get(p.id) ?? p);
-      if (p.deadline <= now + 50) await this.resolveBan(this.pending.get(p.id)!);
+      if (p.deadline <= now + 50) await this.resolveVote(this.pending.get(p.id)!);
       else next = Math.min(next, p.deadline);
     }
     if (next < Infinity) await this.ctx.storage.setAlarm(next);

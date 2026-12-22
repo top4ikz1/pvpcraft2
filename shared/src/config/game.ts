@@ -8,7 +8,7 @@
 /** 7 since 2026-12-15: snapshots mark stood-in steps (net/feed.ts) and Ping/Pong carry both players' pings.
  * 6: Cinder Knoll, Glacier Flats and Frostforge rebuilt as one climate each (an older page has the old blocks, so it
  * is told to reload). 5: the six open arenas and the hit-to-pop crystal. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -393,8 +393,8 @@ export const NET = {
 export const QUEUE = {
   botOfferMs: 15_000,
   switchWindowMs: 5_000,
-  /** Quick Duel map ban (section 16): 10 s, default random. */
-  banMs: 10_000,
+  /** Quick Duel map vote (section 16's 10 s timer, random when nobody votes; a vote since 2026-12-21). */
+  voteMs: 10_000,
 } as const;
 
 /** Bots (sections 19, 34): 4 skill levels. */

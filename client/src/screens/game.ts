@@ -42,7 +42,7 @@ import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
-import { ARENAS, DUEL_MAPS, MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { LinePicker, botById, botsAtLevel, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
@@ -81,13 +81,13 @@ function pickBot(want: unknown, level: number): NamedBot {
 }
 
 /**
- * The map for a duel on this computer: the one asked for (any arena), else a favorite, else an open arena at random
+ * The map for a duel on this computer: the one asked for (any arena), else a favorite, else any arena at random
  * (section 16).
  */
 export function localMap(want: unknown): string {
   if (typeof want === 'string' && ARENAS.includes(want)) return want;
   const favs = settings.s.favMaps.filter((m) => ARENAS.includes(m));
-  const pool = favs.length ? favs : DUEL_MAPS;
+  const pool = favs.length ? favs : ARENAS;
   return pool[Math.floor(Math.random() * pool.length)]!;
 }
 
@@ -1219,8 +1219,8 @@ register({
         host.dispose();
         nav.replace('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map });
       };
-      // A player was found: stop here while both ban a map (section 16).
-      queue.onBan = () => {
+      // A player was found: stop here while both vote for a map.
+      queue.onVote = () => {
         input.unlock();
         if (host instanceof LocalHost) host.paused = true;
       };
@@ -1297,10 +1297,10 @@ register({
       cam.updateProjectionMatrix();
       if (!handedOff) host.dispose();
       queue.onMatch = null;
-      queue.onBan = null;
+      queue.onVote = null;
       lobby.onOffer = null;
       if (switchOpen) lobby.switchable(false);
-      // Warm-up keeps the queue place on the server (and the map ban its pairing); anything else is back in the menus.
+      // Warm-up keeps the queue place on the server (and the map vote its pairing); anything else is back in the menus.
       if (queue.state === 'idle') lobby.state('menu');
     });
   },

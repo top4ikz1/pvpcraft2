@@ -46,22 +46,31 @@ export const OPEN_MAPS = ['meadow_isle', 'cinder_knoll', 'moss_hollow', 'neon_pa
  */
 export const MORE_MAPS = ['cloudstep', 'frostforge', 'vine_court', 'twin_spires', 'neon_crossing', 'jungle_gates', 'neon_districts', 'blossom_shrine', 'snowfall_yard', 'neon_rooftops'];
 
-/** Quick Duel's arenas and its map ban (section 16): the open ones, in the order the ban shows them. */
-export const DUEL_MAPS = OPEN_MAPS;
-
 /** Every arena, the open ones first: bot duels and the menu background. */
 export const ARENAS = [...OPEN_MAPS, ...MORE_MAPS];
 
 /**
- * Quick Duel's map (section 16): drop the banned maps, then pick at random, avoiding either player's last map when
- * another is left. If both bans cover everything, every map is allowed again.
+ * Quick Duel's arenas: every one. The owner on the Ideas board, 2026-12-17: "make the big maps usable for 1v1" (until
+ * then Quick Duel had only the six open ones).
  */
-export function pickMap(bans: (string | null)[], last: string[], random: () => number): string {
-  let pool = DUEL_MAPS.filter((m) => !bans.includes(m));
-  if (!pool.length) pool = [...DUEL_MAPS];
-  const fresh = pool.filter((m) => !last.includes(m));
-  const from = fresh.length ? fresh : pool;
-  return from[Math.min(from.length - 1, Math.floor(random() * from.length))]!;
+export const DUEL_MAPS = ARENAS;
+
+/** How a Quick Duel's map was picked: both voted for it, only one voted, a draw, or no votes. */
+export type VoteHow = 'both' | 'one' | 'draw' | 'none';
+
+/**
+ * Quick Duel's map vote, in place of section 16's ban (owner on the Ideas board, 2026-12-17: "instead of banning maps u
+ * vote and if there is a draw for example like 1 person votes for a map and the other votes for something else make it
+ * random"). The same vote: that map. One vote: that map. Two different votes: one of the two, at random. No votes: any
+ * map at random, but not the one either player just had while another is left.
+ */
+export function voteMap(votes: readonly (string | null)[], last: readonly string[], random: () => number): { map: string; how: VoteHow } {
+  const from = (list: readonly string[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))]!;
+  const cast = votes.filter((v): v is string => !!v && DUEL_MAPS.includes(v));
+  if (cast.length === 1) return { map: cast[0]!, how: 'one' };
+  if (cast.length) return cast.every((v) => v === cast[0]) ? { map: cast[0]!, how: 'both' } : { map: from(cast), how: 'draw' };
+  const fresh = DUEL_MAPS.filter((m) => !last.includes(m));
+  return { map: from(fresh.length ? fresh : DUEL_MAPS), how: 'none' };
 }
 
 export const MAPS: Record<string, () => MapDef> = { meadow_isle: meadowIsle, cinder_knoll: cinderKnoll, moss_hollow: mossHollow, neon_park: neonPark, highland_isle: highlandIsle, glacier_flats: glacierFlats, cloudstep, frostforge, vine_court: vineCourt, twin_spires: twinSpires, neon_crossing: neonCrossing, jungle_gates: jungleGates, neon_districts: neonDistricts, blossom_shrine: blossomShrine, snowfall_yard: snowfallYard, neon_rooftops: neonRooftops };

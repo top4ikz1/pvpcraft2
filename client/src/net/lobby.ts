@@ -1,5 +1,5 @@
 /**
- * The lobby connection: who is online and what they do, the Quick Duel queue with the kits ticked, the map ban, the
+ * The lobby connection: who is online and what they do, the Quick Duel queue with the kits ticked, the map vote, the
  * "a human is ready" switch offer, the activity feed, region and ping (sections 16, 19, 20, 34). It reconnects by
  * itself with a growing pause and says when the server cannot be reached (section 4: offer offline bots).
  */
@@ -8,13 +8,14 @@ import { setStatus } from '../core/ui.ts';
 import { note } from '../core/errors.ts';
 import { settings } from '../core/settings.ts';
 import { KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
+import type { VoteHow } from '../../../shared/src/world/maps.ts';
 
 export interface OnlineEntry { username: string; nick: string; skin: string; state: string; kit: string; since: number }
 export interface FeedItem { at: number; kind: 'duel'; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
-export interface Matched { matchId: string; kit: string; map: string; bans?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
+export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
 export interface Offer { nick: string; username: string; skin: string }
-/** Two players found each other: each may ban one map (section 16). */
-export interface BanStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string } }
+/** Two players found each other: each votes for a map (section 16, a vote since 2026-12-21). */
+export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string } }
 
 /** The kits this player queues for: the ticked ones, in the usual order, never none. */
 export function queueKits(): KitId[] {
@@ -28,8 +29,8 @@ type Msg =
   | { t: 'feed'; item: FeedItem }
   | { t: 'matched' } & Matched
   | { t: 'offer' } & Offer
-  | { t: 'ban' } & BanStart
-  | { t: 'banned'; id: string; who: 'opponent' }
+  | { t: 'vote' } & VoteStart
+  | { t: 'voted'; id: string; map: string | null }
   | { t: 'requeue'; reason: string }
   | { t: 'error'; error: string };
 
@@ -54,8 +55,8 @@ class Lobby {
   onMatched: ((m: Matched) => void) | null = null;
   onOffer: ((o: Offer) => void) | null = null;
   onError: ((e: string) => void) | null = null;
-  onBan: ((b: BanStart) => void) | null = null;
-  onBanned: ((id: string) => void) | null = null;
+  onVote: ((v: VoteStart) => void) | null = null;
+  onVoted: ((id: string, map: string | null) => void) | null = null;
   onRequeue: ((reason: string) => void) | null = null;
   queued = false;
 
@@ -191,11 +192,11 @@ class Lobby {
       case 'offer':
         this.onOffer?.(m);
         break;
-      case 'ban':
-        this.onBan?.(m);
+      case 'vote':
+        this.onVote?.(m);
         break;
-      case 'banned':
-        this.onBanned?.(m.id);
+      case 'voted':
+        this.onVoted?.(m.id, m.map);
         break;
       case 'requeue':
         this.queued = true;
@@ -223,9 +224,9 @@ class Lobby {
     return this.queued;
   }
 
-  /** Ban one map, or none (null). */
-  ban(id: string, map: string | null): void {
-    this.send({ t: 'ban', id, map });
+  /** Vote for a map, or for any (null). */
+  vote(id: string, map: string | null): void {
+    this.send({ t: 'vote', id, map });
   }
 
   cancel(): void {

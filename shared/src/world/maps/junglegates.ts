@@ -408,9 +408,11 @@ export function jungleGates(): MapDef {
     name: 'Jungle Gates',
     theme: 'Temple and jungle',
     world: w,
+    // Moved in for 1v1 (owner 2026-12-17: "make the big maps usable for 1v1"): 54 apart, not 102. The places the
+    // team modes' homes were built round are at z 24 and S - 24.
     spawns: [
-      { x: C, y: G + 1, z: 24, yaw: 0 },
-      { x: C, y: G + 1, z: S - 24, yaw: 180 },
+      { x: C, y: G + 1, z: 48, yaw: 0 },
+      { x: C, y: G + 1, z: S - 48, yaw: 180 },
     ],
     view: { x: C + 56, y: G + 38, z: C - 62, yaw: 40, pitch: 27 },
     skyTop: 0x4f8fd0,

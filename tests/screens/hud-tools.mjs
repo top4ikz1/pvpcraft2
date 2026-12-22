@@ -64,7 +64,7 @@ await page.click('.hectl .toggle');
 await sleep(200);
 check((await S('hudPing')) === false, 'hiding the ping turns the ping setting off');
 // Nudge with the keyboard.
-await page.click('.hepart:has-text("Opponent health")');
+await page.click('.hepart:has-text("hearts at the top")');
 await page.keyboard.press('ArrowDown');
 await sleep(150);
 check(!!(await S('hudLayout')).target, 'an arrow key moves the part picked');

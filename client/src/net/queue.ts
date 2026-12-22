@@ -1,12 +1,12 @@
 /**
  * Quick Duel queue (sections 16, 19, 20): one click from Home for every kit ticked, a bot offer after 15 s (or at
- * once when nobody else is online, or when "Bot right away" is on), warm-up while waiting, the map ban once a player
+ * once when nobody else is online, or when "Bot right away" is on), warm-up while waiting, the map vote once a player
  * is found, and the switch to a human who arrives before round 1 of a bot duel. The queue stays on while the player
  * looks at other menus.
  */
 import { lobby, type Matched } from './lobby.ts';
 import { nav, toast } from '../core/ui.ts';
-import { showBan, opponentChose, closeBan } from '../screens/ban.ts';
+import { showVote, opponentVoted, settleVote, closeVote } from '../screens/vote.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { sound } from '../core/sound.ts';
 import { settings } from '../core/settings.ts';
@@ -16,8 +16,8 @@ import { note } from '../core/errors.ts';
 type Listener = () => void;
 
 class Queue {
-  /** 'ban': a player was found and the two are banning maps. */
-  state: 'idle' | 'queued' | 'ban' = 'idle';
+  /** 'vote': a player was found and the two are voting for a map. */
+  state: 'idle' | 'queued' | 'vote' = 'idle';
   since = 0;
   /** The bot offer is showing (15 s without a human). */
   offerBot = false;
@@ -25,33 +25,33 @@ class Queue {
   private listeners = new Set<Listener>();
   /** The match screen registers here so a match found during warm-up or a bot duel takes over at once. */
   onMatch: ((m: Matched) => void) | null = null;
-  /** The game screen pauses a warm-up or bot duel while the map ban shows. */
-  onBan: (() => void) | null = null;
+  /** The game screen pauses a warm-up or bot duel while the map vote shows. */
+  onVote: (() => void) | null = null;
 
   constructor() {
     lobby.onMatched = (m) => this.matched(m);
-    lobby.onBan = (b) => {
-      note('ban start');
-      this.state = 'ban';
+    lobby.onVote = (v) => {
+      note('vote start');
+      this.state = 'vote';
       this.offerBot = false;
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
       sound.play('match-found', 'ui', { vol: 0.9 });
-      this.onBan?.();
-      showBan(b);
+      this.onVote?.();
+      showVote(v);
       this.emit();
     };
-    lobby.onBanned = (id) => opponentChose(id);
-    // The other player left during the ban, or the match could not start: back to looking.
+    lobby.onVoted = (id, map) => opponentVoted(id, map);
+    // The other player left during the vote, or the match could not start: back to looking.
     lobby.onRequeue = (reason) => {
-      closeBan();
+      closeVote();
       toast(reason, 'info');
       this.resume();
     };
     lobby.onError = (e) => {
-      closeBan();
+      closeVote();
       toast(e, 'bad');
-      if (this.state === 'ban') this.resume();
+      if (this.state === 'vote') this.resume();
     };
   }
 
@@ -100,7 +100,7 @@ class Queue {
     return true;
   }
 
-  /** Leave the queue (not possible during the 10 s map ban). */
+  /** Leave the queue (not possible during the 10 s map vote). */
   cancel(): void {
     if (this.state !== 'queued') return;
     lobby.cancel();
@@ -117,15 +117,11 @@ class Queue {
 
   private matched(m: Matched): void {
     note(`matched ${m.matchId}`);
-    const banned = this.state === 'ban';
-    closeBan();
+    // The vote shows its result over the loading duel for a moment and closes by itself.
+    const shown = settleVote(m);
     this.stop();
     settings.set('lastMap', m.map);
-    if (!banned) sound.play('match-found', 'ui', { vol: 0.9 });
-    if (m.bans) {
-      const say = (b: string | null) => (b ? mapInfo(b).name : 'nothing');
-      toast(`${mapInfo(m.map).name}. You banned ${say(m.bans[0])}, they banned ${say(m.bans[1])}.`, 'info', 3000);
-    }
+    if (!shown) sound.play('match-found', 'ui', { vol: 0.9 });
     if (this.onMatch) this.onMatch(m);
     else nav.go('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map });
   }

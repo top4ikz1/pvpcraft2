@@ -18,7 +18,7 @@ import { settings } from '../core/settings.ts';
 import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
-import { mapInfo, mapsInOrder, isFav, toggleFav } from '../game/map-info.ts';
+import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
@@ -30,7 +30,7 @@ import { newsButton } from '../core/updates.ts';
 export { KIT_ART };
 
 export const STATE_TEXT: Record<string, string> = {
-  menu: 'In menus', queue: 'Looking for a duel', ban: 'Starting a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
+  menu: 'In menus', queue: 'Looking for a duel', vote: 'Starting a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
 };
 
 type Mode = 'quick' | 'bot' | 'train';
@@ -83,7 +83,7 @@ function onlineRow(o: OnlineEntry): HTMLElement {
   const st = o.state === 'match' || o.state === 'bot' ? 'game' : o.state === 'menu' ? '' : 'away';
   const hd = head(o.skin || 's1', 30);
   hd.append(h('span', { class: `st ${st}` }));
-  const kit = o.state === 'queue' || o.state === 'match' || o.state === 'ban' ? `, ${kitName(o.kit)}` : '';
+  const kit = o.state === 'queue' || o.state === 'match' || o.state === 'vote' ? `, ${kitName(o.kit)}` : '';
   return h('li', { class: 'friend', title: `@${o.username}` }, hd,
     h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `${STATE_TEXT[o.state] ?? 'Online'}${kit}`)));
 }
@@ -248,12 +248,12 @@ function render(ctx: Ctx): void {
         r.addEventListener('click', () => { settings.set('botMap', 'random'); sound.ui('toggle'); draw(); drawAll(); });
         grid.append(r);
       }
-      for (const id of mapsInOrder(forBot ? ARENAS : undefined)) {
+      for (const id of mapsInOrder()) {
         const m = mapInfo(id);
         const fav = isFav(id);
         const on = forBot && settings.s.botMap === id;
         const c = h(forBot ? 'button' : 'div', { class: `mapcard${on ? ' on' : ''}`, style: `background-image:url(${m.img})`, title: m.blurb },
-          h('span', { class: 't' }, h('b', null, m.name), h('span', null, m.theme)));
+          h('span', { class: `sz sz-${m.size}` }, SIZE_NAMES[m.size]), h('span', { class: 't' }, h('b', null, m.name), h('span', null, m.theme)));
         if (forBot) c.addEventListener('click', () => { settings.set('botMap', id); sound.ui('toggle'); draw(); drawAll(); });
         const star = h('button', { class: `star${fav ? ' on' : ''}`, type: 'button', 'aria-pressed': String(fav), title: fav ? 'Favourite: listed first, and random bot duels use favourites' : 'Add to favourites' }, fav ? '★' : '☆');
         star.addEventListener('click', (e) => { e.stopPropagation(); toggleFav(id); sound.ui('toggle'); draw(); });
@@ -264,7 +264,7 @@ function render(ctx: Ctx): void {
     popup.show({
       title: forBot ? 'Bot duel map' : 'Maps', wide: true,
       body: h('div', { class: 'col', style: 'gap:10px' },
-        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favourites.' : 'In Quick Duel each player bans one map, then one of the rest is picked at random, never your last. Star your favourites: they are listed first.'),
+        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favourites.' : 'In Quick Duel you both vote for a map. Different votes: one of the two, at random. Star your favourites: they are listed first.'),
         grid),
       actions: [{ label: 'Done', cls: 'primary' }],
     });
@@ -283,7 +283,7 @@ function render(ctx: Ctx): void {
       h('div', { class: 'tiny dim khelp' }, 'Click a kit to pick it. The green corner queues more kits too: the first match found wins.'),
       kitInfo(),
       h('div', { class: 'prow' },
-        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps: each player bans one, then random'),
+        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps: you both vote'),
         h('label', { class: 'row tiny', style: 'gap:8px;margin-left:auto' }, h('span', { class: 'muted' }, 'Bot right away'), botNow)),
       qline);
     drawQline();
@@ -322,8 +322,8 @@ function render(ctx: Ctx): void {
       qline.append(box);
       return;
     }
-    if (queue.state === 'ban') {
-      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'PLAYER FOUND: BANNING MAPS'))));
+    if (queue.state === 'vote') {
+      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'PLAYER FOUND: VOTE FOR A MAP'))));
       return;
     }
     const e = lobby.est;
@@ -433,9 +433,9 @@ function render(ctx: Ctx): void {
         label = 'SEARCHING';
         sub = `${fmtTime(queue.waitedS)} · CLICK TO CANCEL`;
         busy = true;
-      } else if (queue.state === 'ban') {
+      } else if (queue.state === 'vote') {
         label = 'FOUND!';
-        sub = 'BANNING MAPS';
+        sub = 'VOTE FOR A MAP';
         busy = true;
       } else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
     } else if (mode === 'bot') {

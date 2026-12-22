@@ -627,9 +627,11 @@ export function neonDistricts(): MapDef {
     name: 'Neon Districts',
     theme: 'Neon night city',
     world: w,
+    // Moved in for 1v1 (owner 2026-12-17: "make the big maps usable for 1v1"): 56 apart, not 106. The places the
+    // team modes' homes were built round are at z 22 and S - 22.
     spawns: [
-      { x: C, y: G + 1, z: 22, yaw: 0 },
-      { x: C, y: G + 1, z: S - 22, yaw: 180 },
+      { x: C, y: G + 1, z: 47, yaw: 0 },
+      { x: C, y: G + 1, z: S - 47, yaw: 180 },
     ],
     view: { x: C + 46, y: G + 36, z: -8, yaw: 34, pitch: 29 },
     skyTop: 0x05081a,

@@ -187,9 +187,11 @@ export function twinSpires(): MapDef {
     name: 'Twin Spires',
     theme: 'Sky islands',
     world: w,
+    // Moved in for 1v1 (owner 2026-12-17: "make the big maps usable for 1v1"): 56 apart, not 86. The places the
+    // team modes' homes were built round are at z 21 and S - 21.
     spawns: [
-      { x: C, y: G + 1, z: 21, yaw: 0 },
-      { x: C, y: G + 1, z: S - 21, yaw: 180 },
+      { x: C, y: G + 1, z: 36, yaw: 0 },
+      { x: C, y: G + 1, z: S - 36, yaw: 180 },
     ],
     view: { x: C + 44, y: G + 30, z: C - 46, yaw: 44, pitch: 27 },
     skyTop: 0x5f8fe8,
