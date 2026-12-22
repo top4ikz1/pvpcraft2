@@ -58,8 +58,8 @@ const look = () => page.evaluate(() => {
     if (!el || !el.getClientRects().length) return null;
     const n = [0, 0, 0, 0];
     for (const s of el.querySelectorAll('svg')) {
-      const bg = s.querySelector('polygon').getAttribute('fill'), half = s.querySelectorAll('polygon').length > 1;
-      n[bg === '#ffc53d' ? 3 : half ? 1 : bg === '#3a1418' ? 2 : 0]++;
+      const c = s.classList;
+      n[c.contains('ht-gold') ? 3 : c.contains('ht-half') ? 1 : c.contains('ht-empty') ? 2 : 0]++;
     }
     return n.join(' ');
   };

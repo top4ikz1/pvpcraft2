@@ -1,8 +1,9 @@
 /**
  * The fair match display (sections 23, 26), built from the approved HUD mockup: score and round with pips and the
  * round timer, the opponent's name and health in a fixed panel (no hints about their cooldowns: no ESP), ping, crosshair with the charge
- * bar, hit marker, combo counter, Minecraft hearts with golden absorption hearts, and the hotbar with each slot's key,
- * item counts and cooldowns, plus the off-hand slot (F). The held item's name shows for a moment when it changes.
+ * bar, hit marker, combo counter, Minecraft hearts with golden absorption hearts, and the hotbar: one framed bar like
+ * Minecraft's, a frame round the held slot, item counts and cooldowns, and the off-hand slot beside it while it holds
+ * something. The held item's name shows for a moment when it changes.
  * Banners for the countdown, rounds and the result, the death recap, a Tab scoreboard, and notices when someone's
  * connection drops. In training the bow shows its draw meter (section 8). Every part follows its HUD setting, and
  * the HUD editor's layout (section 22: moved, resized, recolored, faded or hidden; core/custom.ts), the crosshair
@@ -31,15 +32,40 @@ function cooldownOf(p: PlayerState, id: ItemId | null): number {
 
 interface SlotEl { root: HTMLElement; img: HTMLImageElement; n: HTMLElement; cd: HTMLElement; key: string }
 
-const HEART = '1,0 3,0 3,1 4,1 4,0 6,0 6,1 7,1 7,3 6,3 6,4 5,4 5,5 4,5 4,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1';
-const HALF = '1,0 3,0 3,1 3.5,1 3.5,6 3,6 3,5 2,5 2,4 1,4 1,3 0,3 0,1 1,1';
+/** A heart on a 9 x 9 pixel grid, my own drawing: o outline, f fill, l light, d dark. */
+const HEART = ['.ooo.ooo.', 'ofllofffo', 'oflffffdo', 'offffffdo', 'offffffdo', '.offffdo.', '..offdo..', '...odo...', '....o....'];
+const HEART_COLORS = {
+  red: { f: '#f0303f', l: '#ff9aa2', d: '#b3152a' },
+  gold: { f: '#ffc02e', l: '#fff0b0', d: '#c97f0c' },
+  empty: { f: '#33161c', l: '#33161c', d: '#241015' },
+};
 
+const heartCache = new Map<string, string>();
+/** One heart as crisp pixels; a half heart fills its left five columns. Gold ones are absorption. */
 function heartSvg(kind: 'full' | 'half' | 'empty', gold = false): string {
-  const on = gold ? '#ffc53d' : '#ff4655';
-  const bg = kind === 'full' ? on : '#3a1418';
-  const fill = kind === 'half' ? `<polygon points="${HALF}" fill="${on}"/>` : '';
-  const shine = kind === 'full' ? `<rect x="1" y="1" width="1" height="1" fill="${gold ? '#fff1b8' : '#ffb1b7'}"/>` : '';
-  return `<svg viewBox="-1 -1 9 8" aria-hidden="true"><polygon points="${HEART}" fill="${bg}" stroke="#1a0608" stroke-width="1" stroke-linejoin="miter" paint-order="stroke"/>${fill}${shine}</svg>`;
+  const key = `${kind}${gold}`;
+  const had = heartCache.get(key);
+  if (had) return had;
+  const on = gold ? HEART_COLORS.gold : HEART_COLORS.red;
+  let px = '';
+  HEART.forEach((row, y) => {
+    const color = (x: number) => {
+      const c = row[x]!;
+      if (c === '.') return '';
+      if (c === 'o') return '#12060a';
+      return (kind === 'full' || (kind === 'half' && x < 5) ? on : HEART_COLORS.empty)[c as 'f' | 'l' | 'd'];
+    };
+    for (let x = 0; x < 9;) {
+      const c = color(x);
+      let n = 1;
+      while (x + n < 9 && color(x + n) === c) n++;
+      if (c) px += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${c}"/>`;
+      x += n;
+    }
+  });
+  const svg = `<svg class="ht-${gold ? 'gold' : kind}" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">${px}</svg>`;
+  heartCache.set(key, svg);
+  return svg;
 }
 
 /** Health as Minecraft hearts: ten, each worth 2, then a gold one per 2 absorption. */
@@ -172,6 +198,8 @@ export class Hud {
     this.root.style.setProperty('--gui', String(s.guiScale));
     this.pingEl.hidden = !this.online;
     this.root.dataset['ohp'] = s.oppHealthAt;
+    this.root.classList.toggle('nokeys', !s.hudKeys);
+    this.root.classList.toggle('hpnum', s.hudHealthNum);
     this.root.classList.toggle('noflash', s.noFlash);
     const svg = crossSvg(cleanCross(s.cross));
     if (this.crossEl.dataset['svg'] !== svg) {
@@ -270,6 +298,7 @@ export class Hud {
         sl.img.style.visibility = 'hidden';
         sl.root.title = 'Empty';
       }
+      sl.root.classList.toggle('vacant', !id);
       sl.n.textContent = id ? label : '';
       sl.root.classList.toggle('on', sel);
     }
@@ -372,7 +401,7 @@ export class Hud {
     const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}`;
     if (this.set('hearts', heartsKey)) {
       const v = Math.max(0, Math.ceil(o.myHealth));
-      this.hearts.innerHTML = `${heartRow(v, abs)}<span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
+      this.hearts.innerHTML = `<span class="hrow">${heartRow(v, abs)}</span><span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
       this.hearts.setAttribute('aria-label', `Health ${heartLabel(v, abs)}`);
       this.hearts.classList.toggle('low', v > 0 && v <= 4);
     }

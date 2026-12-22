@@ -196,6 +196,9 @@ export interface Settings {
   /** Where the opponent's hearts show (owner on the Ideas board 2026-12-17). */
   oppHealthAt: 'tag' | 'top' | 'both';
   hudHitMarker: boolean;
+  /** Your health as a number beside the hearts, and the keys on the hotbar (owner 2026-12-21: "rework this menu"). */
+  hudHealthNum: boolean;
+  hudKeys: boolean;
   hudOpacity: number;
   /** HUD layout (section 22: drag, resize, recolor, fade and hide each element); see core/custom.ts. */
   hudLayout: HudLayout;
@@ -237,7 +240,7 @@ export function defaults(): Settings {
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
-    hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
+    hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
   };
@@ -338,6 +341,8 @@ export const DEFS: Def[] = [
   { key: 'hudDamage', tab: 'hud', label: 'Damage numbers', help: 'Shows how much each hit took off.', type: 'toggle' },
   { key: 'hudHitMarker', tab: 'hud', label: 'Hit marker', help: 'A small cross flashes on the crosshair when your hit lands.', type: 'toggle' },
   { key: 'hudCombo', tab: 'hud', label: 'Combo counter', help: 'Counts your hits in a row.', type: 'toggle' },
+  { key: 'hudKeys', tab: 'hud', label: 'Keys on the hotbar', help: 'Shows which key picks each item.', type: 'toggle' },
+  { key: 'hudHealthNum', tab: 'hud', label: 'Your health as a number', help: 'Adds the number beside your hearts.', type: 'toggle' },
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
   { key: 'showCustomSkins', tab: 'hud', label: "Others' custom skins", help: 'Show skins other players uploaded or drew. Off shows their parts look instead.', type: 'toggle' },
   { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
