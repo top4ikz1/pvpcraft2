@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
 import { itemGeometry, loadImage } from './textures.ts';
 
-export interface Display { rot: [number, number, number]; tr: [number, number, number]; sc: number }
+/** `left`: the turn in the left hand, for items that have their own; the others mirror `rot`. */
+export interface Display { rot: [number, number, number]; tr: [number, number, number]; sc: number; left?: [number, number, number] }
 
 export type HeldKind = 'handheld' | 'generated' | 'bow' | 'block' | 'shield';
 
@@ -23,11 +24,16 @@ export function heldKind(id: ItemId): HeldKind {
  * Minecraft's values (item/generated, item/handheld, item/bow, block/block). The shield is our flat sprite, not
  * Minecraft's shield model, so its numbers are our own: held on the forearm, its face straight ahead with no turn or
  * tilt (the owner asked why it was turned, 2026-12-05), as Minecraft's shield faces forward.
+ *
+ * Weapons and bows have a left-hand turn of their own there (item/handheld's firstperson_lefthand and so on), given here
+ * as it ends up: a sprite stands in the plane its hand swings in, so its mirror image is the same turn, not the opposite
+ * one. Mirroring the turn as well laid every weapon forward in the left hand (owner 2026-12-21: "fix how ur charater is
+ * holding the weapon when its in the left hand").
  */
 export const FIRST_PERSON: Record<HeldKind, Display> = {
-  handheld: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
+  handheld: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68, left: [0, -90, 25] },
   generated: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
-  bow: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68 },
+  bow: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68, left: [0, -90, 25] },
   block: { rot: [0, 45, 0], tr: [0, 0, 0], sc: 0.4 },
   shield: { rot: [0, 0, 0], tr: [1, 1, -1], sc: 0.82 },
 };
@@ -35,9 +41,9 @@ export const FIRST_PERSON: Record<HeldKind, Display> = {
 export const FIRST_PERSON_BLOCKING: Display = { rot: [0, 0, 0], tr: [-5.5, 4.5, -1.5], sc: 0.82 };
 
 export const THIRD_PERSON: Record<HeldKind, Display> = {
-  handheld: { rot: [0, -90, 55], tr: [0, 4, 0.5], sc: 0.85 },
+  handheld: { rot: [0, -90, 55], tr: [0, 4, 0.5], sc: 0.85, left: [0, -90, 55] },
   generated: { rot: [0, 0, 0], tr: [0, 3, 1], sc: 0.55 },
-  bow: { rot: [-80, 260, -40], tr: [-1, -2, 2.5], sc: 0.9 },
+  bow: { rot: [-80, 260, -40], tr: [-1, -2, 2.5], sc: 0.9, left: [-80, 280, -40] },
   block: { rot: [75, 45, 0], tr: [0, 2.5, 0], sc: 0.375 },
   // Upright on the outside of the forearm, its face turned outward (with no turn it lay flat like a tray and showed
   // only its edge to the other player).
@@ -49,14 +55,15 @@ export const THIRD_PERSON_BLOCKING: Display = { rot: [36, 150, 0], tr: [-0.5, 0,
 const D = Math.PI / 180;
 
 /**
- * ItemTransform.apply: translate (pixels), rotate X then Y then Z, scale; the left hand mirrors x, y-rotation and
- * z-rotation. `unit` is the size of a pixel in the space it goes into: 1/16 in first person (blocks), 1 inside the
+ * ItemTransform.apply: translate (pixels), rotate X then Y then Z, scale; the left hand mirrors x, and takes its own turn
+ * or mirrors the y-rotation and z-rotation. `unit` is the size of a pixel in the space it goes into: 1/16 in first person (blocks), 1 inside the
  * player model (which works in pixels).
  */
 export function displayMatrix(d: Display, left: boolean, unit = 1 / 16): THREE.Matrix4 {
   const k = left ? -1 : 1;
   const m = new THREE.Matrix4().makeTranslation(k * d.tr[0] * unit, d.tr[1] * unit, d.tr[2] * unit);
-  m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(d.rot[0] * D, k * d.rot[1] * D, k * d.rot[2] * D, 'XYZ')));
+  const [x, y, z] = left ? d.left ?? [d.rot[0], -d.rot[1], -d.rot[2]] : d.rot;
+  m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x * D, y * D, z * D, 'XYZ')));
   // Shapes are in pixels: a pixel's size goes into the scale.
   m.multiply(new THREE.Matrix4().makeScale(d.sc * unit, d.sc * unit, d.sc * unit));
   return m;
