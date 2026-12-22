@@ -16,7 +16,7 @@ import type { ItemId, UseKind } from '../../../shared/src/config/game.ts';
 /** One player as drawn at one moment. */
 export interface Snap {
   x: number; y: number; z: number; yaw: number; pitch: number;
-  sneaking: boolean; alive: boolean; main: ItemId | null; off: ItemId | null; using: UseKind; useOff: boolean;
+  sneaking: boolean; alive: boolean; main: ItemId | null; off: ItemId | null; using: UseKind; useOff: boolean; useTicks: number;
 }
 
 export type Mark =
@@ -160,7 +160,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
     m.walk(Math.min(1, moved / ticks), ticks);
     m.setItems(s.main, s.off);
     m.bodyYaw = s.yaw;
-    m.update({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, moving: moved > 0.001, attack, crouch: s.sneaking, age, hurt, dead: !s.alive, dt, groundY: s.y, visible: true, using: s.using, useOff: s.useOff });
+    m.update({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, moving: moved > 0.001, attack, crouch: s.sneaking, age, hurt, dead: !s.alive, dt, groundY: s.y, visible: true, using: s.using, useOff: s.useOff, useTicks: s.useTicks });
     // Kill shatter, slowed with the replay.
     if (!s.alive && settings.s.killShatter && !m.shattered && m.deathTicks >= 13.5) {
       o.fx.shatter(m.shatterBits(56), s.x, s.z, s.y);

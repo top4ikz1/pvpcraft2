@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-22b', date: 'Dec 22', title: 'Shields that hold and solid walls', hc: 'blue', icon: 'swords', items: [
+      'A shield that is up on your screen, or on the screen of the player who hits you, now always blocks from the front. Before, a slow connection let hits through it.',
+      'A shield takes a quarter of a second to come up. You now see it rise, and it is only fully up, with its sound, at the moment it starts to block.',
+      'Walking on into a block no longer shakes you back and forth online.',
+      'The hand no longer sticks through the front of a raised shield.',
+    ],
+  },
+  {
     id: '2026-12-22', date: 'Dec 22', title: 'Eleven new arenas and a new skin editor', hc: 'purple', icon: 'picture', items: [
       'Eleven new arenas: a sky dojo, a giant clock, a colosseum, a sunken oasis, a crystal cavern, a dragon skeleton, a castle, pirate ships, a giant chess board, a giant table and a giant tree stump. The neon and lava arenas are gone.',
       'Quick Duel: vote for a map instead of banning one. Two different votes? One of them is picked at random. Every arena is in, and the big ones start you closer together.',

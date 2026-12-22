@@ -11,7 +11,7 @@
  * Stronger hits, the weapon knocking back a little when your hit lands.
  */
 import * as THREE from 'three';
-import { APPLE, ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { APPLE, ITEMS, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 
@@ -27,7 +27,7 @@ function myGear(): ReturnType<typeof gearOf> {
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 import { armGeometry } from './player-model.ts';
-import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
+import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, lerpDisplay, raiseEase } from './held.ts';
 
 const D = Math.PI / 180;
 const SWING_TICKS = 6;
@@ -329,8 +329,7 @@ export class ViewModel {
       // Blocking: applyItemArmTransform only; the shield's own blocking display brings it in front.
       m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
       // Raising takes 5 ticks (the shield blocks from then on): slide it in over those ticks.
-      const r = Math.min(1, (using.ticks + alpha) / 5);
-      disp = lerpDisplay(FIRST_PERSON.shield, FIRST_PERSON_BLOCKING, r);
+      disp = lerpDisplay(FIRST_PERSON.shield, FIRST_PERSON_BLOCKING, raiseEase((using.ticks + alpha) / SHIELD.raiseTicks));
     } else {
       // Not using: swing offset, applyItemArmTransform, applyItemArmAttackTransform.
       m.multiply(t.makeTranslation(k * -0.4 * Math.sin(sq * Math.PI), 0.2 * Math.sin(sq * Math.PI * 2), -0.2 * Math.sin(p * Math.PI)));
@@ -355,11 +354,3 @@ export class ViewModel {
   }
 }
 
-function lerpDisplay(a: { rot: number[]; tr: number[]; sc: number }, b: { rot: number[]; tr: number[]; sc: number }, f: number) {
-  const l = (x: number, y: number) => x + (y - x) * f;
-  return {
-    rot: [l(a.rot[0]!, b.rot[0]!), l(a.rot[1]!, b.rot[1]!), l(a.rot[2]!, b.rot[2]!)] as [number, number, number],
-    tr: [l(a.tr[0]!, b.tr[0]!), l(a.tr[1]!, b.tr[1]!), l(a.tr[2]!, b.tr[2]!)] as [number, number, number],
-    sc: l(a.sc, b.sc),
-  };
-}

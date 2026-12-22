@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, NET } from '../../shared/src/config/game.ts';
 import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
-import { Duel } from '../../shared/src/sim/duel.ts';
+import { Duel, IDLE, type DuelEvent, type DuelInput } from '../../shared/src/sim/duel.ts';
 import { Bot } from '../../shared/src/bot/bot.ts';
 import {
   C2S, S2C, Reader, Writer, readJson, readSnap, writeInputs, type InfoMsg, type SeqInput, type Welcome,
@@ -96,6 +96,9 @@ class BotClient {
   pending: SeqInput[] = [];
   result: InfoMsg['result'] | null = null;
   infos: InfoMsg[] = [];
+  events: DuelEvent[] = [];
+  /** Changes the bot's input before it is sent (a test that needs a certain play). */
+  script: ((inp: DuelInput) => DuelInput) | null = null;
   snaps = 0;
   timer: ReturnType<typeof setInterval> | null = null;
   constructor(readonly level: number, readonly seed: number) {
@@ -121,6 +124,8 @@ class BotClient {
       const s = readSnap(r, 'iron');
       this.snaps++;
       this.local.applySnapshot(s);
+    } else if (t === S2C.Events) {
+      this.events.push(...readJson<DuelEvent[]>(r));
     } else if (t === S2C.Info) {
       const m = readJson<InfoMsg>(r);
       this.infos.push(m);
@@ -131,7 +136,7 @@ class BotClient {
     this.timer = setInterval(() => {
       if (this.ws.readyState !== WebSocket.OPEN || this.result) return;
       for (let k = 0; k < NET.inputBatchTicks; k++) {
-        const inp = this.bot.think(this.local);
+        const inp = this.script ? this.script(this.bot.think(this.local)) : this.bot.think(this.local);
         this.pending.push({ ...inp, seq: ++this.seq });
       }
       this.ws.send(writeInputs(this.pending));
@@ -224,7 +229,7 @@ describe('sockets', () => {
   });
 });
 
-async function queuePair(): Promise<{ a: Awaited<ReturnType<typeof newUser>>; b: Awaited<ReturnType<typeof newUser>>; matchId: string; la: WebSocket; lb: WebSocket }> {
+async function queuePair(kit = 'sword'): Promise<{ a: Awaited<ReturnType<typeof newUser>>; b: Awaited<ReturnType<typeof newUser>>; matchId: string; la: WebSocket; lb: WebSocket }> {
   const a = await newUser('duel'), b = await newUser('duel');
   const la = await open(`${WS}/ws/lobby?ticket=${await ticket(a.token)}&v=${PROTOCOL_VERSION}`);
   const lb = await open(`${WS}/ws/lobby?ticket=${await ticket(b.token)}&v=${PROTOCOL_VERSION}`);
@@ -232,9 +237,9 @@ async function queuePair(): Promise<{ a: Awaited<ReturnType<typeof newUser>>; b:
   await waitFor(lb, lobbyMsg('hello'));
   const ma = waitFor(la, lobbyMsg('matched'));
   const mb = waitFor(lb, lobbyMsg('matched'));
-  la.send(JSON.stringify({ t: 'queue', kit: 'sword' }));
+  la.send(JSON.stringify({ t: 'queue', kit }));
   await new Promise((r) => setTimeout(r, 300));
-  lb.send(JSON.stringify({ t: 'queue', kit: 'sword' }));
+  lb.send(JSON.stringify({ t: 'queue', kit }));
   const [x, y] = await Promise.all([ma, mb]);
   expect(x.matchId).toBe(y.matchId);
   expect(x.opponent.username).toBe(b.username);
@@ -279,6 +284,37 @@ describe('online duel', () => {
     expect(me.j.user.stats.played).toBe(1);
     for (const ws of [la, lb, ca.ws, cb.ws]) ws.close();
   }, 420_000);
+
+  it('a raised shield stops every sword hit from the front', async () => {
+    const { a, b, matchId, la, lb } = await queuePair('axe_shield');
+    const ca = new BotClient(2, 6), cb = new BotClient(2, 7);
+    const [wa, wb] = await Promise.all([ca.connect(a.token, matchId), cb.connect(b.token, matchId)]);
+    // A comes over as the bot walks, then swings the sword every 0.8 s (the bot itself would take the axe, which knocks
+    // the shield down); B stands still behind the shield and keeps turning toward A.
+    const toward = (c: BotClient, from: number, to: number) => {
+      const p = c.local.players[from]!, q = c.local.players[to]!, dx = q.x - p.x, dz = q.z - p.z;
+      return { far: Math.hypot(dx, q.y - p.y, dz), yaw: (Math.atan2(-dx, dz) * 180) / Math.PI };
+    };
+    let n = 0;
+    ca.script = (i) => {
+      const { far, yaw } = toward(ca, wa.you, wb.you);
+      if (far > 2.6) return { ...i, slot: 1, use: false, attack: false, attackHeld: false };
+      const attack = ++n % 16 === 0;
+      return { ...IDLE, slot: 1, yaw, pitch: 10, attack, target: attack ? wb.you : -1, viewTick: ca.local.tick };
+    };
+    cb.script = () => ({ ...IDLE, yaw: toward(cb, wb.you, wa.you).yaw, use: true, viewTick: cb.local.tick });
+    ca.play();
+    cb.play();
+    const of = (t: 'block' | 'hit') => ca.events.filter((e) => e.t === t && e.v === wb.you).length;
+    const t0 = Date.now();
+    while (of('block') < 8 && Date.now() - t0 < 80_000) await new Promise((r) => setTimeout(r, 250));
+    console.log(`${of('block')} blocked, ${of('hit')} got through, ${Math.round((Date.now() - t0) / 1000)} s, map ${wa.map}, ${toward(ca, wa.you, wb.you).far.toFixed(1)} blocks apart`);
+    expect(of('block')).toBeGreaterThanOrEqual(8);
+    expect(of('hit')).toBe(0);
+    ca.stop();
+    cb.stop();
+    for (const ws of [la, lb, ca.ws, cb.ws]) ws.close();
+  }, 100_000);
 
   it('a dropped player reconnects within 30 s and the match carries on', async () => {
     const { a, b, matchId, la, lb } = await queuePair();

@@ -41,7 +41,7 @@ import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
-import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
+import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, SHIELD, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import { ARENAS, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
@@ -374,10 +374,9 @@ register({
     const oppUse = { using: 'none' as UseKind, ticks: 0 };
     /** Sounds for raising a shield, drawing a bow and eating (Minecraft: crunch and crumbs every 4 ticks). */
     function useFeedback(st: { using: UseKind; ticks: number }, using: UseKind, ticks: number, x: number, y: number, z: number, mine: boolean): void {
-      if (using !== st.using && using !== 'none') {
-        if (using === 'shield') playAt('shield-up', x, y, z, 0.6);
-        else if (using === 'bow') playAt('bow-draw', x, y, z, 0.7);
-      }
+      if (using === 'bow' && st.using !== 'bow') playAt('bow-draw', x, y, z, 0.7);
+      // The shield's sound comes when it is up and blocks, not when it starts to rise.
+      if (using === 'shield' && ticks >= SHIELD.raiseTicks && !(st.using === 'shield' && st.ticks >= SHIELD.raiseTicks)) playAt('shield-up', x, y, z, 0.6);
       if (using === 'eat' && ticks !== st.ticks && ticks >= 7 && ticks % 4 === 0) {
         playAt('eat', x, y, z, 0.7);
         if (!mine) fx.crumbs(x, y, z);
@@ -793,7 +792,7 @@ register({
 
     function snap(i: number): Snap {
       const p = host.pose(i);
-      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, sneaking: p.sneaking, alive: p.alive, main: p.main, off: p.off, using: p.using, useOff: p.useOff };
+      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, sneaking: p.sneaking, alive: p.alive, main: p.main, off: p.off, using: p.using, useOff: p.useOff, useTicks: p.useTicks };
     }
 
     function draw(dt: number): void {
@@ -855,7 +854,7 @@ register({
           if (t > EMOTE_SECONDS || !o.alive || o.swing > 0 || o.using !== 'none') oppAct = null;
           else act = { id: oppAct.id, t };
         }
-        model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true, using: o.using, useOff: o.useOff, act });
+        model.update({ x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, moving: moved > 0.001, attack: o.swing, crouch: o.sneaking, age: age + a, hurt: o.hurtTime / 10, dead: !o.alive, dt, groundY: ground, visible: true, using: o.using, useOff: o.useOff, useTicks: o.useTicks, act });
         // Kill shatter (Settings, Effects): as the fallen body reaches the ground it breaks into bits of its skin.
         if (!o.alive && settings.s.killShatter && !model.shattered && model.deathTicks >= 13.5) {
           fx.shatter(model.shatterBits(56), o.x, o.z, ground);

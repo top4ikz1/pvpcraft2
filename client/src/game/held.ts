@@ -52,6 +52,24 @@ export const THIRD_PERSON: Record<HeldKind, Display> = {
 /** Third person, shield raised: upright in front of the chest, its face toward whoever the player is looking at. */
 export const THIRD_PERSON_BLOCKING: Display = { rot: [36, 150, 0], tr: [-0.5, 0, 2], sc: 0.85 };
 
+/** Between two holds, `f` 0 to 1 (a shield on its way up). */
+export function lerpDisplay(a: Display, b: Display, f: number): Display {
+  const l = (x: number, y: number) => x + (y - x) * f;
+  return {
+    rot: [l(a.rot[0], b.rot[0]), l(a.rot[1], b.rot[1]), l(a.rot[2], b.rot[2])],
+    tr: [l(a.tr[0], b.tr[0]), l(a.tr[1], b.tr[1]), l(a.tr[2], b.tr[2])],
+    sc: l(a.sc, b.sc),
+  };
+}
+
+/**
+ * How far up a shield is drawn, for the share `r` of its raise time gone by. It comes up slowly, then drops into place
+ * as it starts to block, so a shield that looks up always is (owner 2026-12-22: hits went "THRU the shield").
+ */
+export function raiseEase(r: number): number {
+  return r >= 1 ? 1 : 0.8 * Math.max(0, r) ** 2;
+}
+
 const D = Math.PI / 180;
 
 /**

@@ -2,7 +2,7 @@
  * A player's full state in a duel, and the inputs that drive it. Shared by the server, the browser (training, bot
  * duels and prediction online) and the tests.
  */
-import { BODY, DUEL, ITEMS, KITS, MOVE, type ItemId, type KitId, type UseKind } from '../config/game.ts';
+import { BODY, DUEL, ITEMS, KITS, MOVE, SHIELD, type ItemId, type KitId, type UseKind } from '../config/game.ts';
 import type { Mover, MoveInput } from './physics.ts';
 
 export interface DuelInput extends MoveInput {
@@ -126,9 +126,10 @@ export function offItem(p: PlayerState): ItemId | null {
   return p.off.n > 0 ? p.off.id : null;
 }
 
-/** Is the shield up and blocking (5 ticks after raising, Minecraft)? */
-export function blocking(p: PlayerState): boolean {
-  return p.using === 'shield' && p.useTicks >= 5;
+/** Is the shield up and blocking (5 ticks after raising, Minecraft)? `lead`: ticks it has been up longer on the player's
+ *  own screen than here (the server hears about it late). */
+export function blocking(p: PlayerState, lead = 0): boolean {
+  return p.using === 'shield' && p.useTicks + lead >= SHIELD.raiseTicks;
 }
 
 /** The hand that holds the item in use. */

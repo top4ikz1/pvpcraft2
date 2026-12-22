@@ -4,7 +4,7 @@
  * Values and sources: docs/stage3/COMBAT.md.
  */
 import {
-  APPLE, BODY, BOW, COMBAT, CRYSTAL, DUEL, ITEMS, KITS, MACE, NATURAL_REGEN_TICKS, POTION, SPEAR, WIND,
+  APPLE, BODY, BOW, COMBAT, CRYSTAL, DUEL, ITEMS, KITS, MACE, NATURAL_REGEN_TICKS, POTION, SHIELD, SPEAR, WIND,
   weaponStats, type ArmorId, type KitId, type WeaponStats,
 } from '../config/game.ts';
 import { ARMOR } from '../config/game.ts';
@@ -87,7 +87,8 @@ export type DuelEvent =
   | { t: 'round'; winner: number; score: [number, number]; recap: [RoundRecap, RoundRecap] }
   | { t: 'end'; winner: number; score: [number, number] };
 
-interface Pose { x: number; y: number; z: number; sneaking: boolean; alive: boolean }
+/** `guard`: the shield was up; with `yaw`, for a hit on a shield the attacker still saw up. */
+interface Pose { x: number; y: number; z: number; sneaking: boolean; alive: boolean; yaw: number; guard: boolean }
 
 const HISTORY = 12;
 
@@ -115,9 +116,13 @@ export function smashBonus(fall: number): number {
   return bonus;
 }
 
-/** Is a shield held by `t` facing the source at (sx, sz)? Pitch does not matter (C-Living). */
-export function shieldFaces(t: PlayerState, sx: number, sz: number): boolean {
-  if (!blocking(t)) return false;
+/** Is a shield held by `t` up and facing the source at (sx, sz)? Pitch does not matter (C-Living). */
+export function shieldFaces(t: PlayerState, sx: number, sz: number, lead = 0): boolean {
+  return blocking(t, lead) && faces(t, sx, sz);
+}
+
+/** Is the source at (sx, sz) in front of a player here (the front half)? */
+function faces(t: { x: number; z: number; yaw: number }, sx: number, sz: number): boolean {
   const [lx, , lz] = lookVector(t.yaw, 0);
   const dx = t.x - sx, dz = t.z - sz; // from the source to the defender
   return lx * dx + lz * dz < 0;
@@ -140,6 +145,8 @@ export class Duel {
    *  server undoes stood-in steps for a late player only if nothing touched them meanwhile (net/feed.ts). */
   readonly touched: [number, number] = [0, 0];
   private nextId = 1;
+  /** Ticks each player's own screen is ahead of this duel (0 when it runs on their computer): see step and guards. */
+  private lead: [number, number] = [0, 0];
   private history: Pose[][] = [];
   private random: () => number;
   readonly world: World;
@@ -186,7 +193,7 @@ export class Duel {
   }
 
   private record(): void {
-    this.history.push(this.players.map((p) => ({ x: p.x, y: p.y, z: p.z, sneaking: p.sneaking, alive: p.alive })));
+    this.history.push(this.players.map((p) => ({ x: p.x, y: p.y, z: p.z, sneaking: p.sneaking, alive: p.alive, yaw: p.yaw, guard: blocking(p) })));
     if (this.history.length > HISTORY) this.history.shift();
   }
 
@@ -298,6 +305,9 @@ export class Duel {
     const locked = this.locked;
     const idle = (i: number): DuelInput => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: this.players[i]!.yaw, pitch: this.players[i]!.pitch, slot: this.players[i]!.slot, attack: false, attackHeld: false, use: false, swap: false, potion: false, target: -1, viewTick: this.tick });
     const inp = [inputs[0] ?? idle(0), inputs[1] ?? idle(1)];
+    // How far each player's own screen is ahead of the server (their input took a while to get here, and the answer
+    // takes a while to get back), from the tick they were looking at when they pressed.
+    for (let i = 0; i < 2; i++) this.lead[i] = inp[i]!.viewTick > 0 ? Math.max(0, Math.min(SHIELD.raiseTicks, this.tick - inp[i]!.viewTick - 1)) : 0;
 
     // 1. Each player's own controls, judged on the state before anyone moves this tick.
     const intents: Intents[] = [noIntents(), noIntents()];
@@ -325,7 +335,7 @@ export class Duel {
       else if (dist >= 0) hits.push({ a, v, it, dist, w });
       else if (it.smash) this.stagger(a);
     }
-    for (const h of hits) this.melee(h.a, h.v, h.it, h.dist, h.w);
+    for (const h of hits) this.melee(h.a, h.v, h.it, h.dist, h.w, inp[h.a]!.viewTick);
     for (const { a, c } of pops) this.pop(c, a);
 
     // 3. Projectiles and crystals already out, then this tick's items (new ones start moving next tick).
@@ -447,8 +457,21 @@ export class Duel {
     if (i === 0 || i === 1) this.touched[i]++;
   }
 
+  /**
+   * Does v's shield stop a hit from a? It does when it is up on either player's screen (owner 2026-12-22: "they or u can
+   * still hit them THRU the shield"): on the holder's own, which is ahead of the server (`lead`), or on the attacker's
+   * when they swung, which is behind it. A shield an axe has just knocked down does not count as seen up.
+   */
+  private guards(a: number, v: number, viewTick: number): boolean {
+    const att = this.players[a]!, tgt = this.players[v]!;
+    if (shieldFaces(tgt, att.x, att.z, this.lead[v])) return true;
+    if (tgt.shieldCd > 0) return false;
+    const seen = this.poseAt(v, Math.min(this.tick, Math.floor(viewTick) + 1));
+    return seen.guard && faces(seen, att.x, att.z);
+  }
+
   /** A melee hit that reached its target: shields, damage, crits, smash, knockback (C-Player, C-Living). */
-  private melee(a: number, v: number, it: Intents, dist: number, w: WeaponStats): void {
+  private melee(a: number, v: number, it: Intents, dist: number, w: WeaponStats, viewTick: number): void {
     const att = this.players[a]!, tgt = this.players[v]!;
     const ch = it.charge;
     const strong = ch > COMBAT.strongCharge;
@@ -470,7 +493,7 @@ export class Duel {
     const hx = tgt.x, hy = tgt.y + height(tgt) * 0.6, hz = tgt.z;
 
     // A raised shield facing the attacker takes the whole hit; an axe disables it (section 6: 3 s).
-    if (shieldFaces(tgt, att.x, att.z) && tgt.protectedTicks <= 0) {
+    if (this.guards(a, v, viewTick) && tgt.protectedTicks <= 0) {
       const disabled = w.kind === 'axe';
       if (disabled) disableShield(tgt);
       this.touch(v);
@@ -726,7 +749,7 @@ export class Duel {
   private projectileHit(pr: Projectile, v: number, x: number, y: number, z: number): void {
     const tgt = this.players[v]!;
     const weapon = pr.kind === 'arrow' ? 'Bow' : 'Wind Charge';
-    if (shieldFaces(tgt, x - pr.vx, z - pr.vz)) {
+    if (shieldFaces(tgt, x - pr.vx, z - pr.vz, this.lead[v])) {
       this.touch(v);
       this.stats[v]!.blocked++;
       this.events.push({ t: 'block', a: pr.owner, v, disabled: false, x, y, z });
@@ -806,7 +829,7 @@ export class Duel {
       const b = blastAt(this.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p);
       if (!b || b.impact <= 0) continue;
       this.touch(k);
-      if (shieldFaces(p, c.x, c.z)) {
+      if (shieldFaces(p, c.x, c.z, this.lead[k])) {
         this.stats[k]!.blocked++;
         this.events.push({ t: 'block', a: by, v: k, disabled: false, x: p.x, y: p.y + 1, z: p.z });
       } else {

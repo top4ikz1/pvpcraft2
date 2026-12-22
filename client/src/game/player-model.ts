@@ -8,9 +8,9 @@ import * as THREE from 'three';
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
 import { ACC_BOXES, CAPE_ART, HAT_BOXES, capeFace, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
-import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind } from './held.ts';
+import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
-import { ITEMS, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { ITEMS, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 
@@ -159,6 +159,8 @@ export interface Pose {
   age: number;
   right: ArmPose;
   left: ArmPose;
+  /** How far up a blocking arm is, 0 (just held) to 1 (up). */
+  raise: number;
 }
 
 type Ang = [number, number, number];
@@ -182,8 +184,8 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
       arm[0] = arm[0] * 0.5 - PI / 10;
       arm[1] = 0;
     } else if (pose === 'block') {
-      arm[0] = arm[0] * 0.5 - 0.9424779;
-      arm[1] = -k * (PI / 6);
+      arm[0] = arm[0] * 0.5 - (PI / 10 + (0.9424779 - PI / 10) * p.raise);
+      arm[1] = -k * (PI / 6) * p.raise;
     }
   }
   if (p.right === 'bow' || p.left === 'bow') {
@@ -228,11 +230,16 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
   return { A, P };
 }
 
+/** From the middle of the shield to just behind its back, in pixels (it is 0.6 thick: heldGeometry). */
+const SHIELD_BACK = 0.35;
+
 /**
  * Minecraft's third-person hold (PlayerModel.translateToHand with the slim-arm half pixel, ItemInHandLayer's turn
- * and offset, then the item's thirdperson display transform), in the arm's space. Units are skin pixels.
+ * and offset, then the item's thirdperson display transform), in the arm's space. Units are skin pixels. `raise`: how far
+ * up a shield is, 0 to 1. A shield rests against the arm: it moves out along its face until the whole arm is behind it
+ * (the turning arm pushed its hand through the front).
  */
-function heldMatrix(id: ItemId, left: boolean, blocking: boolean, slim = true): THREE.Matrix4 {
+function heldMatrix(id: ItemId, left: boolean, raise: number, slim = true): THREE.Matrix4 {
   const d = (deg: number) => (deg * PI) / 180;
   const k = left ? -1 : 1;
   const D3 = new THREE.Matrix4().makeScale(1, -1, -1); // Minecraft's y-down model space into ours
@@ -242,7 +249,15 @@ function heldMatrix(id: ItemId, left: boolean, blocking: boolean, slim = true): 
     .multiply(new THREE.Matrix4().makeRotationX(d(-90)))
     .multiply(new THREE.Matrix4().makeRotationY(d(180)))
     .multiply(new THREE.Matrix4().makeTranslation(k, 2, -10))
-    .multiply(displayMatrix(kind === 'shield' && blocking ? THIRD_PERSON_BLOCKING : THIRD_PERSON[kind], left, 1));
+    .multiply(displayMatrix(kind === 'shield' && raise > 0 ? lerpDisplay(THIRD_PERSON.shield, THIRD_PERSON_BLOCKING, raise) : THIRD_PERSON[kind], left, 1));
+  if (kind === 'shield') {
+    const toShield = m.clone().invert(), v = new THREE.Vector3();
+    const inner = -1.25, outer = slim ? 2.25 : 3.25; // the arm with its sleeve
+    let front = -Infinity;
+    for (const x of [inner, outer]) for (const y of [-10.25, 2.25]) for (const z of [-2.25, 2.25]) front = Math.max(front, v.set(-k * x, y, z).applyMatrix4(toShield).z);
+    const push = front + SHIELD_BACK;
+    if (push > 0) m.multiply(new THREE.Matrix4().makeTranslation(0, 0, push));
+  }
   return m;
 }
 
@@ -281,6 +296,9 @@ export class PlayerModel {
   private poseKey = '';
   private lastAttack = 0;
   private blend: { from: Shown; t: number; len: number } | null = null;
+  /** The shield's way up and down: 0 held, 1 up (blocking), and the hand it is in. */
+  private raise = 0;
+  private raiseLeft = true;
   /** Hit reactions: seconds since the last hit, and the way it pushed (world x and z). Stronger hits: the white flash. */
   private flinchT = 9;
   private flinchDir: [number, number] = [0, 0];
@@ -375,7 +393,7 @@ export class PlayerModel {
     ];
     this.parts['rarm']!.add(this.armMeshes[0]!, this.armMeshes[1]!);
     this.parts['larm']!.add(this.armMeshes[2]!, this.armMeshes[3]!);
-    for (const [i, it] of this.items.entries()) if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, false, slim));
+    for (const [i, it] of this.items.entries()) if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, 0, slim));
   }
 
   /** Hats and accessories have their own box geometry; the cape shares its geometry but has its own material. */
@@ -439,7 +457,7 @@ export class PlayerModel {
         if (slot.id !== id) return;
         slot.mesh = new THREE.Mesh(g, this.itemMat);
         slot.mesh.matrixAutoUpdate = false;
-        slot.mesh.matrix.copy(heldMatrix(id, i === 1, false, this.slim));
+        slot.mesh.matrix.copy(heldMatrix(id, i === 1, 0, this.slim));
         this.parts[i === 0 ? 'rarm' : 'larm']!.add(slot.mesh);
       });
     }
@@ -538,7 +556,7 @@ export class PlayerModel {
   /**
    * Place and pose the model. yaw/pitch in degrees (Minecraft's), hurt 0..1 for the red flash, dead for the fall.
    */
-  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean; act?: { id: string; t: number } | null }): void {
+  update(o: { x: number; y: number; z: number; yaw: number; pitch: number; moving: boolean; attack: number; crouch: boolean; age: number; hurt: number; dead: boolean; dt: number; groundY: number; visible: boolean; using?: UseKind; useOff?: boolean; useTicks?: number; act?: { id: string; t: number } | null }): void {
     const s = settings.s;
     if (!o.dead) this.shattered = false;
     const shown = o.visible && !(o.dead && this.shattered);
@@ -559,22 +577,30 @@ export class PlayerModel {
     else this.deathTicks = 0;
     const fall = Math.min(1, Math.sqrt(Math.max(0, (this.deathTicks - 1) / 20) * 1.6));
     this.root.rotation.z = (fall * PI) / 2;
+    // A shield comes up over the ticks before it blocks and is all the way up only when it does (without `useTicks`:
+    // up already). Without Smooth swings and poses it snaps up, at that same moment.
+    if (o.using === 'shield') {
+      const r = o.useTicks === undefined ? 1 : Math.min(1, o.useTicks / SHIELD.raiseTicks), step = 1 / SHIELD.raiseTicks;
+      this.raiseLeft = !!o.useOff;
+      this.raise = r >= 1 ? 1 : s.animSwing ? Math.min(0.95, Math.max(r, Math.min(r + step, this.raise + o.dt * 20 * step))) : 0;
+    } else this.raise = s.animSwing && !o.dead ? Math.max(0, this.raise - o.dt / 0.12) : 0;
+    const raise = raiseEase(this.raise);
     // PlayerRenderer.getArmPose: a raised shield blocks, a drawn bow takes both arms, anything else is just held.
     const pose = (i: 0 | 1): ArmPose => {
       if (!this.items[i]!.id) return 'empty';
+      if (raise > 0 && this.raiseLeft === (i === 1)) return 'block';
       const u = o.using ?? 'none';
-      if (u !== 'none' && !!o.useOff === (i === 1)) return u === 'shield' ? 'block' : u === 'bow' ? 'bow' : 'item';
-      return 'item';
+      return u === 'bow' && !!o.useOff === (i === 1) ? 'bow' : 'item';
     };
     const right = pose(0), left = pose(1);
     for (const [i, ps] of [[0, right], [1, left]] as const) {
       const it = this.items[i]!;
-      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block', this.slim));
+      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block' ? raise : 0, this.slim));
     }
-    const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left });
+    const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left, raise });
     // A victory pose or emote takes over the limbs it uses (drawing only: the game never sees it).
     const lower = o.act ? applyAct(A, P, o.act.id, o.act.t) : 0;
-    if (s.animSwing && !o.dead) this.smoothPose(A, P, `${right}.${left}.${o.crouch ? 1 : 0}.${o.act?.id ?? ''}`, o.attack, o.dt);
+    if (s.animSwing && !o.dead) this.smoothPose(A, P, `${right}.${left}.${o.crouch ? 1 : 0}.${o.act?.id ?? ''}`.replace('block', 'item'), o.attack, o.dt); // the shield has its own way up
     else {
       this.blend = this.shown = null;
       this.poseKey = '';

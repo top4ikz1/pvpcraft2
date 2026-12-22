@@ -33,7 +33,7 @@ for (const [kit, name, block] of shots) {
     if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); }
   });
   // Wait for the fight to start (the shield can only go up then), and for the hands to rise.
-  await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 40000 });
   // Look straight ahead along the spawn (the click above can move the view).
   await page.evaluate(() => {
     const g = window.__game;

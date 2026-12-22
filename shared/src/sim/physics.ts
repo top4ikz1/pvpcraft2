@@ -46,7 +46,13 @@ export interface MoveMods {
 }
 const NO_MODS: MoveMods = { inputMul: 1 };
 
-const EPS = 1e-7;
+/**
+ * How deep a body may be in a block and still only touch it. The network sends positions as 32-bit numbers: 22.7 comes
+ * back as 22.70000076, a hair inside the wall at 23. With Minecraft's 1e-7 that wall no longer stopped the player, who
+ * walked into it on their own screen until the next answer pulled them back, many times a second (owner, 2026-12-22).
+ * The rounding is at most 0.0000076 on maps up to 256 blocks wide.
+ */
+const EPS = 1e-5;
 const D2R = Math.PI / 180;
 
 export function height(m: Pick<Mover, 'sneaking'>): number {
@@ -183,7 +189,7 @@ export function moveWithCollision(w: World, m: Mover, dx: number, dy: number, dz
       sz = clipZ(sboxes, s, dz); s = offset(s, 0, 0, sz);
     }
     const down = clipY(sboxes, s, -sy + Math.min(dy, 0));
-    if (sx * sx + sz * sz > mx * mx + mz * mz + EPS) {
+    if (sx * sx + sz * sz > mx * mx + mz * mz + 1e-7) {
       mx = sx;
       mz = sz;
       my = sy + down;
@@ -297,7 +303,8 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
 
   const y0 = m.y;
   const [mx, my, mz] = moveWithCollision(w, m, m.vx, m.vy, m.vz);
-  const hx = Math.abs(mx - m.vx) > 1e-9, hz = Math.abs(mz - m.vz) > 1e-9;
+  // Entity.move compares with Mth.equal (1e-5): sliding along a wall is not running into it.
+  const hx = Math.abs(mx - m.vx) >= EPS, hz = Math.abs(mz - m.vz) >= EPS;
   m.hCollision = hx || hz;
   const landed = Math.abs(my - m.vy) > 1e-9 && m.vy < 0;
   m.onGround = landed;

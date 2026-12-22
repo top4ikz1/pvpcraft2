@@ -98,6 +98,8 @@ The damage, cooldown and reach columns are the spec's (section 6), which deliber
 | Sword | diamond 7, 1.6 a second, sweeps | W-Damage | 7, 0.6 s, reach 3, sweep | |
 | Axe | diamond 9, 1.0 s; a hit on a raised shield always disables it for 5 s, whatever the charge, even with a crit or sprint hit | W-Axe | 9, 1.0 s, reach 3; disables for **3 s** (section 6) | `axe disables a shield` |
 | Shield, raise time | 5 ticks before it blocks | W-Shield | same | `shield needs 5 ticks` |
+| Shield, over a network | the server alone decides, so a hit can land on a shield that looks up to one player | W-Shield | a hit from the front is blocked when the shield is up on the holder's own screen as it lands, or was up on the attacker's screen as they swung (owner 2026-12-22: hits went "THRU the shield"); an axe's knock-down still counts at once | `a shield that is up on screen stops the hit` (netcode.test.ts), `a raised shield stops every sword hit from the front` (online.test.ts) |
+| Shield, how it looks | the arm is up at once, 5 ticks before it blocks | W-Shield | the arm rises over the 5 ticks and is fully up, with its sound, when it starts to block | `tests/screens/shield.mjs` |
 | Shield, angle | the front half, by the facing; looking up or down does not matter | W-Shield, C-Living | same | `shield blocks only the front` |
 | Shield, blocks | melee, arrows, explosions; not falls | W-Shield | same | |
 | Shield, knockback | no knockback to the blocker; none to the attacker since 1.14 | W-Shield | same | `blocked hit has no knockback` |

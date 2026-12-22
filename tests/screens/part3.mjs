@@ -49,12 +49,13 @@ const anim = await page.evaluate(async () => {
   const base = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, moving: false, attack: 0, crouch: false, age: 0, hurt: 0, dead: false, dt: 1 / 60, groundY: 0, visible: true, using: 'none', useOff: false };
   const larm = () => m.root.children[0].children.find((g) => Math.abs(g.position.x - 5) < 0.1).rotation.x;
   for (let i = 0; i < 30; i++) m.update(base);
-  // Raising the shield: how many frames the left arm takes to get there.
+  // Raising the shield (3 frames a tick, it blocks from tick 5): the biggest step the left arm takes in one frame, and
+  // how far up it is at most before it blocks.
   const a0 = larm();
   const seq = [];
-  for (let i = 0; i < 20; i++) { m.update({ ...base, using: 'shield', useOff: true }); seq.push(larm()); }
-  const a1 = seq.at(-1);
-  const firstStep = Math.abs(seq[0] - a0) / Math.abs(a1 - a0);
+  for (let i = 0; i < 24; i++) { m.update({ ...base, using: 'shield', useOff: true, useTicks: Math.floor(i / 3) }); seq.push(larm()); }
+  const up = seq.map((a) => (a - a0) / (seq.at(-1) - a0));
+  const bigStep = Math.max(...up.map((u, i) => u - (up[i - 1] ?? 0))), early = Math.max(...up.slice(0, 15));
   // A choppy connection: the other player moves every other frame. How much does the stride strength wobble?
   const amounts = [];
   for (let i = 0; i < 120; i++) { m.walk(i % 2 ? 0.26 : 0, 1 / 3); amounts.push(m.limbAmount); }
@@ -68,10 +69,11 @@ const anim = await page.evaluate(async () => {
   for (let i = 0; i < 30; i++) m.update(base);
   const leanAfter = Math.abs(m.root.children[0].rotation.x);
   m.dispose();
-  return { firstStep, wobble, leanMax, leanAfter };
+  return { bigStep, early, wobble, leanMax, leanAfter };
 });
 console.log('animation', JSON.stringify(anim));
-check(on ? anim.firstStep < 0.5 : anim.firstStep > 0.99, on ? 'the shield arm eases up over several frames (Smooth swings and poses)' : 'the shield arm snaps up in one frame (switch off)');
+check(on ? anim.bigStep < 0.5 : anim.bigStep > 0.99, on ? 'the shield arm eases up over several frames (Smooth swings and poses)' : 'the shield arm snaps up in one frame (switch off)');
+check(on ? anim.early < 0.85 : anim.early < 0.01, 'the shield is not fully up before it blocks');
 check(on ? anim.wobble < 0.03 : anim.wobble > 0.05, on ? 'the stride stays even on a choppy connection (Smooth walking)' : 'the stride follows every step (switch off)');
 check(on ? anim.leanMax > 0.1 && anim.leanAfter === 0 : anim.leanMax === 0, on ? 'a hit makes the body lean, then it stands straight (Hit reactions)' : 'no lean on a hit (switch off)');
 
@@ -131,9 +133,7 @@ while (Date.now() - t0 < 60000 && hitShots < 2) {
   if (st.ticker >= 12) {
     await page.mouse.down({ button: 'left' });
     await page.mouse.up({ button: 'left' });
-    await page.waitForTimeout(40);
-    const h = await page.evaluate(() => window.__game.host.duel.players[1].hurtTime);
-    if (h >= 8) {
+    if (await page.waitForFunction(() => window.__game.host.duel.players[1].hurtTime >= 7, null, { timeout: 800, polling: 'raf' }).then(() => true, () => false)) {
       await page.screenshot({ path: `${OUT}-hit${hitShots++}.png` });
     }
   }

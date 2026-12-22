@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-22 (evening): shields that hold, solid walls (live LIVE_LINE)
+
+- **Hits no longer go through a raised shield** ("they or u can still hit them THRU the shield"). There were three
+  causes. With 80 ms of ping, 67 of about 600 swings landed on a shield that was up on the attacker's screen, and 46 on
+  one that was up on the holder's own screen: now both count as blocked, and the same test finds none at 20, 80 and
+  140 ms. And the other player's shield was drawn fully up, with its sound, a quarter of a second before it blocked: now
+  you see it rise, and it is fully up when it blocks. The quarter second itself is Minecraft's and the spec's ("take
+  time to raise") and has not changed. An axe still knocks a shield down.
+- **Walking on into a block no longer shakes the player** ("keep on going into it ur players like bugs"). Online, the
+  server's position was rounded and could land a hair inside the block, so the game pulled you back again and again: up
+  to 489 times in 40 seconds in the test, now never.
+- **The hand no longer sticks through the front of a raised shield** on the other player.
+- New tests: walls and shields over a simulated network (`shared/test/netcode.test.ts`), a real online match against a
+  held shield (`tests/online`), and `tests/screens/shield.mjs` (pictures of every step of the raise, and an online walk
+  into a wall).
+
 ## 2026-12-22: eleven new arenas, map vote, a new skin editor, pictures on the Ideas board (live 2026-12-22: server 689d67f3, site 3eca12ce, game file and GitHub page rebuilt, release stage3-2026-12-22)
 
 - **The neon and lava arenas are gone** ("delete all the neon maps ... samee thing with the lava maps and replace them

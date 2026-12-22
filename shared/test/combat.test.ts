@@ -314,6 +314,35 @@ describe('shields', () => {
     expect(d5.stats[1].blocked).toBe(1);
   });
 
+  // Online, each player sees the other a little late (owner 2026-12-22: "they or u can still hit them THRU the shield").
+  it('a shield the attacker still saw up stops the hit; one they saw lowered does not', () => {
+    for (const [ago, blocked] of [[3, 1], [0, 0]] as const) {
+      const d = raised(['sword', 'axe_shield'], 8);
+      d.step([A(), B()]);
+      d.step([A(), B()]);
+      d.step([hitB(d, { viewTick: d.tick - ago }), B()]);
+      expect(d.stats[1].blocked).toBe(blocked);
+      expect(d.players[1].health < 20).toBe(!blocked);
+    }
+  });
+
+  it('a shield that is up on its holder\'s own screen stops the hit', () => {
+    for (const [ago, blocked] of [[4, 1], [1, 0]] as const) {
+      const d = raised(['sword', 'axe_shield'], 3);
+      d.step([hitB(d), B({ use: true, viewTick: d.tick - ago })]); // up for 3 ticks here, for 3 more on their screen
+      expect(d.stats[1].blocked).toBe(blocked);
+    }
+  });
+
+  it('after an axe knocked the shield down the next hit lands, even if the attacker still saw it up', () => {
+    const d = raised('axe_shield', 8);
+    d.step([hitB(d), B({ use: true })]);
+    d.step([A({ slot: 1 }), B({ use: true })]);
+    d.step([hitB(d, { slot: 1, viewTick: d.tick - 3 }), B({ use: true })]);
+    expect(d.stats[1].blocked).toBe(1);
+    expect(d.players[1].health).toBeLessThan(20);
+  });
+
   it('shield blocks only the front', () => {
     const back = raised(['sword', 'axe_shield'], 8, 0); // facing away from the attacker
     back.step([hitB(back), B({ use: true, yaw: 0 })]);

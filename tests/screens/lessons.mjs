@@ -7,7 +7,7 @@
  * - A timed lesson ends with the end card; Try again restarts it; Back to Training (pause menu) returns to the card,
  *   which shows the saved best. A "win a round" lesson ends when the round is lost, with a score of 0.
  * Screenshots: tests/screens/out/lesson-<id>.png. Needs the dev API (8790) and client (5190).
- * Run: node tests/screens/lessons.mjs
+ * Run: node tests/screens/lessons.mjs [lesson ids]
  */
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
@@ -70,6 +70,11 @@ async function tapRight(ms = 120) {
   await key('right', true);
   await page.waitForTimeout(ms);
   await key('right', false);
+}
+
+/** Game ticks, not milliseconds: on a busy computer the game runs slower than real time. */
+async function ticks(n) {
+  await page.waitForFunction((to) => !window.__game || window.__game.host.duel.tick >= to, await page.evaluate((n) => window.__game.host.duel.tick + n, n), { timeout: 5000 }).catch(() => {});
 }
 
 async function startLesson(index) {
@@ -162,7 +167,9 @@ const LESSONS = [
   { id: 'nethop-hard', kit: 'nethop', who: 'Hard bot', want: 0, cap: 4 },
 ];
 
+const only = process.argv.slice(2); // lesson ids: play only these
 for (const [i, L] of LESSONS.entries()) {
+  if (only.length && !only.includes(L.id)) continue;
   console.log(`-- ${L.id}`);
   await startLesson(i);
   await play();
@@ -211,13 +218,18 @@ for (const [i, L] of LESSONS.entries()) {
           if (st.dist <= 1.6 && st.onGround) {
             await key('w', false);
             await page.evaluate(() => { window.__aim = 'feet'; });
-            await page.waitForTimeout(120);
-            await tapRight();
+            await ticks(2);
+            await key('right', true);
+            await ticks(2);
+            await key('right', false);
             await page.evaluate(() => { window.__aim = 'chest'; window.__auto = 'smash'; });
             phase = 'air';
             lastShot = Date.now();
           }
-        } else if (Date.now() - lastShot > 400 && st.onGround) phase = 'approach';
+        } else {
+          await key('w', !st.onGround && st.dist > 1); // the blast pushes both apart: steer back over the dummy
+          if (Date.now() - lastShot > 400 && st.onGround) phase = 'approach';
+        }
         break;
       case 'uhc-bow':
         await slot(3, st);
