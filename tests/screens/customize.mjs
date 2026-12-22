@@ -4,12 +4,15 @@
  * item (never saved), undo, presets, the pixel editor (paint, upload a file, save to the server), and layouts at
  * 1366x768, 1280x720 and 150% zoom. Screenshots go to tests/screens/out/cust-*.png. Needs the dev API and client.
  */
+// Usage: node tests/screens/customize.mjs [items] [layouts]   (nothing = both; each half takes about 50 s)
 import { chromium } from 'playwright-core';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'cust' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
 const user = await res.json();
 const me = async () => (await (await fetch(`${API}/api/me`, { headers: { Authorization: `Bearer ${user.token}` } })).json());
+const want = process.argv.slice(2);
+const run = (n) => !want.length || want.includes(n);
 const problems = [];
 const errors = [];
 
@@ -33,6 +36,7 @@ const overflow = (page) => page.evaluate(() => {
   }).map((e) => e.className || e.tagName).slice(0, 5);
 });
 
+if (run('items')) {
 const page = await open({ width: 1366, height: 768 });
 await page.evaluate(() => window.__pvp.nav.go('customize'));
 await page.waitForTimeout(1500);
@@ -110,6 +114,8 @@ await page.screenshot({ path: 'tests/screens/out/cust-presets.png' });
 // ---- the pixel editor: paint, then upload a file with a hole in the face, then save to the server
 await page.evaluate(() => window.__pvp.nav.go('skineditor'));
 await page.waitForTimeout(1200);
+await page.click('.sked-tabs .chipbtn:has-text("Whole skin")');
+await page.waitForTimeout(300);
 const board = await page.$('.sked-board');
 const bb = await board.boundingBox();
 const px = (x, y) => ({ x: bb.x + ((x + 0.5) / 64) * bb.width, y: bb.y + ((y + 0.5) / 64) * bb.height });
@@ -161,9 +167,10 @@ if (own.status !== 403) problems.push('a player who is not the owner could see r
 await page.evaluate(() => window.__pvp.nav.go('customize', { tab: 'character', group: 'skin' }));
 await page.waitForTimeout(1200);
 await page.locator('.cust-left').screenshot({ path: 'tests/screens/out/cust-preview-upload.png' });
+}
 
 // ---- layouts: 1366x768, 1280x720, and 150% zoom on 1366x768 (911x512 CSS pixels)
-for (const [w, hh, sc, name] of [[1366, 768, 1, '1366'], [1280, 720, 1, '1280'], [911, 512, 1.5, '150']]) {
+if (run('layouts')) for (const [w, hh, sc, name] of [[1366, 768, 1, '1366'], [1280, 720, 1, '1280'], [911, 512, 1.5, '150']]) {
   const p = await open({ width: w, height: hh }, sc);
   for (const [route, params] of [['customize', { tab: 'character', group: 'top' }], ['customize', { tab: 'combat', group: 'trail' }], ['skineditor', {}]]) {
     await p.evaluate(([r, pr]) => window.__pvp.nav.go(r, pr), [route, params]);

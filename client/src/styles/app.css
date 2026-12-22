@@ -870,16 +870,81 @@ body.reduced *, body.reduced *::before, body.reduced *::after, body.still *, bod
 @media (max-width: 1180px) { .cust-body { grid-template-columns: 260px minmax(0, 1fr); } .cust-stage { height: 320px; } }
 @media (max-width: 860px) { .cust-body { grid-template-columns: 1fr; } .cust-left { position: static; } }
 
-/* ---------------------------------------------------------------- Skin editor */
-.sked { display: grid; grid-template-columns: auto minmax(280px, 1fr); gap: 16px; align-items: start; }
-.sked-left { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-.sked-board { display: block; width: min(512px, calc(100vh - 200px)); height: auto; aspect-ratio: 1; image-rendering: pixelated; cursor: crosshair; border-radius: 0; touch-action: none; }
-.sked-where { min-height: 18px; }
-.sked-right { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 100%; }
-.sked-stage { height: 280px; border-radius: 0; background: radial-gradient(ellipse at 50% 85%, rgb(var(--accent-rgb) / 0.16), transparent 60%); }
-.sked-tools { display: flex; flex-direction: column; gap: 8px; }
-.sked-pal { min-height: 26px; }
-@media (max-width: 980px) { .sked { grid-template-columns: 1fr; } }
+/* ---------------------------------------------------------------- Skin editor (rebuilt 2026-12-22): tools on top, the
+   character you paint on, one body part shown big, colors on the right. */
+.sked { display: grid; grid-template-columns: 340px minmax(0, 1fr) 272px; grid-template-rows: auto minmax(0, 1fr); gap: 14px; height: calc(100vh - 186px); min-height: 440px; }
+.sked > .card { min-width: 0; min-height: 0; }
+.sked-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 12px; }
+.skgrp { display: flex; gap: 8px; }
+.sktool { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; width: 66px; height: 48px; padding: 4px 2px 5px; border: 0; cursor: pointer;
+  font: 11px/1 var(--pix); color: var(--text-2); text-shadow: 1px 1px 0 #000; background: linear-gradient(#2c3044, #1f2232); box-shadow: var(--bev-s), var(--ol-s); white-space: nowrap; }
+.sktool img.ico { width: 24px; height: 24px; }
+.sktool:hover:not(:disabled) { color: #fff; background: linear-gradient(#363b52, #262a3c); }
+.sktool:active:not(:disabled) { transform: translateY(1px); }
+.sktool:disabled { cursor: default; opacity: 0.45; }
+.sktool:focus-visible, .skdoll button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sktool.on { color: #fff; background: linear-gradient(var(--sel-1), var(--sel-2)); box-shadow: var(--bev-s), 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }
+.skopt { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
+.skopt .seg, .skline .seg { align-items: center; }
+.skl { font: 600 12px var(--body); color: var(--text-2); }
+.sked-3d { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
+.sked-stage { flex: 1; min-height: 120px; cursor: grab; touch-action: none;
+  background: radial-gradient(ellipse at 50% 88%, rgb(var(--accent-rgb) / 0.2), transparent 60%), linear-gradient(180deg, #2b3145, #1b1f2e); box-shadow: var(--sunk-s); }
+.sked-stage.on { cursor: crosshair; }
+.sked-stage.turning { cursor: grabbing; }
+.sked-under { display: flex; flex-direction: column; gap: 8px; }
+.skturn { justify-content: space-between; gap: 4px; }
+.skturn button { flex: 1; padding: 3px 4px 0; height: 28px; font-size: 11px; }
+.skline { display: flex; align-items: center; gap: 10px; }
+.skline .seg button { height: 28px; padding: 3px 9px 0; font-size: 11px; }
+.sked-under p { margin: 0; min-height: 30px; }
+/* A paper doll: every body part is a button that hides or shows it. */
+.skdoll { flex: none; display: grid; grid-template: "h h h h" 16px "r b b l" 22px "r p q l" 0 ". p q ." 22px / 9px 8px 8px 9px; gap: 2px; width: 40px; }
+.skdoll button { padding: 0; border: 0; cursor: pointer; background: var(--accent); box-shadow: inset 1px 1px 0 rgba(255,255,255,.35), inset -1px -1px 0 rgba(0,0,0,.35), 0 0 0 1px var(--ink); }
+.skdoll button.off { background: #1a1c28; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.skdoll button:hover { filter: brightness(1.25); }
+.skdoll .p-head { grid-area: h; width: 16px; justify-self: center; } .skdoll .p-body { grid-area: b; }
+.skdoll .p-rarm { grid-area: r; grid-row-end: span 1; } .skdoll .p-larm { grid-area: l; grid-row-end: span 1; }
+.skdoll .p-rleg { grid-area: p; } .skdoll .p-lleg { grid-area: q; }
+.sked-big { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.sked-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.sked-boardbox { position: relative; flex: 1; min-height: 0; overflow: auto; display: grid; place-content: center; }
+.sked-board { grid-area: 1 / 1; display: block; cursor: crosshair; touch-action: none; }
+.sked-labels { grid-area: 1 / 1; position: relative; pointer-events: none; }
+/* Reduced motion gives everything a one-frame transition: the board would keep its old size for a frame and miss clicks. */
+body .sked .sked-board, body .sked .sked-labels, body .sked .sked-labels * { transition: none !important; }
+.sked-labels span, .sked-labels b { position: absolute; height: 20px; display: flex; align-items: center; justify-content: center; overflow: visible; white-space: nowrap; font: 600 12px/1 var(--body); color: var(--text-2); }
+.sked-labels b { font: 13px/1 var(--pix); color: #fff; text-shadow: 2px 2px 0 #000; }
+.sked-where { min-height: 18px; font-size: 13px; color: var(--text-2); }
+.sked-right { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.sked-colors { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; margin: -4px; padding: 4px; }
+.sknow { display: flex; flex-direction: column; gap: 8px; }
+.sknow .anyw { align-self: flex-start; }
+.sknow .anycolor { width: 44px; height: 32px; }
+.skshades { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.skshades .sw { width: auto; height: 24px; }
+.skpal { display: flex; flex-direction: column; gap: 4px; }
+.skpal .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.skpal .sw { width: auto; height: 24px; }
+.sked-file { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sked-file .primary { grid-column: 1 / -1; }
+.skstart { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; max-height: 56vh; overflow-y: auto; padding: 5px; }
+.skstart .art { width: 50px; height: 85px; image-rendering: pixelated; }
+.skstart b { font: 600 12px var(--body); }
+.skblank { background: linear-gradient(#c4cad6 0 0) 50% 5px / 20px 20px no-repeat, linear-gradient(#b4bac8 0 0) 50% 25px / 35px 30px no-repeat, linear-gradient(#a6adbc 0 0) 50% 55px / 20px 30px no-repeat; }
+@media (max-width: 1240px) { .sktool { width: 56px; font-size: 10px; } .sked { grid-template-columns: 300px minmax(0, 1fr) 236px; } .skgrp { gap: 6px; } }
+/* A low window (a Chromebook with its browser bars): everything stays on one screen, Save too. */
+@media (max-height: 700px) and (min-width: 1021px) {
+  .sked { gap: 10px; height: calc(100vh - 183px); }
+  .sked-bar { padding: 7px 10px; } .sktool { height: 42px; } .sktool img.ico { width: 20px; height: 20px; }
+  .sked-3d, .sked-big, .sked-right { padding: 9px 10px; gap: 7px; }
+  .sked-under { gap: 6px; } .sked-under > p { display: none; }
+  .sked-file .btn { height: 34px; }
+}
+@media (max-width: 1020px) {
+  .sked { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto 470px auto; height: auto; }
+  .sked-bar { flex-wrap: wrap; } .sked-right { grid-column: 1 / -1; }
+}
 
 /* Final kill (section 21): film bars, the HUD steps aside; a click, Space, Enter or Esc skips. */
 .game.cinema .hud > :not(.hbanner):not(.chatbox) { visibility: hidden; }

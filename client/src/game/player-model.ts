@@ -354,6 +354,15 @@ export class PlayerModel {
     this.setArms(slim);
   }
 
+  /** The boxes the skin is drawn on, by body part and layer: what the skin editor paints on, shows and hides. */
+  skinMeshes(): { part: string; top: boolean; mesh: THREE.Mesh }[] {
+    const arms = this.armMeshes;
+    return Object.keys(this.parts).flatMap((part) => {
+      const two = part === 'rarm' ? arms.slice(0, 2) : part === 'larm' ? arms.slice(2, 4) : this.parts[part]!.children.slice(0, 2) as THREE.Mesh[];
+      return two.map((mesh, i) => ({ part, top: i === 1, mesh }));
+    });
+  }
+
   private setArms(slim: boolean): void {
     if (this.armMeshes.length && slim === this.slim) return;
     this.slim = slim;
