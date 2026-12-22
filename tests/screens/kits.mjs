@@ -46,7 +46,8 @@ for (const [i, kit] of kits.entries()) {
   });
   const t0 = Date.now();
   let shot = false, fightAt = 0, rightUntil = 0, lastUse = 0, placing = 0;
-  while (Date.now() - t0 < (SECS + 7) * 1000) {
+  // SECS of fighting; the countdown before it may take long on a busy computer.
+  while (Date.now() - t0 < 60000 || fightAt) {
     const down = placing > Date.now();
     const st = await page.evaluate((down) => {
       const g = window.__game;
@@ -58,12 +59,13 @@ for (const [i, kit] of kits.entries()) {
       // Placing a crystal: look at the ground between the two players.
       g.input.pitch = down ? 50 : (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
       const inv = me.inv.map((s) => (s.n > 0 ? s.id : null));
-      return { done: false, phase: d.phase, dist, hp: me.health, ticker: me.attackTicker, inv, off: me.off.n > 0 ? me.off.id : null, slot: me.slot, oppUsing: o.using };
+      return { done: false, phase: d.phase, dist, hp: me.health, ticker: me.attackTicker, inv, off: me.off.n > 0 ? me.off.id : null, slot: me.slot, oppUsing: o.using, tick: d.tick, hits: d.stats[0].hits + d.stats[1].hits, at: d.players.map((p) => [p.x, p.y, p.z].map((v) => v.toFixed(1)).join(' ')).join(' / ') };
     }, down);
     if (st.done) break;
     if (st.phase === 'fight') {
       if (!fightAt) fightAt = Date.now();
       const now = Date.now();
+      if (process.env.TRACE && now - (globalThis.said ?? 0) > 2000) { globalThis.said = now; console.log(`   ${((now - fightAt) / 1000).toFixed(0)} s, tick ${st.tick}, ${st.at}, hp ${st.hp}`); }
       // Kit items.
       const apple = st.inv.indexOf('golden_apple');
       if (now > rightUntil && now - lastUse > 2500) {
@@ -84,7 +86,8 @@ for (const [i, kit] of kits.entries()) {
         await page.screenshot({ path: `tests/screens/out/kit-${kit}.png` });
         shot = true;
       }
-      if (now - fightAt > SECS * 1000) break;
+      // On a busy computer the game runs slower than real time: go on until there were hits, up to 75 s.
+      if (now - fightAt > SECS * 1000 && (st.hits > 2 || now - fightAt > 75000)) break;
     } else await page.keyboard.up('KeyW');
     await page.waitForTimeout(50);
   }

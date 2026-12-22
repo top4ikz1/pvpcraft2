@@ -8,7 +8,7 @@
  * PVP2_API=<address> builds a file for another server (the automated test uses the local one). PVP2_OFFLINE=1 builds
  * a file that plays on this computer only and contacts nothing.
  *
- * Vite builds the client into client/dist-single with everything in one script. Then every file under /assets
+ * Vite builds the client into a folder in client/dist-single with everything in one script. Then every file under /assets
  * (pictures, sounds, fonts, atlas.json) goes into the page as a data URL: the stylesheet's url(...) are rewritten at
  * build time, and a small script before the game maps the game's own "/assets/..." addresses to them when the game
  * fetches a file, sets a picture's src, or sets a style with a background picture.
@@ -25,7 +25,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT = join(ROOT, 'client');
-const OUT = join(CLIENT, 'dist-single');
+// A folder of its own per run: two tests building at once wrote into each other's files.
+const OUT = join(CLIENT, 'dist-single', String(process.pid));
 const name = process.argv[2] ?? 'PvPCraft2.html';
 if (process.env.PVP2_API) process.env.VITE_API_BASE = process.env.PVP2_API;
 if (process.env.PVP2_OFFLINE === '1') process.env.VITE_OFFLINE_ONLY = '1';

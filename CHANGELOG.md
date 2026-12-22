@@ -21,7 +21,11 @@
   (`tests/screens/sliders-all.mjs`); the broken ones are fixed.
 - **Left hand**: the weapon is held the right way round. `tests/screens/left-hand.mjs`.
 - **The bot offer while you search no longer flickers** ("is like flickering so fix that").
+- **Crystals can be placed on grass and flowers**: a plant on the block used to stop the crystal.
+- **Bots come down again**: thrown onto a tree by a wind charge, a bot stood there for good and the match never ended.
+  Now it jumps down. A bot with no way to you also no longer searches the whole map 20 times a second.
 - Online play needs this version (protocol 8): an older downloaded game file has to be replaced for online duels.
+- Tests no longer hold the real mouse: they use a pretend mouse lock (`tests/screens/browser.mjs`).
 - Fixed in tests: three tests faked the Esc key without letting go of the mouse, so their clicks went to the game.
 
 ## 2026-12-17 (late evening): AAA part 3, characters and weapons (live 2026-12-17: site 4cb609f7, server unchanged, game file and GitHub page rebuilt, release stage3-2026-12-17c)

@@ -133,6 +133,8 @@ if (matched) {
     h.onEmote = (p, id) => { window.__got.push(id); orig(p, id); };
   });
   const aNick = await A.page.evaluate(() => window.__game.host.who[window.__game.host.me].nick);
+  // Every line each of them is shown is written down: on a slow computer one is gone again before the test looks.
+  for (const p of [A, B]) await p.page.evaluate(() => { const el = document.querySelector('.botsay.emo'); window.__lines = []; new MutationObserver(() => window.__lines.push(el.textContent)).observe(el, { childList: true }); });
   await sleep(800);
   await aim(B);
   // Right behind the Cheer, past the client's own 2 s check, a second emote goes to the server: it must be dropped.
@@ -145,7 +147,8 @@ if (matched) {
   await A.page.keyboard.press('Digit4');
   await A.page.keyboard.up('KeyB');
   const reached = await waitFor(B, () => window.__got.length > 0, null, 5000);
-  const [aLine, bLine] = await Promise.all([line(A), line(B)]); // each stays up for 3 s
+  const shown = (p) => p.page.waitForFunction(() => window.__lines.find((l) => l.endsWith('cheers')), null, { timeout: 5000 }).then((h) => h.jsonValue(), () => null);
+  const [aLine, bLine] = await Promise.all([shown(A), shown(B)]);
   await aim(B);
   await sleep(500);
   await B.page.screenshot({ path: `${OUT}/emote-online-B.png` });
