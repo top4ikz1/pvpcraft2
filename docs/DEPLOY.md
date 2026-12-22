@@ -76,6 +76,32 @@ To update GitHub after an update of the live game:
 2. Rebuild the file (`node tools/singlefile.mjs`), copy `release/PvPCraft2.html` as `index.html` into a checkout of
    the `gh-pages` branch, commit and push it. GitHub rebuilds the page within a minute or two.
 
+## Other free hosts (owner 2026-12-22: "host it on as many free platforms as possible")
+
+Every host gets the same one-file game under the game's own name. It needs no build there and no server there: it talks
+to the one game server on Cloudflare, so an account works the same everywhere. Two things are needed for each host:
+
+1. The game: after `node tools/singlefile.mjs` run `node tools/platforms.mjs`. It makes `release/web/` (a folder with
+   `index.html`) and `release/PvPCraft2-web.zip` (the same file, for game sites).
+2. The address: add the host's address to `CLIENT_ORIGINS` in `server/wrangler.jsonc` and deploy the server. Without it
+   the game loads there but cannot log in.
+
+| Host | How it gets the game | Address the server must allow |
+|---|---|---|
+| Cloudflare Pages (same account as the server) | `npx wrangler pages deploy release/web --project-name pvpcraft2 --branch main` | see the list in `server/wrangler.jsonc` |
+| itch.io | the zip, on the game's Edit page, "This file will be played in the browser" | itch.io's game address |
+| Netlify | `release/web` | the site's address |
+| Vercel | `release/web` | the site's address |
+| Game Jolt | the zip, as a browser build | Game Jolt's game address |
+| Newgrounds | the zip | Newgrounds' game address |
+
+The page text, the cover and the pictures for the game sites are in `docs/platforms/`. Game sites show the game inside a
+frame; `node tests/screens/embed.mjs` checks that it works that way. After every update of the live game, put the new file
+on each host too: an old copy cannot play online when `PROTOCOL_VERSION` has changed.
+
+Not used: Amazon S3, because it needs a payment card (owner 2026-12-22: "if u need to pay money for s3 then forget about
+it").
+
 ## Roll back (undo an update)
 
 Roll back the part that broke. If both broke, roll back the game first, then the server.

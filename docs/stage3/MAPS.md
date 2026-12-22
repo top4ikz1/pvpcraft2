@@ -3,18 +3,40 @@
 Section 18: "Show me a top-down layout and screenshot of each before finalizing. Include size, spawns, hazards, void
 edges and where jump pads or wind spots sit."
 
-## The six open arenas: Quick Duel and the map ban (for your OK)
+## Where things stand (2026-12-22)
+
+Twenty-two arenas, and every one can come up in Quick Duel, in a bot duel and as the menu background:
+
+| Size | Arenas |
+|---|---|
+| Small | Meadow Isle, Sky Dojo, Clockface, Great Stump, Blossom Shrine, Snowfall Yard |
+| Medium | Moss Hollow, Colosseum, Sunken Oasis, Crystal Cavern, Giant's Table, Grand Chess, Cloudstep, Frostforge, Vine Court |
+| Large | Highland Isle, Glacier Flats, Broadside, Stonewatch, Dragon's Rest, Twin Spires |
+| Huge | Jungle Gates |
+
+What changed on 2026-12-22, all from you:
+- "delete all the neon maps ... samee thing with the lava maps and replace them with something cooler": Neon Crossing,
+  Neon Districts, Neon Rooftops, Neon Park and Cinder Knoll are gone. Six new ones took their place: Clockface, Great
+  Stump, Giant's Table, Grand Chess, Broadside and Dragon's Rest.
+- "add more maps for singleplayer" (the Ideas board): Sky Dojo, Colosseum, Sunken Oasis, Crystal Cavern, Stonewatch.
+- "make the big maps usable for 1v1": Quick Duel uses every arena, and on the big ones the two players start closer
+  together.
+- "instead of banning maps u vote and if there is a draw ... make it random": the map ban is now a map vote. You both
+  pick from all the maps. The same pick wins; two different picks are a draw, and one of those two is drawn at
+  random; if only one player votes, that map is played; with no votes any map is drawn, but not one you just had.
+
+Section 18 names Neon Crossing and Neon Districts among the maps, and neon as a theme. Your later word replaces that.
+
+## The four open arenas
 
 On 2026-12-09 you said the arenas below were not "ACTUAL pvp" maps, "just some hide and seek maps", and asked for
 "big open maps, small open maps etc": gentle hills, two or three height levels, no buildings, caves or walls on the
-floor, and then "only make 2 maps for each". These six are new:
+floor, and then "only make 2 maps for each". Six were built; Cinder Knoll and Neon Park were deleted on 2026-12-22:
 
 | Size | Arena | World | Ground | Spawns apart | Below |
 |---|---|---|---|---|---|
 | Small | Meadow Isle (sky islands) | 64 x 64 | island 36 x 48 | 30 | the void |
-| Small | Cinder Knoll (volcano) | 64 x 64 | island 38 x 46 | 30 | the lava sea |
 | Medium | Moss Hollow (temple and jungle) | 96 x 96 | plateau 54 x 70 | 46 | the jungle far below |
-| Medium | Neon Park (neon night city) | 96 x 96 | platform 52 x 68 | 46 | the void |
 | Big | Highland Isle (sky islands) | 128 x 128 | island 80 x 104 | 66 | the void |
 | Big | Glacier Flats (ice) | 128 x 128 | island 80 x 104 | 66 | the icy sea |
 
@@ -22,21 +44,7 @@ Each one is open ground with nothing to hide behind: no buildings, walls, caves,
 are hills, mounds and hollows of 1 to 4 blocks that rise one block at a time, so a single jump takes you up any step;
 there is no wall or cliff inside the arena. The only things standing up are four trees on each side of Highland Isle and
 four ice spikes on each side of Glacier Flats, all out at the rim, never between the spawns and the middle. Plants and
-flowers do not block anything. Every spawn stands in a ring of stones (or neon, on Neon Park) on level ground.
-
-Quick Duel and its map ban use only these six: the map ban shows them in two rows of three (keys 1 to 6), and the
-Quick Duel cards on the Play screen are the same six.
-
-### The other ten (my recommendation, for your OK)
-
-You asked what I recommend for the ten arenas with buildings (below). I kept them all, out of Quick Duel:
-- Quick Duel and the map ban use only the six open arenas.
-- All sixteen can still be picked for a bot duel (the list shows the six open ones first, then the other ten) and as
-  the menu background. Random in a bot duel picks from your starred maps, or from the six open ones if none.
-- Twin Spires, Neon Crossing, Jungle Gates and Neon Districts carry the names section 18 gives the team and
-  capture-the-flag maps, so those modes can use them later instead of new ones being built.
-
-If you would rather delete them, say so and they go.
+flowers do not block anything. Every spawn stands in a ring of stones on level ground.
 
 The layouts and tours are made the same way as the ones below (the top-down layout from the map data, brighter is
 higher; the tour sheet from the game itself: the menu camera, spawn A, then each place on the map).
@@ -55,24 +63,6 @@ higher; the tour sheet from the game itself: the menu camera, spawn A, then each
   the pond with a sandy shore on the other; a dirt path from each spawn to the mound. Floating islands with trees and
   waterfalls far round it (out of reach).
 
-### Cinder Knoll (small, volcano)
-
-Rebuilt 2026-12-14 as a volcano only, with no snow or ice (owner: "cold and hot dont go together").
-
-![Cinder Knoll layout](maps/cinder_knoll-layout.png)
-
-![Cinder Knoll in the game](maps/cinder_knoll-tour.png)
-
-- Size: 64 x 64 blocks; one island 38 x 46 in a lava sea.
-- Spawns: 30 apart, same height, each in a ring of obsidian in an ash field.
-- Below: the lava sea (out).
-- Hazards: the lava sea; a lava pool at each end of the basalt ridge, with a channel pouring off the edge into the sea
-  (4 HP each half second, step out).
-- Features: a basalt ridge from corner to corner with an ash field of cinders either side; a basalt knoll (+2) in the
-  middle with veins of magma (harmless to stand on); a long cinder drift (+1) and a flat obsidian sheet in each ash
-  field; a gravel track from each spawn to
-  the knoll. Glaciers and volcanoes stand in the sea.
-
 ### Moss Hollow (medium, temple and jungle)
 
 ![Moss Hollow layout](maps/moss_hollow-layout.png)
@@ -87,21 +77,6 @@ Rebuilt 2026-12-14 as a volcano only, with no snow or ice (owner: "cold and hot 
   carved rings and rays) and a paved ring round its rim; a ridge (+2) along each long side; a knoll (+1) behind each
   spawn; an old paved way from each spawn down into the hollow; moss, ferns and mushrooms. Giant jungle trees and a
   ruined step pyramid stand far off.
-
-### Neon Park (medium, neon night city)
-
-![Neon Park layout](maps/neon_park-layout.png)
-
-![Neon Park in the game](maps/neon_park-tour.png)
-
-- Size: 96 x 96 blocks; a park on a platform 52 x 68 floating in the night.
-- Spawns: 46 apart, same height, each in a cyan neon ring.
-- Below: the void on every side; the edge is a cyan neon line.
-- Hazards: the void; a long reflecting pool on each side (water slows you and stops critical hits).
-- Features: a round plaza (+1) in the middle of white tiles with a pink neon ring, cyan lines across it, a light in
-  the middle and amber edges; a grassy mound (+2) on one side of each half and the reflecting pool on the other; a lit
-  walk (cyan edge lines and ground lights) from each spawn to the plaza; a promenade round the edge; lights set flush
-  in the lawns. Always at night; the platform's sides are lit windows, and towers stand far round.
 
 ### Highland Isle (big, sky islands)
 
@@ -135,19 +110,15 @@ Rebuilt 2026-12-14 as ice only, with no lava, magma or basalt (owner: "cold and 
   a snowfield on each spawn's side with two long snow drifts (+2, +1) and a frozen lake of packed and blue ice; a
   gravel track from each spawn to the dome; four ice spikes on each side, at the rim only. Glaciers stand in the sea.
 
-### Checked (the six open arenas)
+### Checked (the open arenas, 2026-12-10)
 
 - Each is the same after a half turn, both spawns stand on solid ground, a player can walk from one spawn to the
   other, the void line is below the floor, and nothing outside the arena (scenery included) is within reach of a jump
-  or a wind charge (`shared/test/maps.test.ts`, 5 tests on each of the sixteen arenas, and one that Quick Duel has
-  exactly these six, two in each size).
-- Bots finish a first-to-3 in every kit on all sixteen arenas (`shared/test/bots.test.ts`; that test now has 180 s
-  instead of 60 s, for sixteen arenas instead of ten). All 201 tests pass (`npx vitest run`, 2026-12-10).
-- The map ban shows the six open arenas, the banned map is not played, and a full online match is played on one of
-  them (Glacier Flats in the last run; `tests/screens/online.mjs`). The menu background list has all sixteen
-  (`tests/screens/profile-custom.mjs`). The tours ran with no errors on the page.
+  or a wind charge (`shared/test/maps.test.ts`, 5 tests on each arena).
+- Bots finish a first-to-3 in every kit on every arena (`shared/test/bots.test.ts`).
+- The tours ran with no errors on the page.
 
-### Speed (the six open arenas)
+### Speed (the open arenas, 2026-12-10)
 
 A bot duel on the Low preset at 1366 x 768 with Chrome's CPU slowed 4x, 20 seconds a map
 (`MAP=<id> node tests/perf/fps.mjs 4 20`), measured 2026-12-10 with this PC much busier than when the other ten were
@@ -157,51 +128,205 @@ measured: Cloudstep, run again in the same hour as a control, came out at 8.7 ms
 | Arena | busy median | busy 95% | busy 99% | frames over 16.7 ms | draw calls | triangles |
 |---|---|---|---|---|---|---|
 | Meadow Isle | 5.9 ms | 9.5 ms | 11.8 ms | 0.4% | 53 | 17,160 |
-| Cinder Knoll | 5.6 ms | 9.0 ms | 11.0 ms | 0.3% | 32 | 8,452 |
 | Moss Hollow | 7.2 ms | 10.7 ms | 12.7 ms | 0.4% | 106 | 37,585 |
-| Neon Park | 7.6 ms | 10.9 ms | 13.5 ms | 0.4% | 72 | 23,015 |
 | Highland Isle | 10.1 ms | 14.2 ms | 20.5 ms | 2.7% | 173 | 75,426 |
 | Highland Isle, run again | 9.7 ms | 13.7 ms | 18.2 ms | 1.2% | 173 | 75,421 |
 | Glacier Flats | 7.5 ms | 13.3 ms | 18.6 ms | 1.9% | 80 | 26,982 |
 | Cloudstep (control, same hour) | 8.7 ms | 12.1 ms | 16.8 ms | 1.0% | 137 | 50,539 |
 
-By draw calls and triangles, five of the six are lighter than Cloudstep (the control) and Vine Court, and Cinder
-Knoll is the lightest of all sixteen. Highland Isle is the heaviest of the six (the whole island and its trees are in
-view from a spawn), about the same as Vine Court (194 draw calls, 76,664 triangles), and a little slower than
-Cloudstep in the same hour. None of the six has been tried on a real Chromebook.
+By draw calls and triangles, three of the four are lighter than Cloudstep (the control) and Vine Court. Highland Isle is
+the heaviest (the whole island and its trees are in view from a spawn), about the same as Vine Court (194 draw calls,
+76,664 triangles), and a little slower than Cloudstep in the same hour. None has been tried on a real Chromebook.
 
-## The other ten: bot duels and the menu background
+## The eleven new arenas (2026-12-22, for your OK)
+
+Open in the middle with a little cover, so they work for aim and movement in every kit. Five for "add more maps for
+singleplayer", six in place of the neon and lava maps. All eleven are in Quick Duel, bot duels and the menu background.
+
+| Size | Arena | World | Spawns apart | Why |
+|---|---|---|---|---|
+| Small | Sky Dojo (sky islands) | 64 x 64 | 28 | more maps |
+| Small | Clockface (clockwork) | 64 x 64 | 28 | in place of neon and lava |
+| Small | Great Stump (giant forest) | 64 x 64 | 28 | in place of neon and lava |
+| Medium | Colosseum (desert) | 96 x 96 | 38 | more maps |
+| Medium | Sunken Oasis (desert) | 96 x 96 | 40 | more maps |
+| Medium | Crystal Cavern (underground) | 96 x 96 | 40 | more maps |
+| Medium | Giant's Table (a giant's house) | 96 x 96 | 46 | in place of neon and lava |
+| Medium | Grand Chess (dream) | 96 x 96 | 40 | in place of neon and lava |
+| Large | Broadside (open sea) | 112 x 112 | 37 | in place of neon and lava |
+| Large | Stonewatch (castle) | 112 x 112 | 58 | more maps |
+| Large | Dragon's Rest (highlands) | 128 x 128 | 56 | in place of neon and lava |
+
+### Sky Dojo (small, sky islands)
+
+![Sky Dojo layout](maps/sky_dojo-layout.png)
+
+![Sky Dojo in the game](maps/sky_dojo-tour.jpg)
+
+- Size: 64 x 64 blocks (the island 38 x 48).
+- Spawns: 28 apart, same height, facing each other across the middle.
+- Hazards: The void on every side.
+- Features: Flat: a plank court 24 x 36 with white lines and a ring in the middle, a raked gravel garden round it, a
+  stone lantern every few blocks along the sides, a red gate behind each spawn, a cherry tree in each corner.
+
+### Clockface (small, clockwork)
+
+![Clockface layout](maps/clockface-layout.png)
+
+![Clockface in the game](maps/clockface-tour.jpg)
+
+- Size: 64 x 64 blocks (the clock 46 across).
+- Spawns: 28 apart, same height, facing each other across the middle.
+- Hazards: The void on every side.
+- Features: Flat: a clock face with a gold rim and twelve hour marks; two hands one block high lie across it as low
+  cover, round a gold hub (+2) in the middle; gears and a pendulum underneath.
+
+### Great Stump (small, giant forest)
+
+![Great Stump layout](maps/great_stump-layout.png)
+
+![Great Stump in the game](maps/great_stump-tour.jpg)
+
+- Size: 64 x 64 blocks (the stump 44 across).
+- Spawns: 28 apart, same height, facing each other across the middle.
+- Hazards: The drop over the edge on every side (out), partly behind torn bark one or two blocks high.
+- Features: Flat wood with growth rings and cracks, torn bark along parts of the edge, a giant axe stuck in each half,
+  two giant mushrooms and a young tree on the moss of each half.
+
+### Colosseum (medium, desert)
+
+![Colosseum layout](maps/colosseum-layout.png)
+
+![Colosseum in the game](maps/colosseum-tour.jpg)
+
+- Size: 96 x 96 blocks (the arena 61 x 79, its sand floor 40 x 52).
+- Spawns: 38 apart, same height, facing each other across the middle.
+- Hazards: A drop of three blocks from the stands to the sand; off the outer wall into the desert (out).
+- Features: An oval sand floor with a low stage (+1) in the middle and two broken pillars on each half, a wall (+3)
+  round it, four rows of stands (+3 to +6) with three flights of steps up on each half, an outer wall with red and
+  gold banners, a barred gate behind each spawn.
+
+### Sunken Oasis (medium, desert)
+
+![Sunken Oasis layout](maps/sunken_oasis-layout.png)
+
+![Sunken Oasis in the game](maps/sunken_oasis-tour.jpg)
+
+- Size: 96 x 96 blocks (the rock 56 x 72).
+- Spawns: 40 apart, same height, facing each other across the middle.
+- Hazards: The drop to the desert on every side (out); the pool in the middle slows you and stops critical hits.
+- Features: Open sand: a wide hollow (-2) in the middle with a shallow pool, grass and palms, a high dune (+3) and a
+  low one (+2) on each half, the stumps of an old wall (two blocks high at most), a paved path from each spawn down to
+  the water.
+
+### Crystal Cavern (medium, underground)
+
+![Crystal Cavern layout](maps/crystal_cavern-layout.png)
+
+![Crystal Cavern in the game](maps/crystal_cavern-tour.jpg)
+
+- Size: 96 x 96 blocks (the cave 54 x 68, up to 24 high).
+- Spawns: 40 apart, same height, facing each other across the middle.
+- Hazards: None to fall off: the cave is closed all round. A pool on one side of each half slows you and stops
+  critical hits.
+- Features: An open cave floor with a low rise (+2) and a crystal in the middle, a pool on one side of each half,
+  glowing crystals along the walls, glowing stones flush in the floor, glowstone veins and stalactites in the roof.
+
+### Giant's Table (medium, a giant's house)
+
+![Giant's Table layout](maps/giants_table-layout.png)
+
+![Giant's Table in the game](maps/giants_table-tour.jpg)
+
+- Size: 96 x 96 blocks (the table 42 x 60).
+- Spawns: 46 apart, same height, facing each other across the middle.
+- Hazards: The drop to the floor on every side (out).
+- Features: Flat table top with a cloth runner; a climbable cake (+3) in the middle; on each half a plate with a loaf,
+  a wedge of cheese to climb (+5), a mug, a candle, a knife and sugar lumps.
+
+### Grand Chess (medium, dream)
+
+![Grand Chess layout](maps/grand_chess-layout.png)
+
+![Grand Chess in the game](maps/grand_chess-tour.jpg)
+
+- Size: 96 x 96 blocks (the board 54 x 54).
+- Spawns: 40 apart, same height, facing each other across the middle.
+- Hazards: The void on every side.
+- Features: Flat: a chess board of 64 squares, six blocks each, in a wooden frame; on each half a white rook, knight
+  and pawn and a black pawn, bishop and queen as cover.
+
+### Broadside (large, open sea)
+
+![Broadside layout](maps/broadside-layout.png)
+
+![Broadside in the game](maps/broadside-tour.jpg)
+
+- Size: 112 x 112 blocks (each ship 66 x 17).
+- Spawns: 37 apart, same height, one on each ship.
+- Hazards: The sea all round and between the ships (out); a rail one block high round each deck, open at the boarding
+  planks.
+- Features: Two galleons side by side, bow to stern, joined by four boarding planks; on each a clear deck, a raised
+  stern (+3) with steps on both sides, a step at the bow (+1), three masts with sails high above, cannons, barrels and
+  crates.
+
+### Stonewatch (large, castle)
+
+![Stonewatch layout](maps/stonewatch-layout.png)
+
+![Stonewatch in the game](maps/stonewatch-tour.jpg)
+
+- Size: 112 x 112 blocks (the castle 60 x 80).
+- Spawns: 58 apart, same height, facing each other across the middle.
+- Hazards: The drop over the battlements into the valley (out); a fall of five blocks from the walkway to the yard.
+- Features: An open grass yard 54 x 74 with cobbled paths, a wall round it with a walkway (+5) and steps up on each
+  side, a climbable tower in each corner (+11), the low remains of a keep (+1) in the middle, open on all four sides,
+  two trees and a few crates on each half, a closed gate behind each spawn.
+
+### Dragon's Rest (large, highlands)
+
+![Dragon's Rest layout](maps/dragons_rest-layout.png)
+
+![Dragon's Rest in the game](maps/dragons_rest-tour.jpg)
+
+- Size: 128 x 128 blocks (the valley floor 84 x 104).
+- Spawns: 56 apart, same height, facing each other across the middle.
+- Hazards: The cliff on every side (out).
+- Features: Open grass with a low mound (+2) in the middle under a scattered hoard of gold; on each half a dragon
+  skeleton 60 long (skull, neck, a rib cage to run under, a folded wing, a tail), a hill (+3) and a knoll (+2).
+
+### Checked (the eleven new arenas, 2026-12-22)
+
+- Each is the same after a half turn, both spawns stand on solid ground, a player can walk from one spawn to the
+  other, and nothing outside the arena is within reach of a jump or a wind charge (`shared/test/maps.test.ts`).
+- Bots finish a first-to-3 in every kit on each of them (`shared/test/bots.test.ts`).
+- None has jump pads or wind spots. None has been tried on a real Chromebook.
+
+## The seven with buildings, ruins and caves
 
 On 2026-12-09 you said the arenas were "way too boring and plain and small", asked me to build them myself, in every
 size, with buildings and ruins, height and levels, caves and tunnels and more nature detail, and then to "build
 multiple for each size". You approved these seven the same day ("they are good to go") and asked for small ones
-too ("make some like small maps but u can still pick them"); the three small ones are at the end.
-
-The seven approved:
+too ("make some like small maps but u can still pick them"); the small ones are at the end. Of the ten built then,
+three neon cities were deleted on 2026-12-22. Since 2026-12-22 the players start closer together on the two
+biggest.
 
 | Size | Arena | World | Spawns apart |
 |---|---|---|---|
 | Medium | Cloudstep (sky islands) | 100 x 100 | 62 |
 | Medium | Frostforge (ice) | 100 x 100 | 66 |
 | Medium | Vine Court (temple and jungle) | 100 x 100 | 68 |
-| Large | Twin Spires (sky islands) | 128 x 128 | 86 |
-| Large | Neon Crossing (neon night city) | 128 x 128 | 92 |
-| Huge, with zones | Jungle Gates (temple and jungle) | 150 x 150 | 102 |
-| Huge, with zones | Neon Districts (neon night city) | 150 x 150 | 106 |
+| Large | Twin Spires (sky islands) | 128 x 128 | 86, now 56 |
+| Huge, with zones | Jungle Gates (temple and jungle) | 150 x 150 | 102, now 54 |
 
-The large and huge ones use the names section 18 gives the team maps (Twin Spires, Neon Districts, Jungle Gates) and
-a fourth city, Neon Crossing; they are playable in duels now.
+Twin Spires and Jungle Gates carry the names section 18 gives the team maps; they are playable in duels now.
 
-The three small ones ("good to go" too, you said later that day):
+The two small ones ("good to go" too, you said later that day):
 
 | Size | Arena | World | Spawns apart |
 |---|---|---|---|
 | Small | Blossom Shrine (sky island garden) | 64 x 64 | 38 |
 | Small | Snowfall Yard (snowy village) | 64 x 64 | 40 |
-| Small | Neon Rooftops (neon night city) | 64 x 64 | 40 |
-
-All ten were in Quick Duel and the map ban until the six open arenas (above) took their place; they can still be
-picked for a bot duel and as the menu background.
 
 For each arena below: the top-down layout (drawn from the map data the game uses: `tools/maps/dump.ts`,
 `tools/maps/layout.py`; brighter is higher, the white line is the edge to the void, faded is out) and a tour sheet
@@ -209,8 +334,8 @@ of the game itself (`tests/screens/map-tour.mjs`, `tools/maps/tour_sheet.py`): t
 place on the map.
 
 Every arena is the same after a half turn (rotationally symmetric), so both spawns get the same map. None has jump
-pads or wind spots (section 9: ranked maps use them sparingly). The two neon cities are always at night, lit by their
-lamps, signs and windows; the rest are in daylight.
+pads or wind spots (section 9: ranked maps use them sparingly). All are in daylight;
+Crystal Cavern is the one dark arena, lit by its crystals.
 
 ### Cloudstep (medium, sky islands)
 
@@ -276,22 +401,6 @@ Rebuilt 2026-12-14 as ice only, an old forge long frozen over: no lava, magma, b
   a cave, a big tree and a waterfall; plank bridges from every home island to both side islands, stone bridges to the
   middle; a grove and ruined shrine by each spawn.
 
-### Neon Crossing (large, neon night city)
-
-![Neon Crossing layout](maps/neon_crossing-layout.png)
-
-![Neon Crossing in the game](maps/neon_crossing-tour.png)
-
-- Size: 128 x 128 blocks; the city block 96 x 116, each half 96 x 50, the canal between them 16 wide.
-- Spawns: 92 apart, same height.
-- Below: the void round the city (a steel rail along the edge).
-- Hazards: the void, and where the canal pours off both ends; the canal itself is two deep and does no damage, with
-  steps out onto the quay.
-- Features: a spawn plaza on each side (neon ring, two pylons, a billboard); the avenue to the main bridge with lamps,
-  trees, two cars and barriers; two arched footbridges; an arcade with two storeys and a roof (stairs inside); a
-  parking lot with a food truck; a container yard with stacks to climb; a park with a fountain and a kiosk; a metro
-  stair and tiled passage to the station under the canal, with a stopped train.
-
 ### Jungle Gates (huge, temple and jungle, with zones)
 
 ![Jungle Gates layout](maps/jungle_gates-layout.png)
@@ -317,34 +426,6 @@ Rebuilt 2026-12-14 as ice only, an old forge long frozen over: no lava, magma, b
   - the temple in the middle: four tiers (+3 to +12) with a stair up the face towards each fort, an open shrine on
     top, a corridor through the base to a pillared hall, and a big crypt under it with a stair down from each flank;
     a reflecting pool on each side; a pillared causeway from each fort's main gate.
-
-### Neon Districts (huge, neon night city, with zones)
-
-![Neon Districts layout](maps/neon_districts-layout.png)
-
-![Neon Districts in the game](maps/neon_districts-tour.png)
-
-- Size: 150 x 150 blocks; the city 116 x 128. Each half has its own districts; the Boulevard, the railway over it and
-  the subway under it run across the middle.
-- Spawns: 106 apart, same height, in each Station Square.
-- Below: the void round the city (a steel rail along the edge).
-- Hazards: the void, and where each docks' basin pours off its side; the basin itself is two deep and does no damage,
-  with steps out at both ends of the quay; falls from the railway (+7) and the roofs (up to +20).
-- Features:
-  - Station Square round each spawn: a station hall with a glass front (stairs up both ends to its roof and a neon
-    billboard), a neon ring, pylons, planters, benches, and a subway stair;
-  - Downtown: a five-storey glass tower and a three-storey brick block joined by a sky bridge, and a hotel with a pool
-    on its roof; every building has a lobby and a stair inside up every floor and out onto the roof;
-  - the Market: seven two-storey shophouses with open fronts, awnings and neon blade signs across a lantern lane;
-  - the Docks: a cargo ship moored in the basin (a gangway, containers on deck, a bridge house), a gantry crane over
-    the quay, stacked containers, an office, floodlights;
-  - the Park: cherry trees, a pond with a footbridge, a bandstand, hedges, lamps, and a subway stair;
-  - along the avenue: a night market of stalls under awnings and lanterns, and a club with a glowing dance floor, a
-    bar and a stair to its roof;
-  - the Boulevard across the middle: buses, cars, shelters, barriers, planters;
-  - the elevated railway over it on pillars: two stopped trains, stairs up at both ends and to the central station;
-  - the subway concourse under the Boulevard, with a train in its pit, reached by tunnels from Station Square and the
-    Park on each side.
 
 ### Blossom Shrine (small, sky island garden)
 
@@ -378,35 +459,16 @@ Rebuilt 2026-12-14 as ice only, an old forge long frozen over: no lava, magma, b
   watchtower (stairs inside to a lookout at +11); a smithy with a forge and an anvil; snowy spruces and drifts along
   the walls.
 
-### Neon Rooftops (small, neon night city)
-
-![Neon Rooftops layout](maps/neon_rooftops-layout.png)
-
-![Neon Rooftops in the game](maps/neon_rooftops-tour.png)
-
-- Size: 64 x 64 blocks; five roofs: a spawn roof 30 x 17 on each side, a tall block 11 x 17 beside each, and the
-  middle roof 20 x 14.
-- Spawns: 40 apart, same height, each in a neon ring on its roof.
-- Below: the drop between the roofs; a fall of 20 blocks is out.
-- Hazards: the drop; the catwalks have rails, the roof edges have parapets with gaps.
-- Features: two railed catwalks from each spawn roof down to the middle roof (-3), which has a helipad, lights and a
-  radio mast; a fire escape up to the tall block (+5) with a water tank on its roof; a stair hut down into a lit
-  penthouse under each spawn roof (-5) with a bar and a glass wall; a billboard, air-con units, planters and lamps;
-  always at night, lit by neon, windows and lamps.
-
-### Checked (the other ten)
+### Checked (these seven, 2026-12-09)
 
 - Every arena is the same after a half turn, both spawns stand on solid ground, a player can walk from one spawn to
   the other, the void line is below the floor, and nothing outside the arena (scenery included) is within reach of a
   jump or a wind charge (`shared/test/maps.test.ts`, 5 tests on each arena).
 - Bots finish a first-to-3 in every kit on every arena (`shared/test/bots.test.ts`).
-- The map ban showed all ten in two rows of five (before the open arenas took their place), and a full online match
-  was played on one of them (`tests/screens/online.mjs`; its test player walks a path to the opponent, since some
-  arenas, such as Neon Rooftops, have no straight way across).
 - Jungle Gates takes longest to build: about 16 ms in the morning, 25 ms later in the day with the PC busier. The
   small arenas build in 1 to 4 ms.
 
-### Speed (the other ten)
+### Speed (these seven, 2026-12-09)
 
 A bot duel on the Low preset at 1366 x 768 with Chrome's CPU slowed 4x, 20 seconds a map
 (`MAP=<id> node tests/perf/fps.mjs 4 20`, 2026-12-09). "Busy" is how long the page worked on a frame; 60 FPS needs
@@ -419,22 +481,16 @@ graphics load.
 | Frostforge | 1.6 ms | 2.8 ms | 3.9 ms | 0.0% | 67 | 30,140 |
 | Vine Court | 2.3 ms | 3.7 ms | 5.2 ms | 0.0% | 194 | 76,664 |
 | Twin Spires | 2.2 ms | 4.5 ms | 6.9 ms | 0.0% | 149 | 68,534 |
-| Neon Crossing | 2.6 ms | 4.9 ms | 6.9 ms | 0.0% | 190 | 131,845 |
 | Jungle Gates | 3.5 ms | 6.5 ms | 9.3 ms | 0.0% | 384 | 179,169 |
-| Neon Districts | 3.0 ms | 5.1 ms | 8.4 ms | 0.1% | 253 | 214,839 |
 | Blossom Shrine | 2.4 ms | 5.9 ms | 8.5 ms | 0.1% | 83 | 34,349 |
 | Snowfall Yard | 3.1 ms | 6.7 ms | 10.6 ms | 0.1% | 67 | 37,513 |
-| Neon Rooftops | 3.2 ms | 7.1 ms | 10.3 ms | 0.3% | 62 | 43,189 |
 
 The small arenas were measured later the same day, with the PC busier: Cloudstep, run again then, came out at 4.8 ms
-median (2.0 ms in the morning), and Neon Rooftops' first run was 5.1 ms. By draw calls and triangles the small arenas
+median (2.0 ms in the morning). By draw calls and triangles the small arenas
 are the lightest of all.
 
-The page work stays far under a frame on every arena. The huge arenas send up to about three times the triangles of
-Vine Court, the heaviest medium arena, because the whole city or plateau is in view from a spawn (on Low the fog
+The page work stays far under a frame on every arena. Jungle Gates sends over twice the triangles of
+Vine Court, the heaviest medium arena, because the whole plateau is in view from a spawn (on Low the fog
 reaches past the far spawn, so you can always see your opponent). That has not been tried on a real Chromebook. If
-it is slow there, the fix would be a shorter view on Low for the huge arenas: the fog closer in, and nothing drawn
+it is slow there, the fix would be a shorter view on Low there: the fog closer in, and nothing drawn
 past it.
-
-One of four runs on Neon Crossing left the duel part way (back on Home, no error on the page); it did not happen in
-the three runs after, and the table shows those.

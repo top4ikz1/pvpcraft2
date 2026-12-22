@@ -6,7 +6,7 @@
  * Pictures of the page: tests/screens/out/ideas-pics-*.png. Needs the dev API (8790) and client (5190).
  */
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { PLAIN, TAGGED } from '../../server/test/jpegs.ts';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out/';

@@ -21,4 +21,4 @@ it('bots mostly die from hits, not from walking off the island', () => {
   console.log('deaths by cause', causes, 'avg duel seconds', Math.round(ticks / duels / 20));
   const total = causes.hit! + causes.void! + causes.fall!;
   expect(causes.void! + causes.fall!).toBeLessThanOrEqual(total * 0.25);
-});
+}, 60_000);

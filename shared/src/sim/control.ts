@@ -9,7 +9,7 @@ import {
   APPLE, BLOCKS, BOW, COMBAT, CRYSTAL, ITEMS, MACE, POTION, SHIELD, SPEAR, WIND, mineSpeed, weaponStats,
   type ItemId,
 } from '../config/game.ts';
-import { Block, isSolidBlock, type World } from '../world/world.ts';
+import { Block, isPlant, isSolidBlock, type World } from '../world/world.ts';
 import { eyeHeight, lookVector, stepMovement, type StepResult } from './physics.ts';
 import { rayCell, type BlockHit } from './ray.ts';
 import { countOf, mainItem, offItem, takeOne, type DuelInput, type PlayerState } from './state.ts';
@@ -260,10 +260,11 @@ function tryUse(w: World, p: PlayerState, out: Intents): void {
       case 'crystal': {
         if (p.crystalCd > 0) return;
         // Any block, any face (owner 2026-12-15): the crystal stands on top of the aimed block when there is room
-        // above it; aimed at a wall, it stands on the floor in front of that wall.
+        // above it; aimed at a wall, it stands on the floor in front of that wall. Grass and flowers are not in the way.
         const hit = aimBlock(w, p, solidAt(w));
         if (!hit) return;
-        const room = (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) && w.get(x, y + 1, z) === Block.Air && w.get(x, y + 2, z) === Block.Air;
+        const open = (b: number) => b === Block.Air || isPlant(b);
+        const room = (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) && open(w.get(x, y + 1, z)) && open(w.get(x, y + 2, z));
         let at: BlockHit | null = room(hit.x, hit.y, hit.z) ? hit : null;
         if (!at && hit.ny === 0) {
           const fx = hit.x + hit.nx, fz = hit.z + hit.nz;

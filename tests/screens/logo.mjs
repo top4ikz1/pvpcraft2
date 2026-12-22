@@ -1,5 +1,5 @@
 /** Close-up of the wordmark on the log in screen and in the side bar, at 2x pixels. Needs the dev servers. */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'out');

@@ -4,7 +4,7 @@
  * and spawn-<id>.png (1280 x 720); tools/make_map_cards.py turns the map shots into the Play and map-ban card pictures. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/maps.mjs [map ...]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const maps = process.argv.slice(2).length ? process.argv.slice(2) : ['cloudstep', 'frostforge', 'vine_court'];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

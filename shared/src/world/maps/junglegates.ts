@@ -3,7 +3,7 @@
  * huge option "separate areas such as a town, a cave, a forest"; the name and theme are spec section 18's
  * capture-the-flag map, playable in duels now).
  *
- * A 150 x 150 world: a jungle plateau 114 x 122, spawns 102 apart. Each half (the other is its half-turn twin):
+ * A 150 x 150 world: a jungle plateau 114 x 122, spawns 54 apart (102 until 2026-12-22: "make the big maps usable for 1v1"). Each half (the other is its half-turn twin):
  * - the gate fort round the spawn: walls two thick and five high with battlements and a walk on top (a stair up
  *   inside), two gate towers (stairs inside to their decks) either side of the main gate, a side gate each way,
  *   an altar with two braziers behind the spawn and a well;

@@ -2,7 +2,7 @@
  * Twin Spires (sky islands), large size, 2026-12-09 (owner: "build multiple for each size"; the name and theme are
  * spec section 18's team map, playable in duels now).
  *
- * A 128 x 128 world, the fighting area about 90 x 95, spawns 64 apart. Five islands in the void:
+ * A 128 x 128 world, the fighting area about 90 x 95, spawns 56 apart (86 until 2026-12-22). Five islands in the void:
  * - a home island for each player (46 x 31): a paved spawn between two obelisks, a grove and a ruined shrine on the
  *   right, and on the left a spire 9 wide and 16 high with a stair inside up to a deck with battlements;
  * - from each spire's deck a high walkway (+16, posts along both sides) runs over the middle and joins the other

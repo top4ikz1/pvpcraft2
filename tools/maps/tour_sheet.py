@@ -1,6 +1,6 @@
 """
 One sheet of in-game screenshots per map (spec section 18: "show me ... a screenshot of each"), from the shots that
-tests/screens/map-tour.mjs writes to tests/screens/out/tour-<id>-<stop>.png. Writes docs/stage3/maps/<id>-tour.png.
+tests/screens/map-tour.mjs writes to tests/screens/out/tour-<id>-<stop>.png. Writes docs/stage3/maps/<id>-tour.jpg.
 Run: python tools/maps/tour_sheet.py <map> [<map> ...]
 """
 import os
@@ -38,13 +38,6 @@ CAPTIONS = {
         ('temple', 'The ruined temple in the middle'), ('bowl', 'In the sunken bowl'), ('bridges', 'Plank bridges to a side island'),
         ('side', 'A side island'), ('cave', 'The cave through its hill'), ('falls', 'The waterfall off its edge'),
     ],
-    'neon_crossing': [
-        ('menu', 'The city at night'), ('spawn', 'From spawn A'), ('avenue', 'The avenue to the canal'), ('bridge', 'The main bridge and the canal'),
-        ('quay', 'The quay under the bridge'), ('footbridge', 'An arched footbridge'), ('arcade', 'The arcade and the food truck'),
-        ('arcadein', 'Inside the arcade'), ('upstairs', 'The arcade, upstairs'), ('roof', 'On the arcade roof'),
-        ('yard', 'The container yard'), ('park', 'The park and the kiosk'), ('metro', 'The metro entrance'),
-        ('passage', 'The metro passage'), ('station', 'The station under the canal'), ('side', 'From behind spawn A'),
-    ],
     'jungle_gates': [
         ('menu', 'The jungle plateau'), ('spawn', 'From spawn A'), ('fort', 'Inside the gate fort'), ('gate', 'The main gate and towers'),
         ('wall', 'On the wall walk'), ('village', 'The stilt village and market'), ('hut', 'Inside a stilt hut'),
@@ -52,15 +45,6 @@ CAPTIONS = {
         ('hilltop', 'The watchtower hill'), ('treehouse', 'A tree house'), ('shrine', 'The ruined shrine'),
         ('causeway', 'The causeway to the temple'), ('temple', 'From the temple shrine'), ('hall', 'The hall inside the temple'),
         ('crypt', 'The crypt'), ('tunnel', 'The tunnel to the crypt'), ('side', 'From behind spawn A'),
-    ],
-    'neon_districts': [
-        ('menu', 'The city at night'), ('spawn', 'From spawn A'), ('square', 'Station Square and the hall'), ('station', 'Inside the station hall'),
-        ('billboard', 'The billboard on the hall roof'), ('downtown', 'Downtown: the tower and the brick block'), ('lobby', 'The tower lobby and its stair'),
-        ('skybridge', 'The sky bridge'), ('towerroof', 'On the tower roof'), ('hotelroof', 'The hotel roof pool'), ('market', 'The lantern lane'),
-        ('shop', 'Inside a shophouse'), ('docks', 'The docks: crane and ship'), ('ship', "On the ship's deck"), ('park', 'The park'),
-        ('nightmarket', 'The night market'), ('club', "The club's dance floor"), ('avenue', 'The avenue to the railway'),
-        ('boulevard', 'The Boulevard under the railway'), ('railway', 'On the railway'), ('rstation', 'The railway station'),
-        ('subway', 'The subway concourse'), ('tunnel', 'The tunnel from the square'), ('side', 'From behind spawn A'),
     ],
     'blossom_shrine': [
         ('menu', 'The whole island'), ('spawn', 'From spawn A'), ('yard', 'The spawn yard and the gate'), ('pavilion', 'The pavilion'),
@@ -76,31 +60,14 @@ CAPTIONS = {
         ('loft', 'From the loft'), ('tower', 'The watchtower'), ('lookout', 'From the lookout'), ('smithy', 'The smithy and its forge'),
         ('side', 'From behind spawn A'),
     ],
-    'neon_rooftops': [
-        ('menu', 'The rooftops at night'), ('spawn', 'From spawn A'), ('roof', 'The spawn roof'), ('billboard', 'The billboard behind spawn A'),
-        ('catwalk', 'A catwalk down to the middle'), ('helipad', 'The helipad on the middle roof'), ('middle', 'On the middle roof'),
-        ('sign', 'The neon sign on the tall block'), ('fireescape', 'The fire escape to the tall block'), ('tallroof', 'From the tall block'),
-        ('tank', 'The water tank'), ('hut', 'The stair hut'), ('stair', 'The stair down to the penthouse'), ('penthouse', 'The penthouse'),
-        ('side', 'From behind spawn A'),
-    ],
     'meadow_isle': [
         ('menu', 'Meadow Isle'), ('spawn', 'From spawn A'), ('mound', 'On the mound in the middle'), ('pond', 'The pond'),
         ('falls', 'The stream pours off the edge'), ('knoll', 'From the knoll'), ('side', 'From behind spawn A'),
-    ],
-    'cinder_knoll': [
-        ('menu', 'Cinder Knoll'), ('spawn', 'From spawn A'), ('knoll', 'On the basalt knoll'), ('lava', 'A lava pool on the ridge'),
-        ('lavafall', 'The lava channel pours into the sea'), ('ice', 'The ice sheet (slippery)'), ('drift', 'From the snow drift'),
-        ('side', 'From behind spawn A'),
     ],
     'moss_hollow': [
         ('menu', 'Moss Hollow'), ('spawn', 'From spawn A'), ('hollow', 'Down into the hollow'), ('mosaic', 'The sun mosaic'),
         ('pool', 'A jungle pool'), ('ridge', 'From a ridge'), ('cliff', 'The cliffs down to the jungle'),
         ('pyramid', 'A ruined pyramid far off'), ('side', 'From behind spawn A'),
-    ],
-    'neon_park': [
-        ('menu', 'Neon Park'), ('spawn', 'From spawn A'), ('plaza', 'The plaza in the middle'), ('walk', 'The lit walk'),
-        ('pool', 'A reflecting pool'), ('mound', 'From a mound'), ('edge', 'The park floats on a lit block'),
-        ('skyline', 'The towers round the park'), ('side', 'From behind spawn A'),
     ],
     'highland_isle': [
         ('menu', 'Highland Isle'), ('spawn', 'From spawn A'), ('pond', 'A pond on the way to the ridge'),
@@ -108,9 +75,49 @@ CAPTIONS = {
         ('rim', 'Trees grow only at the rim'), ('side', 'From behind spawn A'),
     ],
     'glacier_flats': [
-        ('menu', 'Glacier Flats'), ('spawn', 'From spawn A'), ('dome', 'On the basalt dome'), ('fissure', 'A lava fissure'),
-        ('lavafall', 'The fissure pours into the sea'), ('lake', 'The frozen lake (slippery)'), ('drift', 'From a snow drift'),
+        ('menu', 'Glacier Flats'), ('spawn', 'From spawn A'), ('dome', 'On the stone dome'), ('fissure', 'A meltwater stream'),
+        ('lavafall', 'The stream pours into the sea'), ('lake', 'The frozen lake (slippery)'), ('drift', 'From a snow drift'),
         ('side', 'From behind spawn A'),
+    ],
+    'sky_dojo': [
+        ('menu', 'Sky Dojo'), ('spawn', 'From spawn A'), ('court', 'The plank court'), ('gate', 'The red gate behind a spawn'),
+    ],
+    'clockface': [
+        ('menu', 'Clockface'), ('spawn', 'From spawn A'), ('face', 'The whole clock face'), ('hand', 'A clock hand as cover'),
+        ('under', 'The gears and the pendulum below'),
+    ],
+    'great_stump': [
+        ('menu', 'Great Stump'), ('spawn', 'From spawn A'), ('axe', 'The giant axe'), ('mushrooms', 'The giant mushrooms'),
+        ('top', 'The growth rings from above'),
+    ],
+    'colosseum': [
+        ('menu', 'Colosseum'), ('spawn', 'From spawn A'), ('stage', 'The stage and the pillars'), ('stands', 'From the stands'),
+    ],
+    'sunken_oasis': [
+        ('menu', 'Sunken Oasis'), ('spawn', 'From spawn A'), ('pool', 'The pool in the hollow'), ('dune', 'From a dune'),
+    ],
+    'crystal_cavern': [
+        ('menu', 'Crystal Cavern'), ('spawn', 'From spawn A'), ('middle', 'The rise in the middle'), ('wall', 'Crystals along the wall'),
+        ('pool', 'A cave pool'),
+    ],
+    'giants_table': [
+        ('menu', "Giant's Table"), ('spawn', 'From spawn A'), ('cake', 'The cake in the middle'), ('plate', 'A plate with a loaf'),
+        ('cheese', 'The cheese to climb'), ('room', 'The room round the table'),
+    ],
+    'grand_chess': [
+        ('menu', 'Grand Chess'), ('spawn', 'From spawn A'), ('knight', 'A knight'), ('queen', 'A queen'), ('board', 'The board from above'),
+    ],
+    'broadside': [
+        ('menu', 'Broadside'), ('spawn', 'From spawn A'), ('deck', 'On the deck'), ('planks', 'The boarding planks'),
+        ('stern', 'The raised stern'), ('side', 'From the sea'),
+    ],
+    'stonewatch': [
+        ('menu', 'Stonewatch'), ('spawn', 'From spawn A'), ('keep', 'The old keep in the middle'), ('walk', 'On the wall'),
+        ('tower', 'A corner tower'),
+    ],
+    'dragons_rest': [
+        ('menu', "Dragon's Rest"), ('spawn', 'From spawn A'), ('skull', 'A dragon skull'), ('front', 'A dragon from the front'),
+        ('ribs', 'Inside the rib cage'), ('hoard', 'The hoard in the middle'), ('wing', 'A folded wing'),
     ],
 }
 
@@ -132,7 +139,7 @@ def sheet(mid):
     H = 70 + rows * (th + cap + pad) + pad
     img = Image.new('RGB', (W, H), (20, 24, 32))
     d = ImageDraw.Draw(img)
-    title = mid.replace('_', ' ').title()
+    title = mid.replace('_', ' ').title().replace('Giants', "Giant's").replace('Dragons', "Dragon's")
     d.text((pad, 20), f'{title}: in the game', font=font(30), fill=(240, 242, 248))
     f = font(18)
     for i, (n, c) in enumerate(stops):
@@ -142,8 +149,8 @@ def sheet(mid):
         img.paste(shot, (x, y))
         d.text((x, y + th + 7), c, font=f, fill=(200, 206, 220))
     os.makedirs(OUT, exist_ok=True)
-    path = os.path.join(OUT, f'{mid}-tour.png')
-    img.save(path, optimize=True)
+    path = os.path.join(OUT, f'{mid}-tour.jpg')
+    img.save(path, quality=88, optimize=True)
     print(path)
 
 

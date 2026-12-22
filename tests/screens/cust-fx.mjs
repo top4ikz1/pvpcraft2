@@ -3,7 +3,7 @@
  * hit sounds, kill effects, poses, emotes, badges), the preview playing a trail, a hit and a kill effect, and the same
  * effects in a bot duel. Screenshots: tests/screens/out/fx-*.png. Needs the dev API and client.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'fx' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });

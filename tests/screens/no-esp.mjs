@@ -10,7 +10,7 @@
  * Saves tests/screens/out/noesp-*.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/no-esp.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = new URL('./out/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

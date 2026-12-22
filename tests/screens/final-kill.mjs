@@ -4,7 +4,7 @@
  * duel skips with Space, and there are no page errors.
  * Run: node tests/screens/final-kill.mjs   Screenshots: tests/screens/out/fk-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'fk' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
@@ -31,6 +31,14 @@ async function duel(run, skip) {
     const g = window.__game;
     if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); }
     g.host.duel.score = [2, 2]; // development test only: the next round decides the match
+  });
+  // Timed inside the page: pictures taken on the way must not count.
+  await page.evaluate(() => {
+    window.__fk = { bar: 0, result: 0 };
+    const id = setInterval(() => {
+      if (!window.__fk.bar && document.querySelector('.finalbar')) window.__fk.bar = performance.now();
+      if (window.__fk.bar && window.__pvp.nav.id === 'result') { window.__fk.result = performance.now(); clearInterval(id); }
+    }, 15);
   });
   const t0 = Date.now();
   let tKill = 0;
@@ -74,7 +82,7 @@ async function duel(run, skip) {
     }
   }
   await page.waitForFunction(() => window.__pvp.nav.id === 'result', null, { timeout: 15_000 }).catch(() => problems.push(`run ${run}: no result screen`));
-  const took = (Date.now() - tKill) / 1000;
+  const took = await page.evaluate(() => (window.__fk.result - window.__fk.bar) / 1000);
   console.log(`run ${run}${skip ? ' (skipped)' : ''}: kill to result ${took.toFixed(1)} s`);
   if (!skip && took > 6.5) problems.push(`run ${run}: kill to result took ${took.toFixed(1)} s`);
 }

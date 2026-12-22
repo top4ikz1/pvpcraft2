@@ -4,7 +4,7 @@
  * Plays until the first round ends and takes screenshots of swings, hits and the kill. Checks for page errors.
  * Run: node tests/screens/duel-fx.mjs [pack]   Screenshots: tests/screens/out/dfx-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const pack = process.argv[2] ?? 'clean';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

@@ -5,7 +5,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/basics.mjs [look ...]
  * Screenshots: tests/screens/out/basics-<look>-<screen>.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const LOOKS = process.argv.slice(2).length ? process.argv.slice(2) : ['forged'];

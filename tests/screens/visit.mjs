@@ -5,7 +5,7 @@
  *
  * Needs the dev API (port 8790) and dev client (port 5190) running. Run: node tests/screens/visit.mjs [only]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';

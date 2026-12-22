@@ -3,7 +3,7 @@
  * player two blocks in front of the east shrine boulder and takes screenshots facing it and from further back.
  * Run: node tests/screens/stone-closeup.mjs   Screenshots: tests/screens/out/stone-near.png, stone-far.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'st' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });

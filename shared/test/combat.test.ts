@@ -700,6 +700,16 @@ describe('crystal', () => {
     expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5 });
   });
 
+  it('stands on a block with a plant on it (owner: "place ur crystal everywhere")', () => {
+    for (const plant of [Block.TallGrass, Block.FlowerRed, Block.Fern, Block.MushroomRed]) {
+      const d = fight('crystal', 8);
+      d.world.set(32, 10, 22, plant);
+      d.step([A({ pitch: DOWN, use: true }), B()]);
+      expect(d.crystals.length, `plant ${plant}`).toBe(1);
+      expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5 });
+    }
+  });
+
   it('a crystal that cannot stand (a player in the way) is given back', () => {
     const d = fight('crystal', 2);
     d.step([A({ pitch: DOWN, use: true }), B()]);

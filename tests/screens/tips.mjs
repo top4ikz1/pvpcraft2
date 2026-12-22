@@ -5,7 +5,7 @@
  * shows no wind charge tip. Screenshot: tests/screens/out/tip-shield.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/tips.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'tip' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
@@ -55,7 +55,7 @@ async function duel(kit) {
       }
     };
   });
-  await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 10000 });
+  await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 40000 });
   await page.waitForTimeout(500);
 }
 
@@ -67,7 +67,7 @@ let t0 = Date.now();
 await page.keyboard.down('ControlLeft');
 await page.keyboard.down('KeyW');
 await page.evaluate(() => (window.__spam = true));
-while (Date.now() - t0 < 20000 && !charge) {
+while (Date.now() - t0 < 40000 && !charge) {
   charge = await tip();
   await page.waitForTimeout(80);
 }

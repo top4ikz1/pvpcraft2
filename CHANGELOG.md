@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-22: eleven new arenas, map vote, a new skin editor, pictures on the Ideas board (@@LIVE@@)
+
+- **The neon and lava arenas are gone** ("delete all the neon maps ... samee thing with the lava maps and replace them
+  with something cooler"): Neon Crossing, Neon Districts, Neon Rooftops, Neon Park, Cinder Knoll. In their place:
+  Clockface, Great Stump, Giant's Table, Grand Chess, Broadside, Dragon's Rest.
+- **Five more arenas** ("add more maps for singleplayer"): Sky Dojo, Colosseum, Sunken Oasis, Crystal Cavern,
+  Stonewatch. Twenty-two in all; every one in Quick Duel, bot duels and the menu background. On the biggest ones a 1v1
+  starts closer together ("make the big maps usable for 1v1"). Layouts and pictures: docs/stage3/MAPS.md.
+- **Vote for the map** instead of banning one ("if there is a draw ... make it random"). `tests/screens/vote.mjs`.
+- **New skin editor** ("its really hard to edit ur skin"): paint on the 3D character or on big named sides; pencil,
+  fill, lighter, darker, colour picker, eraser, mirror, sizes, undo. `tests/screens/skin-editor.mjs`.
+- **Pictures on the Ideas board**: up to three a post, pasted, dropped or picked. The server checks every picture and
+  removes hidden data from it; three reports hide it until the owner looks. `tests/screens/ideas-pics.mjs`.
+- **The opponent's health in hearts over their name**, hidden behind walls like the name ("not like esp").
+- **Hotbar and hearts redrawn** ("it looks too bad and weird"): one framed bar, crisp hearts, a third smaller.
+- **Smooth edges** ("u can see the outlines of blocks"): a real choice under Settings, Video. `tests/screens/edges.mjs`.
+- **Lights on the dark map are calmer** ("way too bright"). `tests/screens/night.mjs`.
+- **Sliders**: every slider in the game is tested in the menus at three sizes and in the pause menu
+  (`tests/screens/sliders-all.mjs`); the broken ones are fixed.
+- **Left hand**: the weapon is held the right way round. `tests/screens/left-hand.mjs`.
+- **The bot offer while you search no longer flickers** ("is like flickering so fix that").
+- Online play needs this version (protocol 8): an older downloaded game file has to be replaced for online duels.
+- Fixed in tests: three tests faked the Esc key without letting go of the mouse, so their clicks went to the game.
+
 ## 2026-12-17 (late evening): AAA part 3, characters and weapons (live 2026-12-17: site 4cb609f7, server unchanged, game file and GitHub page rebuilt, release stage3-2026-12-17c)
 
 - **Seven new switches** under Settings, Effects, Characters and weapons (your AAA order, part 3: "Smoother walking,

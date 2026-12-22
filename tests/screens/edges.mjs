@@ -5,7 +5,7 @@
  * checks that old saves with the on/off switch open with the new choices. Writes tests/screens/out/edges-*.png.
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/edges.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const WAYS = [
   ['off', { antiAlias: 'off', texSmooth: 'crisp', soften: 0 }],

@@ -5,7 +5,7 @@
  * window sizes. Pictures go to tests/screens/out/sked-*.png. Needs the dev API and client.
  * Usage: node tests/screens/skin-editor.mjs [big] [three] [layout]   (nothing = all; each part takes about 40 s)
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const want = process.argv.slice(2);
 const run = (n) => !want.length || want.includes(n);

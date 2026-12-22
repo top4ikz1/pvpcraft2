@@ -174,6 +174,10 @@ export class Bot {
   // ---- the way to the other player when a straight walk does not get there
   private route: Cell[] | null = null;
   private routeAt = -99;
+  /** The last search found no way: when to look again, and the levels both stood on (another level: look at once). */
+  private noWay: { until: number; mine: number | undefined; theirs: number | undefined } | null = null;
+  /** Searches run so far (a test watches it: a search of a whole map with no way costs several ms). */
+  private searches = 0;
 
   constructor(readonly me: number, level: number, seed = 1, style: BotStyle = 'plain') {
     this.level = BOT_LEVELS[Math.max(0, Math.min(BOT_LEVELS.length - 1, level))]!;
@@ -338,9 +342,12 @@ export class Bot {
       return null;
     }
     if (this.t - this.routeAt >= 7 || !this.route) {
-      this.routeAt = this.t;
       const a = groundCell(d.world, p.x, p.y, p.z), b = groundCell(d.world, view.x, view.y, view.z);
-      let r = a && b ? findPath(d.world, a, b) : null;
+      const no = this.noWay;
+      if (no && this.t < no.until && no.mine === a?.[1] && no.theirs === b?.[1]) return null;
+      this.routeAt = this.t;
+      let r = a && b ? this.search(d, a, b, p.health) : null;
+      this.noWay = r ? null : { until: this.t + 40, mine: a?.[1], theirs: b?.[1] };
       if (r) {
         let climbs = 0;
         for (let i = 1; i < r.length; i++) climbs += Math.abs(r[i]![1] - r[i - 1]![1]);
@@ -384,6 +391,18 @@ export class Bot {
     if (next[1] > fy && p.onGround && Math.hypot(next[0] + 0.5 - p.x, next[2] + 0.5 - p.z) < 1.4) inp.jump = true;
     if (this.t < this.pauseUntil) inp.forward = 0;
     return inp;
+  }
+
+  /**
+   * A way to walk there. With none and the other player below (a wind charge threw it onto a tree or a roof), it jumps
+   * down: where it survives the fall, or, still up there two seconds later, anywhere.
+   */
+  private search(d: Duel, a: Cell, b: Cell, health: number): Cell[] | null {
+    this.searches++;
+    const walk = findPath(d.world, a, b);
+    if (walk || a[1] - b[1] <= 3) return walk;
+    this.searches++;
+    return findPath(d.world, a, b, 9000, this.noWay ? 24 : Math.max(3, Math.ceil(health) + 2));
   }
 
   /** What it picks up during the match: your usual strafe side, how much you shield, your mistakes (coach). */

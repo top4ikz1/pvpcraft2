@@ -1,6 +1,6 @@
 // Close-up of the check box on the sign-up form, with a red and the default accent.
 // Run with the client dev server on 5190: node tests/screens/checkbox.mjs
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 4 });
 await page.goto('http://localhost:5190/');

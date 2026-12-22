@@ -2,7 +2,7 @@
 
 Reads tools/maps/maps.json (from dump.ts) and the block atlas, writes docs/stage3/maps/<id>-layout.png.
 Each column shows its top block in the block's own colour, darker the lower it is. Columns whose top is below the
-line where a player is out (the jungle under Vine Court, rocks in the lava sea) are drawn faded: they are out. Spawns
+line where a player is out (the jungle under Vine Court, the sea round Broadside) are drawn faded: they are out. Spawns
 are marked A and B; lava and the void edge are outlined; a scale bar and the notes sit beside the map.
 """
 import json, os

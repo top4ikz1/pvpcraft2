@@ -7,7 +7,7 @@
  * Run: node tests/screens/vote.mjs [same] [draw] [one] [change] [none]. Each case queues for a kit of its own, so several
  * runs side by side never meet each other's players.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190', OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const CASES = { same: 'sword', draw: 'axe_shield', one: 'mace_spear', change: 'uhc', none: 'pot' };

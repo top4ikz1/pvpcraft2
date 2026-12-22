@@ -3,7 +3,7 @@
  * duel against a named bot with its BOT-tagged chat line, the record kept after the match, and a coach bot's tip on
  * the result screen. Screenshots go to tests/screens/out/bots-*.png. Needs the dev API (8790) and client (5190).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bots' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });

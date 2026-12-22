@@ -5,7 +5,7 @@
  * 2. Holding the scoreboard key (Tab) does not drop the frame rate (it used to redraw both heads every frame).
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/ingame-checks.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'igc' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();

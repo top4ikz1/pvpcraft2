@@ -4,7 +4,7 @@
  * frame rate the headless browser reached (software drawing: only useful to compare presets with each other).
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/gfx.mjs [preset ...]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const presets = process.argv.slice(2).length ? process.argv.slice(2) : ['low', 'medium', 'high', 'ultra'];
 // [map, view name, x, y, z, yaw, pitch, time]: yaw 0 looks along +z; pitch down is positive.

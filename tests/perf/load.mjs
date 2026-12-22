@@ -6,7 +6,7 @@
  * Needs the build served like Pages does (launch configuration "pvpcraft2-final-dist", port 5191) and the dev API
  * (8790), or pass the live addresses: node tests/perf/load.mjs [app url] [api url]. The test account is deleted at the end.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from '../screens/browser.mjs';
 const APP = process.argv[2] ?? 'http://127.0.0.1:5191';
 const API = process.argv[3] ?? 'http://127.0.0.1:8790';
 // Chrome's own network presets (DevTools), plus no throttling. Bytes per second; latency in ms.

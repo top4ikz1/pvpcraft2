@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-22', date: 'Dec 22', title: 'Eleven new arenas and a new skin editor', hc: 'purple', icon: 'picture', items: [
+      'Eleven new arenas: a sky dojo, a giant clock, a colosseum, a sunken oasis, a crystal cavern, a dragon skeleton, a castle, pirate ships, a giant chess board, a giant table and a giant tree stump. The neon and lava arenas are gone.',
+      'Quick Duel: vote for a map instead of banning one. Two different votes? One of them is picked at random. Every arena is in, and the big ones start you closer together.',
+      'The skin editor is new: paint straight on your character in 3D or on big, named sides, with ready colours, fills, shades and a mirror for both arms and legs.',
+      "Your opponent's hearts float above their name. A wall hides both.",
+      'The Ideas board takes pictures: pick a file, or paste a screenshot with Ctrl+V.',
+      'Smooth edges: pick how much in Settings, Video. The hotbar and hearts are redrawn, sliders stay where you put them, and night arenas are calmer.',
+      'Playing with the downloaded game file? Get the new one to play online.',
+    ],
+  },
+  {
     id: '2026-12-17c', date: 'Dec 17', title: 'Livelier fights', hc: 'red', icon: 'swords', items: [
       'Players walk and turn smoothly even on a shaky connection, and shields, bows and fast clicks blend in instead of snapping.',
       'A player who is hit flinches away from the blow and flashes white for a blink, with sparks flying the way the hit went.',

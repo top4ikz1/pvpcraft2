@@ -26,6 +26,10 @@ them because cold and hot dont go together", so no map mixes them any more: Cind
 ash, no snow or ice); Glacier Flats and Frostforge are ice (snow, ice and stone in an icy sea, no lava or magma). The
 theme is now split into "volcano" and "ice". All sixteen arenas stay.
 
+Changed again 2026-12-22: "delete all the neon maps they are ass and anoying samee thing with the lava maps and replace
+them with something cooler". The four neon cities and Cinder Knoll are gone, so section 18's neon and volcano themes
+(and its Neon Crossing and Neon Districts) are too. See "Arenas and the map vote" below.
+
 ## Where they fit in the build order (section 46)
 
 | Addition | Stage | What happens there |
@@ -141,14 +145,15 @@ This replaces the four switchable menu looks (Block, Crafted, Smooth, Glass): th
   first-time setup.
 - The accent colour (Settings, Menus and colours) still paints every primary button.
 
-## What you see of the opponent (2026-12-17)
+## What you see of the opponent (2026-12-17, changed 2026-12-22)
 
 Your words: "remove the esp in game because u can see a lot of stuff about ur opponent ... make it so u can see
 their health but not esp health", then "dont put the health on them put it somewhere fixed on the opponent screen".
-- Over the opponent: their name only (and "Protected" in the first seconds of a round). No health bar, no charge,
-  no hints.
-- A wall or block between you hides the name too. It never shows through walls.
-- Their health is in one fixed panel at the top of your screen, under the score.
+- Then on the Ideas board: "make it so the opponent health is in minecraft hearts and not numbers and make the health
+  appear above the name tag but like the name not like esp". So now, over the opponent: a row of hearts and their name
+  (and "Protected" in the first seconds of a round). No charge, no hints.
+- A wall or block between you hides the hearts and the name. They never show through walls.
+- The fixed panel at the top of your screen shows their health in hearts too.
 
 ## Updates and the Ideas board (2026-12-17)
 
@@ -170,3 +175,44 @@ hit and kill effects. Each with its own switch, on top of the effect packs." Sec
   reactions, Held item weight, Held items in world light, Stronger hits, Kill shatter. All on to start with.
 - Off is Minecraft's own animation for each. None of them changes the fight: hits, reach and knockback stay the same.
 - Reduce motion turns Held item weight and the weapon's knock back off; No flashes turns the white hit flash off.
+
+## Arenas and the map vote (2026-12-22)
+
+Your posts on the Ideas board and your messages. Replaces section 16's map ban and parts of section 18's map list.
+- Eleven new arenas: Sky Dojo, Colosseum, Sunken Oasis, Crystal Cavern and Stonewatch ("add more maps for
+  singleplayer"); Clockface, Great Stump, Giant's Table, Grand Chess, Broadside and Dragon's Rest in place of the neon
+  and lava maps. Layouts and pictures are in docs/stage3/MAPS.md.
+- All twenty-two arenas are in Quick Duel ("make the big maps usable for 1v1"). On Twin Spires and Jungle Gates the two
+  players start much closer together.
+- A vote instead of a ban: both vote for a map. The same map wins; a draw picks one of the two at random; a single vote
+  counts; with no votes a random map comes up, but not one you just played.
+
+## Smooth edges you control (2026-12-22)
+
+"fix the anti aliasing and make it so that we can control it because right now u can see the pixels in the game like
+the outlines of blocks." Settings, Video, Smooth edges has three controls: Smooth outlines (off up to the smoothest),
+Block textures (crisp or smooth) and Soften.
+
+## Hotbar, hearts and the left hand (2026-12-22)
+
+"rework this menu, it looks too bad and weird" (the hotbar and hearts), "what are the hearts so big", and "fix how ur
+charater is holding the weapon when its in the left hand".
+- One framed bar with crisp pixel hearts, a third smaller than before; the key of each slot sits on a small tab.
+- With the main hand set to left, the weapon is held the right way round, in your view and on the character.
+
+## The skin editor (2026-12-22)
+
+"make the skin editor better because its really hard to edit ur skin". Replaces the small flat picture.
+- Paint straight on the 3D character, or on big sides with names (front, back, left, right, top, bottom).
+- Tools: pencil, fill, lighter, darker, pick a colour, eraser, mirror both sides, three sizes, a speckled brush, undo
+  and redo. The paper doll hides parts that are in the way; the top layer (hat, sleeves) has its own switch.
+
+## Pictures on the Ideas board (2026-12-22)
+
+"make it so we can add pictures on the ideas board." The board is open to every player, so I set limits:
+- Up to three pictures a post, twelve a day for each player. Paste, drop or pick a file.
+- Every picture is made small again in the browser and cleaned on the server (no location or camera data stays in it).
+- A picture reported by three different players is hidden until you look at it. You can take it down, or say
+  "Pictures are fine".
+- Taking down a post or deleting an account deletes its pictures. All pictures together may use 200 MB, so the free
+  server never fills up.

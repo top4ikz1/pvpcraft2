@@ -4,7 +4,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/fx-preview.mjs
  * Screenshots: tests/screens/out/fxprev-<pack>.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -76,7 +76,7 @@ await sleep(250);
 await page.screenshot({ path: `${OUT}/fxprev-kill.png` });
 
 // The 3D view goes when the tab changes.
-await page.click('.tab:has-text("Audio")');
+await page.click('.stab:has-text("Audio")');
 await sleep(700);
 check(await page.locator('.fxprev').count() === 0 && (viewsWith < 0 || (await views()) < viewsWith), `the preview and its 3D view go with the tab (views ${viewsWith} -> ${await views()})`);
 

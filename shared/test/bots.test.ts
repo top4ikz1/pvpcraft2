@@ -30,24 +30,22 @@ function play(a: (me: number, seed: number) => Brain, b: (me: number, seed: numb
 // Section 45 and the stage 3 plan: "bot duels finish in every kit", on every duel arena (Vine Court's raised middle
 // once stalled two bots at its step for good). Every arena: the open ones in Quick Duel and the others, which can still
 // be picked for a bot duel.
-it('bot duels finish in every kit on every arena, decided by hits', () => {
+it.each(KIT_ORDER)('bot duels finish on every arena, decided by hits: %s', (kit) => {
   const stuck: string[] = [];
-  for (const kit of KIT_ORDER) {
-    for (const [i, map] of ARENAS.entries()) {
-      const seed = 11 + i * 7 + KIT_ORDER.indexOf(kit) * 31;
-      const d = new Duel(MAPS[map]!(), kit, seed);
-      const bots = [new Bot(0, 2, seed), new Bot(1, 2, seed + 500)];
-      let t = 0, hits = 0;
-      while (d.phase !== 'matchEnd' && t < 20 * 60 * 10) {
-        d.step([bots[0]!.think(d), bots[1]!.think(d)]);
-        for (const e of d.drain()) if (e.t === 'hit') hits++;
-        t++;
-      }
-      if (d.phase !== 'matchEnd' || hits < 6) stuck.push(`${kit} on ${map}: ${d.phase} after ${Math.round(t / 20)} s, ${hits} hits`);
+  for (const [i, map] of ARENAS.entries()) {
+    const seed = 11 + i * 7 + KIT_ORDER.indexOf(kit) * 31;
+    const d = new Duel(MAPS[map]!(), kit, seed);
+    const bots = [new Bot(0, 2, seed), new Bot(1, 2, seed + 500)];
+    let t = 0, hits = 0;
+    while (d.phase !== 'matchEnd' && t < 20 * 60 * 10) {
+      d.step([bots[0]!.think(d), bots[1]!.think(d)]);
+      for (const e of d.drain()) if (e.t === 'hit') hits++;
+      t++;
     }
+    if (d.phase !== 'matchEnd' || hits < 6) stuck.push(`${kit} on ${map}: ${d.phase} after ${Math.round(t / 20)} s, ${hits} hits`);
   }
   expect(stuck).toEqual([]);
-}, 180_000);
+}, 90_000);
 
 // Section 34: human-like reaction delay. The owner found the old bots reacted at once (0 to 100 ms).
 it('bots react like people: from someone stepping into reach to the first swing', () => {

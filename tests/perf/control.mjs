@@ -5,7 +5,7 @@
  *
  * Run: node tests/perf/control.mjs [ms of work per frame at full speed, default 0.8] [rates, default 1,4,6]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from '../screens/browser.mjs';
 const WORK = Number(process.argv[2] ?? 0.8);
 const RATES = (process.argv[3] ?? '1,4,6').split(',').map(Number);
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });

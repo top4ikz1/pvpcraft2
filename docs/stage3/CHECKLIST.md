@@ -38,32 +38,27 @@ part was checked.
       used last is picked when you come back.
 - [ ] Items in your hands are smaller (70%), and your shield faces straight ahead.
 
-## 3. Arenas and the map ban (sections 16 to 18)
-- [ ] Six open arenas, added 2026-12-09 ("i need big open maps, small open maps etc"; "only make 2 maps for each"):
-      gentle hills on two or three levels, no buildings, caves or walls. Small Meadow Isle and Cinder Knoll
-      (64 x 64), medium Moss Hollow and Neon Park (96 x 96), big Highland Isle and Glacier Flats (128 x 128). Quick
-      Duel and the map ban use only these six (two rows of three, keys 1 to 6). Each one's layout and tour is at the
-      top of `docs/stage3/MAPS.md`.
+## 3. Arenas and the map vote (sections 16 to 18)
+- [ ] Twenty-two arenas since 2026-12-22, all of them in Quick Duel, bot duels and the menu background. Each one's
+      top-down layout and in-game tour is in `docs/stage3/MAPS.md`.
+- [ ] Map vote (your idea on the Ideas board): when a Quick Duel is found you both pick a map. Same pick: that one.
+      Two different picks: one of the two at random. One vote: that map. No votes: a random one.
+- [ ] Six new arenas in place of the neon and lava ones: Clockface (a giant clock lying in the sky, its hands are the
+      cover), Great Stump (a cut giant tree with an axe in it), Giant's Table (toy-sized on a dinner table, a cake to
+      climb), Grand Chess (huge chess pieces to fight round), Broadside (two ships joined by planks), Dragon's Rest
+      (two dragon skeletons you can run under).
+- [ ] Five new arenas for "more maps for singleplayer": Sky Dojo (flat court, good for aim), Colosseum (sand floor
+      with stands to climb), Sunken Oasis (dunes round a pool), Crystal Cavern (a closed cave, no edge to fall off),
+      Stonewatch (a castle yard with a wall to walk on).
+- [ ] The big arenas in a 1v1: on Twin Spires and Jungle Gates you start much closer together than before.
 - [ ] Meadow Isle: a mound in the middle, a knoll and a pond on each side, a stream pouring off the edge.
-- [ ] Cinder Knoll (a volcano since 2026-12-15, no snow or ice): one island in a lava sea, a basalt ridge between two
-      ash fields, a knoll in the middle, a lava pool and channel at each end of the ridge (4 HP every half second).
 - [ ] Moss Hollow: a wide hollow with a sun mosaic in its floor, a ridge along each long side, a pool on each side,
       cliffs down into the jungle all round.
-- [ ] Neon Park (night): a raised plaza with neon rings, a mound and a long reflecting pool on each side, lit walks,
-      a promenade round the edge.
 - [ ] Highland Isle: a long ridge across the middle, a big hill with a rocky top and a smaller hill on each side,
       ponds, flower meadows, trees at the rim only.
 - [ ] Glacier Flats (all ice since 2026-12-15, no lava): an island in an icy sea, a band of snowy stone with a stone
       dome in the middle, a slippery frozen lake and a meltwater stream on each side.
-- [ ] The other ten (my recommendation, for your OK): out of Quick Duel and the map ban, still in the bot duel list
-      (after the six open ones) and the menu background list.
-- [ ] Bot duel: Random or any of the sixteen arenas. Star maps on the Quick Duel cards: starred maps come first, and
-      Random in a bot duel picks from them (from the six open ones if none is starred).
-- [ ] Seven arenas (bot duels and the menu background), rebuilt and added 2026-12-09 ("way too boring and plain and
-      small"; "build multiple for each size"): medium Cloudstep, Frostforge and Vine Court (100 x 100), large Twin
-      Spires and Neon Crossing (128 x 128), huge Jungle Gates and Neon Districts (150 x 150, with zones). Scenery all
-      round on Medium and High (hidden on Low). Each one's top-down layout and in-game tour is in
-      `docs/stage3/MAPS.md`.
+- [ ] Bot duel: Random or any arena. Star maps on the cards: starred maps come first, and Random picks from them.
 - [ ] Cloudstep: a ruined shrine with a crypt under it, a hill on each side with a cave and a watchtower, waterfalls,
       a cherry grove round a ruined chapel, bridges to two side islands.
 - [ ] Frostforge (an old forge frozen over since 2026-12-15, no lava): a rift down to the icy sea with an arched
@@ -72,23 +67,15 @@ part was checked.
 - [ ] Vine Court: a walled yard round a stepped pyramid (stairs up each face, a shrine on top, a hall inside, a
       crypt under it), a sunken court with a pool and a tunnel to the crypt, a terrace with a giant tree and a hut.
 - [ ] Twin Spires: five sky islands; climb a spire's spiral stair and cross the high walkway to the other spire.
-- [ ] Neon Crossing (night): a canal across the city with bridges, an arcade with a roof, a container yard, a park, a
-      metro station under the canal.
-- [ ] Three small arenas, added 2026-12-09 ("make some like small maps but u can still pick them"; 64 x 64), in
-      the bot duel and menu background lists like the other seven.
 - [ ] Blossom Shrine: a garden island with a two-storey pavilion in the middle, a pond with an arched bridge, a tea
       house on a terrace with a grotto under it, a gravel garden.
 - [ ] Snowfall Yard: a snowy village square with a frozen fountain over a cellar, log cabins (one with a loft), a
       watchtower to climb, a smithy; the ice in the basin and the cellar slides.
-- [ ] Neon Rooftops (night): cross a railed catwalk down to the helipad roof, climb the fire escape to the tall
-      block, take the stair hut down into the penthouse under your roof.
 - [ ] Jungle Gates: a gate fort round each spawn (walk the walls, climb the towers), a stilt village, a cave hill with
       a tunnel down to the crypt, tree houses, the big temple in the middle.
-- [ ] Neon Districts (night): climb a tower to its roof and cross the sky bridge, walk the shophouse lane, board the
-      ship at the docks, walk along the elevated railway, go down to the subway under the Boulevard.
 - [ ] Two players: a second window in Incognito (Ctrl+Shift+N), a second account. Both tick a kit that is not Sword
-      and press **Find duel**. The map ban shows the six open arenas for 10 s; ban one map or choose no ban. The
-      duel is on another map.
+      and press **Find duel**. The map vote shows every arena for a few seconds; vote for one each. The duel is on the
+      map the vote gave, and it says how it was picked.
 
 ## 4. Lessons (section 12)
 - [ ] Play, scroll to **Training**: the tutorial, then 8 lessons, one per kit, each with a goal.
@@ -132,8 +119,8 @@ part was checked.
   new bots at the top. Two questions at the end. No number was changed.
 - `docs/stage3/HARD_MODES.md`: simple versions of other hard modes (Bridge, Build UHC, Anchor, Archer and more).
   Nothing is built; pick any, all or none.
-- `docs/stage3/MAPS.md`: top-down layout and in-game tour of all sixteen arenas, the six open ones first, with size,
-  spawns, hazards and features (section 18: "before finalizing"), and what I recommend for the other ten.
+- `docs/stage3/MAPS.md`: top-down layout and in-game tour of all twenty-two arenas, with size, spawns, hazards and
+  features (section 18: "before finalizing").
 - `docs/stage3/COMBAT.md`: every Minecraft value with its source, and "Where the game cannot match Java".
 
 ## Choices I made where the spec gives no number (any can change)
@@ -151,8 +138,6 @@ part was checked.
 - The shield is our own flat picture, so its positions in hand are my numbers, not Minecraft's.
 - Sounds for the new items come from the same Kenney CC0 packs as stage 2 (CREDITS.md).
 - Favorite maps come first, and Random in a bot duel picks from your favorites.
-- The six open arenas' themes (one sky and one lava-and-ice arena in the small and big sizes, a jungle and a neon
-  arena in the medium size), their names, and Random in a bot duel picking from them when no map is starred.
 - Bots jump up one-block steps (they got stuck at Vine Court's raised middle).
 - Training is a card on the Play screen (tutorial and lessons), and Home offers the tutorial first to new players.
 - The tutorial is on Vine Court with Axe and Shield (the kit that has every step in it).
@@ -166,6 +151,6 @@ part was checked.
 ## Tell me
 - Anything that looks or feels wrong, with the screen it was on.
 - The two balance questions, and which hard modes (if any) to build.
-- "OK" on the six open arenas, and on keeping the other ten out of Quick Duel (bot duels and the menu background
-  only).
+- "OK" on the arenas: the eleven new ones and the four open ones (Meadow Isle, Moss Hollow, Highland Isle, Glacier
+  Flats).
 - "OK" to finish stage 3 and start stage 4.

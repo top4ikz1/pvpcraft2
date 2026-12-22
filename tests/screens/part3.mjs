@@ -6,7 +6,7 @@
  * own state. Checks for page errors.
  * Run: node tests/screens/part3.mjs on|off   Pictures: tests/screens/out/p3-<on|off>-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const mode = process.argv[2] === 'off' ? 'off' : 'on';
 const on = mode === 'on';

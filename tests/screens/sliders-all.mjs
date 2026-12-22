@@ -5,7 +5,7 @@
  * element (no redraw under the hand), the value is kept, and Reset wakes up and brings the default back.
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/sliders-all.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'sa' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();
@@ -112,7 +112,7 @@ await page.waitForFunction(() => !!window.__game && !!document.querySelector('.g
 await page.click('.gover .resume');
 await page.evaluate(() => { const g = window.__game; if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); } });
 await page.waitForTimeout(800);
-await page.evaluate(() => { const g = window.__game; g.input.locked = false; g.input.onLock('unlocked'); });
+await page.evaluate(() => { const g = window.__game; if (document.pointerLockElement) document.exitPointerLock(); else { g.input.locked = false; g.input.onLock('unlocked'); } });
 await page.waitForTimeout(700);
 await page.screenshot({ path: 'tests/screens/out/sliders-pause.png' });
 const tabs = await page.evaluate(() => [...document.querySelectorAll('.gover .tabs .tab')].map((b) => b.textContent.trim()));

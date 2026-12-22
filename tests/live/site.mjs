@@ -10,7 +10,7 @@
  *
  * Run: node tests/live/site.mjs [site] [api]. Screenshots go to tests/screens/out/live-*.png.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from '../screens/browser.mjs';
 const SITE = process.argv[2] ?? 'https://pvpcraft2-final.trybanme.workers.dev';
 const API = process.argv[3] ?? 'https://pvpcraft2-api.trybanme.workers.dev';
 const OUT = 'tests/screens/out';

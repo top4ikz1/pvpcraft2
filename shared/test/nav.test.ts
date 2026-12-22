@@ -7,8 +7,8 @@ import { MAPS } from '../src/world/maps.ts';
 import { Duel } from '../src/sim/duel.ts';
 import { Bot } from '../src/bot/bot.ts';
 import { findPath, groundCell, standable, type Cell } from '../src/bot/nav.ts';
-import { IDLE } from '../src/sim/state.ts';
-import type { World } from '../src/world/world.ts';
+import { IDLE, type DuelInput } from '../src/sim/state.ts';
+import { Block, type World } from '../src/world/world.ts';
 
 /** The first standable cell in a box (inclusive), searching from the top. */
 function cellIn(w: World, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Cell {
@@ -59,4 +59,39 @@ describe('a bot walks there', () => {
       expect(best).toBeLessThanOrEqual(3);
     });
   }
+});
+
+// Found 2026-12-22: a wind charge threw a bot onto a palm on Sunken Oasis. No way down in drops of three blocks, so it
+// stood there for good and the match never ended; and it searched the whole map for a way on every tick.
+describe('a bot thrown up somewhere it cannot walk down from', () => {
+  const onPalm = (health: number) => {
+    const d = new Duel(MAPS['sunken_oasis']!(), 'mace_spear', 7);
+    const bot = new Bot(0, 2, 5), still: DuelInput = { ...IDLE, yaw: 180 };
+    while (d.phase !== 'fight') d.step([bot.think(d), still]);
+    const [p, o] = d.players;
+    Object.assign(p, { x: 54.1, y: 25, z: 50.3, vx: 0, vy: 0, vz: 0, health, fallDistance: 0 });
+    Object.assign(o, { x: 48.5, y: 19, z: 56.5, vx: 0, vy: 0, vz: 0 });
+    return { d, bot, still, p };
+  };
+  for (const health of [20, 4.9, 2]) {
+    it(`jumps down to the other player (${health} HP)`, () => {
+      const { d, bot, still, p } = onPalm(health);
+      expect(p.y).toBeGreaterThan(24);
+      const round = d.round;
+      for (let t = 0; t < 20 * 12 && d.round === round && p.y > 21; t++) { d.step([bot.think(d), still]); d.drain(); }
+      expect(d.round > round || p.y <= 21).toBe(true);
+    });
+  }
+
+  it('a search that found no way is not run again every tick', () => {
+    const { d, bot, still, p } = onPalm(20);
+    // Walled in up there, on a floor: there is no way at all.
+    for (let x = 52; x <= 56; x++) for (let z = 48; z <= 52; z++) for (let y = 24; y < 29; y++) d.world.set(x, y, z, y === 24 || x === 52 || x === 56 || z === 48 || z === 52 ? Block.Stone : Block.Air);
+    const y0 = p.y;
+    const t0 = performance.now();
+    for (let t = 0; t < 200; t++) { d.step([bot.think(d), still]); d.drain(); }
+    expect(p.y).toBeGreaterThan(y0 - 1.5);
+    expect((bot as unknown as { searches: number }).searches ?? Infinity).toBeLessThan(40);
+    expect(performance.now() - t0).toBeLessThan(4000);
+  });
 });

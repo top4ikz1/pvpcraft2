@@ -8,7 +8,7 @@
  * Needs the dev API (8790). Builds release/PvPCraft2-localtest.html and deletes it after.
  * Run: node tests/screens/html-file.mjs   Screenshots: tests/screens/out/htmlfile-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';

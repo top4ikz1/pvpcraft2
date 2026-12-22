@@ -17,7 +17,7 @@
  * "pvpcraft2-final-client-live" launch configuration (a development client that talks to the live API).
  * The two test accounts are deleted at the end.
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = process.env.API ?? 'http://127.0.0.1:8790', APP = process.env.APP ?? 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -163,11 +163,11 @@ const voteA = await waitFor(A, () => !!document.querySelector('.vote'), null, 15
 check(voteA && voteB, 'both see the map vote (A over the paused warm-up, B over the Play screen)');
 const voteText = await A.page.textContent('.vote').catch(() => '');
 check(voteText.includes('Mace and Spear duel') && (await A.page.locator('.votecard').count()) === 22, 'the vote names the kit both ticked (Mace and Spear) and shows all 22 arenas');
-await A.page.screenshot({ path: `${OUT}/online-A-vote.png` });
 const tVote = Date.now();
 await answerVote(A, '1');
 check(await waitFor(B, () => document.querySelector('.vote')?.textContent?.includes('voted for'), null, 5000), 'B sees which map A voted for');
 await answerVote(B, 'none');
+await A.page.screenshot({ path: `${OUT}/online-A-vote.png` });
 const matched = await waitFor(A, () => !!window.__game?.host?.matchId, null, 15000) && await waitFor(B, () => !!window.__game?.host?.matchId, null, 15000);
 const m1 = [await matchOf(A), await matchOf(B)];
 check(matched && m1[0] && m1[0] === m1[1], `both in the same online match ${((Date.now() - tVote) / 1000).toFixed(1)} s after the votes, A taken out of warm-up (${m1[0]})`);

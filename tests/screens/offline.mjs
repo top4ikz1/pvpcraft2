@@ -6,7 +6,7 @@
  * Needs the dev client (5190); the dev API is blocked in this test.
  * Run: node tests/screens/offline.mjs [url]   (a url such as file:///.../PvPCraft2-stage3.html tests that file)
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const APP = process.argv[2] ?? 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
@@ -27,8 +27,8 @@ check(offer, 'the log in screen says the server is unreachable and offers offlin
 await page.waitForTimeout(800);
 await page.screenshot({ path: 'tests/screens/out/offline-login.png' });
 const opts = await page.evaluate(() => [...document.querySelectorAll('.offline select')].map((s) => s.options.length));
-// Maps: Random plus all 16 arenas (the ten built arenas and the six open ones since 2026-12-10).
-check(opts.length === 4 && opts[0] === 8 && opts[1] === 17 && opts[2] === 4 && opts[3] === 8, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
+// Maps: Random plus all 22 arenas.
+check(opts.length === 4 && opts[0] === 8 && opts[1] === 23 && opts[2] === 4 && opts[3] === 8, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
 
 async function inGame() {
   await page.waitForSelector('.gover.on .resume', { timeout: 20000 });
@@ -50,7 +50,7 @@ async function leave(label) {
   // The dev build has a test hook; the single file does not, so let the pointer go as Esc does in a real browser.
   await page.evaluate(() => {
     const g = window.__game;
-    if (g) { g.input.locked = false; g.input.onLock('unlocked'); } else if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) document.exitPointerLock(); else if (g) { g.input.locked = false; g.input.onLock('unlocked'); }
   });
   await page.waitForSelector('.gover.on .btn.danger', { timeout: 5000 });
   await page.waitForTimeout(400); // the card pops in

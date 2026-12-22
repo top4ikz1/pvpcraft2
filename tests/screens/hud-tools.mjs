@@ -8,7 +8,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/hud-tools.mjs
  * Screenshots: tests/screens/out/tools-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

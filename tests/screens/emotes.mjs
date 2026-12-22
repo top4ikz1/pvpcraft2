@@ -10,7 +10,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/emotes.mjs
  * Screenshots: tests/screens/out/emote-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -70,7 +70,7 @@ const opened = await S.page.evaluate(() => ({ on: !!document.querySelector('.ewh
 check(opened.on && opened.names.join() === '1Wave,2Clap,3Nod,4Cheer', `holding B opens the wheel with the chosen emotes (${opened.names.join(' ')})`);
 const yaw0 = await S.page.evaluate(() => window.__game.input.yaw);
 for (let i = 0; i < 4; i++) await mouse(S, 30, 2);
-await sleep(150);
+await S.page.waitForSelector('.ewheel .eo.on', { timeout: 8000 }).catch(() => {});
 const lit = await S.page.evaluate(() => ({ lit: document.querySelector('.ewheel .eo.on')?.textContent ?? '', yaw: window.__game.input.yaw }));
 check(lit.lit === '2Clap', `moving the mouse right points at Clap (${lit.lit || 'nothing'})`);
 check(lit.yaw === yaw0, 'the view does not turn while the wheel is open');
@@ -80,13 +80,14 @@ await sleep(150);
 const l1 = await line(S);
 check(l1 === `${nick}claps`, `letting go plays Clap ("${l1}")`);
 check(!(await S.page.evaluate(() => !!document.querySelector('.ewheel.on'))), 'the wheel closes on letting go');
-await S.page.screenshot({ path: `${OUT}/emote-line.png` });
-// Within 2 s: ignored.
+// Within 2 s: ignored. Every line shown from here on is written down, so a slow computer cannot miss one.
+await S.page.evaluate(() => { window.__lines = []; new MutationObserver(() => window.__lines.push(document.querySelector('.botsay.emo').textContent)).observe(document.querySelector('.botsay.emo'), { childList: true }); });
 await S.page.keyboard.down('KeyB');
 await S.page.keyboard.press('Digit3');
 await S.page.keyboard.up('KeyB');
+await S.page.screenshot({ path: `${OUT}/emote-line.png` });
 await sleep(150);
-check((await line(S)) === `${nick}claps`, 'a second emote within 2 s is ignored');
+check(!(await S.page.evaluate(() => window.__lines.some((l) => /nods$/.test(l)))), 'a second emote within 2 s is ignored');
 await sleep(2100);
 const slot0 = await S.page.evaluate(() => window.__game.host.self().slot);
 await S.page.keyboard.down('KeyB');
@@ -134,20 +135,23 @@ if (matched) {
   const aNick = await A.page.evaluate(() => window.__game.host.who[window.__game.host.me].nick);
   await sleep(800);
   await aim(B);
+  // Right behind the Cheer, past the client's own 2 s check, a second emote goes to the server: it must be dropped.
+  await A.page.evaluate(() => {
+    const h = window.__game.host, send = h.emote.bind(h);
+    h.emote = (id) => { h.emote = send; send(id); send('wave'); };
+  });
   await A.page.keyboard.down('KeyB');
   await sleep(60);
   await A.page.keyboard.press('Digit4');
   await A.page.keyboard.up('KeyB');
-  // Straight to the server at once, past the client's own 2 s check: this second emote must be dropped.
-  await A.page.evaluate(() => window.__game.host.emote('wave'));
   const reached = await waitFor(B, () => window.__got.length > 0, null, 5000);
+  const [aLine, bLine] = await Promise.all([line(A), line(B)]); // each stays up for 3 s
   await aim(B);
   await sleep(500);
   await B.page.screenshot({ path: `${OUT}/emote-online-B.png` });
-  const bLine = await line(B);
   check(reached && (await B.page.evaluate(() => window.__got.join())) === 'cheer', 'A\'s Cheer reaches B');
   check(bLine === `${aNick}cheers`, `B sees "${bLine}"`);
-  check((await line(A)) === `${aNick}cheers`, 'A sees their own line too');
+  check(aLine === `${aNick}cheers`, 'A sees their own line too');
   await sleep(300);
   const got1 = await B.page.evaluate(() => window.__got.join());
   check(got1 === 'cheer', `the server drops a second emote sent at once (B got ${got1})`);

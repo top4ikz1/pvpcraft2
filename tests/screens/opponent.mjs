@@ -4,7 +4,7 @@
  * tests/screens/out/opp-<tag>-<name>.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/opponent.mjs <tag>
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const tag = process.argv[2] ?? 'now';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

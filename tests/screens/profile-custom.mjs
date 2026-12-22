@@ -5,7 +5,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/profile-custom.mjs
  * Screenshots: tests/screens/out/prof-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -114,7 +114,7 @@ const accent = await s('accent');
 // ------------------------------------------------------------------ menu background
 await group('menubg');
 const maps = page.locator('.mbg');
-check((await maps.count()) === 16, 'menu background: all 16 arenas to pick from');
+check((await maps.count()) === 22, 'menu background: all 22 arenas to pick from');
 // A daylight arena (the neon cities are always at night, so the time of day would not show on them).
 await page.locator('.mbg', { hasText: 'Jungle Gates' }).click();
 await sleep(300);

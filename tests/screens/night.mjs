@@ -4,7 +4,7 @@
  * average. Writes tests/screens/out/night-<tag>-<map>-<n>.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/night.mjs [tag] [quality]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const tag = process.argv[2] ?? 'now', quality = process.argv[3] ?? 'medium';
 const VIEWS = [

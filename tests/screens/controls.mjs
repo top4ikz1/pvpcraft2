@@ -5,7 +5,7 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/controls.mjs
  * Screenshots: tests/screens/out/controls-*.png
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -58,8 +58,11 @@ for (const look of ['forged']) {
   await go('video');
   await page.locator('input.range[aria-label="Field of view"]').focus();
   const rows = await page.evaluate(() => {
-    const a = document.querySelector('.srow[data-key="fov"]').getBoundingClientRect();
-    const segRow = [...document.querySelectorAll('.srow')].find((r) => r.querySelector('.seg'));
+    const fov = document.querySelector('.srow[data-key="fov"]');
+    fov.scrollIntoView({ block: 'center' });
+    const a = fov.getBoundingClientRect();
+    // The option row nearest to it, so both are on the screen.
+    const segRow = [...document.querySelectorAll('.srow')].filter((r) => r.querySelector('.seg')).sort((x, y) => Math.abs(x.getBoundingClientRect().top - a.top) - Math.abs(y.getBoundingClientRect().top - a.top))[0];
     const b = segRow.getBoundingClientRect();
     return { x: Math.min(a.left, b.left), y: Math.min(a.top, b.top), r: Math.max(a.right, b.right), b: Math.max(a.bottom, b.bottom) };
   });

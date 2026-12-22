@@ -9,7 +9,7 @@
  * Screenshots: tests/screens/out/lesson-<id>.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/lessons.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'les' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
@@ -166,7 +166,7 @@ for (const [i, L] of LESSONS.entries()) {
   console.log(`-- ${L.id}`);
   await startLesson(i);
   await play();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => /^\d+:\d\d$/.test(document.querySelector('.hud .coach .top .tm')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
   let st = await state();
   check(st.kit === L.kit && st.who === L.who, `${L.id}: kit ${st.kit}, opponent "${st.who}"`);
   check(/^\d+:\d\d$/.test(st.timer), `${L.id}: timer shows ${st.timer}`);
@@ -289,7 +289,7 @@ for (const [i, L] of LESSONS.entries()) {
     const fresh = await state();
     check(fresh.score === 0 && /^0:(29|30)$/.test(fresh.timer), `restarted: score ${fresh.score}, timer ${fresh.timer}`);
     // The pause menu has Back to Training.
-    await page.evaluate(() => { const g = window.__game; g.input.locked = false; g.input.onLock('unlocked'); });
+    await page.evaluate(() => { const g = window.__game; if (document.pointerLockElement) document.exitPointerLock(); else { g.input.locked = false; g.input.onLock('unlocked'); } });
     await page.waitForTimeout(300);
     const buttons = await page.evaluate(() => [...document.querySelectorAll('.gover.on button')].map((b) => b.textContent.trim()));
     check(buttons.includes('Restart the lesson') && buttons.includes('Back to Training'), `pause menu: ${buttons.join(' | ')}`);

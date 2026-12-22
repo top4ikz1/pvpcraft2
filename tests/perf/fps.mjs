@@ -10,7 +10,7 @@
  * Optional: MAP=frostforge (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
  * draw the scenery around the arena).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from '../screens/browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const RATES = (process.argv[2] ?? '1,4,6').split(',').map(Number);
 const SECONDS = Number(process.argv[3] ?? 25);

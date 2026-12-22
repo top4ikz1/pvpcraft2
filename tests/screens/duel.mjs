@@ -3,7 +3,7 @@
  * bot, aims and swings when charged, until the match ends. Checks the result screen and that the result was saved.
  * Screenshots go to tests/screens/out/duel-*.png. Needs the dev API (8790) and client (5190).
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'duel' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });

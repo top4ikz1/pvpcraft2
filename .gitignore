@@ -7,5 +7,7 @@ tests/screens/out/
 tools/maps/maps.json
 tools/maps/.dump.mjs
 release/*.html
+release/*.zip
+release/web/
 client/dist-single/
 tools/bots/.measure.mjs

@@ -2,7 +2,7 @@
  * Finding the way on maps with levels, buildings, bridges and caves (2026-12-09, for the bigger maps): an A* search
  * over the cells a player can stand in, using only the moves a player makes without blocks or wind charges: a step to
  * a side (or a diagonal with room on both sides), up one block (a jump, with head room), or down up to three blocks
- * (no fall damage). Lava is never stepped into. The bot walks towards a cell a few steps along the path.
+ * (no fall damage; `drop` allows more, for a bot thrown up somewhere with no way to walk down). Lava is never stepped into. The bot walks towards a cell a few steps along the path.
  */
 import { Block, isSolidBlock, type World } from '../world/world.ts';
 
@@ -23,25 +23,25 @@ export function standable(w: World, x: number, y: number, z: number): boolean {
 export function groundCell(w: World, px: number, py: number, pz: number, depth = 8): Cell | null {
   const x = Math.floor(px), z = Math.floor(pz);
   const y0 = Math.floor(py + 0.01);
-  for (let y = y0; y >= y0 - depth; y--) if (standable(w, x, y, z)) return [x, y, z];
-  // On the very edge of a block: try the neighbours the body overlaps.
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-    const fx = px - x, fz = pz - z;
-    if ((dx === 1 && fx < 0.7) || (dx === -1 && fx > 0.3) || (dz === 1 && fz < 0.7) || (dz === -1 && fz > 0.3)) continue;
-    if (standable(w, x + dx, y0, z + dz)) return [x + dx, y0, z + dz];
-  }
+  if (standable(w, x, y0, z)) return [x, y0, z];
+  // On the very edge of a block, its middle over the drop: it stands on a neighbour the body overlaps, not on the
+  // ground far below (a bot on the edge of a palm leaf planned its way from down there and never moved again).
+  const fx = px - x, fz = pz - z;
+  const sx = fx > 0.7 ? 1 : fx < 0.3 ? -1 : 0, sz = fz > 0.7 ? 1 : fz < 0.3 ? -1 : 0;
+  for (const [dx, dz] of [[sx, 0], [0, sz], [sx, sz]] as const) if ((dx || dz) && standable(w, x + dx, y0, z + dz)) return [x + dx, y0, z + dz];
+  for (let y = y0 - 1; y >= y0 - depth; y--) if (standable(w, x, y, z)) return [x, y, z];
   return null;
 }
 
-/** Where a step from (x, y, z) in direction (dx, dz) lands, or null. */
-function step(w: World, x: number, y: number, z: number, dx: number, dz: number): number | null {
+/** Where a step from (x, y, z) in direction (dx, dz) lands, or null. `drop` is how far down it may fall. */
+function step(w: World, x: number, y: number, z: number, dx: number, dz: number, drop: number): number | null {
   const nx = x + dx, nz = z + dz;
   // Up one (a jump): needs head room over where it stands now.
   if (standable(w, nx, y + 1, nz) && free(w, x, y + 2, z)) return y + 1;
   if (standable(w, nx, y, nz)) return y;
   // Down: over the edge (the body passes through y and y + 1 there), to the first place to stand.
   if (!free(w, nx, y, nz) || !free(w, nx, y + 1, nz)) return null;
-  for (let k = 1; k <= 3; k++) {
+  for (let k = 1; k <= drop; k++) {
     if (!free(w, nx, y - k + 1, nz)) return null;
     if (standable(w, nx, y - k, nz)) return y - k;
   }
@@ -90,9 +90,10 @@ const DIRS: [number, number, number][] = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, 
 
 /**
  * The cells from `a` to `b` (both included), or null when there is no way within `budget` searched cells. A path
- * that ends next to b at a height a player can hit from counts.
+ * that ends next to b at a height a player can hit from counts. `drop` is how many blocks down one step may go: three
+ * cost no health; more is for getting down from a place with no way to walk down.
  */
-export function findPath(w: World, a: Cell, b: Cell, budget = 9000): Cell[] | null {
+export function findPath(w: World, a: Cell, b: Cell, budget = 9000, drop = 3): Cell[] | null {
   const key = (x: number, y: number, z: number) => w.idx(x, y, z);
   const start = key(...a), goal = key(...b);
   const g = new Map<number, number>([[start, 0]]);
@@ -120,10 +121,10 @@ export function findPath(w: World, a: Cell, b: Cell, budget = 9000): Cell[] | nu
         // A diagonal only on the level, with room on both sides (no cutting corners).
         if (!standable(w, x + dx, y, z + dz) || !free(w, x + dx, y, z) || !free(w, x + dx, y + 1, z) || !free(w, x, y, z + dz) || !free(w, x, y + 1, z + dz)) continue;
         ny = y;
-      } else ny = step(w, x, y, z, dx, dz);
+      } else ny = step(w, x, y, z, dx, dz, drop);
       if (ny === null) continue;
       const nk = key(x + dx, ny, z + dz);
-      const ng = gc + cost + (ny > y ? 0.6 : ny < y ? 0.2 : 0) + (w.get(x + dx, ny, z + dz) === Block.Water ? 1.5 : 0);
+      const ng = gc + cost + (ny > y ? 0.6 : ny < y - 3 ? (y - ny) * 2 : ny < y ? 0.2 : 0) + (w.get(x + dx, ny, z + dz) === Block.Water ? 1.5 : 0);
       if (ng >= (g.get(nk) ?? Infinity)) continue;
       g.set(nk, ng);
       from.set(nk, cur);

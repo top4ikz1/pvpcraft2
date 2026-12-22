@@ -4,7 +4,7 @@
  * against the training dummy at 1366 x 768. Writes tests/screens/out/crystal-<name>.png.
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/crystal.mjs
  */
-import { chromium } from 'playwright-core';
+import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -64,7 +64,9 @@ const state = () => page.evaluate(() => {
     score: Number(document.querySelector('.hud .coach .cscore b')?.textContent ?? 'NaN'),
   };
 });
-await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 15000 });
+await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 40000 });
+/** Wait for `n` ticks of the duel: on a busy computer the game in this test runs slower than the clock. */
+const ticks = async (n) => { const t = await page.evaluate(() => window.__game.host.duel.tick); await page.waitForFunction((to) => window.__game.host.duel.tick >= to, t + n, { timeout: 30000 }); };
 // Walk up to about 3.5 blocks from the dummy.
 for (let i = 0; i < 80; i++) {
   const st = await state();
@@ -82,11 +84,11 @@ await page.screenshot({ path: `${OUT}/crystal-hotbar.png`, clip: bar });
 
 // Set it: right mouse on the ground between me and the dummy.
 await page.evaluate(() => { window.__aim = 'ground'; });
-await page.waitForTimeout(200);
+await ticks(4);
 await page.mouse.down({ button: 'right' });
-await page.waitForTimeout(120);
+await ticks(2);
 await page.mouse.up({ button: 'right' });
-await page.waitForTimeout(150);
+await ticks(3);
 st = await state();
 // No reload since 2026-12-15 (owner: "theres no reload"), so the cooldown stays at 0.
 check(st.crystals === 1 && st.cd === 0, `a crystal is set (${st.crystals} standing, ${st.own.toFixed(1)} blocks away), no reload (${st.cd})`);
@@ -95,7 +97,7 @@ await page.waitForTimeout(900);
 await page.screenshot({ path: `${OUT}/crystal-placed.png` });
 
 // No timer: it is still there after 3 s.
-await page.waitForTimeout(3000);
+await ticks(60);
 st = await state();
 check(st.crystals === 1 && st.them === 20 && st.hp === 20, `still standing after 3 s, nobody hurt (${st.crystals}, me ${st.hp}, dummy ${st.them})`);
 
@@ -132,11 +134,13 @@ for (let i = 0; i < 30; i++) {
   await page.waitForTimeout(50);
 }
 await page.keyboard.up('KeyS');
-await page.waitForTimeout(350);
+await ticks(20); // still, and the swing charged
 st = await state();
 check(st.aimed, `aiming at the crystal from ${st.own.toFixed(1)} blocks`);
 const before = await page.evaluate(() => { window.__ev = []; const g = window.__game, me = g.host.self(); return { locked: g.input.locked, enabled: g.input.enabled, using: me.using, miss: me.missTime, stagger: me.stagger, swingTick: me.swingTick, pause: !!document.querySelector('.gover.on') }; });
 console.log('before the click:', JSON.stringify(before));
+// Who stands how far from it: the dummy paces up and down, so either of us can be the closer one.
+const far = await page.evaluate(() => { const d = window.__game.host.duel, c = d.crystals[0]; return d.players.map((p) => Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z)); });
 await page.mouse.down({ button: 'left' });
 await page.mouse.up({ button: 'left' });
 await page.waitForTimeout(60);
@@ -144,7 +148,7 @@ await page.screenshot({ path: `${OUT}/crystal-pop1.png` });
 console.log('after the click:', JSON.stringify(await page.evaluate(() => ({ swingTick: window.__game.host.self().swingTick, tick: window.__game.host.duel.tick }))));
 await page.waitForTimeout(160);
 await page.screenshot({ path: `${OUT}/crystal-pop2.png` });
-await page.waitForTimeout(700);
+await ticks(14);
 st = await state();
 const ev = await page.evaluate(() => window.__ev.filter((e) => e.t === 'burst' || e.t === 'hit' || e.t === 'env').map((e) => `${e.t}:${e.kind ?? e.weapon ?? e.cause ?? ''}:${e.a ?? ''}>${e.v ?? e.p ?? ''}:${e.dmg?.toFixed?.(1) ?? ''}`));
 console.log('events:', ev.join(' | '));
@@ -155,7 +159,7 @@ const dmg = await page.evaluate(() => ({
 }));
 check(st.crystals === 0, 'the hit popped it');
 check(dmg.them > 0, `the dummy took ${dmg.them.toFixed(1)}`);
-check(dmg.me > 0 && dmg.me < dmg.them, `I took less, ${dmg.me.toFixed(1)}, from further away`);
+check(dmg.me > 0 && (far[0] > far[1] ? dmg.me <= dmg.them : dmg.me >= dmg.them), `whoever is closer takes more: me ${dmg.me.toFixed(1)} from ${far[0].toFixed(1)} blocks, the dummy ${dmg.them.toFixed(1)} from ${far[1].toFixed(1)}`);
 check(st.score >= 1, `the lesson counted it (${st.score})`);
 console.log('page errors:', errors.length ? errors.slice(0, 5) : 'none');
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

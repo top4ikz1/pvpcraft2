@@ -50,10 +50,15 @@ const PART_OF_ARENA = 3;
 
 /** Horizontal distance from every column to the nearest column a player can walk on. */
 function distanceToFloor(w: World, cells: [number, number, number][]): (x: number, z: number) => number {
-  const cols = [...new Set(cells.map(([x, , z]) => x * 1000 + z))].map((k) => [Math.floor(k / 1000), k % 1000] as const);
+  const key = (x: number, z: number) => (x + 1) * 1000 + z + 1;
+  const all = new Set(cells.map(([x, , z]) => key(x, z)));
+  // The nearest floor to a place outside is always on the floor's edge, so only the edge is measured.
+  const edge = [...new Map(cells.map(([x, , z]) => [key(x, z), [x, z] as const])).values()]
+    .filter(([x, z]) => !(all.has(key(x + 1, z)) && all.has(key(x - 1, z)) && all.has(key(x, z + 1)) && all.has(key(x, z - 1))));
   return (x, z) => {
+    if (x >= 0 && z >= 0 && all.has(key(x, z))) return 0;
     let best = Infinity;
-    for (const [cx, cz] of cols) best = Math.min(best, Math.hypot(cx - x, cz - z));
+    for (const [cx, cz] of edge) best = Math.min(best, Math.hypot(cx - x, cz - z));
     return best;
   };
 }
@@ -125,14 +130,13 @@ describe('duel arenas', () => {
         expect(bad.slice(0, 8)).toEqual([]);
         if (!m.backdrop) return;
         const { world: s, at } = m.backdrop();
-        const cols = new Set<number>();
-        for (let i = 0; i < s.data.length; i++) {
-          if (!s.data[i]) continue;
-          const [x, , z] = s.coords(i);
-          cols.add(x * 1000 + z);
-        }
         let closest = Infinity;
-        for (const k of cols) closest = Math.min(closest, d(Math.floor(k / 1000) + at[0], (k % 1000) + at[2]));
+        for (let x = 0; x < s.sx; x++) for (let z = 0; z < s.sz; z++) {
+          for (let y = 0; y < s.sy; y++) if (s.get(x, y, z)) {
+            closest = Math.min(closest, d(x + at[0], z + at[2]));
+            break; // one block in a column is enough
+          }
+        }
         expect(closest).toBeGreaterThanOrEqual(REACH);
       });
     });
