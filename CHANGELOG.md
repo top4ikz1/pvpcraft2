@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-22 (night): shields go up on both screens at once (live LIVE_LINE)
+
+- **No more delay between the two screens** ("first person puts his shield up and olny after like ... a couple tenths of
+  a second it puts up on the other persons screen"). Measured: the other screen was 116, 175 and 235 ms late at 20, 80
+  and 140 ms of ping. Now it is up on both at the same time (5 ms apart on average at every one of those pings; -30 to
+  24 ms in two real browsers in one match). Two causes: the shield waited with the player's walk, which is drawn 70 to
+  200 ms in the past to stay smooth, and its rise started from nothing when the news arrived. Now it is drawn from the
+  newest news, and the server sends how far up its holder already sees it.
+- A lowered shield shows at once as well, and hits are judged by the shield you saw (`DuelInput.ahead`).
+- The arm moves from the first moment of the raise, on both screens. The quarter second to come up is still there
+  (Minecraft's and the spec's).
+- Older downloaded game files still play online and still have their hits blocked right; they show the shield later.
+
 ## 2026-12-22 (evening): shields that hold, solid walls (live 2026-12-22: server b01f9481, site e609a743, game file, GitHub page and pvpcraft2.pages.dev rebuilt, release stage3-2026-12-22b)
 
 - **Hits no longer go through a raised shield** ("they or u can still hit them THRU the shield"). There were three

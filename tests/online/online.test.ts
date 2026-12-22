@@ -300,7 +300,7 @@ describe('online duel', () => {
       const { far, yaw } = toward(ca, wa.you, wb.you);
       if (far > 2.6) return { ...i, slot: 1, use: false, attack: false, attackHeld: false };
       const attack = ++n % 16 === 0;
-      return { ...IDLE, slot: 1, yaw, pitch: 10, attack, target: attack ? wb.you : -1, viewTick: ca.local.tick };
+      return { ...IDLE, slot: 1, yaw, pitch: 10, attack, target: attack ? wb.you : -1, viewTick: ca.local.tick, ahead: 1 };
     };
     cb.script = () => ({ ...IDLE, yaw: toward(cb, wb.you, wa.you).yaw, use: true, viewTick: cb.local.tick });
     ca.play();

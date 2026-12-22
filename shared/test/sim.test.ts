@@ -300,9 +300,9 @@ describe('bots', () => {
 
 describe('protocol', () => {
   it('round-trips inputs and snapshots', () => {
-    const ins = [{ ...IDLE, seq: 7, forward: 1, strafe: -1, jump: true, attack: true, target: 1, yaw: 12.5, pitch: -3, viewTick: 99, slot: 2 }];
+    const ins = [{ ...IDLE, seq: 7, forward: 1, strafe: -1, jump: true, attack: true, target: 1, yaw: 12.5, pitch: -3, viewTick: 99, ahead: 3, slot: 2, potion: true }];
     const back = readInputs(new Reader(writeInputs(ins)).skip());
-    expect(back[0]).toMatchObject({ seq: 7, forward: 1, strafe: -1, jump: true, attack: true, target: 1, slot: 2, viewTick: 99 });
+    expect(back[0]).toMatchObject({ seq: 7, forward: 1, strafe: -1, jump: true, attack: true, target: 1, slot: 2, viewTick: 99, ahead: 3, potion: true });
     const d = duelInFight();
     d.players[1].inv[0]!.n = 1;
     d.players[1].absorption = 3.5;

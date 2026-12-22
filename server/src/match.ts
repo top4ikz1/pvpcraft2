@@ -176,15 +176,17 @@ export class Match extends DurableObject<Env> {
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]!;
       if (!s.ws) continue;
-      this.sendTo(i, this.snap(s.feed.q.ack, s.feed.provisional));
+      this.sendTo(i, this.snap(i, s.feed.q.ack, s.feed.provisional));
       if (events.length) this.sendTo(i, jsonMsg(S2C.Events, events));
     }
     if (duel.phase === 'matchEnd') this.finish(false);
   }
 
-  private snap(ack: number, provisional = false): ArrayBuffer {
+  /** The state for player `to`. The other player's shield goes out as far up as its holder sees it (Duel.shieldShown). */
+  private snap(to: number, ack: number, provisional = false): ArrayBuffer {
     const d = this.duel!;
-    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players: d.players, projectiles: d.projectiles, crystals: d.crystals });
+    const players = d.players.map((p, i) => (i !== to && p.using === 'shield' ? { ...p, useTicks: d.shieldShown(i) } : p));
+    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players, projectiles: d.projectiles, crystals: d.crystals });
   }
 
   private finish(forfeit: boolean): void {
@@ -198,7 +200,7 @@ export class Match extends DurableObject<Env> {
       for (let i = 0; i < 2; i++) {
         const s = this.slots[i]!;
         if (!s.ws) continue;
-        this.sendTo(i, this.snap(s.feed.q.ack));
+        this.sendTo(i, this.snap(i, s.feed.q.ack));
         this.sendTo(i, jsonMsg(S2C.Events, events));
       }
     }

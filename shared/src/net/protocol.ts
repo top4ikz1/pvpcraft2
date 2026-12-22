@@ -78,7 +78,7 @@ export function writeInputs(list: SeqInput[]): ArrayBuffer {
   for (const i of list) {
     const flags =
       (i.forward + 1) | ((i.strafe + 1) << 2) | (i.jump ? 16 : 0) | (i.sneak ? 32 : 0) | (i.sprintKey ? 64 : 0) | (i.attack ? 128 : 0);
-    const more = (i.attackHeld ? 1 : 0) | (i.use ? 2 : 0) | (i.swap ? 4 : 0) | (i.potion ? 8 : 0);
+    const more = (i.attackHeld ? 1 : 0) | (i.use ? 2 : 0) | (i.swap ? 4 : 0) | (i.potion ? 8 : 0) | (Math.max(0, Math.min(15, i.ahead ?? 0)) << 4);
     w.u32(i.seq).u8(flags).u8(more).u8(i.slot).i8(i.target).f32(i.yaw).f32(i.pitch).u32(Math.max(0, Math.floor(i.viewTick)));
   }
   return w.done();
@@ -101,6 +101,7 @@ export function readInputs(r: Reader): SeqInput[] {
       use: (m & 2) !== 0,
       swap: (m & 4) !== 0,
       potion: (m & 8) !== 0,
+      ahead: m >> 4,
       slot: Math.min(5, slot),
       target: target === 0 || target === 1 ? target : -1,
       yaw: Number.isFinite(yaw) ? yaw : 0,

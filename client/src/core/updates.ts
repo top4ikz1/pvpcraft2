@@ -19,6 +19,12 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-22c', date: 'Dec 22', title: 'Shields go up on both screens at once', hc: 'teal', icon: 'signal', items: [
+      "Your opponent's shield is up on your screen at the same moment as on theirs. It used to come a fifth of a second late.",
+      'A lowered shield shows right away too, so you can hit as soon as it drops.',
+    ],
+  },
+  {
     id: '2026-12-22b', date: 'Dec 22', title: 'Shields that hold and solid walls', hc: 'blue', icon: 'swords', items: [
       'A shield that is up on your screen, or on the screen of the player who hits you, now always blocks from the front. Before, a slow connection let hits through it.',
       'A shield takes a quarter of a second to come up. You now see it rise, and it is only fully up, with its sound, at the moment it starts to block.',

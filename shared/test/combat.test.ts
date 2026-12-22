@@ -326,6 +326,16 @@ describe('shields', () => {
     }
   });
 
+  it('an attacker who sees the newest shield is judged by it, not by the older tick the walk is drawn at', () => {
+    for (const [newest, blocked] of [[2, 1], [0, 0]] as const) {
+      const d = raised(['sword', 'axe_shield'], 8);
+      d.step([A(), B()]); // lowered
+      d.step([A(), B()]);
+      d.step([hitB(d, { viewTick: d.tick - 4, ahead: 4 - newest + 1 }), B()]);
+      expect(d.stats[1].blocked).toBe(blocked);
+    }
+  });
+
   it('a shield that is up on its holder\'s own screen stops the hit', () => {
     for (const [ago, blocked] of [[4, 1], [1, 0]] as const) {
       const d = raised(['sword', 'axe_shield'], 3);

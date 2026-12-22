@@ -162,22 +162,26 @@ describe('a shield that is up on screen stops the hit', () => {
   /**
    * Two players face each other for `secs` at `oneWay` ms each way. B raises and lowers a shield at random; A swings at
    * random. Counts the hits that got through although the shield was up (raised for the full 5 ticks) on B's own screen
-   * when the hit showed there, or on A's screen when A swung.
+   * when the hit showed there, or on A's screen when A swung. `later`: how long after B's own screen A's screen shows
+   * the shield up, for each raise (ms). `oldFile`: A plays an older game file, which draws the shield with the player,
+   * 70 ms in the past, and does not tell the server the newest tick it has.
    */
-  function duelOverNet(oneWay: number, secs: number, seed: number): { hits: number; blocks: number; throughOnB: number; throughOnA: number } {
+  function duelOverNet(oneWay: number, secs: number, seed: number, oldFile = false): { hits: number; blocks: number; throughOnB: number; throughOnA: number; later: number[] } {
     const d = new Duel(flatMap(), 'axe_shield');
     while (d.phase !== 'fight') d.step([null, null]);
     const [a, b] = d.players;
     Object.assign(a, { x: 48.5, z: 40.5, yaw: 0, protectedTicks: 0 });
     Object.assign(b, { x: 48.5, z: 42.5, yaw: 180, protectedTicks: 0 });
     const feeds = [new Feed(0, { ...IDLE, yaw: 0, slot: 1 }), new Feed(1, { ...IDLE, yaw: 180 })] as const;
-    const r = rng(seed), out = { hits: 0, blocks: 0, throughOnB: 0, throughOnA: 0 };
+    const r = rng(seed), out = { hits: 0, blocks: 0, throughOnB: 0, throughOnA: 0, later: [] as number[] };
     const first = d.tick + 1; // the tick the first snapshot carries
     let seqA = 0, seqB = 0, up = false, flipAt = 0, upTicks = -1; // upTicks: how long the shield is up on B's own screen
     const wire: { at: number; run: () => void }[] = [];
     const send = (at: number, run: () => void) => wire.push({ at, run });
     const snaps: { at: number; tick: number; up: boolean }[] = [];
     let upA = false; // the last swing of A: was the shield up on A's screen?
+    let raisedAt = -1; // when it was up on B's own screen, until A's screen shows it too
+    let shownA = false;
     const swings = new Map<number, boolean>();
     for (let t = 0; t < secs * 1000; t++) {
       for (let k = wire.length - 1; k >= 0; k--) if (wire[k]!.at <= t) wire.splice(k, 1)[0]!.run();
@@ -195,20 +199,27 @@ describe('a shield that is up on screen stops the hit', () => {
           if (swings.get(swing)) out.throughOnA++;
           send(t + oneWay, () => { if (upTicks >= 5) out.throughOnB++; });
         }
-        snaps.push({ at: t + oneWay, tick: d.tick, up: b.using === 'shield' && b.useTicks >= 5 });
+        snaps.push({ at: t + oneWay, tick: d.tick, up: b.using === 'shield' && d.shieldShown(1) >= 5 });
       }
+      const onA = (oldFile ? snaps.filter((s) => s.at <= t && s.tick <= view() + 1) : snaps.filter((s) => s.at <= t)).pop();
+      if (onA?.up && !shownA) out.later.push(raisedAt >= 0 ? t - raisedAt : 0);
+      if (onA && onA.up !== shownA) { shownA = onA.up; raisedAt = -1; }
+      while (snaps.length > 30) snaps.shift();
       if (t % 50 === 20) {
         const v = view();
         // B: the shield, on their own screen at once.
         if (t >= flipAt) { up = !up; flipAt = t + 150 + r() * 700; }
         upTicks = up ? upTicks + 1 : -1;
+        if (upTicks === 5 && !shownA) raisedAt = t;
+        if (!up) raisedAt = -1;
         const ib: SeqInput = { ...IDLE, yaw: 180, use: up, viewTick: Math.max(0, v), seq: ++seqB };
         send(t + oneWay, () => feeds[1].q.push([ib], 40));
         // A: swings now and then with the sword (an axe would knock the shield down).
-        const seen = snaps.filter((s) => s.at <= t && s.tick <= v + 1).pop();
-        upA = !!seen?.up;
+        const newest = snaps.filter((s) => s.at <= t).pop();
+        upA = shownA;
+        const ahead = oldFile || !newest ? 0 : newest.tick - v + 1;
         const attack = r() < 0.25;
-        const ia: SeqInput = { ...IDLE, yaw: 0, slot: 1, attack, target: attack ? 1 : -1, viewTick: Math.max(0, v), seq: ++seqA };
+        const ia: SeqInput = { ...IDLE, yaw: 0, slot: 1, attack, target: attack ? 1 : -1, viewTick: Math.max(0, v), ahead, seq: ++seqA };
         if (attack) swings.set(seqA, upA);
         send(t + oneWay, () => feeds[0].q.push([ia], 40));
       }
@@ -220,5 +231,19 @@ describe('a shield that is up on screen stops the hit', () => {
     expect(res.hits).toBeGreaterThan(40);
     expect(res.blocks).toBeGreaterThan(40);
     expect(res).toMatchObject({ throughOnB: 0, throughOnA: 0 });
+  });
+  it.each([10, 40, 70])('at %i ms each way, against an older game file', (oneWay) => {
+    const res = duelOverNet(oneWay, 120, 6, true);
+    expect(res.hits).toBeGreaterThan(40);
+    expect(res).toMatchObject({ throughOnB: 0, throughOnA: 0 });
+  });
+
+  // The owner, 2026-12-22: "first person puts his shield up and olny after like ... a couple tenths of a second it puts
+  // up on the other persons screen". It was 116, 175 and 235 ms late at these pings.
+  it.each([10, 40, 70])('and is up on both screens at the same time, at %i ms each way', (oneWay) => {
+    const { later } = duelOverNet(oneWay, 120, 7);
+    expect(later.length).toBeGreaterThan(40);
+    expect(later.reduce((a, b) => a + b, 0) / later.length).toBeLessThan(25);
+    expect(Math.max(...later)).toBeLessThanOrEqual(60);
   });
 });

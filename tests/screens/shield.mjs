@@ -4,8 +4,9 @@
  *   1. A bot duel, stopped in time: the other player's shield and mine at every tick of the raise. It must look up only
  *      from the tick it blocks (5), and its sound comes then. Pictures: tests/screens/out/shield-<tick>.png.
  *   2. An online match on the dev server: one player walks into a wall for five seconds and their view must stand still.
+ *   3. In the same match: how long after the holder's own screen the other one shows the shield up.
  * Hits on a raised shield over the network: shared/test/netcode.test.ts and tests/online/online.test.ts.
- * Needs the dev API (8790) and client (5190). Run: node tests/screens/shield.mjs [online]   (online: only part 2)
+ * Needs the dev API (8790) and client (5190). Run: node tests/screens/shield.mjs [online]   (online: only parts 2 and 3)
  */
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
@@ -137,6 +138,33 @@ if (way) {
   check(Math.abs(hi - way.at) < 0.01 || Math.abs(lo - way.at) < 0.01, 'the player is at the wall');
   check(hi - lo < 0.002, 'walking on into it, the view stands still');
 }
+
+// ------------------------------------------------------------------ 3. online: A's shield on B's screen
+// Both pages note, by the computer's clock, when they show A's shield fully up.
+const later = [];
+for (let k = 0; k < 5; k++) {
+  const watch = (p, own) => p.evaluate((own) => new Promise((done) => {
+    const h = window.__game.host, t0 = performance.now();
+    const step = () => {
+      const s = own ? h.self() : h.pose(h.opp);
+      if (s.using === 'shield' && s.useTicks >= 5) return done(performance.timeOrigin + performance.now());
+      if (performance.now() - t0 > 6000) return done(null);
+      requestAnimationFrame(step);
+    };
+    step();
+  }), own);
+  const seen = Promise.all([watch(A, true), watch(B, false)]);
+  await sleep(150);
+  await A.mouse.down({ button: 'right' });
+  const [a, b] = await seen;
+  if (k === 0) await B.screenshot({ path: `${OUT}shield-online.png` });
+  await A.mouse.up({ button: 'right' });
+  if (a && b) later.push(Math.round(b - a));
+  await sleep(500);
+}
+console.log(`the shield is up on the other screen ${later.join(', ')} ms after the holder's own`);
+check(later.length === 5, 'the other player sees every raise');
+check([...later].sort((x, y) => x - y)[2] < 100, 'and at about the same time');
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 await browser.close();
 console.log(problems.length ? `FAILED ${problems.length}:\n  ${problems.join('\n  ')}` : 'shield and walls: all checks passed');

@@ -104,6 +104,10 @@ export abstract class Host {
   abstract pose(i: number): Pose;
   /** The tick the opponent on screen belongs to (sent with swings). */
   abstract viewTick(): number;
+  /** The newest tick this computer has, as ticks past viewTick plus 1; 0 when the two are the same thing (DuelInput). */
+  ahead(): number {
+    return 0;
+  }
   abstract leave(): void;
   abstract dispose(): void;
 
@@ -545,6 +549,20 @@ export class OnlineHost extends Host {
     return Math.floor(Math.min(newest, this.renderTick()));
   }
 
+  override ahead(): number {
+    return this.snaps.length ? Math.min(15, this.snaps[this.snaps.length - 1]!.tick - this.viewTick() + 1) : 0;
+  }
+
+  /**
+   * What the opponent has in their hands. A shield goes up and down with the newest snapshot: it does not have to wait
+   * for the 70-200 ms that keep their walk smooth (owner 2026-12-22: "a couple tenths of a second [later] it puts up on
+   * the other persons screen"). The server blocks by the same rule (Duel.guards, DuelInput.ahead).
+   */
+  private hands(i: number, p: PlayerState): ReturnType<typeof itemPose> {
+    const now = this.snaps[this.snaps.length - 1]?.players[i];
+    return itemPose(now && (now.using === 'shield' || p.using === 'shield') ? now : p);
+  }
+
   pose(i: number): Pose {
     if (i === this.me) {
       const p = this.pred, m = this.myPos();
@@ -581,7 +599,7 @@ export class OnlineHost extends Host {
       const sw = (rt - pb.swingTick) / 6;
       return {
         x, y, z, yaw: pb.yaw, pitch: pb.pitch, vx: pb.vx, vz: pb.vz, sneaking: pb.sneaking, alive: pb.alive, onGround: pb.onGround,
-        sprinting: pb.sprinting, hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(pb),
+        sprinting: pb.sprinting, hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...this.hands(i, pb),
       };
     }
     const t = b.tick === a.tick ? 1 : (rt - a.tick) / (b.tick - a.tick);
@@ -593,7 +611,7 @@ export class OnlineHost extends Host {
       x: pa.x + (pb.x - pa.x) * f, y: pa.y + (pb.y - pa.y) * f, z: pa.z + (pb.z - pa.z) * f,
       yaw: lerpAngle(pa.yaw, pb.yaw, f), pitch: pa.pitch + (pb.pitch - pa.pitch) * f,
       vx: pb.vx, vz: pb.vz, sneaking: pb.sneaking, alive: pb.alive, onGround: pb.onGround, sprinting: pb.sprinting,
-      hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...itemPose(pb),
+      hurtTime: pb.hurtTime, health: pb.health, swing: sw >= 0 && sw < 1 ? sw : 0, ...this.hands(i, pb),
     };
   }
 

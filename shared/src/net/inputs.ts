@@ -116,7 +116,7 @@ export class InputQueue {
 function mergePresses(a: SeqInput | null, b: SeqInput): SeqInput {
   if (!a) return { ...b };
   const out: SeqInput = { ...a };
-  if (b.attack && !out.attack) Object.assign(out, { attack: true, target: b.target, viewTick: b.viewTick });
+  if (b.attack && !out.attack) Object.assign(out, { attack: true, target: b.target, viewTick: b.viewTick, ahead: b.ahead });
   if (b.swap) out.swap = !out.swap;
   if (b.potion) out.potion = true;
   return out;

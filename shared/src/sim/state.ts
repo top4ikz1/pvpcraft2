@@ -21,6 +21,9 @@ export interface DuelInput extends MoveInput {
   target: number;
   /** Server tick the client was showing when it swung (for lag compensation). */
   viewTick: number;
+  /** The newest server tick the client had, as ticks past `viewTick` plus 1 (0 or none: not told). A shield is shown
+   *  from the newest tick, without the wait that keeps the other player's walk smooth. */
+  ahead?: number;
 }
 
 export const IDLE: DuelInput = {

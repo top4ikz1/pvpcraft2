@@ -63,11 +63,11 @@ export function lerpDisplay(a: Display, b: Display, f: number): Display {
 }
 
 /**
- * How far up a shield is drawn, for the share `r` of its raise time gone by. It comes up slowly, then drops into place
- * as it starts to block, so a shield that looks up always is (owner 2026-12-22: hits went "THRU the shield").
+ * How far up a shield is drawn, for the share `r` of its raise time gone by. It moves from the first moment, and drops
+ * into place as it starts to block, so a shield that looks up always is (owner 2026-12-22: hits went "THRU the shield").
  */
 export function raiseEase(r: number): number {
-  return r >= 1 ? 1 : 0.8 * Math.max(0, r) ** 2;
+  return r >= 1 ? 1 : 0.8 * Math.max(0, r);
 }
 
 const D = Math.PI / 180;

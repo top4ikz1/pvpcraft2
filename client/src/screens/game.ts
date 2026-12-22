@@ -283,7 +283,7 @@ register({
         lastSwingCharge = ch;
         coach?.swing(ch);
       }
-      return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick() };
+      return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick(), ahead: host.ahead() };
     };
 
     /**
