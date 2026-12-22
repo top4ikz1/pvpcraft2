@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-22 (night): shields go up on both screens at once (live LIVE_LINE)
+## 2026-12-22 (night): shields go up on both screens at once (live 2026-12-22: server 4e844e3e, site ce9b2f2e, game file, GitHub page and pvpcraft2.pages.dev rebuilt, release stage3-2026-12-22c)
 
 - **No more delay between the two screens** ("first person puts his shield up and olny after like ... a couple tenths of
   a second it puts up on the other persons screen"). Measured: the other screen was 116, 175 and 235 ms late at 20, 80
