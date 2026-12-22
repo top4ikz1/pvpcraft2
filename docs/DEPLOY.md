@@ -88,12 +88,12 @@ to the one game server on Cloudflare, so an account works the same everywhere. T
 
 | Host | How it gets the game | Address the server must allow |
 |---|---|---|
-| Cloudflare Pages (same account as the server) | `npx wrangler pages deploy release/web --project-name pvpcraft2 --branch main` | see the list in `server/wrangler.jsonc` |
-| itch.io | the zip, on the game's Edit page, "This file will be played in the browser" | itch.io's game address |
+| Cloudflare Pages, live since 2026-12-22 (same account as the server) | `cd release`, then `npx wrangler pages deploy web --project-name pvpcraft2 --branch main` (from the main folder it refuses) | `https://pvpcraft2.pages.dev` (added) |
+| itch.io | the zip, on the game's Edit page, "This file will be played in the browser" | `https://html-classic.itch.zone`, `https://html.itch.zone` (added) |
 | Netlify | `release/web` | the site's address |
 | Vercel | `release/web` | the site's address |
-| Game Jolt | the zip, as a browser build | Game Jolt's game address |
-| Newgrounds | the zip | Newgrounds' game address |
+| Game Jolt | the zip, as a browser build | `https://gamejolt.net` (added; check it on the first upload) |
+| Newgrounds | the zip | `https://uploads.ungrounded.net` (added; check it on the first upload) |
 
 The page text, the cover and the pictures for the game sites are in `docs/platforms/`. Game sites show the game inside a
 frame; `node tests/screens/embed.mjs` checks that it works that way. After every update of the live game, put the new file

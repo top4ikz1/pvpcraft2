@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-22: eleven new arenas, map vote, a new skin editor, pictures on the Ideas board (@@LIVE@@)
+## 2026-12-22: eleven new arenas, map vote, a new skin editor, pictures on the Ideas board (live 2026-12-22: server 689d67f3, site 3eca12ce, game file and GitHub page rebuilt, release stage3-2026-12-22)
 
 - **The neon and lava arenas are gone** ("delete all the neon maps ... samee thing with the lava maps and replace them
   with something cooler"): Neon Crossing, Neon Districts, Neon Rooftops, Neon Park, Cinder Knoll. In their place:
@@ -21,6 +21,9 @@
   (`tests/screens/sliders-all.mjs`); the broken ones are fixed.
 - **Left hand**: the weapon is held the right way round. `tests/screens/left-hand.mjs`.
 - **The bot offer while you search no longer flickers** ("is like flickering so fix that").
+- **Another free home** ("host it on as many free platforms as possible"): https://pvpcraft2.pages.dev, with the same
+  accounts and the same opponents. itch.io, Netlify, Vercel, Game Jolt and Newgrounds are prepared (docs/DEPLOY.md, page
+  text and pictures in docs/platforms/); each needs an account of the owner's first.
 - **Crystals can be placed on grass and flowers**: a plant on the block used to stop the crystal.
 - **Bots come down again**: thrown onto a tree by a wind charge, a bot stood there for good and the match never ended.
   Now it jumps down. A bot with no way to you also no longer searches the whole map 20 times a second.

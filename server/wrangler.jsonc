@@ -12,7 +12,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Lobby", "Match"] }],
   "vars": {
-    "CLIENT_ORIGINS": "https://pvpcraft2-final.trybanme.workers.dev, https://top4ikz1.github.io"
+    // The sites the game may log in from: the site, GitHub Pages, Cloudflare Pages, itch.io (two), Game Jolt, Newgrounds.
+    "CLIENT_ORIGINS": "https://pvpcraft2-final.trybanme.workers.dev, https://top4ikz1.github.io, https://pvpcraft2.pages.dev, https://html-classic.itch.zone, https://html.itch.zone, https://gamejolt.net, https://uploads.ungrounded.net"
   },
   "dev": { "port": 8790, "ip": "127.0.0.1" }
 }
