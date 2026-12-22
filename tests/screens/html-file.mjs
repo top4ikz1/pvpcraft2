@@ -3,7 +3,7 @@
  * redirecting or anything"). Uses a copy of the file built for the local dev server, opened from disk:
  *  1. It never loads or opens the website; the only address it asks is the game's server.
  *  2. Log in through the file's own log in form, then Play.
- *  3. Two copies of the file queue for Quick Duel, meet in the map ban and start the match online.
+ *  3. Two copies of the file queue for Quick Duel, meet in the map vote and start the match online.
  *  4. With the server unreachable, the log in screen offers play on this computer, and a bot duel starts.
  * Needs the dev API (8790). Builds release/PvPCraft2-localtest.html and deletes it after.
  * Run: node tests/screens/html-file.mjs   Screenshots: tests/screens/out/htmlfile-*.png
@@ -73,10 +73,10 @@ await B.waitForSelector('.bigplay', { timeout: 20000 });
 await A.click('.bigplay');
 await B.waitForTimeout(500);
 await B.click('.bigplay');
-const ban = await Promise.all([A, B].map((p) => p.waitForSelector('.ban', { timeout: 20000 }).then(() => true, () => false)));
-check(ban[0] && ban[1], 'both files are matched online and see the map ban');
-await A.screenshot({ path: 'tests/screens/out/htmlfile-ban.png' });
-for (const p of [A, B]) await p.locator('.ban .btn', { hasText: 'No ban' }).click().catch(() => {});
+const ban = await Promise.all([A, B].map((p) => p.waitForSelector('.vote', { timeout: 20000 }).then(() => true, () => false)));
+check(ban[0] && ban[1], 'both files are matched online and see the map vote');
+await A.screenshot({ path: 'tests/screens/out/htmlfile-vote.png' });
+for (const p of [A, B]) await p.locator('.vote .btn', { hasText: 'Any map' }).click().catch(() => {});
 const game = await Promise.all([A, B].map((p) => p.waitForSelector('.gover.on, canvas', { timeout: 30000 }).then(() => true, () => false)));
 await A.waitForTimeout(2500);
 const live = await Promise.all([A, B].map((p) => p.evaluate(() => !!document.querySelector('.hud .score'))));

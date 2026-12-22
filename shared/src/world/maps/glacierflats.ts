@@ -122,6 +122,6 @@ export function glacierFlats(): MapDef {
 
 function glacierScenery(): Backdrop {
   const { g, done } = scenery(S, 124, 100);
-  seaPeaks(g, glacierTerrain(), SEA, 100, 9, 74, 116, 880, 'ice');
+  seaPeaks(g, glacierTerrain(), SEA, 100, 9, 74, 116, 880);
   return done();
 }

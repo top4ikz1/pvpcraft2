@@ -285,7 +285,7 @@ export const DEFS: Def[] = [
     choices: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }] },
   { key: 'shadows', tab: 'video', group: 'World and lighting', label: 'Sun shadows', help: 'Blocks and players cast shadows from the sun. Sharp costs the most.', type: 'choice',
     choices: [{ v: 'off', label: 'Off' }, { v: 'soft', label: 'Soft' }, { v: 'sharp', label: 'Sharp' }] },
-  { key: 'glow', tab: 'video', group: 'World and lighting', label: 'Glow', help: 'Lava, glowstone, neon, lamps and the sun glow softly. 0% is off.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'glow', tab: 'video', group: 'World and lighting', label: 'Glow', help: 'Lava, glowstone, crystals, lamps and the sun glow softly. 0% is off.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'water', tab: 'video', group: 'World and lighting', label: 'Water', help: 'Fancy water ripples, reflects the sky and catches the sun.', type: 'choice',
     choices: [{ v: 'simple', label: 'Simple' }, { v: 'fancy', label: 'Fancy' }] },
   { key: 'clouds', tab: 'video', group: 'World and lighting', label: 'Clouds', help: '3D clouds are thick and blocky; flat clouds are one thin layer.', type: 'choice',

@@ -536,7 +536,7 @@ register({
         maps.append(b);
       }
       return [
-        h('p', { class: 'muted small' }, 'The arena behind the menus and its time of day. It changes behind this screen as you pick. The neon cities are always at night; matches on every other arena are played in daylight.'),
+        h('p', { class: 'muted small' }, 'The arena behind the menus and its time of day. It changes behind this screen as you pick. Crystal Cavern is always dark; matches on every other arena are played in daylight.'),
         h('h3', { class: 'cust-sub' }, 'Arena'), maps,
         h('div', { class: 'cust-row' }, h('b', null, 'Time of day'), seg(MENU_TIMES.map((x) => [x.id, x.label] as [string, string]), settings.s.menuTime, (v) => save({ menuTime: v as MenuTime }))),
       ];

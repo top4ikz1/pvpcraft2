@@ -354,7 +354,7 @@ def all_textures():
         'sand': sand(), 'water': water(), 'snow': snow(), 'tall_grass': tall_grass(),
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
-        **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(), **map_v2_textures(), **city_textures(),
+        **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(), **map_v2_textures(), **city_textures(), **ship_textures(),
     }
 
 
@@ -821,59 +821,8 @@ def map_v2_textures():
     }
 
 
-# ---------------------------------------------------------------- the night city (Neon Crossing, Neon Districts):
-# road, pavement, concrete, glass and lit windows, steel, brick, neon, lamps, containers and subway tiles.
-
-def asphalt(seed=481):
-    """Road asphalt: dark blue-grey with fine pale chips of stone."""
-    idx = quant(crisp(seed, 0.7), [12, 30, 34, 18, 6])
-    out = paint(idx, ramp('1d1f24', '24272d', '2b2e35', '33363d', '3d4048'))
-    r = np.random.default_rng(seed + 3)
-    for _ in range(11):
-        y, x = r.integers(S), r.integers(S)
-        out[y, x] = hx('5b5e65') if r.random() < 0.6 else hx('474a51')
-    return rgba(out)
-
-
-def road_line(seed=491):
-    """Asphalt with the double yellow centre line running along the road, a little worn."""
-    out = asphalt(seed)[:, :, :3].copy()
-    worn = white(seed + 1)
-    for y in range(S):
-        for x in (5, 6, 9, 10):
-            if worn[y, x] > 0.1:
-                out[y, x] = hx('d8a21e') * (0.86 + 0.14 * worn[y, x])
-    return rgba(out)
-
-
-def crosswalk(seed=501):
-    """A zebra crossing: wide white bars on the asphalt, scuffed where the cars run."""
-    out = asphalt(seed)[:, :, :3].copy()
-    worn = white(seed + 1)
-    for y in range(S):
-        for x in range(S):
-            if 2 <= x % 8 <= 5 and worn[y, x] > 0.08:
-                out[y, x] = hx('d9dbdc') * (0.84 + 0.16 * worn[y, x])
-    return rgba(out)
-
-
-def sidewalk(seed=511):
-    """Pavement: four big pale concrete slabs per block with dark joints, a lit edge and a little grime."""
-    idx = quant(crisp(seed, 0.6), [10, 30, 40, 20]) + 1
-    pal = ramp('4d4e51', '7e8083', '8b8d90', '96989b', 'a1a3a6', 'b0b2b5')
-    out = paint(idx, pal)
-    for i in range(S):
-        for j in (0, 8):
-            out[i, j] = pal[0]
-            out[j, i] = pal[0]
-            out[i, j + 1] = pal[min(idx[i, j + 1] + 2, 5)]
-            out[j + 1, i] = pal[min(idx[j + 1, i] + 2, 5)]
-    r = np.random.default_rng(seed + 2)
-    for _ in range(3):
-        y, x = r.integers(1, S), r.integers(1, S)
-        out[y, x] = hx('5f6064')
-    return rgba(out)
-
+# ---------------------------------------------------------------- buildings: concrete, glass and lit windows, steel,
+# brick, lamps and white tiles (made for the night city, whose maps went on 2026-12-22 with its road and neon tiles).
 
 def concrete(seed=521):
     """Cast concrete wall panels: smooth cool grey with faint pour marks, four tie holes and a seam."""
@@ -958,20 +907,6 @@ def red_brick(seed=561):
     return rgba(out)
 
 
-def neon(col, seed):
-    """A neon panel: two bright tubes across it in a soft glow, so a row of panels reads as one lit strip."""
-    c = hx(col)
-    out = np.zeros((S, S, 3))
-    v = white(seed)
-    for y in range(S):
-        d = min(abs(y - 4), abs(y - 11))
-        k = 1.0 if d == 0 else 0.78 if d == 1 else 0.58 if d == 2 else 0.46
-        tone = c * k + (hx('ffffff') - c) * (0.55 if d == 0 else 0.12 if d == 1 else 0)
-        for x in range(S):
-            out[y, x] = tone * (0.96 + 0.04 * v[y, x])
-    return rgba(out)
-
-
 def lamp(seed=601):
     """A street lamp's light: a warm white diffuser behind a dark metal grid."""
     v = 0.5 * tnoise(8, 8, seed) + 0.5 * white(seed + 1)
@@ -984,30 +919,6 @@ def lamp(seed=601):
             out[i, j] = FRAME[0]
             out[j, i] = FRAME[0]
     return rgba(out)
-
-
-def container(pal, seed, top=False):
-    """Shipping container steel: corrugated ribs, scuffed paint, a few rust spots (top: the ribs run the other way)."""
-    v = 0.35 * tnoise(4, 8, seed) + 0.65 * white(seed + 1)
-    idx = quant(v, [15, 35, 35, 15]) + 1
-    out = paint(idx, pal)
-    for x in range(S):
-        if x % 4 == 0:
-            out[:, x] = pal[0] * 1.1
-        elif x % 4 == 1:
-            out[:, x] = pal[5]
-    out[0, :] = pal[0]
-    out[15, :] = pal[0]
-    r = np.random.default_rng(seed + 2)
-    for _ in range(5):
-        y, x = r.integers(1, 15), r.integers(S)
-        out[y, x] = hx('6b3a1f')
-        out[min(y + 1, 14), x] = hx('583019')
-    return rgba(np.transpose(out, (1, 0, 2)).copy() if top else out)
-
-
-CONTAINER_RED = ramp('4c1612', '7c241c', '8c2a20', '9a3125', 'a8392b', 'be4a39')
-CONTAINER_BLUE = ramp('112540', '1d3b63', '224472', '284d7f', '2e568c', '3d69a3')
 
 
 def white_tile(seed=621):
@@ -1029,11 +940,129 @@ def white_tile(seed=621):
 
 def city_textures():
     return {
-        'asphalt': asphalt(), 'road_line': road_line(), 'crosswalk': crosswalk(), 'sidewalk': sidewalk(),
         'concrete': concrete(), 'glass': glass(), 'lit_window': lit_window(), 'metal': metal(),
-        'red_brick': red_brick(), 'neon_pink': neon('ff3fae', 571), 'neon_cyan': neon('2fe6ff', 581),
-        'neon_amber': neon('ffad2f', 591), 'lamp': lamp(),
-        'container_red': container(CONTAINER_RED, 611), 'container_red_top': container(CONTAINER_RED, 612, True),
-        'container_blue': container(CONTAINER_BLUE, 613), 'container_blue_top': container(CONTAINER_BLUE, 614, True),
-        'white_tile': white_tile(),
+        'red_brick': red_brick(), 'lamp': lamp(), 'white_tile': white_tile(),
+    }
+
+
+# ---------------------------------------------------------------- ships, bones, crystals and a giant's dinner
+# (2026-12-22): cloth, bone, crystal, cheese, cake, bread and red painted boards.
+
+BONE = ramp('8f8468', 'b5aa8a', 'cfc5a5', 'dfd7ba', 'ebe5cd', 'f5f1e0')
+
+
+def bone(seed=641):
+    """Bone: warm ivory with long shallow grooves down it and a few dark pits."""
+    idx = quant(0.55 * tnoise(2, 16, seed) + 0.45 * white(seed + 1), [6, 14, 28, 34, 18])
+    out = paint(idx, BONE)
+    r = np.random.default_rng(seed + 2)
+    for _ in range(4):
+        x, y = int(r.integers(S)), int(r.integers(S))
+        for i in range(int(r.integers(4, 8))):
+            out[(y + i) % S, x] = BONE[1]
+            out[(y + i) % S, (x + 1) % S] = BONE[5]
+    for _ in range(3):
+        y, x = r.integers(S), r.integers(S)
+        out[y, x] = BONE[0]
+    return rgba(out)
+
+
+def wool(pal, seed):
+    """Cloth: a soft weave of short crossing threads."""
+    v = 0.45 * white(seed) + 0.3 * tnoise(4, 4, seed + 1)
+    for y in range(S):
+        for x in range(S):
+            v[y, x] += 0.22 if ((x + 2 * y) % 4 < 2) else 0.0
+    return rgba(paint(quant(v, [12, 26, 34, 20, 8]), pal))
+
+
+WOOL_WHITE = ramp('b9bdc2', 'cfd3d6', 'dfe2e4', 'ebedee', 'f7f8f8')
+WOOL_RED = ramp('6f1518', '8a1c1f', '9e2426', 'b12e2e', 'c64040')
+WOOL_BLUE = ramp('1c2f6b', '243c82', '2d4a97', '385aac', '4a6fc0')
+
+
+def crystal(seed=691):
+    """Crystal: violet-blue facets with bright edges, lit from inside."""
+    out = np.zeros((S, S, 3))
+    pal = ramp('3f3f9e', '5a5cc4', '7a80e0', '9fb0f4', 'c9dcff', 'f2fbff')
+    v = white(seed)
+    r = np.random.default_rng(seed + 1)
+    pts = [(float(r.integers(S)), float(r.integers(S)), int(r.integers(1, 4))) for _ in range(9)]
+    for y in range(S):
+        for x in range(S):
+            d = []
+            for (py, px, t) in pts:
+                dy, dx = abs(y - py), abs(x - px)
+                dy, dx = min(dy, S - dy), min(dx, S - dx)
+                d.append((dy * 0.7 + dx, t))
+            d.sort()
+            edge = d[1][0] - d[0][0]
+            k = 5 if edge < 0.35 else 4 if edge < 1.1 else d[0][1] + (1 if v[y, x] > 0.86 else 0)
+            out[y, x] = pal[min(k, 5)]
+    return rgba(out)
+
+
+def cheese(seed=701):
+    """Cheese: warm yellow with round holes, dark on top and lit below."""
+    pal = ramp('b9791c', 'd99a28', 'eab03a', 'f3c04c', 'f9cf64', 'ffe08a')
+    out = paint(quant(crisp(seed, 0.6), [14, 34, 36, 16]) + 1, pal)
+    for (cy, cx, rr) in ((4, 4, 2.3), (11, 10, 2.9), (3, 12, 1.5), (13, 3, 1.6)):
+        for y in range(S):
+            for x in range(S):
+                d = np.hypot(y - cy, x - cx)
+                if d <= rr:
+                    out[y, x] = pal[0] if y <= cy else pal[1]
+                elif d <= rr + 0.9 and y > cy:
+                    out[y, x] = pal[5]
+    return rgba(out)
+
+
+def cake_side(seed=711):
+    """Cake: brown sponge, a stripe of cream through it and icing running down from the top."""
+    out = paint(quant(crisp(seed, 0.7), [12, 30, 38, 20]), ramp('6b3c1c', '7f4a24', '93592d', 'a86b39'))
+    cream = ramp('d9cfc4', 'f0e8df', 'fffaf3')
+    v = white(seed + 1)
+    for y in (9, 10):
+        for x in range(S):
+            out[y, x] = cream[1 if v[y, x] > 0.3 else 0]
+    drip = [3, 4, 4, 3, 2, 3, 5, 5, 4, 3, 3, 4, 6, 5, 3, 3]
+    for x in range(S):
+        for y in range(drip[x]):
+            out[y, x] = cream[2 if v[y, x] > 0.4 else 1]
+        out[drip[x], x] = out[drip[x], x] * 0.72
+    return rgba(out)
+
+
+def cake_top(seed=721):
+    """Icing: soft white swirls."""
+    return rgba(paint(quant(0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1), [12, 34, 54]), ramp('e6ddd2', 'f3ece4', 'fffaf3')))
+
+
+BREAD = ramp('6e3f16', '8d551f', 'a86a2a', 'bf8036', 'd39a4c', 'e4b66c')
+
+
+def bread(seed, top):
+    """Bread: a baked crust, darker at the edges; scored across on top."""
+    idx = quant(crisp(seed, 0.6), [12, 30, 36, 22]) + 1
+    out = paint(idx, BREAD)
+    for y in range(S):
+        for x in range(S):
+            if top and (x + y) % 16 in (0, 1, 2):
+                out[y, x] = BREAD[5] if (x + y) % 16 == 1 else BREAD[4]
+            if not top and y > 12:
+                out[y, x] = out[y, x] * 0.82
+            if not top and y == 0:
+                out[y, x] = BREAD[4]
+    return rgba(out)
+
+
+RED_PLANK = ramp('4d1413', '6b1c1a', '7f2421', '932d28', 'a63931', 'bb4a3f')
+
+
+def ship_textures():
+    return {
+        'bone': bone(), 'wool_white': wool(WOOL_WHITE, 661), 'wool_red': wool(WOOL_RED, 671),
+        'wool_blue': wool(WOOL_BLUE, 681), 'crystal': crystal(), 'cheese': cheese(), 'cake_side': cake_side(),
+        'cake_top': cake_top(), 'bread_side': bread(731, False), 'bread_top': bread(741, True),
+        'red_planks': planks_of(RED_PLANK, 751, '3a0e0d', '340c0b'),
     }

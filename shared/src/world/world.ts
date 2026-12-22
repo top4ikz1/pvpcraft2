@@ -51,22 +51,22 @@ export const Block = {
   Path: 44,
   MushroomRed: 45,
   MushroomBrown: 46,
-  // The night city (Neon Crossing, Neon Districts; 2026-12-09)
-  Asphalt: 47,
-  RoadLine: 48,
-  Crosswalk: 49,
-  Sidewalk: 50,
+  // Buildings (2026-12-09), and ships, bones, crystals and a giant's dinner (2026-12-22, in place of the neon city's)
+  Bone: 47,
+  WoolWhite: 48,
+  WoolRed: 49,
+  WoolBlue: 50,
   Concrete: 51,
   Glass: 52,
   LitWindow: 53,
   Metal: 54,
   RedBrick: 55,
-  NeonPink: 56,
-  NeonCyan: 57,
-  NeonAmber: 58,
+  Crystal: 56,
+  Cheese: 57,
+  Cake: 58,
   Lamp: 59,
-  ContainerRed: 60,
-  ContainerBlue: 61,
+  RedPlanks: 60,
+  Bread: 61,
   WhiteTile: 62,
 } as const;
 export type BlockId = number;
@@ -78,8 +78,8 @@ export const BLOCK_NAMES = [
   'magma', 'cobblestone', 'mossy_cobblestone', 'cracked_bricks', 'chiseled_bricks', 'gravel', 'blackstone', 'moss',
   'fern', 'glowstone', 'spruce_log', 'spruce_leaves', 'blue_ice', 'blackstone_bricks',
   'cherry_log', 'cherry_leaves', 'spruce_planks', 'path', 'mushroom_red', 'mushroom_brown',
-  'asphalt', 'road_line', 'crosswalk', 'sidewalk', 'concrete', 'glass', 'lit_window', 'metal', 'red_brick',
-  'neon_pink', 'neon_cyan', 'neon_amber', 'lamp', 'container_red', 'container_blue', 'white_tile',
+  'bone', 'wool_white', 'wool_red', 'wool_blue', 'concrete', 'glass', 'lit_window', 'metal', 'red_brick',
+  'crystal', 'cheese', 'cake', 'lamp', 'red_planks', 'bread', 'white_tile',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
@@ -229,8 +229,8 @@ export interface MapDef {
    */
   backdrop?: () => Backdrop;
   /**
-   * A night map (the neon city): the sky is always night, blocks are lit by a dim moon and by the colour of the
-   * neon, lamps and lit windows round them (client/src/game/night-light.ts).
+   * A night map (Crystal Cavern): the sky is always night, blocks are lit by a dim moon and by the colour of the
+   * crystals, lamps and lit windows round them (client/src/game/night-light.ts).
    */
   night?: boolean;
   /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */

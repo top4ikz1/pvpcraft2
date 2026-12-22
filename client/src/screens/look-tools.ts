@@ -87,7 +87,7 @@ export function menuBackgroundTools(): HTMLElement {
       time.append(b);
     }
     box.append(
-      lookRow('Time of day', 'Of the arena behind the menus. The neon cities are always at night; matches are played in daylight.', time, ['menuTime'], settings.s.menuTime === 'day'),
+      lookRow('Time of day', 'Of the arena behind the menus. Crystal Cavern is always dark; matches are played in daylight.', time, ['menuTime'], settings.s.menuTime === 'day'),
       h('p', { class: 'small muted' }, 'Pick the arena behind the menus. It changes behind this screen as you pick.'),
       maps);
   };

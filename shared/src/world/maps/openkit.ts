@@ -6,7 +6,7 @@
  *
  * What every open arena shares: the floor's outline and its height (hills and hollows that rise one block a step, with
  * flat ground between the steps), ponds and channels sunk flush into it, vines down its edge, and scenery far round
- * it. The blocks on the ground (grass, snow, paving, neon) are each map's own.
+ * it. The blocks on the ground (grass, snow, paving) are each map's own.
  *
  * Everything keeps the half-turn symmetry: outlines and noise are the same after a half turn, every hill and pond gets
  * a twin, and blocks go in through twin().
@@ -322,34 +322,17 @@ export function skyIslands(g: Grid, t: Terrain, G: number, n: number, r0: number
   }
 }
 
-/** Mountains standing in the sea round an arena, all of one climate (owner 2026-12-14: "cold and hot dont go
- * together"): volcanoes with lava craters in a lava sea ('fire'), or glaciers in an icy sea ('ice'). */
-export function seaPeaks(g: Grid, t: Terrain, SEA: number, H: number, n: number, r0: number, r1: number, seed: number, kind: 'fire' | 'ice'): void {
+/** Glaciers standing in the icy sea round an arena. */
+export function seaPeaks(g: Grid, t: Terrain, SEA: number, H: number, n: number, r0: number, r1: number, seed: number): void {
   const glacier = (x: number, y: number, z: number, under: number, top: number) => {
     if (y <= SEA + 2) return hash2(x + y, z, seed) < 0.5 ? Block.Stone : Block.PackedIce;
     if (under === 0) return top > SEA + 24 ? Block.Snow : Block.PackedIce;
     return vnoise(x + y, z, 5, seed + 1) > 0.75 ? Block.BlueIce : Block.PackedIce;
   };
-  const volcanic = (x: number, y: number, z: number, under: number) => {
-    if (under === 0 && vnoise(x, z, 3, seed + 2) > 0.72) return Block.Magma;
-    return vnoise(x, z + y, 4, seed + 3) > 0.7 ? Block.Blackstone : Block.Basalt;
-  };
   const size = (i: number) => 12 + Math.floor(hash2(i, 1, seed) * 14);
   for (const [x, z, i] of around(t, n, r0, r1, seed, size)) {
-    const R = size(i), peak = Math.min(H - 3, SEA + 22 + Math.floor(hash2(i, 2, seed) * 30));
-    const ice = kind === 'ice';
-    mountain(g, x, z, R, peak, SEA - 3, seed + i * 3, H, ice ? glacier : volcanic);
-    if (!ice) {
-      // A crater of lava sunk into the summit, and a lava stream down the slope on one side, flush with the rock.
-      let sx = x, sz = z;
-      for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) if (topOf(g, x + dx, z + dz, H) > topOf(g, sx, sz, H)) [sx, sz] = [x + dx, z + dz];
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) twin(g, sx + dx, topOf(g, sx + dx, sz + dz, H), sz + dz, Block.Lava);
-      for (let k = 2; k < R + 4; k++) {
-        const top = topOf(g, sx + k, sz, H);
-        if (top <= SEA) break;
-        twin(g, sx + k, top, sz, Block.Lava);
-      }
-    }
+    const peak = Math.min(H - 3, SEA + 22 + Math.floor(hash2(i, 2, seed) * 30));
+    mountain(g, x, z, size(i), peak, SEA - 3, seed + i * 3, H, glacier);
   }
 }
 
@@ -387,28 +370,33 @@ export function farPyramid(g: Grid, cx: number, cz: number, base: number, tiers:
   twin(g, cx, top + 1, cz, Block.Gold);
 }
 
-/** Lit towers round a night-city arena. */
-export function skyline(g: Grid, t: Terrain, G: number, H: number, n: number, r0: number, r1: number, seed: number): void {
-  const w = (i: number) => 8 + Math.floor(hash2(i, 1, seed) * 9);
-  for (const [cx, cz, i] of around(t, n, r0, r1, seed, (i) => w(i))) {
-    const wd = w(i), dp = 8 + Math.floor(hash2(i, 2, seed) * 9);
-    const top = Math.min(H - 2, G - 8 + Math.floor(hash2(i, 3, seed) * 34));
-    const x0 = cx - (wd >> 1), z0 = cz - (dp >> 1);
-    const brick = i % 4 === 1, glass = i % 4 === 3;
-    const band = i % 3 === 0 ? Block.NeonPink : i % 3 === 1 ? Block.NeonCyan : Block.NeonAmber;
-    for (let x = x0; x < x0 + wd; x++) {
-      for (let z = z0; z < z0 + dp; z++) {
-        const edge = x === x0 || x === x0 + wd - 1 || z === z0 || z === z0 + dp - 1;
-        const corner = (x === x0 || x === x0 + wd - 1) && (z === z0 || z === z0 + dp - 1);
-        for (let y = 2; y <= top; y++) {
-          let b: number = brick ? Block.RedBrick : Block.Concrete;
-          if (edge && !corner && (glass || (y % 3 !== 0 && (x + z) % 2 === 0))) b = hash2(x * 7 + y, z, seed + i) < 0.34 ? Block.LitWindow : Block.Glass;
-          if (edge && (y === top - 2 || (glass && y % 9 === 0))) b = band;
-          if (y === top) b = Block.Metal;
-          twin(g, x, y, z, b);
-        }
+/** A smooth sand pyramid with a gold cap, far off in the desert (scenery only). */
+export function sandPyramid(g: Grid, cx: number, cz: number, base: number, half: number): void {
+  for (let k = 0; k <= half; k++) {
+    const r = half - k;
+    for (let x = cx - r; x <= cx + r; x++) {
+      for (let z = cz - r; z <= cz + r; z++) {
+        if (Math.abs(x - cx) < r - 1 && Math.abs(z - cz) < r - 1) continue;
+        twin(g, x, base + k, z, k > half - 3 ? Block.Gold : Block.Sand);
       }
     }
-    twin(g, x0 + (wd >> 1), top + 1, z0 + (dp >> 1), band);
+  }
+}
+
+/** A palm: a thin trunk that leans a little, and long leaves drooping all round. It stands on y - 1. */
+export function palm(g: Grid, x: number, y: number, z: number, h: number, seed: number): void {
+  const a = hash2(x, z, seed) * Math.PI * 2;
+  let tx = x, tz = z;
+  for (let i = 0; i < h; i++) {
+    const lean = Math.max(0, i - 1) * 0.28;
+    tx = Math.round(x + Math.cos(a) * lean);
+    tz = Math.round(z + Math.sin(a) * lean);
+    twin(g, tx, y + i, tz, Block.JungleLog);
+  }
+  const top = y + h;
+  twin(g, tx, top, tz, Block.JungleLeaves);
+  for (let k = 0; k < 8; k++) {
+    const b = (k / 8) * Math.PI * 2 + 0.2, len = k % 2 ? 3 : 4;
+    for (let i = 1; i <= len; i++) decorate(g, Math.round(tx + Math.cos(b) * i), top - (i > 3 ? 2 : i > 2 ? 1 : 0), Math.round(tz + Math.sin(b) * i), Block.JungleLeaves);
   }
 }

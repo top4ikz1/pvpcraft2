@@ -75,7 +75,7 @@ export function stopMenuWorld(): void {
   menuGen++;
   drift?.();
   drift = null;
-  // Matches are played in daylight, except on the neon cities, which are always night (the engine reads map.night).
+  // Matches are played in daylight, except in Crystal Cavern, which is always dark (the engine reads map.night).
   engine.setTime('day');
 }
 

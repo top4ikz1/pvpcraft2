@@ -170,9 +170,9 @@ for (let i = 0; i < 12; i++) {
 const shattered = await page.evaluate(() => window.__shatterSeen);
 check(shattered === on, on ? 'the fallen body broke up and is hidden (Kill shatter on)' : 'the fallen body stays (Kill shatter off)');
 
-// 2. Held items: in daylight, then at night under the neon park's open sky, with the light level the hands use.
+// 2. Held items: in daylight, then in the dark of Crystal Cavern, with the light level the hands use.
 const handLight = () => page.evaluate(() => window.__game.vmLight());
-await start('neon_park', 'uhc');
+await start('crystal_cavern', 'uhc');
 await page.evaluate(() => { const g = window.__game; g.input.yaw = g.host.self().yaw; g.input.pitch = 10; });
 await page.waitForTimeout(1200);
 await page.screenshot({ path: `${OUT}-night.png` });

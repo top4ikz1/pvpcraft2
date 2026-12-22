@@ -1,6 +1,6 @@
 /**
- * The lights on the night maps (owner 2026-12-17: "the lights on the dark map are way too bright"): the same eight
- * places on the four neon maps, with how much of each picture is burnt out (nearly white) and how bright it is on
+ * The lights on the night maps (owner 2026-12-17: "the lights on the dark map are way too bright"): four
+ * places in Crystal Cavern, the one dark map since the neon ones went on 2026-12-22, with how much of each picture is burnt out (nearly white) and how bright it is on
  * average. Writes tests/screens/out/night-<tag>-<map>-<n>.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/night.mjs [tag] [quality]
  */
@@ -8,10 +8,8 @@ import { chromium } from 'playwright-core';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const tag = process.argv[2] ?? 'now', quality = process.argv[3] ?? 'medium';
 const VIEWS = [
-  ['neon_park', 'spawn'], ['neon_park', 'view'],
-  ['neon_crossing', 64, 44, 30, 0, 6], ['neon_crossing', 40, 41.6, 44, 90, 4],
-  ['neon_districts', 75, 40, 31, 180, 12], ['neon_districts', 60, 28.6, 65, 315, 6],
-  ['neon_rooftops', 32, 43, 16, 180, -10], ['neon_rooftops', 32, 50, 21, 0, 42],
+  ['crystal_cavern', 'spawn'], ['crystal_cavern', 'view'],
+  ['crystal_cavern', 48, 17, 36, 0, 4], ['crystal_cavern', 36, 15, 40, 80, -4],
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ni' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();
@@ -29,7 +27,7 @@ for (const [i, [id, x, y, z, yaw, pitch]] of VIEWS.entries()) {
     const e = window.__pvp.engine;
     const m = await e.setMap(id);
     e.setTime('night');
-    for (const el of document.body.children) if (el.tagName !== 'CANVAS') el.style.visibility = 'hidden';
+    for (const el of document.body.children) if (el.tagName !== 'CANVAS') el.style.display = 'none';
     const s = m.spawns[0];
     const v = x === 'view' ? m.view : x === 'spawn' ? { x: s.x + 0.5, y: s.y + 1.62, z: s.z, yaw: s.yaw, pitch: 6 } : { x, y, z, yaw, pitch };
     window.__cam?.();

@@ -1,6 +1,6 @@
 /**
- * Night maps (the neon city). The moon lights every face dimly and a little blue; under roofs, bridges and in the
- * metro it fades the further the cell is from open sky. Lit blocks (neon, lamps, lit windows, glowstone, lava) light
+ * Night maps (Crystal Cavern). The moon lights every face dimly and a little blue; under roofs and in caves it
+ * fades the further the cell is from open sky. Lit blocks (crystals, lamps, lit windows, glowstone, lava) light
  * the cells round them in their own colour, Minecraft-style: full next to the block, one level less per block
  * away, stopped by solid blocks. Both are worked out once when the map is shown and baked into the vertex colours
  * with the rest of the shading, so night costs nothing per frame on a Chromebook.
@@ -9,9 +9,7 @@ import { Block, isCutout, isSolidBlock, type World } from '../../../shared/src/w
 
 /** Colour (0..1 per channel) and strength (light level up to 15) of each block that gives light. */
 export const EMIT: Record<number, readonly [number, number, number, number]> = {
-  [Block.NeonPink]: [1, 0.24, 0.72, 13],
-  [Block.NeonCyan]: [0.18, 0.88, 1, 13],
-  [Block.NeonAmber]: [1, 0.62, 0.16, 13],
+  [Block.Crystal]: [0.62, 0.72, 1, 13],
   [Block.Lamp]: [1, 0.9, 0.72, 15],
   [Block.LitWindow]: [1, 0.76, 0.46, 9],
   [Block.Glowstone]: [1, 0.8, 0.45, 14],
@@ -27,6 +25,7 @@ export const EMIT: Record<number, readonly [number, number, number, number]> = {
 const NIGHT_LOOK: Record<number, readonly [number, number, number, number]> = {
   [Block.Lamp]: [1, 0.82, 0.55, 1.3],
   [Block.LitWindow]: [1, 0.92, 0.8, 1.1],
+  [Block.Crystal]: [0.9, 0.95, 1, 1.15],
   [Block.Glowstone]: [1, 0.88, 0.66, 1.3],
 };
 export function nightLook(b: number, glow: boolean): readonly [number, number, number] {

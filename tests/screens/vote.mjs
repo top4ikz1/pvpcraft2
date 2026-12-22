@@ -69,9 +69,9 @@ if (run.includes('same')) {
 if (run.includes('draw')) {
   await meet(CASES.draw);
   await vote(A, 'Meadow Isle');
-  await vote(B, 'Neon Park');
+  await vote(B, 'Grand Chess');
   r = await result();
-  check(r.maps[0] === r.maps[1] && ['meadow_isle', 'neon_park'].includes(r.maps[0]), `a draw: one of the two (${r.maps[0]}, "${r.said?.note}")`);
+  check(r.maps[0] === r.maps[1] && ['meadow_isle', 'grand_chess'].includes(r.maps[0]), `a draw: one of the two (${r.maps[0]}, "${r.said?.note}")`);
 }
 if (run.includes('one')) {
   await meet(CASES.one);
@@ -98,7 +98,7 @@ if (run.includes('none')) {
   await meet(CASES.none);
   const t0 = Date.now();
   const n = await A.page.evaluate(() => ({ cards: document.querySelectorAll('.votecard').length, sizes: [...document.querySelectorAll('.votecard .sz')].map((s) => s.textContent) }));
-  check(n.cards >= 16 && n.sizes.includes('Huge') && n.sizes.includes('Large'), `every arena is offered, big ones too (${n.cards} cards)`);
+  check(n.cards >= 22 && n.sizes.includes('Huge') && n.sizes.includes('Large'), `every arena is offered, big ones too (${n.cards} cards)`);
   for (const [p, w] of [[A, 1366], [B, 1024]]) {
     const fit = await p.page.evaluate(() => { const v = document.querySelector('.vote').getBoundingClientRect(), s = document.querySelector('.vote-scrim'); return { over: s.scrollHeight - s.clientHeight, top: v.top, cut: [...document.querySelectorAll('.votecard .t b')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent) }; });
     check(fit.over <= 0 && fit.top >= 0 && !fit.cut.length, `the whole vote fits at ${w} wide${fit.cut.length ? `, cut names: ${fit.cut.join()}` : ''}${fit.over > 0 ? `, ${fit.over} px too tall` : ''}`);

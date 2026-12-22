@@ -61,6 +61,8 @@ for (const kit of only ? [only] : ['sword', 'axe_shield', 'mace_spear', 'uhc', '
   check(m.off === m.offHas, `${kit}: off-hand slot ${m.off ? 'shown, it holds something' : 'hidden, it is empty'}`);
   check(!m.num && m.hearts.length >= 10 && m.hearts[0].x >= m.bar.x - 4 && Math.max(...m.hearts.map((h) => h.r)) <= m.bar.r + 4, `${kit}: ten hearts over the bar, no number`);
   check(new Set(m.hearts.map((x) => Math.round(x.y))).size === 1 && new Set(m.hearts.map((x) => Math.round(x.w))).size === 1, `${kit}: the hearts are one row, all one size`);
+  const span = (Math.max(...m.hearts.slice(0, 10).map((h) => h.r)) - m.hearts[0].x) / m.bar.w;
+  check(span > 0.4 && span < 0.52, `${kit}: ten hearts take just under half the bar, as in Minecraft (${Math.round(span * 100)}%)`);
   check(m.keyBoxes.every((k, i) => !k || k.y >= m.slots[i].b), `${kit}: the keys do not cover the items`);
   await shot(`hotbar-${kit}`);
   await page.screenshot({ path: `${OUT}/hotbar-full-${kit}.png` });

@@ -11,9 +11,9 @@ const presets = process.argv.slice(2).length ? process.argv.slice(2) : ['low', '
 const VIEWS = [
   ['meadow_isle', 'spawn', null, 0, 0, 0, 6, 'day'],
   ['glacier_flats', 'menu', null, 0, 0, 0, 0, 'day'],
-  ['cinder_knoll', 'menu', null, 0, 0, 0, 0, 'sunset'],
+  ['grand_chess', 'menu', null, 0, 0, 0, 0, 'sunset'],
   ['blossom_shrine', 'grove', 46, 34, 40, 200, 25, 'day'],
-  ['neon_districts', 'night', null, 0, 0, 0, 0, 'night'],
+  ['crystal_cavern', 'night', null, 0, 0, 0, 0, 'night'],
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'gfx' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();

@@ -3,8 +3,8 @@
  * first-to-3 duel online with the right score and reset"; section 41: refresh reconnects within 30 s).
  *
  *  1. A ticks Axe and Shield plus Mace and Spear, queues and warms up while waiting; B queues for Mace and Spear
- *     only. They pair on the kit both ticked; both see the map ban (section 16) over warm-up and the Play screen;
- *     A bans Cloudstep, B chooses no ban, and the match starts at once on another map in Mace and Spear.
+ *     only. They pair on the kit both ticked; both see the map vote over warm-up and the Play screen;
+ *     A votes for the first card, B takes any map, and the match starts at once on A's map in Mace and Spear.
  *  2. A full first-to-3 duel in Mace and Spear: A attacks, B only aims. Both result screens must show 3-0.
  *  3. Rematch: A votes, B sees "is ready", B votes, both are in a new match.
  *  4. B refreshes the page mid-match and must be back in the same match within 30 s; A sees B away meanwhile.
@@ -128,10 +128,10 @@ async function fightStep(p, s) {
     if (s.dist < 3.2 && s.ticker >= 17) { await p.page.mouse.down(); await p.page.mouse.up(); }
   } else await p.page.keyboard.up('KeyW');
 }
-/** Answer a map ban if one is showing: a number key (one per map), or 'none' for the No ban button. */
-async function answerBan(p, choice) {
-  if (!(await waitFor(p, () => !!document.querySelector('.ban'), null, 15000))) return false;
-  if (choice === 'none') await p.page.locator('.ban .btn', { hasText: 'No ban' }).click();
+/** Answer a map vote if one is showing: a number key (one per map), or 'none' for the Any map button. */
+async function answerVote(p, choice) {
+  if (!(await waitFor(p, () => !!document.querySelector('.vote'), null, 15000))) return false;
+  if (choice === 'none') await p.page.locator('.vote .btn', { hasText: 'Any map' }).click();
   else await p.page.keyboard.press(choice);
   return true;
 }
@@ -150,7 +150,7 @@ const A = await player('ona');
 const B = await player('onb');
 console.log(`players: ${A.username} (A), ${B.username} (B)`);
 
-// ------------------------------------------------------------------ 1. kits ticked, warm-up while queued, map ban, matched
+// ------------------------------------------------------------------ 1. kits ticked, warm-up while queued, map vote, matched
 await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'axe_shield'); s.set('queueKits', ['axe_shield', 'mace_spear']); window.__pvp.nav.go('play', { mode: 'quick' }); });
 await B.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'mace_spear'); s.set('queueKits', ['mace_spear']); window.__pvp.nav.go('play', { mode: 'quick' }); });
 check((await A.page.textContent('.mpanel.p-quick .ph .meta'))?.includes('Axe and Mace'), 'A\'s Home says it queues for Axe and Mace');
@@ -159,22 +159,22 @@ check(await waitFor(A, () => !!document.querySelector('.qstate')), 'A is queued 
 await A.page.locator('.qstate .btn', { hasText: 'Warm up while you wait' }).click();
 check(await waitFor(A, () => window.__pvp.nav.id === 'game' && window.__game?.host?.kind === 'warmup'), 'A is in the warm-up arena while queued');
 await B.page.click('.bigplay');
-const banA = await waitFor(A, () => !!document.querySelector('.ban'), null, 15000), banB = await waitFor(B, () => !!document.querySelector('.ban'), null, 15000);
-check(banA && banB, 'both see the map ban (A over the paused warm-up, B over the Play screen)');
-const banText = await A.page.textContent('.ban').catch(() => '');
-check(banText.includes('Mace and Spear duel') && (await A.page.locator('.bancard').count()) === 6, 'the ban names the kit both ticked (Mace and Spear) and shows the 6 open arenas');
-await A.page.screenshot({ path: `${OUT}/online-A-ban.png` });
-const tBan = Date.now();
-await answerBan(A, '1');
-check(await waitFor(B, () => document.querySelector('.ban')?.textContent?.includes('has chosen'), null, 5000), 'B sees that A has chosen (not what)');
-await answerBan(B, 'none');
+const voteA = await waitFor(A, () => !!document.querySelector('.vote'), null, 15000), voteB = await waitFor(B, () => !!document.querySelector('.vote'), null, 15000);
+check(voteA && voteB, 'both see the map vote (A over the paused warm-up, B over the Play screen)');
+const voteText = await A.page.textContent('.vote').catch(() => '');
+check(voteText.includes('Mace and Spear duel') && (await A.page.locator('.votecard').count()) === 22, 'the vote names the kit both ticked (Mace and Spear) and shows all 22 arenas');
+await A.page.screenshot({ path: `${OUT}/online-A-vote.png` });
+const tVote = Date.now();
+await answerVote(A, '1');
+check(await waitFor(B, () => document.querySelector('.vote')?.textContent?.includes('voted for'), null, 5000), 'B sees which map A voted for');
+await answerVote(B, 'none');
 const matched = await waitFor(A, () => !!window.__game?.host?.matchId, null, 15000) && await waitFor(B, () => !!window.__game?.host?.matchId, null, 15000);
 const m1 = [await matchOf(A), await matchOf(B)];
-check(matched && m1[0] && m1[0] === m1[1], `both in the same online match ${((Date.now() - tBan) / 1000).toFixed(1)} s after the bans, A taken out of warm-up (${m1[0]})`);
+check(matched && m1[0] && m1[0] === m1[1], `both in the same online match ${((Date.now() - tVote) / 1000).toFixed(1)} s after the votes, A taken out of warm-up (${m1[0]})`);
 const info = await Promise.all([A, B].map((p) => p.page.evaluate(() => ({ kit: window.__game.host.duel.kit, map: window.__game.host.duel.map.id, off: window.__game.host.self().off.id }))));
 console.log('  A in', JSON.stringify(info[0]), ' B in', JSON.stringify(info[1]));
 check(info.every((x) => x.kit === 'mace_spear' && x.off === 'wind_charge'), 'both play Mace and Spear with wind charges in the off-hand');
-check(info[0].map === info[1].map && info[0].map !== 'cloudstep', `the banned map is not played (${info[0].map})`);
+check(info[0].map === info[1].map && info[0].map === 'meadow_isle', `the one map that got a vote is played (${info[0].map})`);
 
 // ------------------------------------------------------------------ 2. a full first-to-3
 await Promise.all([startPlaying(A), startPlaying(B)]);
@@ -260,7 +260,7 @@ check(gotOffer, 'A is offered the switch to B during the bot duel');
 if (gotOffer) {
   await A.page.screenshot({ path: `${OUT}/online-A-switch-offer.png` });
   await sw.click();
-  await Promise.all([answerBan(A, 'none'), answerBan(B, 'none')]);
+  await Promise.all([answerVote(A, 'none'), answerVote(B, 'none')]);
   const both = await waitFor(A, () => !!window.__game?.host?.matchId, null, 10000) && await waitFor(B, () => !!window.__game?.host?.matchId, null, 10000);
   const m3 = [await matchOf(A), await matchOf(B)];
   check(both && m3[0] === m3[1] && m3[0] !== m2[0], 'A and B are in a new online match after the switch');

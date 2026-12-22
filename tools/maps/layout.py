@@ -23,7 +23,7 @@ atlas = np.asarray(Image.open(os.path.join(ASSETS, 'atlas.png')).convert('RGBA')
 TOP_TILE = {
     'grass': 'grass_top', 'oak_log': 'log_top', 'oak_leaves': 'leaves', 'birch_log': 'birch_top',
     'birch_leaves': 'birch_leaves', 'basalt': 'basalt_top', 'jungle_log': 'jungle_top', 'spruce_log': 'spruce_top',
-    'cherry_log': 'cherry_top', 'path': 'path_top', 'container_red': 'container_red_top', 'container_blue': 'container_blue_top',
+    'cherry_log': 'cherry_top', 'path': 'path_top', 'cake': 'cake_top', 'bread': 'bread_top',
 }
 
 

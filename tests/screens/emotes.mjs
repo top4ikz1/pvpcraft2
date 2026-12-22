@@ -119,7 +119,7 @@ await A.page.click('.bigplay');
 await sleep(500);
 await B.page.click('.bigplay');
 for (const p of [A, B]) {
-  if (await waitFor(p, () => !!document.querySelector('.ban'), null, 20000)) await p.page.locator('.ban .btn', { hasText: 'No ban' }).click();
+  if (await waitFor(p, () => !!document.querySelector('.vote'), null, 20000)) await p.page.locator('.vote .btn', { hasText: 'Any map' }).click();
 }
 const matched = await waitFor(A, () => !!window.__game?.host?.matchId, null, 20000) && await waitFor(B, () => !!window.__game?.host?.matchId, null, 20000);
 check(matched, 'A and B are in an online match');

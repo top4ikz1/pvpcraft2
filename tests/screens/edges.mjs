@@ -15,7 +15,7 @@ const WAYS = [
   ['8x-smooth-soften', { antiAlias: '8x', texSmooth: 'smooth', soften: 0.3 }],
 ];
 // [map, x, y, z, yaw, pitch] or the map's own menu view.
-const VIEWS = [['meadow_isle', 32, 32.6, 29, 20, 6], ['neon_crossing', 64, 44, 30, 0, 6], ['jungle_gates', 51, 38, 39, 125, 14]];
+const VIEWS = [['meadow_isle', 32, 32.6, 29, 20, 6], ['broadside', 44, 21, 40, 0, 6], ['jungle_gates', 51, 38, 39, 125, 14]];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ed' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

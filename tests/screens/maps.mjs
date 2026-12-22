@@ -16,7 +16,6 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-// The Play screen draws no character over the world.
 await page.evaluate(() => window.__pvp.nav.reset('play'));
 await page.waitForTimeout(1500);
 for (const [id, shot] of maps.flatMap((m) => [[m, 'map'], [m, 'spawn']])) {
@@ -32,7 +31,7 @@ for (const [id, shot] of maps.flatMap((m) => [[m, 'map'], [m, 'spawn']])) {
       e.camera.rotation.order = 'YXZ';
       e.camera.rotation.set((-v.pitch * Math.PI) / 180, Math.PI - (v.yaw * Math.PI) / 180, 0);
     });
-    for (const el of document.body.children) if (el.tagName !== 'CANVAS') el.style.visibility = 'hidden';
+    for (const el of document.body.children) if (el.tagName !== 'CANVAS') el.style.display = 'none'; // also takes the menu character out: it is drawn where its box is
   }, [id, shot]);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `tests/screens/out/${shot}-${id}.png` });

@@ -63,7 +63,7 @@ await page.waitForTimeout(500);
 await page.screenshot({ path: 'tests/screens/out/loading-match-after.png' });
 
 // 3. The screen itself, held at a moment of loading (a headless browser is too slow to catch it mid-load).
-for (const [map, kit, mode, f, label, file] of [['glacier_flats', 'sword', 'Online duel', 0.42, 'Building the arena', 'loading-screen-a'], ['neon_districts', 'crystal', 'Bot duel', 0.86, 'Joining the duel', 'loading-screen-b']]) {
+for (const [map, kit, mode, f, label, file] of [['glacier_flats', 'sword', 'Online duel', 0.42, 'Building the arena', 'loading-screen-a'], ['dragons_rest', 'crystal', 'Bot duel', 0.86, 'Joining the duel', 'loading-screen-b']]) {
   await page.evaluate(async ([map, kit, mode, f, label]) => {
     const { loading } = await import('/src/core/loading.ts');
     loading.show({ map, kit, mode });

@@ -667,13 +667,14 @@ button.mapcard { cursor: pointer; }
 .hud .combo span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #cfe0ff; text-shadow: 0 0 3px rgba(0,0,0,0.9); }
 @keyframes bump { from { transform: scale(1.3); } }
 .hud .bottom { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%) scale(calc(var(--gui, 1) * var(--hs, 1))); transform-origin: 50% 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-/* Your hearts sit on the left end of the bar, in its pixels (3 px each); gold ones stack above when they run out of room. */
+/* Your hearts sit on the left end of the bar and take just under half of it, as in Minecraft (owner 2026-12-22: 27 px
+   ones were too big); a pixel is 2 px. Gold ones stack above when they run out of room. */
 .hud .hearts { display: flex; align-items: flex-end; gap: 8px; align-self: flex-start; max-width: 345px; }
 .hud .hearts .hrow { display: flex; flex-wrap: wrap-reverse; }
-.hud .hearts svg { width: 27px; height: 27px; margin-right: -3px; }
+.hud .hearts svg { width: 18px; height: 18px; margin-right: -2px; }
 .hud .hearts svg:last-child { margin-right: 0; }
 .hud.nokeys .bottom:not(.placed) { bottom: 14px; }
-.hud .hearts .v { font: 700 18px/27px var(--head); color: #fff; text-shadow: 2px 2px 0 #15161f; display: none; }
+.hud .hearts .v { font: 700 16px/18px var(--head); color: #fff; text-shadow: 2px 2px 0 #15161f; display: none; }
 .hud.hpnum .hearts .v { display: block; }
 .hud .hearts.low svg { animation: jig .3s steps(2) infinite; }
 @keyframes jig { 50% { transform: translateY(-1px); } }

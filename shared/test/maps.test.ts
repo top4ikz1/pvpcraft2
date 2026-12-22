@@ -148,7 +148,7 @@ describe('Quick Duel map vote (owner 2026-12-17: "instead of banning maps u vote
   it('one vote decides when the other takes any map', () => {
     for (const v of rolls) {
       expect(voteMap(['moss_hollow', null], [], r(v))).toEqual({ map: 'moss_hollow', how: 'one' });
-      expect(voteMap([null, 'neon_districts'], [], r(v))).toEqual({ map: 'neon_districts', how: 'one' });
+      expect(voteMap([null, 'dragons_rest'], [], r(v))).toEqual({ map: 'dragons_rest', how: 'one' });
     }
   });
   it('a draw is one of the two, each as often as the other', () => {

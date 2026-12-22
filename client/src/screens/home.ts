@@ -152,7 +152,7 @@ function render(ctx: Ctx): void {
     const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; pill?: Node }[] = [
       { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
         pill: lobby.connected ? h('span', { class: 'mpill2' }, h('i'), String(waitingHere().length)) : h('span', { class: 'mpill2 off' }, 'OFFLINE') },
-      { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-cinder_knoll.jpg', sub: `12 bots, 4 levels` },
+      { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: `12 bots, 4 levels` },
       { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons done` : 'Start with the tutorial' },
     ];
     defs.forEach((d, i) => {
