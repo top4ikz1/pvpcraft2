@@ -510,6 +510,26 @@ G['redo'] = [
     '................',
 ]
 
+# Pictures on the Ideas board.
+G['picture'] = [
+    '................',
+    '................',
+    '.wwwwwwwwwwwwww.',
+    '.wuuuuuuuuuuuuw.',
+    '.wuuuuuuuuYYuuw.',
+    '.wbbbbbbbbYYbbw.',
+    '.wbbbbbbbbbbbbw.',
+    '.wbbbvbbbbbbbbw.',
+    '.wBBvvvBBBvBBBw.',
+    '.wBvvvvvBvvvBBw.',
+    '.wvvvVvvvvvvvvw.',
+    '.wvVVVVvvVVvvvw.',
+    '.wVVVVVVVVVVVVw.',
+    '.wwwwwwwwwwwwww.',
+    '................',
+    '................',
+]
+
 
 def face(rows, scale, ox, oy, img):
     for r, ln in enumerate(rows):

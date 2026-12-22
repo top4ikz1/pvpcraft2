@@ -3,18 +3,20 @@
  * option for anyone to send like messages or edits they want in the game to us", "make it so everybody can see it",
  * and a big button everybody sees (Home). Spec section 34: in-game patch notes, a feedback and bug button.
  * Left: what's new, newest first. Right: the ideas board, which every player can read; post an idea, a bug or a
- * message, report a post, take down your own.
+ * message with up to three pictures (2026-12-22, the owner on the board: "make it so we can add pictures"), report a
+ * post, take down your own.
  */
 import { h, btn, icon, clear, head, ago } from '../core/dom.ts';
-import { register, nav, toast, errorBox, confirmBox, addSearch } from '../core/ui.ts';
-import { api } from '../core/api.ts';
+import { register, nav, toast, errorBox, confirmBox, addSearch, popup } from '../core/ui.ts';
+import { API_BASE, api } from '../core/api.ts';
+import { shrinkPicture, type Picture } from '../core/picture.ts';
 import { account } from '../core/account.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { UPDATES, updateBlock, markUpdatesSeen } from '../core/updates.ts';
 import { sound } from '../core/sound.ts';
 
 type Kind = 'idea' | 'bug' | 'other';
-interface Post { id: number; kind: Kind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; reports?: number }
+interface Post { id: number; kind: Kind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; pics?: { id: string; w: number; h: number }[]; picsHidden?: boolean; reports?: number }
 
 const KINDS: { id: Kind; label: string; icon: string; hc: string; hint: string }[] = [
   { id: 'idea', label: 'Idea', icon: 'star', hc: 'gold', hint: 'Something you want in the game' },
@@ -22,6 +24,7 @@ const KINDS: { id: Kind; label: string; icon: string; hc: string; hint: string }
   { id: 'other', label: 'Message', icon: 'bell', hc: 'blue', hint: 'Anything else you want to tell us' },
 ];
 const MAX = 500;
+const PICS = 3;
 let lastKind: Kind = 'idea';
 let shown: Kind | 'all' = 'all';
 
@@ -72,11 +75,78 @@ register({
     drawKinds();
     drawCount();
 
+    // ---- pictures: a button, a paste (Ctrl+V after a screenshot) or a drop on the box
+    let pics: Picture[] = [];
+    const picRow = h('div', { class: 'picrow' });
+    const fileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, hidden: true, 'aria-label': 'Pictures' });
+    const picBtn = btn('Add a picture', { icon: 'picture', cls: 'sm', title: `Up to ${PICS} pictures. You can also paste a screenshot (Ctrl+V) or drop a file here.`, onClick: () => fileIn.click() });
+    const drawPics = () => {
+      clear(picRow);
+      pics.forEach((p, i) => {
+        const x = h('button', { type: 'button', class: 'picx', title: 'Remove this picture', 'aria-label': `Remove picture ${i + 1}` }, '\u00d7');
+        x.addEventListener('click', () => {
+          pics.splice(i, 1);
+          drawPics();
+        });
+        picRow.append(h('div', { class: 'picth' }, h('img', { src: p.url, alt: `Picture ${i + 1}` }), x));
+      });
+      picRow.hidden = !pics.length;
+      picBtn.disabled = pics.length >= PICS;
+    };
+    const addPics = async (files: File[]) => {
+      if (!files.length) return;
+      picBtn.classList.add('loading');
+      try {
+        for (const f of files) {
+          if (pics.length >= PICS) {
+            toast(`Up to ${PICS} pictures in one post.`, 'info');
+            break;
+          }
+          pics.push(await shrinkPicture(f));
+          if (ctx.gone) return;
+        }
+        sound.ui('toggle');
+      } catch (e) {
+        toast((e as Error).message, 'bad');
+      } finally {
+        picBtn.classList.remove('loading');
+        drawPics();
+      }
+    };
+    fileIn.addEventListener('change', () => {
+      const f = [...(fileIn.files ?? [])];
+      fileIn.value = '';
+      void addPics(f);
+    });
+    const onPaste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith('image/'));
+      if (!f.length || popup.open) return;
+      e.preventDefault();
+      void addPics(f);
+    };
+    document.addEventListener('paste', onPaste);
+    ctx.cleanup(() => document.removeEventListener('paste', onPaste));
+    drawPics();
+
     const form = h('div', { class: 'ideaform' },
-      kindRow, text,
+      kindRow, text, picRow,
       h('div', { class: 'row between wrap', style: 'gap:10px' },
-        h('span', { class: 'small muted row', style: 'gap:6px' }, icon('people', 's'), 'Everybody can read it. Never share personal information.'),
-        h('div', { class: 'row', style: 'gap:10px' }, count, sendBtn)));
+        h('div', { class: 'row', style: 'gap:10px' }, picBtn, fileIn, h('span', { class: 'tiny dim' }, 'or paste a screenshot (Ctrl+V)')),
+        h('div', { class: 'row', style: 'gap:10px' }, count, sendBtn)),
+      h('span', { class: 'small muted row', style: 'gap:6px' }, icon('people', 's'), 'Everybody can see it. Never share personal information or photos of people.'));
+    // A file dropped anywhere on the form is added; elsewhere the browser would open it and leave the game.
+    form.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      form.classList.add('drop');
+    });
+    form.addEventListener('dragleave', (e) => {
+      if (!form.contains(e.relatedTarget as Node | null)) form.classList.remove('drop');
+    });
+    form.addEventListener('drop', (e) => {
+      e.preventDefault();
+      form.classList.remove('drop');
+      void addPics([...(e.dataTransfer?.files ?? [])]);
+    });
 
     const filterRow = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Show' });
     const list = h('div', { class: 'ideas' });
@@ -140,6 +210,20 @@ register({
           },
         }));
       }
+      if (owner && p.picsHidden) {
+        acts.append(btn('Pictures are fine', {
+          cls: 'ghost sm', title: 'Players reported this post, so its pictures are hidden for them. This shows them again, for good.', onClick: async () => {
+            try {
+              await api('POST', '/api/feedback/pics-ok', { id: p.id });
+              p.picsHidden = false;
+              drawList();
+              toast('Everybody sees the pictures again.', 'good');
+            } catch (e) {
+              toast((e as Error).message, 'bad');
+            }
+          },
+        }));
+      }
       const body = h('p', { class: 'ptext' });
       body.textContent = p.text; // shown as text, never as code
       return h('article', { class: `idea hc-${k.hc}${p.mine ? ' mine' : ''}` },
@@ -151,8 +235,34 @@ register({
             p.mine ? h('span', { class: 'kchip you' }, 'YOU') : null,
             p.reports ? h('span', { class: 'kchip rep', title: 'Reports from players (only you see this)' }, icon('bolt', 's'), `${p.reports} REPORT${p.reports === 1 ? '' : 'S'}`) : null,
             h('span', { class: 'tiny dim', style: 'margin-left:auto' }, ago(p.at))),
-          body),
+          body, picsOf(p)),
         acts);
+    };
+    /** The pictures under a post; a click shows one big. */
+    const picsOf = (p: Post): HTMLElement | null => {
+      const list = p.pics ?? [];
+      const hidden = p.picsHidden ? h('span', { class: 'small muted row', style: 'gap:6px' }, icon('lock', 's'), account.user?.owner ? 'Only you see these pictures: players reported them.' : 'Players reported the pictures. They are hidden until the owner has looked.') : null;
+      if (!list.length) return hidden;
+      const url = (id: string) => `${API_BASE}/api/feedback/pic/${id}.jpg`;
+      const row = h('div', { class: 'picrow' });
+      list.forEach((q, i) => {
+        const im = h('img', { src: url(q.id), alt: `Picture ${i + 1} from ${p.nick}`, loading: 'lazy', width: q.w, height: q.h });
+        im.addEventListener('error', () => im.replaceWith(h('span', { class: 'small muted' }, 'This picture is gone.')));
+        const b = h('button', { type: 'button', class: 'picth', title: 'Show it big' }, im);
+        b.addEventListener('click', () => {
+          let at = i;
+          const big = h('img', { src: url(q.id), alt: `Picture from ${p.nick}` });
+          popup.show({
+            title: `${p.nick}'s picture`, icon: 'picture', wide: true, body: h('div', { class: 'picview' }, big),
+            actions: [
+              ...(list.length > 1 ? [{ label: 'Next picture', run: () => { at = (at + 1) % list.length; big.src = url(list[at]!.id); return false; } }] : []),
+              { label: 'Close', cls: 'primary' },
+            ],
+          });
+        });
+        row.append(b);
+      });
+      return h('div', { class: 'col', style: 'gap:6px' }, row, hidden);
     };
     const load = async () => {
       clear(list);
@@ -172,8 +282,10 @@ register({
       const t = text.value.trim();
       if (t.length < 3) return;
       try {
-        await api('POST', '/api/feedback', { kind, text: t });
+        await api('POST', '/api/feedback', { kind, text: t, pics: pics.map((p) => p.b64) }, pics.length ? 40_000 : undefined);
         text.value = '';
+        pics = [];
+        drawPics();
         drawCount();
         sound.ui('click');
         toast('Sent. Everybody can see it now.', 'good');

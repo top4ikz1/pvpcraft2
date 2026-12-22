@@ -52,10 +52,11 @@ function deviceName(ua: string): string {
   return `${br} on ${os}`;
 }
 
-async function body(req: Request): Promise<Record<string, unknown>> {
+async function body(req: Request, path: string): Promise<Record<string, unknown>> {
   if (req.method === 'GET') return {};
   const len = Number(req.headers.get('Content-Length') ?? 0);
-  if (len > 20_000) throw new Error('too large');
+  // Three board pictures of 230 kB, written as text, need about 930 kB; everything else is small.
+  if (len > (path === '/api/feedback' ? 1_000_000 : 20_000)) throw new Error('too large');
   try {
     return (await req.json()) as Record<string, unknown>;
   } catch {
@@ -68,7 +69,7 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
   const device = deviceName(req.headers.get('User-Agent') ?? '');
-  const b = await body(req);
+  const b = await body(req, url.pathname);
   const s = (k: string) => String(b[k] ?? '');
   const route = `${req.method} ${url.pathname}`;
   // A stored skin picture: public, never changes (its id comes from its pixels), so browsers keep it.
@@ -77,6 +78,13 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
     const png = await acc.skinPng(sk[1]!);
     if (!png) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  // A picture on the Ideas board. Kept for an hour only, so one that is taken down goes away everywhere soon.
+  const fp = /^\/api\/feedback\/pic\/([A-Za-z0-9_-]{16,64})\.jpg$/.exec(url.pathname);
+  if (req.method === 'GET' && fp) {
+    const jpg = await acc.feedbackPic(fp[1]!);
+    if (!jpg) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(jpg, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin' } });
   }
   switch (route) {
     case 'GET /api/status': {
@@ -145,9 +153,11 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
     case 'GET /api/feedback':
       return out(await acc.feedbackList(token));
     case 'POST /api/feedback':
-      return out(await acc.feedbackPost(token, s('kind'), s('text')));
+      return out(await acc.feedbackPost(token, s('kind'), s('text'), b['pics']));
     case 'POST /api/feedback/delete':
       return out(await acc.feedbackDelete(token, Number(b['id'])));
+    case 'POST /api/feedback/pics-ok':
+      return out(await acc.feedbackPicsOk(token, Number(b['id'])));
     case 'POST /api/feedback/report':
       return out(await acc.feedbackReport(token, Number(b['id'])));
     case 'POST /api/bot-result': {

@@ -15,6 +15,7 @@ import { cleanGearCode, cleanSkinCode } from '../../shared/src/cosmetics/gear.ts
 import { encodeAppearance, parseAppearance } from '../../shared/src/cosmetics/look.ts';
 import { baseIsOpaque } from '../../shared/src/cosmetics/skin.ts';
 import { readSkinPng, writeSkinPng } from './png.ts';
+import { PIC_MAX_BYTES, cleanJpeg } from './jpeg.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
@@ -145,11 +146,27 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
    CREATE INDEX feedback_created ON feedback(created);
    CREATE TABLE feedback_reports (feedback_id INTEGER NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (feedback_id, user_id));`,
+  // 2026-12-22: pictures on the ideas board (the owner there: "make it so we can add pictures on the ideas board").
+  // pics_ok: the owner looked at reported pictures and shows them again.
+  `CREATE TABLE feedback_pics (id TEXT PRIMARY KEY, feedback_id INTEGER NOT NULL, user_id INTEGER NOT NULL, n INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, jpg BLOB NOT NULL);
+   CREATE INDEX feedback_pics_post ON feedback_pics(feedback_id, n);
+   CREATE INDEX feedback_pics_user ON feedback_pics(user_id, created);
+   ALTER TABLE feedback ADD COLUMN pics_ok INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export type FeedbackKind = 'idea' | 'bug' | 'other';
-export interface FeedbackPost { id: number; kind: FeedbackKind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; reports?: number }
+export interface FeedbackPic { id: string; w: number; h: number }
+export interface FeedbackPost { id: number; kind: FeedbackKind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; pics: FeedbackPic[]; /** Reported by several players: hidden until the owner looks. */ picsHidden?: boolean; reports?: number }
 const FEEDBACK_MAX = 500;
+const PICS_PER_POST = 3;
+const PICS_PER_DAY = 12;
+/** Reports by different players that hide a post's pictures for everybody but the owner. */
+const PICS_HIDE_AT = 3;
+/**
+ * All board pictures together. The free plan stores 1 GB per object, and this object also holds every account: a full
+ * one could not save anything any more, so pictures stop long before that.
+ */
+const PICS_TOTAL = 200_000_000;
 
 function emptyStats(): UserStats {
   return { played: 0, wins: 0, losses: 0, botPlayed: 0, botWins: 0, streak: 0, bestStreak: 0, damageDealt: 0, damageTaken: 0, hits: 0, swings: 0, crits: 0, longestCombo: 0 };
@@ -475,14 +492,22 @@ export class Accounts extends DurableObject<Env> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
-    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; username: string; nick: string; settings: string; reports: number }>(
-      `SELECT f.id AS id, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings,
+    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; pics_ok: number; username: string; nick: string; settings: string; reports: number }>(
+      `SELECT f.id AS id, f.pics_ok AS pics_ok, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings,
               (SELECT COUNT(*) FROM feedback_reports r WHERE r.feedback_id = f.id) AS reports
          FROM feedback f JOIN users u ON u.id = f.user_id
         WHERE f.removed = 0 AND u.deleted = 0 ORDER BY f.created DESC LIMIT 100`).toArray();
+    const pics = new Map<number, FeedbackPic[]>();
+    if (rows.length) {
+      for (const p of this.sql.exec<{ id: string; post: number; w: number; h: number }>('SELECT id, feedback_id AS post, w, h FROM feedback_pics WHERE feedback_id >= ? ORDER BY feedback_id, n', Math.min(...rows.map((r) => r.id)))) {
+        pics.set(p.post, [...(pics.get(p.post) ?? []), { id: p.id, w: p.w, h: p.h }]);
+      }
+    }
+    const hide = (r: { id: number; pics_ok: number; reports: number }) => pics.has(r.id) && !r.pics_ok && Number(r.reports) >= PICS_HIDE_AT;
     return {
       ok: true,
       posts: rows.map((r) => ({
+        pics: hide(r) && !a.user.owner ? [] : pics.get(r.id) ?? [], ...(hide(r) ? { picsHidden: true } : {}),
         id: r.id, kind: (r.kind === 'bug' || r.kind === 'other' ? r.kind : 'idea') as FeedbackKind, text: r.text, at: r.created,
         username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
         // Only the owner sees how often a post was reported (section 41: reports go to the owner).
@@ -491,8 +516,11 @@ export class Accounts extends DurableObject<Env> {
     };
   }
 
-  /** Post an idea, a bug or a message. Plain text only (the page shows it as text, never as code); 5 an hour. */
-  async feedbackPost(token: string, kind: string, text: string): Promise<R<{ id: number }>> {
+  /**
+   * Post an idea, a bug or a message, with up to three pictures. Plain text only (the page shows it as text, never as
+   * code); 5 posts an hour, 12 pictures a day. Pictures are checked and written anew by jpeg.ts.
+   */
+  async feedbackPost(token: string, kind: string, text: string, pics: unknown): Promise<R<{ id: number }>> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
@@ -500,11 +528,48 @@ export class Accounts extends DurableObject<Env> {
     const t = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim();
     if (t.length < 3) return { ok: false, status: 400, error: 'Write a few words first.' };
     if (t.length > FEEDBACK_MAX) return { ok: false, status: 400, error: `Keep it under ${FEEDBACK_MAX} letters.` };
+    const list = Array.isArray(pics) ? pics : [];
+    if (list.length > PICS_PER_POST) return { ok: false, status: 400, error: `Up to ${PICS_PER_POST} pictures in one post.` };
+    const clean: { jpg: Uint8Array; w: number; h: number }[] = [];
+    for (const p of list) {
+      if (typeof p !== 'string' || p.length > PIC_MAX_BYTES * 1.4 || !/^[A-Za-z0-9+/]+=*$/.test(p)) return { ok: false, status: 400, error: 'That is not a picture the board can show.' };
+      const r = cleanJpeg(Uint8Array.from(atob(p), (c) => c.charCodeAt(0)));
+      if (!r.ok) return { ok: false, status: 400, error: r.error };
+      clean.push(r);
+    }
+    const now = Date.now();
+    if (clean.length) {
+      const today = Number(this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM feedback_pics WHERE user_id = ? AND created > ?', a.user.id, now - DAY).one().n);
+      if (today + clean.length > PICS_PER_DAY) return { ok: false, status: 429, error: `You can post ${PICS_PER_DAY} pictures a day. Send this one tomorrow, or post without a picture.` };
+      const all = Number(this.sql.exec<{ n: number | null }>('SELECT SUM(size) AS n FROM feedback_pics').one().n ?? 0);
+      if (all + clean.reduce((n, p) => n + p.jpg.length, 0) > PICS_TOTAL) return { ok: false, status: 507, error: 'The board has no room for more pictures right now. You can still post without one.' };
+    }
     const w = this.limited(`fb:${a.user.id}`, 5, 3_600_000);
     if (w) return this.tooMany(w);
-    const id = Number(this.sql.exec<{ id: number }>('INSERT INTO feedback (user_id, kind, text, created) VALUES (?, ?, ?, ?) RETURNING id', a.user.id, kind, t, Date.now()).one().id);
+    let id = 0;
+    this.ctx.storage.transactionSync(() => {
+      id = Number(this.sql.exec<{ id: number }>('INSERT INTO feedback (user_id, kind, text, created) VALUES (?, ?, ?, ?) RETURNING id', a.user.id, kind, t, now).one().id);
+      clean.forEach((p, n) => this.sql.exec('INSERT INTO feedback_pics (id, feedback_id, user_id, n, w, h, size, created, jpg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', randomToken(18), id, a.user.id, n, p.w, p.h, p.jpg.length, now, p.jpg));
+    });
     this.log(a.user.id, 'feedback', String(id));
     return { ok: true, id };
+  }
+
+  /** A board picture's bytes, or null once it is gone. Its name is long and random; only the board tells it. */
+  async feedbackPic(id: string): Promise<ArrayBuffer | null> {
+    this.tally();
+    return this.sql.exec<{ jpg: ArrayBuffer }>('SELECT jpg FROM feedback_pics WHERE id = ?', id).toArray()[0]?.jpg ?? null;
+  }
+
+  /** Owner: the reported pictures of a post are fine; show them to everybody again, for good. */
+  async feedbackPicsOk(token: string, id: number): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (!a.user.owner) return { ok: false, status: 403, error: 'Only the owner can do this.' };
+    this.sql.exec('UPDATE feedback SET pics_ok = 1 WHERE id = ?', Number(id) || 0);
+    this.log(a.user.id, 'feedback-pics-ok', String(id));
+    return { ok: true };
   }
 
   /** Take down your own post (the owner can take down any). */
@@ -516,6 +581,7 @@ export class Accounts extends DurableObject<Env> {
     if (!r) return { ok: false, status: 404, error: 'That post is gone already.' };
     if (r.user_id !== a.user.id && !a.user.owner) return { ok: false, status: 403, error: 'You can only take down your own posts.' };
     this.sql.exec('UPDATE feedback SET removed = 1 WHERE id = ?', Number(id));
+    this.sql.exec('DELETE FROM feedback_pics WHERE feedback_id = ?', Number(id)); // the pictures are really gone
     this.log(a.user.id, 'feedback-remove', String(id));
     return { ok: true };
   }
@@ -593,8 +659,9 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM recovery WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM user_matches WHERE user_id = ?', u.id);
-    // Their Ideas board posts, the reports on them, and the reports they made.
+    // Their Ideas board posts and pictures, the reports on them, and the reports they made.
     this.sql.exec('DELETE FROM feedback_reports WHERE user_id = ? OR feedback_id IN (SELECT id FROM feedback WHERE user_id = ?)', u.id, u.id);
+    this.sql.exec('DELETE FROM feedback_pics WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM feedback WHERE user_id = ?', u.id);
     this.log(u.id, 'delete', '');
     return { ok: true };
