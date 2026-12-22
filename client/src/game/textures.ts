@@ -37,11 +37,92 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
 
 export interface Atlas {
   texture: THREE.Texture;
+  /** The same tiles for the "smooth" block textures: linear filtering with its own smaller copies (gfx.ts TILE_FRAG). */
+  smooth(): THREE.Texture;
   cols: number;
   rows: number;
   tiles: string[];
   /** [u0, v0, u1, v1] of a tile, already flipped for WebGL. */
   uv(name: string): [number, number, number, number];
+}
+
+/**
+ * The atlas with a chain of half-size copies, each averaged inside its own tile, so far blocks show their average
+ * colour (no flicker) and never a neighbour tile's. Averages are taken in linear light. See-through pixels take the
+ * colour of the tile's solid ones, so a smoothed leaf edge does not turn dark, and each smaller copy of a leaf or
+ * grass tile keeps as much of itself solid as the full one, so trees do not thin out far away.
+ */
+function smoothAtlas(im: HTMLImageElement, cols: number, rows: number): THREE.Texture {
+  const T = 16, w = cols * T, h = rows * T;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(im, 0, 0);
+  const src = g.getImageData(0, 0, w, h).data;
+  const toLin = (v: number) => Math.pow(v / 255, 2.2), toByte = (v: number) => Math.round(255 * Math.pow(Math.min(1, v), 1 / 2.2));
+  const sizes = [T, T / 2, T / 4, T / 8, T / 16];
+  const mips = sizes.map((s) => ({ data: new Uint8Array(cols * s * rows * s * 4), width: cols * s, height: rows * s }));
+  for (let ty = 0; ty < rows; ty++) {
+    for (let tx = 0; tx < cols; tx++) {
+      // This tile as linear colour and alpha; the average of its solid pixels fills the see-through ones.
+      let cur = new Float32Array(T * T * 4);
+      const mean = [0, 0, 0];
+      let solid = 0;
+      for (let y = 0; y < T; y++) {
+        for (let x = 0; x < T; x++) {
+          const i = ((ty * T + y) * w + tx * T + x) * 4, o = (y * T + x) * 4;
+          for (let k = 0; k < 3; k++) cur[o + k] = toLin(src[i + k]!);
+          cur[o + 3] = src[i + 3]! / 255;
+          if (cur[o + 3]! >= 0.5) {
+            solid++;
+            for (let k = 0; k < 3; k++) mean[k]! += cur[o + k]!;
+          }
+        }
+      }
+      const cover = solid / (T * T);
+      for (let o = 0; o < cur.length; o += 4) if (cur[o + 3]! < 0.5) for (let k = 0; k < 3; k++) cur[o + k] = mean[k]! / Math.max(1, solid);
+      sizes.forEach((s, l) => {
+        if (l > 0) {
+          const half = new Float32Array(s * s * 4), p = s * 2;
+          for (let y = 0; y < s; y++) {
+            for (let x = 0; x < s; x++) {
+              for (let k = 0; k < 4; k++) {
+                const at = (dx: number, dy: number) => cur[((y * 2 + dy) * p + x * 2 + dx) * 4 + k]!;
+                half[(y * s + x) * 4 + k] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4;
+              }
+            }
+          }
+          cur = half;
+        }
+        // The alpha that keeps the same share of the tile solid at the shader's 0.5 cut.
+        let gain = 1;
+        if (cover > 0 && cover < 1 && l > 0) {
+          const a = Array.from({ length: s * s }, (_, i) => cur[i * 4 + 3]!).sort((m, n) => n - m);
+          const cut = a[Math.min(a.length - 1, Math.max(0, Math.round(cover * a.length) - 1))]!;
+          gain = cut > 0 ? 0.52 / cut : 1;
+        }
+        const out = mips[l]!;
+        for (let y = 0; y < s; y++) {
+          for (let x = 0; x < s; x++) {
+            const o = (y * s + x) * 4;
+            // Bottom row first: the texture is uploaded without a flip.
+            const i = ((out.height - 1 - (ty * s + y)) * out.width + tx * s + x) * 4;
+            for (let k = 0; k < 3; k++) out.data[i + k] = toByte(cur[o + k]!);
+            out.data[i + 3] = Math.round(255 * Math.min(1, cur[o + 3]! * gain));
+          }
+        }
+      });
+    }
+  }
+  const t = new THREE.DataTexture(mips[0]!.data, w, h, THREE.RGBAFormat);
+  t.mipmaps = mips;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
 }
 
 let atlasP: Promise<Atlas> | null = null;
@@ -55,7 +136,9 @@ export function loadAtlas(): Promise<Atlas> {
           const c = i % meta.cols, r = Math.floor(i / meta.cols);
           return [c / meta.cols + e, 1 - (r + 1) / meta.rows + e, (c + 1) / meta.cols - e, 1 - r / meta.rows - e];
         };
-        return { texture, cols: meta.cols, rows: meta.rows, tiles: meta.tiles, uv };
+        let soft: THREE.Texture | null = null;
+        const smooth = () => (soft ??= smoothAtlas(texture.image as HTMLImageElement, meta.cols, meta.rows));
+        return { texture, smooth, cols: meta.cols, rows: meta.rows, tiles: meta.tiles, uv };
       },
     );
   }

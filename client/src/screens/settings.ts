@@ -41,15 +41,25 @@ export const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 let advanced = localStorage.getItem('pvp2.advanced') === '1';
 
 /** One setting row: label, explanation, control, reset. */
+/** The `refresh` of each row, so a change updates the row that is there (see row). */
+const refreshers = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * One setting. The row is made once and brought up to date in place (`refreshers`), never replaced: a slider pressed
+ * on its bar changes the setting before the browser gives it the focus, so a page that redrew the changed row took the
+ * slider away from under the pointer and the drag died after one step (owner 2026-12-17: "many of the sliders are
+ * broken").
+ */
 function row(d: Def): HTMLElement {
-  const s = settings.s;
-  const v = s[d.key];
-  const isDefault = JSON.stringify(v) === JSON.stringify(defaults()[d.key]);
+  const v = settings.s[d.key];
   let control: HTMLElement;
+  let show: () => void;
   if (d.type === 'toggle') {
-    control = toggle(!!v, (on) => {
+    const t = toggle(!!v, (on) => {
       settings.set(d.key, on as never);
     }, d.label);
+    control = t;
+    show = () => t.setOn(!!settings.s[d.key]);
   } else if (d.type === 'range') {
     const out = h('span', { class: 'val num' }, d.fmt ? d.fmt(Number(v)) : String(v));
     const r = slider(d.min!, d.max!, d.step!, Number(v), d.label);
@@ -67,10 +77,26 @@ function row(d: Def): HTMLElement {
       else if (d.key === 'volSteps') sound.play('step2', 'steps', { vol: 0.8 });
     });
     control = h('div', { class: 'rangew' }, r, out);
+    show = () => {
+      const now = Number(settings.s[d.key]);
+      // Held down, it shows where the hand is (Interface size takes its value only when let go).
+      if (r.matches(':active')) return;
+      r.setTo(now);
+      out.textContent = d.fmt ? d.fmt(now) : String(now);
+    };
   } else {
     control = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': d.label });
+    const parts: [HTMLElement, unknown][] = [];
+    show = () => {
+      for (const [b, c] of parts) {
+        const on = settings.s[d.key] === c;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', String(on));
+      }
+    };
     for (const c of d.choices!) {
-      const b = h('button', { type: 'button', class: v === c.v ? 'on' : '', role: 'radio', 'aria-checked': String(v === c.v) }, c.label);
+      const b = h('button', { type: 'button', role: 'radio' }, c.label);
+      parts.push([b, c.v]);
       b.addEventListener('click', () => {
         sound.ui('toggle');
         if (d.key === 'preset') settings.patch(PRESETS[c.v as Settings['preset']]);
@@ -80,14 +106,20 @@ function row(d: Def): HTMLElement {
     }
   }
   const reset = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${d.label.toLowerCase()} to default` }, 'Reset');
-  if (isDefault) reset.setAttribute('disabled', '');
   reset.addEventListener('click', () => {
     sound.ui('back');
     settings.reset([d.key]);
   });
-  return h('div', { class: 'srow', 'data-key': d.key },
+  const el = h('div', { class: 'srow', 'data-key': d.key },
     h('div', { class: 'st' }, h('b', null, d.label, d.advanced ? h('span', { class: 'adv' }, 'Advanced') : null), h('span', { class: 'help' }, d.help)),
     control, reset);
+  const refresh = () => {
+    show();
+    reset.disabled = JSON.stringify(settings.s[d.key]) === JSON.stringify(defaults()[d.key]);
+  };
+  refresh();
+  refreshers.set(el, refresh);
+  return el;
 }
 
 /** Key bindings: click a key, press the new one (Esc cancels, Backspace clears an optional key). */
@@ -223,27 +255,11 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
       btn('Weapons and effects', { cls: 'sm', onClick: () => nav.go('customize', { tab: 'combat' }) })));
     if (tab === 'access') body.append(colourPreview());
   };
-  // Redraw the visible rows when a setting changes (keeps reset buttons and segments right).
+  // A change brings every row up to date where it stands; only the key list is made again, for changed keys.
   const unsub = settings.on((_, ch) => {
     if (!wrap.isConnected) return unsub();
-    // The slider being dragged must stay: redrawing the whole tab under it ended the drag after one step (the owner's
-    // sensitivity slider that "you can't scroll", 2026-12-15). Then only the other rows are redrawn.
-    const active = document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>('.srow') : null;
-    if (active && ch.includes(active.dataset['key'] as keyof Settings)) {
-      for (const old of body.querySelectorAll<HTMLElement>('.srow[data-key]')) {
-        if (old === active) continue;
-        const d = DEFS.find((x) => x.key === old.dataset['key']);
-        if (d) old.replaceWith(row(d));
-      }
-      return;
-    }
-    if (ch.some((k) => k === 'keys' || k === 'preset' || k === 'quality' || k === 'colorblind' || k === 'sens' || k === 'toggleSprint')) drawBody();
-    else for (const k of ch) {
-      const old = body.querySelector(`.srow[data-key="${k}"]`);
-      const d = DEFS.find((x) => x.key === k);
-      if (old && d && !(document.activeElement instanceof HTMLInputElement && old.contains(document.activeElement))) old.replaceWith(row(d));
-    }
+    for (const el of body.querySelectorAll<HTMLElement>('.srow[data-key]')) refreshers.get(el)?.();
+    if (ch.includes('keys')) body.querySelector('.keys')?.replaceWith(keysBox(!!o.inGame));
   });
   drawTabs();
   drawBody();

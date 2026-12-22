@@ -24,10 +24,13 @@ import { botById } from '../../../shared/src/bot/roster.ts';
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** One settings row in the panel's usual look: label and help, the control, a reset button. */
-function srow(label: string, help: string, control: HTMLElement, reset: (() => void) | null, key = ''): HTMLElement {
+function srow(label: string, help: string, control: HTMLElement, reset: (() => void) | null, key = '', isOn: () => boolean = () => !!reset): HTMLElement {
   const r = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${label.toLowerCase()} to default` }, 'Reset');
-  if (!reset) r.setAttribute('disabled', '');
-  else r.addEventListener('click', () => {
+  const show = () => { r.disabled = !isOn(); };
+  show();
+  // A slider moves without a redraw (that would end the drag), so its row looks again after every move.
+  control.addEventListener('input', show);
+  if (reset) r.addEventListener('click', () => {
     sound.ui('back');
     reset();
   });
@@ -127,11 +130,16 @@ export function openHudEditor(onClose: () => void = () => {}): void {
     hud.applyLayout();
   };
   const save = () => {
+    keep();
+    drawPanel();
+  };
+  /** Save without making the panel again: a slider in use stays the same slider, with its focus. */
+  const keep = () => {
     work = cleanLayout(work);
     hud.editLayout = work;
     settings.set('hudLayout', work);
     hud.applyLayout();
-    drawPanel();
+    drawList();
   };
   const isHidden = (id: HudPart) => {
     const p = HUD_PARTS.find((x) => x.id === id)!;
@@ -203,26 +211,30 @@ export function openHudEditor(onClose: () => void = () => {}): void {
   };
   addEventListener('keydown', onKey, true);
 
-  const drawPanel = () => {
-    clear(panel);
-    const p = HUD_PARTS.find((x) => x.id === sel)!;
-    const L = placeOf(sel);
-    const list = h('div', { class: 'heparts', role: 'listbox', 'aria-label': 'Parts of the display' });
+  const list = h('div', { class: 'heparts', role: 'listbox', 'aria-label': 'Parts of the display' });
+  const drawList = () => {
+    clear(list);
     for (const q of HUD_PARTS) {
       const note = isHidden(q.id) ? 'Hidden' : Object.keys(placeOf(q.id)).length ? 'Changed' : '';
       const b = h('button', { type: 'button', class: `hepart${q.id === sel ? ' on' : ''}`, role: 'option', 'aria-selected': String(q.id === sel) },
-        h('span', null, q.label), note ? h('span', { class: 'tiny muted' }, note) : null);
+        h('span', null, q.label), h('span', { class: 'tiny muted' }, note || '\u00a0'));
       b.addEventListener('click', () => select(q.id));
       list.append(b);
     }
+  };
+  const drawPanel = () => {
+    clear(panel);
+    drawList();
+    const p = HUD_PARTS.find((x) => x.id === sel)!;
+    const L = placeOf(sel);
     const ctl = h('div', { class: 'hectl' },
       h('div', { class: 'herow' }, h('span', null, 'Show'), toggle(!isHidden(sel), (v) => {
         if (p.setting) settings.set(p.setting, v);
         else set(sel, { hide: !v });
         save();
       }, `Show ${p.label.toLowerCase()}`)),
-      h('div', { class: 'herow' }, h('span', null, 'Size'), rangeCtl('Size', 50, 200, 5, Math.round((L.s ?? 1) * 100), (v) => `${v}%`, (v) => set(sel, { s: v / 100 }), save)),
-      h('div', { class: 'herow' }, h('span', null, 'Opacity'), rangeCtl('Opacity', 15, 100, 5, Math.round((L.o ?? 1) * 100), (v) => `${v}%`, (v) => set(sel, { o: v / 100 }), save)),
+      h('div', { class: 'herow' }, h('span', null, 'Size'), rangeCtl('Size', 50, 200, 5, Math.round((L.s ?? 1) * 100), (v) => `${v}%`, (v) => set(sel, { s: v / 100 }), keep)),
+      h('div', { class: 'herow' }, h('span', null, 'Opacity'), rangeCtl('Opacity', 15, 100, 5, Math.round((L.o ?? 1) * 100), (v) => `${v}%`, (v) => set(sel, { o: v / 100 }), keep)),
       p.color ? h('div', { class: 'herow col' }, h('span', null, 'Color'), swatchCtl(`${p.label} color`, L.c ?? '', p.color.def, (c) => {
         const next = { ...placeOf(sel) };
         if (c) next.c = c;
@@ -299,7 +311,6 @@ function crossTools(): HTMLElement {
   const draw = () => {
     clear(box);
     const c = cleanCross(settings.s.cross);
-    const def = JSON.stringify(c) === JSON.stringify(CROSS_DEFAULT);
     const shapes = h('div', { class: 'seg xshapes', role: 'radiogroup', 'aria-label': 'Crosshair shape' });
     for (const s of CROSS_SHAPES) {
       const b = h('button', { type: 'button', class: c.shape === s.id ? 'on' : '', role: 'radio', 'aria-checked': String(c.shape === s.id), title: s.label, 'aria-label': s.label });
@@ -313,14 +324,14 @@ function crossTools(): HTMLElement {
     paint();
     box.append(prev,
       srow('Shape', 'Cross, cross with a dot, dot, circle, T or X.', shapes, c.shape !== CROSS_DEFAULT.shape ? () => setC({ shape: CROSS_DEFAULT.shape }, true) : null),
-      srow('Size', 'How wide the whole crosshair is.', rangeCtl('Size', 6, 40, 1, c.size, (v) => `${v} px`, (v) => setC({ size: v })), c.size !== CROSS_DEFAULT.size ? () => setC({ size: CROSS_DEFAULT.size }, true) : null),
-      srow('Gap', 'Empty space in the middle.', rangeCtl('Gap', 0, 12, 1, c.gap, (v) => `${v} px`, (v) => setC({ gap: v })), c.gap !== CROSS_DEFAULT.gap ? () => setC({ gap: CROSS_DEFAULT.gap }, true) : null),
-      srow('Thickness', 'How thick the lines are.', rangeCtl('Thickness', 1, 6, 1, c.thick, (v) => `${v} px`, (v) => setC({ thick: v })), c.thick !== CROSS_DEFAULT.thick ? () => setC({ thick: CROSS_DEFAULT.thick }, true) : null),
+      srow('Size', 'How wide the whole crosshair is.', rangeCtl('Size', 6, 40, 1, c.size, (v) => `${v} px`, (v) => setC({ size: v })), () => setC({ size: CROSS_DEFAULT.size }, true), '', () => settings.s.cross.size !== CROSS_DEFAULT.size),
+      srow('Gap', 'Empty space in the middle.', rangeCtl('Gap', 0, 12, 1, c.gap, (v) => `${v} px`, (v) => setC({ gap: v })), () => setC({ gap: CROSS_DEFAULT.gap }, true), '', () => settings.s.cross.gap !== CROSS_DEFAULT.gap),
+      srow('Thickness', 'How thick the lines are.', rangeCtl('Thickness', 1, 6, 1, c.thick, (v) => `${v} px`, (v) => setC({ thick: v })), () => setC({ thick: CROSS_DEFAULT.thick }, true), '', () => settings.s.cross.thick !== CROSS_DEFAULT.thick),
       srow('Color', 'Any color; the outline keeps it visible on bright and dark ground.', swatchCtl('Crosshair color', c.color === CROSS_DEFAULT.color ? '' : c.color, CROSS_DEFAULT.color, (v) => setC({ color: v || CROSS_DEFAULT.color }, true)),
         c.color !== CROSS_DEFAULT.color ? () => setC({ color: CROSS_DEFAULT.color }, true) : null),
       srow('Outline', 'A thin dark edge around it.', toggle(c.outline, (v) => setC({ outline: v }, true), 'Crosshair outline'), c.outline !== CROSS_DEFAULT.outline ? () => setC({ outline: CROSS_DEFAULT.outline }, true) : null),
     );
-    if (!def) box.append(h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:6px' }, btn('Reset the crosshair', { cls: 'ghost sm', onClick: () => setC({ ...CROSS_DEFAULT }, true) })));
+    box.append(h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:6px' }, btn('Reset the crosshair', { cls: 'ghost sm', onClick: () => setC({ ...CROSS_DEFAULT }, true) })));
   };
   // A change from elsewhere (a settings code, another computer) redraws; this panel's own slider moves do not.
   const unsub = settings.on((_, ch) => {

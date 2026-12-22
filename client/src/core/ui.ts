@@ -259,8 +259,8 @@ function menuFrame(): HTMLElement {
       conn.append(h('span', { class: 'dot off' }), 'OFFLINE');
       conn.title = 'Not connected to the game server. Bot duels and training still work.';
     } else {
-      append(conn, [icon('signal', 's'), (status.region || 'Online').toUpperCase(), status.ping ? h('span', { class: 'ms' }, `${status.ping} ms`) : null]);
-      conn.title = 'Your region and the delay to the game server';
+      append(conn, [icon('signal', 's'), h('span', { class: 'rn' }, (status.region || 'Online').toUpperCase()), status.ping ? h('span', { class: 'ms' }, `${status.ping} ms`) : null]);
+      conn.title = `Your region${status.region ? ` (${status.region})` : ''} and the delay to the game server`;
     }
   };
   fill();

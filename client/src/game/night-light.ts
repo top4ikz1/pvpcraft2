@@ -19,11 +19,32 @@ export const EMIT: Record<number, readonly [number, number, number, number]> = {
   [Block.Magma]: [1, 0.38, 0.12, 8],
 };
 
-/** The moon: brightness of a face in full moonlight (display brightness, like the day shades) and its tint. */
-export const MOON = { level: 0.42, tint: [0.68, 0.78, 1.0] as const };
+/**
+ * How the lit blocks themselves are drawn at night: a tint, and how far past white with glow on. In the dark even
+ * a little past white reads as bright; the day's 1.9 burnt lamps out to white blobs with a haze over the whole street
+ * (owner 2026-12-17: "the lights on the dark map are way too bright"). Lamps are warm so their pattern stays visible.
+ */
+const NIGHT_LOOK: Record<number, readonly [number, number, number, number]> = {
+  [Block.Lamp]: [1, 0.82, 0.55, 1.3],
+  [Block.LitWindow]: [1, 0.92, 0.8, 1.1],
+  [Block.Glowstone]: [1, 0.88, 0.66, 1.3],
+};
+export function nightLook(b: number, glow: boolean): readonly [number, number, number] {
+  const [r, g, bl, k] = NIGHT_LOOK[b] ?? [1, 1, 1, 1.6];
+  const m = glow ? k : 0.94;
+  return [r * m, g * m, bl * m];
+}
+/** The bloom pass at night, against the same Glow setting by day. */
+export const NIGHT_BLOOM = 0.4;
 
-/** Light level 0..15 as brightness 0..1: each level a little dimmer than the last, so light falls off softly. */
-export const levelBrightness = (l: number): number => (l <= 0 ? 0 : Math.pow(0.8, 15 - l));
+/** The moon: brightness of a face in full moonlight (display brightness, like the day shades) and its tint. */
+export const MOON = { level: 0.6, tint: [0.68, 0.78, 1.0] as const };
+/** The least light anywhere at night, so a player in a dark corner can still be seen (display brightness). */
+export const NIGHT_FLOOR = 0.17;
+
+/** Light level 0..15 as brightness: each level a little dimmer than the last, so light falls off softly. Even beside
+ * a lamp the ground stays under full daylight (0.84). */
+export const levelBrightness = (l: number): number => (l <= 0 ? 0 : 0.84 * Math.pow(0.8, 15 - l));
 
 /** Light passes air, fluids, plants, vines and leaves. */
 const passes = (b: number) => !isSolidBlock(b) || isCutout(b);

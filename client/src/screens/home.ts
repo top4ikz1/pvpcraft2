@@ -289,10 +289,17 @@ function render(ctx: Ctx): void {
     drawQline();
   };
   let qKey = '';
+  // The wait counts in place. Until 2026-12-21 every second made the whole box again, and the bot offer in it popped
+  // in anew each time (owner 2026-12-17: "the menu thats offers u a bot when u click play is like flickering").
+  const waitEl = h('b', { class: 'num' });
   const drawQline = () => {
     if (mode !== 'quick') return;
+    const time = fmtTime(queue.waitedS);
+    if (waitEl.textContent !== time) waitEl.textContent = time;
     const waiting = waitingHere();
-    const key = `${lobby.connected} ${lobby.est} ${queue.state} ${queue.offerBot} ${Math.floor(queue.waitedS)} ${waiting.map((w) => w.username + w.kit).join()}`;
+    // While looking, only the state and the offer change the box; who else is waiting and the estimate show when idle.
+    const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit).join()}`
+      : `${queue.state} ${queue.offerBot} ${kit} ${settings.s.botLevel}`;
     if (key === qKey) return;
     qKey = key;
     clear(qline);
@@ -302,7 +309,7 @@ function render(ctx: Ctx): void {
     }
     if (queue.state === 'queued') {
       const box = h('div', { class: 'qstate' },
-        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'LOOKING FOR A PLAYER')), h('b', { class: 'num' }, fmtTime(queue.waitedS))),
+        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'LOOKING FOR A PLAYER')), waitEl),
         h('div', { class: 'row wrap', style: 'gap:8px' },
           btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
           btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
@@ -414,9 +421,10 @@ function render(ctx: Ctx): void {
   };
 
   // ------------------------------------------------------------------ PLAY
+  let playKey = '';
+  const playSub = h('span', null);
   const drawPlay = () => {
-    clear(playBtn);
-    playBtn.className = `bigplay m-${mode}`;
+    let busy = false;
     let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
     if (mode === 'quick') {
       const ticked = queueKits();
@@ -424,11 +432,11 @@ function render(ctx: Ctx): void {
       if (queue.state === 'queued') {
         label = 'SEARCHING';
         sub = `${fmtTime(queue.waitedS)} · CLICK TO CANCEL`;
-        playBtn.classList.add('busy');
+        busy = true;
       } else if (queue.state === 'ban') {
         label = 'FOUND!';
         sub = 'BANNING MAPS';
-        playBtn.classList.add('busy');
+        busy = true;
       } else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
     } else if (mode === 'bot') {
       ico = 'target';
@@ -440,7 +448,14 @@ function render(ctx: Ctx): void {
       label = 'START';
       sub = l ? `LESSON · ${l.title.toUpperCase()}` : 'TUTORIAL';
     }
-    playBtn.append(h('span', { class: 'ic' }, icon(ico)), h('b', null, label), h('span', { class: 'r' }, h('span', null, sub), kbd('Enter')));
+    // The line that counts changes in place; the button itself is only made again for another mode or state.
+    if (playSub.textContent !== sub) playSub.textContent = sub;
+    const key = `${mode} ${ico} ${label} ${busy} ${off}`;
+    if (key === playKey) return;
+    playKey = key;
+    clear(playBtn);
+    playBtn.className = `bigplay m-${mode}${busy ? ' busy' : ''}`;
+    playBtn.append(h('span', { class: 'ic' }, icon(ico)), h('b', null, label), h('span', { class: 'r' }, playSub, kbd('Enter')));
     disable(playBtn, off);
   };
 

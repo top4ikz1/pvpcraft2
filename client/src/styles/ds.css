@@ -140,6 +140,8 @@ img.ico.l { width: 48px; height: 48px; }
   box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.22), inset -2px -3px 0 rgba(0, 0, 0, 0.5), var(--ol-s); }
 .kbd { display: inline-grid; white-space: nowrap; flex: none; place-items: center; min-width: 26px; height: 24px; padding: 1px 6px 0; font: 700 13px/1 var(--head); text-transform: uppercase; color: #fff; text-shadow: none; background: #3a3d4e;
   box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.22), inset -2px -3px 0 rgba(0, 0, 0, 0.5), var(--ol-s); }
+/* The region's name and the word Search go first on a narrower screen: they ran over the Settings tab at 1280. */
+@media (max-width: 1380px) { .search span:not(.key) { display: none; } .mpill.region .rn { display: none; } }
 @media (max-width: 1180px) {
   .nav span, .search span, .mechip .w, .mpill .ms, .brand .wm { display: none; }
   .nav { padding: 0 10px; }

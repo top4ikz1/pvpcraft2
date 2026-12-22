@@ -2,9 +2,11 @@
  * What you see of the opponent (owner 2026-12-17: "remove the esp in game because u can see a lot of stuff about ur
  * opponent ... make it so u can see their health but not esp health", then "dont put the health on them put it
  * somehwere fixed on the opponent screen"). In a bot duel (development build):
- *   - the plate over the opponent holds only the name (no health bar, no charge, no hints);
- *   - their health is in the fixed panel at the top;
- *   - a wall between you hides the name too, and it comes back when the wall is gone.
+ *   - the plate over the opponent holds their name and, since their Ideas board post of 2026-12-17 ("make it so the
+ *     opponent health is in minecraft hearts and not numbers and make the health appear above the name tag ... but
+ *     like the name not like esp"), ten Minecraft hearts over it: no numbers, no bar, no charge, no hints;
+ *   - a wall between you hides both, and they come back when the wall is gone;
+ *   - Settings can put the hearts in the panel at the top instead, or show both.
  * Saves tests/screens/out/noesp-*.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/no-esp.mjs
  */
@@ -24,7 +26,7 @@ await page.evaluate(() => window.__pvp.settings.patch({ setupDone: true, tutoria
 const problems = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) problems.push(what); };
 
-await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'vine_court' }));
+await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'glacier_flats' }));
 await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
 await page.waitForTimeout(1200);
 await page.click('.gover .resume').catch(() => {});
@@ -33,18 +35,41 @@ await page.evaluate(() => {
   if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); }
 });
 await page.waitForFunction(() => window.__game.host.duel.phase === 'fight', null, { timeout: 30000 });
-// The bot charges in: wait until it is close and in front (Vine Court has a pillar between the spawns).
-await page.waitForFunction(() => {
-  const g = window.__game, me = g.host.self(), o = g.host.pose(1);
-  return Math.hypot(o.x - me.x, o.z - me.z) < 6;
-}, null, { timeout: 45000 }); // slower when the computer is busy
-await page.waitForTimeout(150);
+// The bot stands still four blocks in front, and I look at its chest: every check sees the same picture.
+await page.evaluate(() => {
+  const g = window.__game, h = g.host, me = { ...h.duel.players[0] };
+  h.opponent = () => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: me.yaw + 180, pitch: 0, slot: 0, attack: false, attackHeld: false, use: false, swap: false, potion: false, target: -1, viewTick: 0 });
+  const r = (me.yaw * Math.PI) / 180, x = me.x - Math.sin(r) * 4, y = me.y, z = me.z + Math.cos(r) * 4;
+  setInterval(() => {
+    const p = h.duel.players[1], s = h.self();
+    Object.assign(p, { x, y, z, vx: 0, vy: 0, vz: 0 });
+    h.prev[1] = { x, y, z, yaw: me.yaw + 180, pitch: 0 };
+    g.input.yaw = (-Math.atan2(x - s.x, z - s.z) * 180) / Math.PI;
+    g.input.pitch = 4;
+  }, 4);
+});
+await page.waitForFunction(() => document.querySelector('.hud .plate')?.style.display !== 'none' && document.querySelector('.hud .plate').style.transform, null, { timeout: 8000 }).catch(() => {});
+await page.waitForTimeout(400);
 
 const look = () => page.evaluate(() => {
+  /** The hearts a player sees there as [full, half, empty, gold], or null when none are shown. */
+  const hearts = (q) => {
+    const el = document.querySelector(q);
+    if (!el || !el.getClientRects().length) return null;
+    const n = [0, 0, 0, 0];
+    for (const s of el.querySelectorAll('svg')) {
+      const bg = s.querySelector('polygon').getAttribute('fill'), half = s.querySelectorAll('polygon').length > 1;
+      n[bg === '#ffc53d' ? 3 : half ? 1 : bg === '#3a1418' ? 2 : 0]++;
+    }
+    return n.join(' ');
+  };
   const plate = document.querySelector('.hud .plate');
   const target = document.querySelector('.hud .target');
   return {
-    plateShown: !!plate && plate.style.display !== 'none',
+    plateShown: !!plate && plate.style.display !== 'none' && Number(getComputedStyle(plate).opacity) === 1,
+    hearts: hearts('.hud .plate .ohearts'),
+    topHearts: hearts('.hud .target .ohearts'),
+    heartsOver: (plate?.querySelector('.ohearts')?.getBoundingClientRect().bottom ?? 1e9) <= (plate?.querySelector('.nm')?.getBoundingClientRect().top ?? 0) + 1,
     plateText: plate?.textContent ?? '',
     plateParts: plate ? [...plate.querySelectorAll('*')].map((e) => e.className).filter((c) => typeof c === 'string' && /hp|bar|pch|hint|charge/.test(c)) : [],
     targetText: target?.textContent ?? '',
@@ -54,8 +79,23 @@ const look = () => page.evaluate(() => {
 let s = await look();
 check(s.plateShown, 'the name plate shows when nothing is in the way');
 check(s.plateParts.length === 0, `the plate has no health, charge or hints (${s.plateParts.join(', ') || 'none'})`);
-check(/\d/.test(s.targetText) && s.targetBar, `their health is in the fixed panel ("${s.targetText.trim()}")`);
+check(!/\d/.test(s.plateText), `the plate has no numbers ("${s.plateText}")`);
+check(s.hearts !== null && s.heartsOver, 'their hearts are over their name');
+check(s.topHearts === null, 'no second set of hearts at the top (the default)');
+// 13 health and 4 absorption: six full hearts, a half, three empty and two gold.
+await page.evaluate(() => { const g = window.__game; window.__pin = setInterval(() => { const p = g.host.duel.players[1]; p.health = 13; p.absorption = 4; }, 5); });
+await page.waitForTimeout(300);
+s = await look();
+check(s.hearts === '6 1 3 2', `13 health and 4 absorption show as ${s.hearts} (full, half, empty, gold)`);
 await page.screenshot({ path: `${OUT}noesp-open.png` });
+check(s.plateShown, 'the hearts and name can really be seen, also during spawn protection');
+await page.evaluate(() => window.__pvp.settings.set('oppHealthAt', 'top'));
+await page.waitForTimeout(200);
+s = await look();
+check(s.hearts === null && s.topHearts === '6 1 3 2' && !/\d/.test(s.targetText), `"At the top" moves them to the panel (${s.topHearts}, "${s.targetText.trim()}")`);
+await page.screenshot({ path: `${OUT}noesp-top.png` });
+await page.evaluate(() => window.__pvp.settings.set('oppHealthAt', 'tag'));
+await page.waitForTimeout(200);
 
 // A cobblestone wall between the camera and the bot.
 const placed = await page.evaluate(() => {
@@ -74,7 +114,7 @@ const placed = await page.evaluate(() => {
 });
 await page.waitForTimeout(250);
 s = await look();
-check(placed > 0 && !s.plateShown, `a wall in between hides the name too (${placed} blocks placed)`);
+check(placed > 0 && !s.plateShown && s.hearts === null, `a wall in between hides the hearts and the name (${placed} blocks placed)`);
 await page.screenshot({ path: `${OUT}noesp-wall.png` });
 
 await page.evaluate(() => {
@@ -84,7 +124,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(250);
 s = await look();
-check(s.plateShown, 'the name comes back when the wall is gone');
+check(s.plateShown && s.hearts !== null, 'both come back when the wall is gone');
 
 check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ') || 'none'})`);
 await fetch(`${API}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${user.token}` }, body: JSON.stringify({ password: 'screens-test-pass' }) });

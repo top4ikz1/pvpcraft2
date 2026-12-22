@@ -31,7 +31,7 @@ export type HudLayout = Partial<Record<HudPart, HudPlace>>;
  */
 export const HUD_PARTS: { id: HudPart; label: string; color?: { v: string; def: string }; setting?: 'hudPing' | 'hudCombo' }[] = [
   { id: 'score', label: 'Score and round', color: { v: '--you', def: '4c8dff' } },
-  { id: 'target', label: 'Opponent health', color: { v: '--them', def: 'ff5a5f' } },
+  { id: 'target', label: "Opponent's hearts at the top", color: { v: '--them', def: 'ff5a5f' } },
   { id: 'hearts', label: 'Your health' },
   { id: 'hotbar', label: 'Hotbar', color: { v: '--hc', def: '7fb0ff' } },
   { id: 'charge', label: 'Attack charge', color: { v: '--hc', def: 'c9d2e0' } },

@@ -130,19 +130,34 @@ export async function runBusy(b: HTMLButtonElement, fn: () => void | Promise<unk
   }
 }
 
+/** When the page itself was last scrolled with the wheel or two fingers. */
+let pageWheel = -1e9;
+const pageScrolling = () => performance.now() - pageWheel < 350;
+addEventListener('wheel', () => {
+  pageWheel = performance.now();
+}, { passive: true });
+
 /** A slider. The track fills up to the handle: --v (0 to 1) is set here and on every move, and app.css draws
  * the track, the fill and the handle from it. */
-export function slider(min: number, max: number, step: number, value: number, label: string): HTMLInputElement {
-  const r = h('input', { type: 'range', class: 'range', min, max, step, value: String(value), 'aria-label': label });
+export function slider(min: number, max: number, step: number, value: number, label: string): HTMLInputElement & { setTo(v: number): void } {
+  const r = Object.assign(h('input', { type: 'range', class: 'range', min, max, step, value: String(value), 'aria-label': label }), {
+    /** Show this value (a reset, a preset) without saying it was moved. */
+    setTo(v: number) {
+      if (Number(r.value) !== v) r.value = String(v);
+      fill();
+    },
+  });
   const fill = () => r.style.setProperty('--v', String(Math.max(0, Math.min(1, (Number(r.value) - min) / (max - min || 1)))));
   fill();
   r.addEventListener('input', fill);
   // The mouse wheel or a two-finger scroll over a slider moves it a step, as in game menus (owner 2026-12-15:
-  // "u cant scroll on them"). The page does not scroll while the pointer is on a slider.
+  // "u cant scroll on them"). A page scroll that carries a slider under the pointer goes on scrolling the page and
+  // leaves the slider alone: only a wheel turn that starts on the slider moves it.
   let done: ReturnType<typeof setTimeout> | null = null;
   r.addEventListener('wheel', (e) => {
-    if (r.disabled) return;
+    if (r.disabled || pageScrolling()) return;
     e.preventDefault();
+    e.stopPropagation();
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
     if (!d) return;
     const steps = Math.max(1, Math.round((max - min) / step / 40));
@@ -156,12 +171,17 @@ export function slider(min: number, max: number, step: number, value: number, la
   return r;
 }
 
-export function toggle(on: boolean, onChange: (v: boolean) => void, label: string): HTMLButtonElement {
-  const t = h('button', { class: `toggle${on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label });
+export function toggle(on: boolean, onChange: (v: boolean) => void, label: string): HTMLButtonElement & { setOn(v: boolean): void } {
+  const t = Object.assign(h('button', { class: `toggle${on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label }), {
+    /** Show this state (a reset, a preset) without saying it was clicked. */
+    setOn(v: boolean) {
+      on = v;
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-checked', String(on));
+    },
+  });
   t.addEventListener('click', () => {
-    on = !on;
-    t.classList.toggle('on', on);
-    t.setAttribute('aria-checked', String(on));
+    t.setOn(!on);
     onChange(on);
   });
   return t;

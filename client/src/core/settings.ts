@@ -59,15 +59,20 @@ export interface WorldFx {
   sunGlow: boolean;
   waving: boolean;
   smoothLight: boolean;
-  antiAlias: boolean;
+  /** Smooth edges: how many samples each pixel takes along the outlines of blocks and players (MSAA). */
+  antiAlias: 'off' | '2x' | '4x' | '8x';
+  /** A quick extra smoothing over the finished picture (FXAA), 0 to 1. */
+  soften: number;
+  /** Block textures: plain pixels, or their edges smoothed near and far (gfx.ts TILE_FRAG). */
+  texSmooth: 'crisp' | 'smooth';
   colour: 'natural' | 'vivid' | 'warm' | 'cool';
 }
-export const WORLD_FX_KEYS: (keyof WorldFx)[] = ['shadows', 'glow', 'water', 'clouds', 'sunGlow', 'waving', 'smoothLight', 'antiAlias', 'colour'];
+export const WORLD_FX_KEYS: (keyof WorldFx)[] = ['shadows', 'glow', 'water', 'clouds', 'sunGlow', 'waving', 'smoothLight', 'antiAlias', 'soften', 'texSmooth', 'colour'];
 const WORLD_FX: Record<Quality, Omit<WorldFx, 'colour'>> = {
-  low: { shadows: 'off', glow: 0, water: 'simple', clouds: 'flat', sunGlow: false, waving: false, smoothLight: true, antiAlias: false },
-  medium: { shadows: 'off', glow: 0.5, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: false },
-  high: { shadows: 'soft', glow: 0.7, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: true },
-  ultra: { shadows: 'sharp', glow: 0.8, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: true },
+  low: { shadows: 'off', glow: 0, water: 'simple', clouds: 'flat', sunGlow: false, waving: false, smoothLight: true, antiAlias: 'off', soften: 0, texSmooth: 'crisp' },
+  medium: { shadows: 'off', glow: 0.5, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: '4x', soften: 0, texSmooth: 'smooth' },
+  high: { shadows: 'soft', glow: 0.7, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: '4x', soften: 0.3, texSmooth: 'smooth' },
+  ultra: { shadows: 'sharp', glow: 0.8, water: 'fancy', clouds: 'fancy', sunGlow: true, waving: true, smoothLight: true, antiAlias: '8x', soften: 0.3, texSmooth: 'smooth' },
 };
 /** The world and lighting switches a Graphics preset sets (Colour is left as it is). */
 export function presetFx(q: Quality): Partial<WorldFx> {
@@ -140,7 +145,9 @@ export interface Settings {
   sunGlow: boolean;
   waving: boolean;
   smoothLight: boolean;
-  antiAlias: boolean;
+  antiAlias: WorldFx['antiAlias'];
+  soften: number;
+  texSmooth: WorldFx['texSmooth'];
   colour: WorldFx['colour'];
   renderScale: number;
   fov: number;
@@ -186,6 +193,8 @@ export interface Settings {
   hudPing: boolean;
   hudDamage: boolean;
   hudCombo: boolean;
+  /** Where the opponent's hearts show (owner on the Ideas board 2026-12-17). */
+  oppHealthAt: 'tag' | 'top' | 'both';
   hudHitMarker: boolean;
   hudOpacity: number;
   /** HUD layout (section 22: drag, resize, recolor, fade and hide each element); see core/custom.ts. */
@@ -228,7 +237,7 @@ export function defaults(): Settings {
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
-    hudPing: true, hudDamage: true, hudCombo: true, hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
+    hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
   };
@@ -269,7 +278,7 @@ export const DEFS: Def[] = [
   { key: 'tips', tab: 'controls', label: 'Tips while you play', help: 'Short tips the first time something happens in a match, each shown once.', type: 'toggle' },
   { key: 'holdAttack', tab: 'controls', label: 'Hold to attack when charged (training only)', help: 'In training and bot practice, holding attack swings each time the charge is full. Never in matches against people.', type: 'toggle', advanced: true },
 
-  { key: 'quality', tab: 'video', group: 'Quality', label: 'Graphics preset', help: 'Low is made for school Chromebooks. Each step up draws sharper and farther with more effects. Picking one sets every switch under World and lighting; you can then change any of them.', type: 'choice',
+  { key: 'quality', tab: 'video', group: 'Quality', label: 'Graphics preset', help: 'Low is made for school Chromebooks. Each step up draws sharper and farther with more effects. Picking one sets every switch under World and lighting and Smooth edges; you can then change any of them.', type: 'choice',
     choices: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }] },
   { key: 'shadows', tab: 'video', group: 'World and lighting', label: 'Sun shadows', help: 'Blocks and players cast shadows from the sun. Sharp costs the most.', type: 'choice',
     choices: [{ v: 'off', label: 'Off' }, { v: 'soft', label: 'Soft' }, { v: 'sharp', label: 'Sharp' }] },
@@ -281,16 +290,20 @@ export const DEFS: Def[] = [
   { key: 'sunGlow', tab: 'video', group: 'World and lighting', label: 'Sun halo', help: 'A soft glow round the sun and the moon.', type: 'toggle' },
   { key: 'waving', tab: 'video', group: 'World and lighting', label: 'Moving plants', help: 'Grass, flowers and ferns sway in the wind.', type: 'toggle' },
   { key: 'smoothLight', tab: 'video', group: 'World and lighting', label: 'Smooth lighting', help: 'Corners where blocks meet are a little darker, so shapes read better.', type: 'toggle' },
-  { key: 'antiAlias', tab: 'video', group: 'World and lighting', label: 'Smooth edges', help: 'Takes the jagged steps off the edges of blocks and players.', type: 'toggle' },
   { key: 'colour', tab: 'video', group: 'World and lighting', label: 'Colour', help: 'The colour style of the picture.', type: 'choice',
     choices: [{ v: 'natural', label: 'Natural' }, { v: 'vivid', label: 'Vivid' }, { v: 'warm', label: 'Warm' }, { v: 'cool', label: 'Cool' }] },
+  { key: 'antiAlias', tab: 'video', group: 'Smooth edges', label: 'Smooth outlines', help: 'Takes the jagged steps off the outlines of blocks and players. A higher number is smoother and slower.', type: 'choice',
+    choices: [{ v: 'off', label: 'Off' }, { v: '2x', label: '2x' }, { v: '4x', label: '4x' }, { v: '8x', label: '8x' }] },
+  { key: 'texSmooth', tab: 'video', group: 'Smooth edges', label: 'Block textures', help: 'Smooth cleans up the pixels inside block textures and stops far ones from flickering. Crisp is the plain pixel look.', type: 'choice',
+    choices: [{ v: 'crisp', label: 'Crisp' }, { v: 'smooth', label: 'Smooth' }] },
+  { key: 'soften', tab: 'video', group: 'Smooth edges', label: 'Soften', help: 'A quick extra smoothing over the whole picture. More is softer.', type: 'range', min: 0, max: 1, step: 0.05, fmt: (v) => (v <= 0 ? 'Off' : pct(v)) },
 
   { key: 'fov', tab: 'video', group: 'Camera', label: 'Field of view', help: 'How wide you see. 70 is the classic value.', type: 'range', min: 50, max: 110, step: 1, fmt: (v) => `${Math.round(v)}` },
   { key: 'viewBob', tab: 'video', group: 'Camera', label: 'View bobbing', help: 'Your view moves a little with each step.', type: 'toggle', advanced: true },
   { key: 'fovFx', tab: 'video', group: 'Camera', label: 'Sprint view widening', help: 'Your view widens a little while you sprint, like in Minecraft.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
   { key: 'tilt', tab: 'video', group: 'Camera', label: 'Damage tilt', help: 'Your view tilts when you are hit.', type: 'range', min: 0, max: 1, step: 0.1, fmt: pct, advanced: true },
   { key: 'autoLower', tab: 'video', group: 'Performance', label: 'Keep the frame rate steady', help: 'Lowers render sharpness and effects for a moment when the game starts to stutter.', type: 'toggle' },
-  { key: 'renderScale', tab: 'video', group: 'Performance', label: 'Render sharpness', help: 'Draws the 3D view at fewer pixels. Lower is faster and a little blurrier.', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, advanced: true },
+  { key: 'renderScale', tab: 'video', group: 'Performance', label: 'Render sharpness', help: 'How many pixels the 3D view is drawn with. Lower is faster and blurrier. Over 100% is the smoothest picture, for a strong computer.', type: 'range', min: 0.5, max: 2, step: 0.05, fmt: pct, advanced: true },
   { key: 'showFps', tab: 'video', group: 'Performance', label: 'Show frame rate', help: 'Shows frames per second in the corner.', type: 'toggle', advanced: true },
 
   { key: 'guiScale', tab: 'menus', group: 'Menus', label: 'Interface size', help: 'Makes menus and the in-game display bigger or smaller.', type: 'range', min: 0.8, max: 1.4, step: 0.05, fmt: pct },
@@ -320,6 +333,8 @@ export const DEFS: Def[] = [
   { key: 'volUi', tab: 'audio', label: 'Menus', help: 'Clicks and menu sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volSteps', tab: 'audio', label: 'Footsteps', help: 'Your steps and your opponent\'s.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
 
+  { key: 'oppHealthAt', tab: 'hud', label: "Opponent's hearts", help: 'Over their name (blocks in between hide both), in a panel at the top of the screen, or both.', type: 'choice',
+    choices: [{ v: 'tag', label: 'Over their name' }, { v: 'top', label: 'At the top' }, { v: 'both', label: 'Both' }] },
   { key: 'hudDamage', tab: 'hud', label: 'Damage numbers', help: 'Shows how much each hit took off.', type: 'toggle' },
   { key: 'hudHitMarker', tab: 'hud', label: 'Hit marker', help: 'A small cross flashes on the crosshair when your hit lands.', type: 'toggle' },
   { key: 'hudCombo', tab: 'hud', label: 'Combo counter', help: 'Counts your hits in a row.', type: 'toggle' },
@@ -446,20 +461,25 @@ function merge(p: Partial<Settings>): Settings {
   if (!isKit(out['lastKit'])) out['lastKit'] = 'sword';
   if (!['clean', 'sharp', 'minimal', 'heavy'].includes(out['fxPack'] as string)) out['fxPack'] = 'clean';
   if (!QUALITIES.includes(out['quality'] as Quality)) out['quality'] = d.quality;
-  // Settings saved before the world and lighting switches existed take them from their own Graphics preset.
+  // Settings saved before the world and lighting switches existed take them from their own Graphics preset (Smooth
+  // edges was an on/off switch until 2026-12-21: that also takes the preset's new value).
   const fx = WORLD_FX[out['quality'] as Quality] as Record<string, unknown>;
-  for (const k of WORLD_FX_KEYS) if (p[k] === undefined && k in fx) out[k] = fx[k];
+  for (const k of WORLD_FX_KEYS) if (k in fx && typeof p[k] !== typeof fx[k]) out[k] = fx[k];
   const pickOf = (k: keyof WorldFx, ok: string[]) => { if (!ok.includes(out[k] as string)) out[k] = (fx[k] ?? d[k]) as never; };
   pickOf('shadows', ['off', 'soft', 'sharp']);
   pickOf('water', ['simple', 'fancy']);
   pickOf('clouds', ['off', 'flat', 'fancy']);
   pickOf('colour', ['natural', 'vivid', 'warm', 'cool']);
+  pickOf('antiAlias', ['off', '2x', '4x', '8x']);
+  pickOf('texSmooth', ['crisp', 'smooth']);
+  out['soften'] = Math.max(0, Math.min(1, Number(out['soften']) || 0));
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
   if (!['quick', 'bot', 'train'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
   if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';
   out['hudLayout'] = cleanLayout(p.hudLayout);
+  if (!['tag', 'top', 'both'].includes(out['oppHealthAt'] as string)) out['oppHealthAt'] = 'tag';
   out['cross'] = cleanCross(p.cross);
   out['slotOrder'] = cleanSlotOrder(p.slotOrder, Object.keys(KITS));
   out['banner'] = cleanBanner(p.banner);

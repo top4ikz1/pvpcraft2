@@ -10,15 +10,16 @@ import { MAPS } from '../../../shared/src/world/maps.ts';
 import type { MapDef } from '../../../shared/src/world/world.ts';
 import { buildWorldAsync, type WorldMeshes } from './world-mesh.ts';
 import { loadAtlas, loadImage, type Atlas } from './textures.ts';
-import { Post, fancyClouds, fxUniforms, patchSea, sunHalo, worldFxOpts } from './gfx.ts';
+import { Post, SmoothViews, fancyClouds, fxUniforms, patchSea, sunHalo, worldFxOpts } from './gfx.ts';
 
 /** Settings that change how the world's meshes are built: a change rebuilds them. */
-const REBUILD_KEYS = ['shadows', 'water', 'waving', 'smoothLight'];
+const REBUILD_KEYS = ['shadows', 'water', 'waving', 'smoothLight', 'texSmooth'];
 
 export const QUALITY: Record<Quality, { dpr: number; fog: [number, number]; clouds: boolean; particles: number; scale: number; scenery: boolean }> = {
   // Scenery past the arena is hidden on Low: its fog ends at 72 blocks, so it would barely show.
   low: { dpr: 1, fog: [36, 72], clouds: true, particles: 0.5, scale: 0.8, scenery: false },
-  medium: { dpr: 1, fog: [56, 110], clouds: true, particles: 0.8, scale: 1, scenery: true },
+  // Medium draws every pixel of a screen Windows shows at 125% or 150%: at 1 the picture was stretched and blocky.
+  medium: { dpr: 1.5, fog: [56, 110], clouds: true, particles: 0.8, scale: 1, scenery: true },
   high: { dpr: 1.5, fog: [80, 150], clouds: true, particles: 1, scale: 1, scenery: true },
   ultra: { dpr: 2, fog: [96, 180], clouds: true, particles: 1, scale: 1, scenery: true },
 };
@@ -40,6 +41,7 @@ class Engine {
   readonly camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 400);
   private hooks = new Set<Hook>();
   private views = new Set<View>();
+  private smoothViews = new SmoothViews();
   /** A see-through canvas above the page for character previews that sit inside cards; made on first use. */
   private over: THREE.WebGLRenderer | null = null;
   private overFailed = false;
@@ -132,13 +134,24 @@ class Engine {
     this.applyLight();
     addEventListener('resize', () => this.resize());
     let glowOn = settings.s.glow > 0;
+    let edgesOn = settings.s.antiAlias !== 'off';
     settings.on((_, ch) => {
       if (ch.some((k) => ['quality', 'renderScale', 'fov', 'showFps'].includes(k))) this.applyQuality();
       // Glow going on or off changes how bright glowing blocks are built; moving the slider does not.
       const glowFlip = glowOn !== settings.s.glow > 0;
       glowOn = settings.s.glow > 0;
-      if (glowFlip || ch.some((k) => REBUILD_KEYS.includes(k))) this.refreshWorld();
-      if (ch.some((k) => ['shadows', 'glow', 'antiAlias', 'colour', 'clouds', 'sunGlow'].includes(k))) this.applyFx();
+      const edgesFlip = edgesOn !== (settings.s.antiAlias !== 'off');
+      edgesOn = settings.s.antiAlias !== 'off';
+      if (ch.includes('antiAlias')) this.smoothViews.dispose();
+      // The canvas above the page is made again with or without smooth edges (it is made on its first use).
+      if (edgesFlip && this.over) {
+        this.over.dispose();
+        this.over.forceContextLoss();
+        this.over.domElement.remove();
+        this.over = null;
+      }
+      if (glowFlip || edgesFlip || ch.some((k) => REBUILD_KEYS.includes(k))) this.refreshWorld();
+      if (ch.some((k) => ['shadows', 'glow', 'antiAlias', 'soften', 'colour', 'clouds', 'sunGlow'].includes(k))) this.applyFx();
     });
     this.applyQuality();
     this.applyFx();
@@ -250,13 +263,16 @@ class Engine {
 
   addView(v: View): () => void {
     this.views.add(v);
-    return () => this.views.delete(v);
+    return () => {
+      this.smoothViews.forget(v);
+      this.views.delete(v);
+    };
   }
 
   private overlay(): THREE.WebGLRenderer | null {
     if (this.over || this.overFailed) return this.over;
     try {
-      const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance', stencil: false });
+      const r = new THREE.WebGLRenderer({ antialias: settings.s.antiAlias !== 'off', alpha: true, powerPreference: 'high-performance', stencil: false });
       r.outputColorSpace = THREE.SRGBColorSpace;
       r.setClearColor(0x000000, 0);
       r.domElement.className = 'gfx-over';
@@ -309,9 +325,17 @@ class Engine {
       if (x1 - x0 < 1 || y1 - y0 < 1) continue;
       v.camera.aspect = b.width / b.height;
       v.camera.updateProjectionMatrix();
-      r.setViewport(b.left, H - b.bottom, b.width, b.height);
-      r.setScissor(x0, H - y1, x1 - x0, y1 - y0);
-      r.setScissorTest(true);
+      const place = () => {
+        r.setViewport(b.left, H - b.bottom, b.width, b.height);
+        r.setScissor(x0, H - y1, x1 - x0, y1 - y0);
+        r.setScissorTest(true);
+      };
+      if (!over && settings.s.antiAlias !== 'off') {
+        const k = r.getPixelRatio();
+        this.smoothViews.draw(r, v, v.scene, v.camera, b.width * k, b.height * k, place);
+        continue;
+      }
+      place();
       r.clearDepth();
       r.render(v.scene, v.camera);
     }
@@ -554,8 +578,15 @@ class Engine {
       cam.updateProjectionMatrix();
     }
     if (Post.wanted()) {
-      this.post ??= new Post(r, this.scene, this.camera);
-      this.post.configure();
+      if (this.post && this.post.key !== Post.wantedKey()) {
+        this.post.dispose();
+        this.post = null;
+      }
+      if (!this.post) {
+        this.post = new Post(r, this.scene, this.camera);
+        this.sizeKey = '';
+      }
+      this.post.configure(this.time === 'night');
     } else if (this.post) {
       this.post.dispose();
       this.post = null;
@@ -658,6 +689,7 @@ class Engine {
     if (this.cloud3d) (this.cloud3d.material as THREE.MeshBasicMaterial).color.setHex(this.time === 'night' ? 0x58648a : this.time === 'sunset' ? 0xffc8a8 : 0xffffff);
     if (this.clouds) (this.clouds.material as THREE.MeshBasicMaterial).color.setHex(this.time === 'night' ? 0x58648a : this.time === 'sunset' ? 0xffc8a8 : 0xffffff);
     if (this.stars) this.stars.visible = this.time === 'night';
+    this.post?.configure(this.time === 'night');
   }
 
   private buildSky(map: MapDef): void {

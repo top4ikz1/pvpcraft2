@@ -42,6 +42,15 @@ function heartSvg(kind: 'full' | 'half' | 'empty', gold = false): string {
   return `<svg viewBox="-1 -1 9 8" aria-hidden="true"><polygon points="${HEART}" fill="${bg}" stroke="#1a0608" stroke-width="1" stroke-linejoin="miter" paint-order="stroke"/>${fill}${shine}</svg>`;
 }
 
+/** Health as Minecraft hearts: ten, each worth 2, then a gold one per 2 absorption. */
+function heartRow(v: number, abs: number): string {
+  let html = '';
+  for (let i = 0; i < 10; i++) html += heartSvg(v >= (i + 1) * 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty');
+  for (let i = 0; i < Math.ceil(abs / 2); i++) html += heartSvg(abs >= (i + 1) * 2 ? 'full' : 'half', true);
+  return html;
+}
+const heartLabel = (v: number, abs: number) => `${v} of 20${abs > 0 ? `, plus ${abs} absorption` : ''}`;
+
 export class Hud {
   readonly root: HTMLElement;
   private youPts = h('span', { class: 'pts num' });
@@ -49,8 +58,9 @@ export class Hud {
   private roundTxt = h('span', { class: 'small rt' });
   private pips = h('div', { class: 'pips' });
   private targetName = h('span', { class: 'tn' });
-  private targetBar = h('i');
-  private targetHp = h('span', { class: 'num' });
+  /** The opponent's hearts: in the panel at the top, and over their name (Settings, Opponent health). */
+  private targetHearts = h('div', { class: 'ohearts', role: 'img' });
+  private plateHearts = h('div', { class: 'ohearts', role: 'img' });
   private pingEl = h('div', { class: 'ping' });
   private chargeEl = h('div', { class: 'charge' });
   private chargeFill = h('i');
@@ -108,7 +118,7 @@ export class Hud {
       h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
       h('div', { class: 'mid' }, this.roundTxt, this.pips),
       h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts));
-    const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, h('div', { class: 'bar' }, this.targetBar), this.targetHp);
+    const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, this.targetHearts);
     this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
     this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
     const chat = h('div', { class: 'chatbox' }, this.emoEl, this.sayEl);
@@ -121,10 +131,10 @@ export class Hud {
     this.chargeEl.append(this.chargeFill);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
-    // Their name only (owner 2026-12-17: no ESP, "dont put the health on them put it somewhere fixed"): their health is
-    // in the fixed panel at the top of the screen. Their cooldowns, attack charge and what they are using are not shown;
-    // you read those from their hands, as in Minecraft.
-    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null));
+    // Their hearts and name (owner on the Ideas board 2026-12-17: "minecraft hearts and not numbers ... above the name
+    // tag but like the name not like esp"): both go together and both hide behind blocks. Their cooldowns, attack
+    // charge and what they are using are not shown; you read those from their hands, as in Minecraft.
+    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), this.plateHearts, h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null));
     this.setWho(who);
     this.buildHotbar();
     parent.append(this.root);
@@ -161,6 +171,7 @@ export class Hud {
     this.root.style.opacity = String(s.hudOpacity);
     this.root.style.setProperty('--gui', String(s.guiScale));
     this.pingEl.hidden = !this.online;
+    this.root.dataset['ohp'] = s.oppHealthAt;
     this.root.classList.toggle('noflash', s.noFlash);
     const svg = crossSvg(cleanCross(s.cross));
     if (this.crossEl.dataset['svg'] !== svg) {
@@ -323,7 +334,7 @@ export class Hud {
     // Absorption from golden apples: gold hearts after the red ones.
     const abs = Math.ceil(p.absorption);
     if (this.set('mp', o.myProtected)) this.protEl.classList.toggle('on', o.myProtected);
-    if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('prot', o.oppProtected);
+    if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('guarded', o.oppProtected); // not 'prot': that is my own notice, faded out until it is on
     if (this.set('ys', d.score[me]!)) this.youPts.textContent = String(d.score[me]);
     if (this.set('ts', d.score[opp]!)) this.themPts.textContent = String(d.score[opp]);
     const secs = d.phase === 'fight' ? Math.max(0, (d.tick - this.roundStartTick) / 20) : d.phase === 'countdown' ? 0 : -1;
@@ -337,11 +348,13 @@ export class Hud {
       this.pips.append(h('span', { class: 'gap' }));
       for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < d.score[opp]! ? 'r' : '' }));
     }
-    const hp = Math.max(0, Math.ceil(o.oppHealth));
-    if (this.set('oh', hp)) {
-      this.targetHp.textContent = String(hp);
-      const w = `${Math.max(0, Math.min(100, (o.oppHealth / BODY.maxHealth) * 100))}%`;
-      this.targetBar.style.width = w;
+    const hp = Math.max(0, Math.ceil(o.oppHealth)), oabs = Math.ceil(o.them.absorption);
+    if (this.set('oh', `${hp}:${oabs}`)) {
+      const row = heartRow(hp, oabs), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
+      for (const el of [this.targetHearts, this.plateHearts]) {
+        el.innerHTML = row;
+        el.setAttribute('aria-label', label);
+      }
     }
     if (this.online && (this.set('ping', o.ping) || this.set('oping', o.oppPing))) {
       clear(this.pingEl);
@@ -359,11 +372,8 @@ export class Hud {
     const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}`;
     if (this.set('hearts', heartsKey)) {
       const v = Math.max(0, Math.ceil(o.myHealth));
-      let html = '';
-      for (let i = 0; i < 10; i++) html += heartSvg(v >= (i + 1) * 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty');
-      for (let i = 0; i < Math.ceil(abs / 2); i++) html += heartSvg(abs >= (i + 1) * 2 ? 'full' : 'half', true);
-      this.hearts.innerHTML = `${html}<span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
-      this.hearts.setAttribute('aria-label', `Health ${v} of 20${abs > 0 ? `, plus ${abs} absorption` : ''}`);
+      this.hearts.innerHTML = `${heartRow(v, abs)}<span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
+      this.hearts.setAttribute('aria-label', `Health ${heartLabel(v, abs)}`);
       this.hearts.classList.toggle('low', v > 0 && v <= 4);
     }
     void o.slot;

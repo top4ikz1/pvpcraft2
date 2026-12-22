@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { Block, isCutout, isPlant, isSolidBlock, type World } from '../../../shared/src/world/world.ts';
 import type { Atlas } from './textures.ts';
-import { EMIT, MOON, levelBrightness, lightField } from './night-light.ts';
+import { EMIT, MOON, NIGHT_FLOOR, levelBrightness, lightField, nightLook } from './night-light.ts';
 import { GLOW_BOOST, worldMaterials, type WorldFxOpts } from './gfx.ts';
 
 // [top, side, bottom] tile names per block id (tools/art/textures.py).
@@ -157,7 +157,8 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0, light: 'day' | 'nig
   /** Corner shade: smooth lighting off draws every corner fully lit. */
   const aoOf = (a: number) => AO[fx.smooth ? a : 3]!;
   /** Glowing blocks are drawn brighter than white when glow is on, so the bloom pass picks them up. */
-  const boost = (b: number) => (fx.glow && EMIT[b] ? GLOW_BOOST : 1);
+  const glowOn = fx.glow;
+  const boost = (b: number) => (glowOn && EMIT[b] ? GLOW_BOOST : 1);
   const occ = (x: number, y: number, z: number) => (occludes(w.get(x, y, z)) ? 1 : 0);
   const lin = (v: number) => Math.pow(v, 2.2); // shades are picked as display brightness
   const night = light !== 'day';
@@ -184,13 +185,13 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0, light: 'day' | 'nig
       s += field[i * 4 + 3]!;
     }
     n = Math.max(1, n);
-    const moon = MOON.level * dirShade * aoK * levelBrightness(s / n);
+    const moon = Math.max(NIGHT_FLOOR, MOON.level * levelBrightness(s / n)) * dirShade * aoK;
     const k = (0.7 + 0.3 * dirShade) * (0.55 + 0.45 * aoK);
     const c = (l: number, t: number) => Math.min(1.1, lin(moon * t) + lin(levelBrightness(l / n)) * k);
     return [c(r, MOON.tint[0]), c(g, MOON.tint[1]), c(b, MOON.tint[2])];
   };
   const group = new THREE.Group();
-  const mats = worldMaterials(atlas.texture, fx);
+  const mats = worldMaterials(fx.tex ? atlas.smooth() : atlas.texture, fx);
   const cx = Math.ceil(w.sx / CHUNK), cy = Math.ceil(w.sy / CHUNK), cz = Math.ceil(w.sz / CHUNK);
   const chunks: (THREE.Group | null)[] = new Array(cx * cy * cz).fill(null);
 
@@ -286,8 +287,12 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0, light: 'day' | 'nig
             const p = f.c.map((c) => [x + c[0], y + (c[1] === 1 ? top : 0), z + c[2]]);
             const flip = ao[0]! + ao[2]! < ao[1]! + ao[3]!;
             // Lava glows: it keeps the direction shading but is never darker than 0.8.
-            // At night lit blocks glow at full brightness (a touch of direction shading keeps their edges).
-            const glow = night && EMIT[b] ? lin(0.88 + 0.12 * f.shade) * boost(b) : 0;
+            // At night lit blocks keep their own brightness (a touch of direction shading keeps their edges).
+            let glow: RGB | null = null;
+            if (night && EMIT[b]) {
+              const k = lin(0.84 + 0.16 * f.shade), n = nightLook(b, glowOn);
+              glow = [n[0] * k, n[1] * k, n[2] * k];
+            }
             const shades: (number | RGB)[] = night
               ? ao.map((a, k) => (glow ? glow : nightRGB(cells[k]!, f.shade, aoOf(a))))
               : ao.map((a) => lin(b === Block.Lava ? Math.max(0.8, f.shade) : f.shade * aoOf(a)) * boost(b));

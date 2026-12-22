@@ -865,8 +865,10 @@ register({
       }
       fx.frame(dt, cam);
 
-      // Name plate over the opponent's head: their name only, and only while you can see them. A block
-      // between your eye and both their head and their chest hides it (owner 2026-12-17: no ESP through walls).
+      // Hearts and name over the opponent's head, only while you can see them. A block between your eye and both their
+      // head and their chest hides it (owner 2026-12-17: no ESP through walls). The camera's place is worked out first:
+      // from the last frame's, the name trailed behind the head while turning.
+      cam.updateMatrixWorld();
       const topY = o.y + (o.sneaking ? BODY.sneakHeight : BODY.height);
       const seen = canSee(cam.position, o.x, topY - 0.2, o.z) || canSee(cam.position, o.x, o.y + 0.9, o.z);
       tmpV.set(o.x, topY + 0.35, o.z).project(cam);
