@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-22 (evening): shields that hold, solid walls (live LIVE_LINE)
+## 2026-12-22 (evening): shields that hold, solid walls (live 2026-12-22: server b01f9481, site e609a743, game file, GitHub page and pvpcraft2.pages.dev rebuilt, release stage3-2026-12-22b)
 
 - **Hits no longer go through a raised shield** ("they or u can still hit them THRU the shield"). There were three
   causes. With 80 ms of ping, 67 of about 600 swings landed on a shield that was up on the attacker's screen, and 46 on
