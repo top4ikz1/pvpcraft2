@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (evening): the whole character in the menus (live 2026-12-23: @@V@@, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
+## 2026-12-23 (evening): the whole character in the menus (live 2026-12-23: site 438c8b6e, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
 
 Your picture, "i want to fully see the thing".
 
