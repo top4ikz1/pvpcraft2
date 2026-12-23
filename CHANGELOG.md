@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-23 (stage 5): bring your friends (live 2026-12-23: @@VERSIONS@@)
+
+Started right after stage 4 because you wrote "dont stop for anything and continue onto the next thing in the prompt".
+
+- **Friends**: add by username or friend code; requests, who is online and what they do, Challenge, Watch, Message and
+  Invite from every row; a card for each player with your record against each other; a weekly table; block, mute and
+  report everywhere. You choose who may ask, write, invite and watch, and you can appear offline.
+- **Chat**: lobby, party, custom lobby, duel and private messages, with emoji, replies and history. No word filter. A
+  spam limit, and text is always only text. GG and quick reactions in duels. Bots answer, and always say they are bots.
+- **Parties** up to 6 and **custom lobbies** with a six-character code, public or private: seats, watchers, kit, arena,
+  rules, ready, host tools. Challenge anyone directly with your own rules.
+- **Watching**: any live duel from behind either player or with a free camera; the players see how many watch.
+- **Corner cards** for requests, challenges, invites, messages, friends coming online, news and items. They wait until
+  the round is over; each kind has a switch, and Do not disturb turns all of them off.
+- **Owner panel**, for the one account that entered the owner code: players (ban, kick, mute, one-time password, items),
+  reports, live duels, news and events, numbers, action log. Everything is checked on the server and logged.
+- **Mod menu** with 61 tools, owner only: fly, speed, god mode, bots, slow motion, building, free camera and more, with
+  search, favorites, a key per tool and saved sets. Everybody sees the owner badge while a mod is on, and that duel
+  counts for nobody's record.
+- **The top bar measures itself**, so nothing overlaps with a long name or in a small window, and Home, custom lobbies
+  and parties fit a Chromebook's window (1366x650).
+- **Settings are kept** when you close or reload the page right after a change.
+- New online version (protocol 9): a page left open from before says to reload; an old downloaded game file says to
+  download the new one before it can play online.
+
 ## 2026-12-23: menus that shine (live 2026-12-23: site 6f28e5da, game file, GitHub page, pvpcraft2.pages.dev, release ui-2026-12-23)
 
 Your words: "make the UI more clean", then "u made it insanly plain ... i want it clean, nice looking, and detailed".

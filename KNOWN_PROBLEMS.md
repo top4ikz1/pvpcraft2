@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 4, 2026-12-22).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 5, 2026-12-23).
 
 ## Not measured or not tested
 
@@ -14,8 +14,10 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The free-plan play-hours figure (about 27 match-hours a day) comes from a few minutes of test matches. It gets more
   accurate as people play; the current figure is `hoursLeft` at https://pvpcraft2-api.trybanme.workers.dev/api/status.
 - The Trackpad control preset exists but was not tried on a real trackpad.
-- The owner's list of reported skins (Settings, Account) was checked with made-up answers only: no account is the owner
-  before the owner code is built in stage 5.
+- The owner panel and the mod menu were tested with an owner account on this PC's test server. On the live game there is
+  no owner until you set your owner code (docs/stage5/CHECKLIST.md, part 5).
+- Chat is deleted after 30 days, party, lobby and duel chat after one day. Tested by making old messages on the test
+  server, not by waiting 30 days.
 - Many players at once (load test) is stage 10.
 
 ## Limits of the current build
@@ -25,13 +27,16 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The scenery around the arenas (far islands, mountains, giant trees) is drawn on Medium and High only; Low, the
   Chromebook preset, leaves it out to keep frames fast. The arenas themselves look the same on every preset.
 - Coins, tier and quest rewards do not exist yet (stage 8): the 12 items that wait for them say so and can be tried on.
-- Chat options are not in the first-time setup: chat is stage 5, and a setting that does nothing yet stays hidden.
 - The "Show Everything" switch of section 25 is not built, and no stage in section 46 names it. Settings has "Show
   advanced", which is not the same thing.
 - Hiding an opponent's custom skin works from the pause menu and the result screen, not from the Ideas board.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
-- The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.
+- Mod menu tools that need modes or players the game does not have yet are hidden: several bots at once, swapping teams,
+  adding time, sudden death, shrinking arena, jump pads and wind spots on and off, resetting flags, beds and pickups.
+  Giving coins and ranks comes with stage 8.
+- Team chat comes with the team modes (stage 6), the Clan part of Friends with clans (stage 9).
+- Watching someone is live. Replays of finished duels are stage 9.
 - The game file (`release/PvPCraft2.html`) plays online by talking to the game's server directly. On a network that
   blocks the server's address (your school blocks Cloudflare addresses) it cannot reach it and offers offline play
   instead. Log in from the file was tested against the local server, not with an account on the live one. A login
@@ -41,9 +46,9 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The simple versions of other hard modes (docs/stage3/HARD_MODES.md) wait for your answer; none is built.
 - Bot difficulty is measured against scripted players (docs/stage3/BOTS.md), not against people. Whether Easy feels
   easy to you is the real test.
-- Bot lines show as a line in duels; chat itself, where a bot asked "are you a person" answers that it is a bot,
-  comes in stage 5. Bots in the lobby list, team modes, a bot ladder and a weekly bot boss (section 34) come with the
-  stages that build those modes.
+- Bots answer chat from a fixed set of lines on your own computer; they do not understand everything you write. Asked if
+  they are a person they always say they are a bot. Bots in team modes, a bot ladder and a weekly bot boss (section 34)
+  come with the stages that build those modes.
 
 ## Art and research notes (from stage 1)
 

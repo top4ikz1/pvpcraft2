@@ -6,7 +6,7 @@
 | 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live; approved 2026-12-05 |
 | 3 | Combat accuracy pass, all kits, balance report | Built and live. 2026-12-22 you wrote "ok continue if u did everything i asked u"; I read that as the go-ahead. The questions in BALANCE.md and HARD_MODES.md are still open |
 | 4 | Full customization, effect packs, UI animation | Live 2026-12-22, new menu look live 2026-12-23. You wrote "after u are done with everything, dont stop for anything", so stage 5 started right after. Try docs/stage4/CHECKLIST.md |
-| 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | In progress since 2026-12-22: docs/stage5/PLAN.md |
+| 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Live 2026-12-23. Try docs/stage5/CHECKLIST.md |
 | 6 | Team Fight and Last One Standing | Not started |
 | 7 | Capture the Flag, then BedWars Lite | Not started |
 | 8 | Tiers, leaderboards, quests, achievements, seasons | Not started |
@@ -74,3 +74,11 @@
 - Tests: `npm test` runs 343 unit tests; `tests/online/` has 11 server tests; `tests/screens/` has about 55 screen tests
   (new: `setup`, `unlocks`, `hud-style`, `skin-report`, `frames`). They draw with the graphics card now (`browser.mjs`),
   which made them several times faster.
+
+## Stage 5 deliverables
+
+- **Play it:** https://pvpcraft2-final.trybanme.workers.dev or https://pvpcraft2.pages.dev, or the game file.
+- `docs/stage5/PLAN.md`: every stage 5 rule, ticked after it was run and checked, with the test for each part.
+- `docs/stage5/CHECKLIST.md`: what to try, step by step, with how to set your owner code.
+- Tests: `npm test` runs 362 unit tests; `tests/online/` has 26 server tests; new screen tests: `social` (friends, chat,
+  party, lobby, privacy, cards), `owner`, `mods`, `mods-online`, `watching`, `custom-duel`, `bot-chat`, `fit`.

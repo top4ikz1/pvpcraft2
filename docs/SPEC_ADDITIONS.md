@@ -36,7 +36,7 @@ them with something cooler". The four neon cities and Cinder Knoll are gone, so 
 |---|---|---|
 | Crystal Lite (casual only) | 3: combat accuracy, all kits, balance report | Built with the other kits. All its numbers go in the config file, and bot tests check them. You see the numbers before they change. It has no tier, because it is casual only. Until then it shows in the stage 1 mockups as a casual kit. |
 | Simple versions of other hard modes | Proposed in stage 3, built only after your yes | New kits are built in stage 3. Anything that needs a new mode is built in stage 6 or 7. |
-| Mod menu tools | 5: owner panel and mod menu | The list below was approved with stage 1 (2026-12-04). It is built in stage 5. |
+| Mod menu tools | 5: owner panel and mod menu | The list below was approved with stage 1 (2026-12-04). Built in stage 5, 61 tools (2026-12-23); the ones that need team modes, flags, beds, coins or ranks wait for those stages. |
 | Customization of everything, more unlockables (2026-12-10) | 4: full customization; 8: tiers, coins, quests, achievements | Stage 4 makes everything customizable and adds the cosmetics; stage 8 adds the coins, tier rewards and other ways to unlock them. The full lists and counts are shown to you before building. |
 
 ## Conflict check

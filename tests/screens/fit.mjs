@@ -41,6 +41,8 @@ for (const [who, me] of [['a player with a long name', await Person.make('WWWWWW
     }
     check(!out.length, `${who}, ${name} ${out.join('; ')}`);
   };
+  // Home is there once PLAY can be clicked: the loading screen lies over it before.
+  await page.waitForFunction(() => { const e = document.querySelector('.bigplay'), r = e?.getBoundingClientRect(); return r?.width && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, null, { timeout: 15000 });
   await each('Home', ['.bigplay', '.newsbtn', '.lobbybox', '.mode.m-custom']);
   await page.evaluate(() => window.__pvp.nav.reset('home', { mode: 'custom' }));
   await each('Home, custom lobbies', ['.bigplay', '.joinrow .btn']);

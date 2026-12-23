@@ -174,6 +174,18 @@ Tried on the live server on 2026-12-05, before any player had joined: a test acc
 was gone after the restore, came back with the `undo` bookmark, and was gone again after a second restore. The key
 was then deleted and the route answered 404.
 
+## The owner code (section 42)
+
+The code is a Cloudflare secret. It is never in the code, the game, the logs or a chat.
+
+1. `cd server`, then `npx wrangler secret put OWNER_CODE`. Type a code of at least 8 characters that you use nowhere
+   else, and press Enter.
+2. In the game, logged in to your own account: **Settings**, **Account**, **Enter the owner code**.
+
+The first account that enters it is the owner, and that code can not be used by a second account. To move the owner
+rights to another account, set a new code the same way and enter it there. To switch the owner panel off for everybody,
+`npx wrangler secret delete OWNER_CODE` stops new claims; the owner account keeps its rights.
+
 ## Local development
 
 1. Start the server: launch configuration `pvpcraft2-final-api` (http://127.0.0.1:8790).
