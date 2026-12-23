@@ -1,0 +1,95 @@
+/**
+ * The updates players read (section 34, "in-game patch notes"), newest first. Owner 2026-12-22: "make it so that all the
+ * info about updates is short and actually exciting to read about not long and boring". So: a title that says the best
+ * thing, then at most four lines a player reads in a second, each with its own icon. Say what is fun or fixed, never
+ * how it works; the details are in CHANGELOG.md. client/test/updates.test.ts keeps the lengths.
+ */
+export const TITLE_MAX = 26, LINE_MAX = 46, LINES_MAX = 4;
+
+export interface Update {
+  /** Unique, newest first. A new id marks the Updates button NEW until it is opened. */
+  id: string;
+  date: string;
+  title: string;
+  hc: 'blue' | 'red' | 'green' | 'gold' | 'purple' | 'orange' | 'teal' | 'pink';
+  icon: string;
+  /** Icon and line. */
+  items: [string, string][];
+}
+
+export const UPDATES: Update[] = [
+  {
+    id: '2026-12-22c', date: 'Dec 22', title: 'Shields up!', hc: 'teal', icon: 'swords', items: [
+      ['signal', 'Shields go up on both screens at once'],
+      ['lock', 'No more hits straight through a shield'],
+      ['check', 'Running into walls stopped shaking you'],
+    ],
+  },
+  {
+    id: '2026-12-22', date: 'Dec 22', title: '11 brand new arenas', hc: 'purple', icon: 'picture', items: [
+      ['star', 'Pirate ships, a castle, a giant chess board'],
+      ['people', 'Vote for the map before every duel'],
+      ['pencil', 'Paint your own skin right on your 3D character'],
+      ['fire', 'Neon and lava maps: gone for good'],
+    ],
+  },
+  {
+    id: '2026-12-17c', date: 'Dec 17', title: 'Hits you can feel', hc: 'red', icon: 'swords', items: [
+      ['bolt', 'Players flinch and flash when you land one'],
+      ['fire', 'Kills shatter them into little blocks'],
+      ['swords', 'Your weapon has real weight now'],
+    ],
+  },
+  {
+    id: '2026-12-17', date: 'Dec 17', title: 'A whole new look', hc: 'gold', icon: 'crown', items: [
+      ['crown', 'New menus, bold colors, one big PLAY button'],
+      ['lock', 'No more spotting players through walls'],
+      ['star', 'Ideas board: you say it, we build it'],
+    ],
+  },
+  {
+    id: '2026-12-16b', date: 'Dec 16', title: 'Smooth sliders', hc: 'blue', icon: 'gear', items: [
+      ['gear', 'Sliders go exactly where you drag them'],
+      ['tunic', 'Your shield design shows on your hotbar'],
+    ],
+  },
+  {
+    id: '2026-12-16', date: 'Dec 16', title: 'Goodbye, freezes', hc: 'teal', icon: 'signal', items: [
+      ['signal', 'A lag spike no longer throws you back'],
+      ['crystal', 'Crystals: two at once, zero cooldown'],
+      ['picture', 'Every match loads in on its own arena'],
+    ],
+  },
+  {
+    id: '2026-12-15', date: 'Dec 15', title: 'Frozen worlds', hc: 'orange', icon: 'moon', items: [
+      ['moon', 'Glacier Flats is solid ice, edge to edge'],
+      ['fire', 'Frostforge: an old forge, frozen over'],
+    ],
+  },
+  {
+    id: '2026-12-14', date: 'Dec 14', title: 'Sharper than ever', hc: 'green', icon: 'star', items: [
+      ['star', 'Every single block redrawn'],
+      ['pencil', 'Pick a color and every button wears it'],
+      ['chest', 'The whole game in one file, online too'],
+    ],
+  },
+  {
+    id: '2026-12-10', date: 'Dec 10', title: 'Crystals go boom', hc: 'pink', icon: 'crystal', items: [
+      ['crystal', 'One hit from anyone and they pop'],
+      ['sun', '6 open hill arenas to fight on'],
+    ],
+  },
+  {
+    id: '2026-12-08', date: 'Dec 8', title: 'Bots with attitude', hc: 'red', icon: 'target', items: [
+      ['people', '12 named bots, each with their own style'],
+      ['bolt', 'Easy is sleepy. Expert is scary fast'],
+      ['target', 'Strafe and watch them miss'],
+    ],
+  },
+  {
+    id: '2026-12-05', date: 'Dec 5', title: 'Day one', hc: 'purple', icon: 'swords', items: [
+      ['people', 'Duel real players or bots, with every kit'],
+      ['target', 'Pick a kit, pick a map, fight'],
+    ],
+  },
+];
