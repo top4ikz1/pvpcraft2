@@ -9,9 +9,13 @@ import {
 } from '../../shared/src/account/rules.ts';
 import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, sameString, sha256 } from './crypto.ts';
 import type { Env } from './env.ts';
-import { isKit } from '../../shared/src/config/game.ts';
+import { BOT_LEVELS, isKit } from '../../shared/src/config/game.ts';
 import { MAPS } from '../../shared/src/world/maps.ts';
 import { cleanGearCode, cleanSkinCode } from '../../shared/src/cosmetics/gear.ts';
+import {
+  RECORD_VERSION, addDuel, earnedFrom, emptyStats, progressOf, type DuelCounts, type ProgressSettings, type UserStats,
+} from '../../shared/src/cosmetics/unlocks.ts';
+import { ROSTER } from '../../shared/src/bot/roster.ts';
 import { encodeAppearance, parseAppearance } from '../../shared/src/cosmetics/look.ts';
 import { baseIsOpaque } from '../../shared/src/cosmetics/skin.ts';
 import { readSkinPng, writeSkinPng } from './png.ts';
@@ -22,29 +26,38 @@ export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: stri
 const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 /**
  * The look a player picked (a premade id or a parts look with cape, hat, accessory and maybe an uploaded skin), checked:
- * rare items nobody has earned are removed, and an uploaded skin that does not exist or was removed is dropped.
+ * rare items they have not earned are removed, and an uploaded skin that does not exist or was removed is dropped.
  * Until they pick, one of the first eight looks chosen from their id.
  */
-export function skinOf(id: number, settings: string, uploadOk: (id: string) => boolean = () => true): string {
+export function skinOf(id: number, settings: string, earned: ReadonlySet<string>, uploadOk: (id: string) => boolean = () => true): string {
   const fallback = SKINS[id % SKINS.length]!;
   let s: unknown;
   try {
     s = (JSON.parse(settings) as { skin?: unknown }).skin;
   } catch { /* fall through */ }
   if (typeof s !== 'string' || !s) return fallback;
-  const code = cleanSkinCode(s, fallback);
+  const code = cleanSkinCode(s, fallback, earned);
   const a = parseAppearance(code);
   if (a?.upload && !uploadOk(a.upload)) return encodeAppearance({ ...a, upload: '' });
   return code;
 }
 
 /** The cosmetics other players see besides the look (weapon look, trail, kill effect and so on), checked. */
-export function gearOfSettings(settings: string): string {
+export function gearOfSettings(settings: string, earned: ReadonlySet<string>): string {
   try {
-    return cleanGearCode((JSON.parse(settings) as { gear?: unknown }).gear);
+    return cleanGearCode((JSON.parse(settings) as { gear?: unknown }).gear, earned);
   } catch {
     return cleanGearCode('');
   }
+}
+
+/** The rare items a player has earned, from their record and the lessons, tutorial and named bots in their settings. */
+export function earnedOf(stats: Partial<UserStats>, settings: string): Set<string> {
+  let s: ProgressSettings = {};
+  try {
+    s = JSON.parse(settings) as ProgressSettings;
+  } catch { /* the record alone */ }
+  return earnedFrom(progressOf(stats, s));
 }
 
 export interface PublicUser {
@@ -58,23 +71,9 @@ export interface PublicUser {
   skin: string;
   /** Gear code (shared/src/cosmetics/gear.ts), checked. */
   gear: string;
+  /** Rare emotes this player has earned (a match passes on only free ones and these). */
+  emotes: string[];
   stats: UserStats;
-}
-
-export interface UserStats {
-  played: number;
-  wins: number;
-  losses: number;
-  botPlayed: number;
-  botWins: number;
-  streak: number;
-  bestStreak: number;
-  damageDealt: number;
-  damageTaken: number;
-  hits: number;
-  swings: number;
-  crits: number;
-  longestCombo: number;
 }
 
 export interface HistoryRow {
@@ -103,7 +102,15 @@ export interface MatchRecord {
   score: [number, number];
   forfeit: boolean;
   durationS: number;
-  stats: { swings: number; hits: number; damageDealt: number; damageTaken: number; crits: number; longestCombo: number }[];
+  stats: DuelCounts[];
+  /** The bot's level, 0 to 3 (since 2026-12-22). */
+  botLevel?: number;
+}
+
+/** The level of a bot in a saved duel from before levels were saved: named bots by name, others say it in theirs. */
+function levelByName(name: string): number {
+  const named = ROSTER.find((b) => b.name === name);
+  return named ? named.level : Math.max(0, BOT_LEVELS.findIndex((l) => `${l.name} bot` === name));
 }
 
 const DAY = 86_400_000;
@@ -167,10 +174,6 @@ const PICS_HIDE_AT = 3;
  * one could not save anything any more, so pictures stop long before that.
  */
 const PICS_TOTAL = 200_000_000;
-
-function emptyStats(): UserStats {
-  return { played: 0, wins: 0, losses: 0, botPlayed: 0, botWins: 0, streak: 0, bestStreak: 0, damageDealt: 0, damageTaken: 0, hits: 0, swings: 0, crits: 0, longestCombo: 0 };
-}
 
 type UserRow = {
   id: number; username: string; nick: string; pw_hash: string; pw_salt: string; created: number; settings: string;
@@ -246,10 +249,34 @@ export class Accounts extends DurableObject<Env> {
     return this.sql.exec<UserRow>('SELECT * FROM users WHERE id = ? AND deleted = 0', id).toArray()[0];
   }
   private pub(u: UserRow): PublicUser {
+    const stats = this.record(u), earned = earnedOf(stats, u.settings);
     return {
       id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
-      hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings, (sid) => this.skinLive(sid)), gear: gearOfSettings(u.settings), stats: { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) },
+      hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), gear: gearOfSettings(u.settings, earned), stats,
+      emotes: [...earned].filter((k) => k.startsWith('emote:')).map((k) => k.slice(6)),
     };
+  }
+
+  /**
+   * A player's record. One from before the new counts (version 2) is filled in once from their saved duels, so what
+   * they already did counts toward the items it earns.
+   */
+  private record(u: Pick<UserRow, 'id' | 'stats'>): UserStats {
+    const st: UserStats = { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) };
+    if (st.v >= RECORD_VERSION) return st;
+    const fresh = emptyStats();
+    for (const k of ['comboPeople', 'sprintHits', 'blocked', 'broken', 'smashes', 'arrows', 'blasts', 'sweeps', 'flawless', 'expertWins', 'kitWins', 'maps'] as const) (st as unknown as Record<string, unknown>)[k] = fresh[k];
+    const rows = this.sql.exec<{ data: string }>('SELECT m.data AS data FROM user_matches um JOIN matches m ON m.id = um.match_id WHERE um.user_id = ? ORDER BY um.ended', u.id).toArray();
+    for (const r of rows) {
+      const m = JSON.parse(r.data) as MatchRecord;
+      const i = m.players.findIndex((p) => !p.bot && p.uid === u.id), s = m.stats[i];
+      if (i < 0 || !s) continue;
+      const o = m.players[1 - i]!;
+      addDuel(st, { kit: m.kit, map: m.map, won: m.winner === i, bot: o.bot ? m.botLevel ?? levelByName(o.name) : null, forfeit: m.forfeit, lost: m.score[1 - i] ?? 0 }, s);
+    }
+    st.v = RECORD_VERSION;
+    this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
+    return st;
   }
 
   private async newSession(userId: number, device: string): Promise<string> {
@@ -492,8 +519,8 @@ export class Accounts extends DurableObject<Env> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
-    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; pics_ok: number; username: string; nick: string; settings: string; reports: number }>(
-      `SELECT f.id AS id, f.pics_ok AS pics_ok, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings,
+    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; pics_ok: number; username: string; nick: string; settings: string; stats: string; reports: number }>(
+      `SELECT f.id AS id, f.pics_ok AS pics_ok, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings, u.stats AS stats,
               (SELECT COUNT(*) FROM feedback_reports r WHERE r.feedback_id = f.id) AS reports
          FROM feedback f JOIN users u ON u.id = f.user_id
         WHERE f.removed = 0 AND u.deleted = 0 ORDER BY f.created DESC LIMIT 100`).toArray();
@@ -509,7 +536,7 @@ export class Accounts extends DurableObject<Env> {
       posts: rows.map((r) => ({
         pics: hide(r) && !a.user.owner ? [] : pics.get(r.id) ?? [], ...(hide(r) ? { picsHidden: true } : {}),
         id: r.id, kind: (r.kind === 'bug' || r.kind === 'other' ? r.kind : 'idea') as FeedbackKind, text: r.text, at: r.created,
-        username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
+        username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, earnedOf(JSON.parse(r.stats) as Partial<UserStats>, r.settings), (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
         // Only the owner sees how often a post was reported (section 41: reports go to the owner).
         ...(a.user.owner ? { reports: Number(r.reports) } : {}),
       })),
@@ -801,6 +828,8 @@ export class Accounts extends DurableObject<Env> {
       const o = m.players[1 - i]!;
       const s = m.stats[i]!;
       const won = m.winner === i;
+      // An old record is filled in from the duels saved so far, before this one is added to them.
+      const st = this.record(u);
       const row: HistoryRow = {
         id: m.id, ended: now, kit: m.kit, map: m.map, opponent: o.name, bot: o.bot, won,
         score: i === 0 ? m.score : [m.score[1], m.score[0]], forfeit: m.forfeit,
@@ -808,7 +837,6 @@ export class Accounts extends DurableObject<Env> {
         accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
       };
       this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
-      const st: UserStats = { ...emptyStats(), ...(JSON.parse(u.stats) as Partial<UserStats>) };
       if (anyBot) {
         st.botPlayed++;
         if (won) st.botWins++;
@@ -829,6 +857,7 @@ export class Accounts extends DurableObject<Env> {
       st.swings += s.swings;
       st.crits += s.crits;
       st.longestCombo = Math.max(st.longestCombo, s.longestCombo);
+      addDuel(st, { kit: m.kit, map: m.map, won, bot: o.bot ? m.botLevel ?? levelByName(o.name) : null, forfeit: m.forfeit, lost: m.score[1 - i] ?? 0 }, s);
       this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
     });
   }
@@ -843,12 +872,15 @@ export class Accounts extends DurableObject<Env> {
     const s = r?.stats;
     if (!s || typeof r.id !== 'string' || r.id.length > 40) return { ok: false, status: 400, error: 'Bad result.' };
     const clamp = (v: unknown, hi: number) => Math.max(0, Math.min(hi, Number(v) || 0));
-    const stats = { swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500) };
+    const stats = {
+      swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500),
+      sprintHits: clamp(s.sprintHits, 500), blocked: clamp(s.blocked, 500), broken: clamp(s.broken, 100), smashes: clamp(s.smashes, 100), arrows: clamp(s.arrows, 200), blasts: clamp(s.blasts, 100),
+    };
     const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
     await this.recordMatch({
       id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : 'cloudstep',
       players: [{ uid: a.user.id, name: a.user.nick, bot: false }, { uid: 0, name: String(r.botName).slice(0, 24), bot: true }],
-      winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600),
+      winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600), botLevel: Math.round(clamp(r.level, 3)),
       stats: [stats, { swings: 0, hits: 0, damageDealt: stats.damageTaken, damageTaken: stats.damageDealt, crits: 0, longestCombo: 0 }],
     });
     return { ok: true };

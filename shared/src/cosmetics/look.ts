@@ -5,14 +5,20 @@
  * cosmetic can change a hitbox.
  */
 
-export const HAIR_STYLES = ['short', 'fringe', 'long', 'buzz', 'spiky', 'curly', 'bun', 'mohawk', 'sidepart', 'bald'] as const;
-export const FACE_STYLES = ['plain', 'smile', 'freckles', 'stern', 'blush', 'sleepy'] as const;
-export const TOP_STYLES = ['tee', 'hoodie', 'jacket', 'armor', 'sweater', 'vest', 'robe', 'tank'] as const;
-export const BOTTOM_STYLES = ['pants', 'jeans', 'shorts', 'cargo', 'skirt'] as const;
-export const SHOE_STYLES = ['sneakers', 'boots', 'hightops', 'sandals', 'plain'] as const;
-export const CAPES = ['none', 'cloth', 'checker', 'frost', 'leaf', 'ember', 'royal', 'starry'] as const;
-export const HATS = ['none', 'cap', 'beanie', 'strawhat', 'headband', 'crown'] as const;
-export const ACCS = ['none', 'scarf', 'backpack', 'glasses', 'headphones', 'pouch'] as const;
+export const HAIR_STYLES = ['short', 'fringe', 'long', 'buzz', 'spiky', 'curly', 'bun', 'mohawk', 'sidepart', 'bald',
+  'ponytail', 'braids', 'afro', 'undercut', 'bowl', 'messy', 'pigtails', 'wavy'] as const;
+export const FACE_STYLES = ['plain', 'smile', 'freckles', 'stern', 'blush', 'sleepy',
+  'beard', 'stubble', 'mustache', 'grin', 'scar', 'eyepatch', 'paint', 'bandage'] as const;
+export const TOP_STYLES = ['tee', 'hoodie', 'jacket', 'armor', 'sweater', 'vest', 'robe', 'tank',
+  'striped', 'overalls', 'suit', 'raglan', 'jersey', 'poncho', 'flannel', 'puffer'] as const;
+export const BOTTOM_STYLES = ['pants', 'jeans', 'shorts', 'cargo', 'skirt', 'track', 'patched', 'leggings', 'camo'] as const;
+export const SHOE_STYLES = ['sneakers', 'boots', 'hightops', 'sandals', 'plain', 'runners', 'rain', 'wraps', 'slippers'] as const;
+export const CAPES = ['none', 'cloth', 'checker', 'frost', 'leaf', 'ember', 'royal', 'starry',
+  'bands', 'cross', 'chevron', 'heart', 'waves', 'bolt', 'sun', 'sunset', 'diamond', 'halves', 'honey', 'bricks', 'moon'] as const;
+export const HATS = ['none', 'cap', 'beanie', 'strawhat', 'headband', 'crown',
+  'tophat', 'cowboy', 'chef', 'miner', 'beret', 'party', 'wizard', 'flowers', 'catears', 'halo', 'horns', 'pirate', 'fisher', 'fedora'] as const;
+export const ACCS = ['none', 'scarf', 'backpack', 'glasses', 'headphones', 'pouch',
+  'shades', 'quiver', 'wings', 'medal', 'sash', 'pads', 'satchel', 'bowtie', 'mask', 'lantern', 'flower', 'tail'] as const;
 
 export type HairStyle = (typeof HAIR_STYLES)[number];
 export type FaceStyle = (typeof FACE_STYLES)[number];
@@ -42,7 +48,16 @@ export interface Look {
   sole: string;
 }
 
-export interface Appearance {
+/** Your own colors on what you wear (6 hex digits), or '' for the item's own colors. */
+export interface WearColors {
+  /** The cape's cloth and its pattern. */
+  capeC: string;
+  capeC2: string;
+  hatC: string;
+  accC: string;
+}
+
+export interface Appearance extends WearColors {
   look: Look;
   /** An uploaded or edited skin (its server id, 16 hex digits), drawn instead of the parts; '' for none. */
   upload: string;
@@ -51,13 +66,15 @@ export interface Appearance {
   acc: AccId;
 }
 
+export const NO_WEAR_COLORS: WearColors = { capeC: '', capeC2: '', hatC: '', accC: '' };
+
 const L = (arms: Look['arms'], skin: string, hair: string, hairStyle: HairStyle, eyes: string, face: FaceStyle, top: TopStyle, topColor: string,
   detail: string, bottom: BottomStyle, bottomColor: string, shoes: ShoeStyle, shoeColor: string, sole: string): Look =>
   ({ arms, skin, hair, hairStyle, eyes, face, top, topColor, detail, bottom, bottomColor, shoes, shoeColor, sole });
 
 /**
- * The premade characters. s1 to s8 are the looks approved in stage 1 (same colors and parts); s9 to s24 are new.
- * Names and which ones are earned live in the catalog.
+ * The premade characters. s1 to s8 are the looks approved in stage 1 (same colors and parts); s9 to s24 came with
+ * stage 3, s25 to s40 with stage 4. Names and which ones are earned live in the catalog.
  */
 export const PREMADE: Look[] = [
   L('slim', 'e0ac7e', '3a2414', 'fringe', '4a6fa8', 'plain', 'jacket', '2f5fbf', 'e9e5da', 'pants', '2a2f3d', 'sneakers', '2b2b31', 'd9d4ca'),
@@ -84,7 +101,40 @@ export const PREMADE: Look[] = [
   L('classic', 'dcae86', '1b1b22', 'sidepart', '2a2a3a', 'stern', 'armor', '3a3e48', '5a606e', 'pants', '22252c', 'boots', '2a2c32', '111215'),
   L('classic', 'f0c8a4', 'c43a1a', 'mohawk', '3a5a2a', 'freckles', 'armor', '8a2a1a', 'e86a2a', 'pants', '3a1e16', 'boots', '2a1a14', '120c0a'),
   L('slim', 'e6b896', 'f2f2f2', 'long', '4a8ac4', 'plain', 'robe', 'f2f2f2', 'd9b44a', 'pants', 'd8d8e0', 'plain', 'e0d8c4', 'b8a888'),
+  L('classic', 'd9a073', '3a2414', 'short', '4a2e1a', 'stubble', 'overalls', '3d5a8a', 'c8b48a', 'pants', '3d5a8a', 'boots', '4a3020', '2a1d14'),
+  L('classic', 'c98d62', '1b1410', 'long', '3a2616', 'eyepatch', 'striped', 'c23b3b', 'f0ece4', 'patched', '2e2f38', 'boots', '3a2418', '1c120c'),
+  L('slim', 'f0c29a', '5a3a22', 'bun', '3e5a7a', 'smile', 'suit', 'eeeeea', 'c23b3b', 'pants', '2a2a30', 'plain', '1c1c20', '3a3a40'),
+  L('classic', 'b98058', '15110e', 'buzz', '3a2616', 'plain', 'raglan', '1f6f8a', '16222c', 'leggings', '16222c', 'plain', 'f2c53d', 'c9a02a'),
+  L('slim', 'f1c7a0', 'e3b347', 'ponytail', '4a6a3a', 'blush', 'overalls', 'e8b83a', 'f6f1e2', 'pants', 'e8b83a', 'rain', '3a3a40', '1e1e22'),
+  L('slim', '8a5a3c', '15110e', 'braids', '2a1a10', 'plain', 'robe', '1c2350', 'e8c860', 'pants', '141a3a', 'plain', '2a2a4a', '14142a'),
+  L('classic', 'e2b48c', '6b4a2b', 'sidepart', '5a7fa8', 'mustache', 'puffer', '6a4a2a', 'e8dcc0', 'cargo', '6a5a40', 'boots', '3a2a1e', '1e1610'),
+  L('slim', 'c68a5e', '5a3a22', 'wavy', '3d6b3a', 'plain', 'poncho', '3f6a3a', 'b8924a', 'leggings', '3a3226', 'wraps', '6a5230', '4a3a24'),
+  L('classic', '9a6440', '1e1612', 'bald', '3a2416', 'beard', 'vest', '4a3222', 'c8bca4', 'pants', '33302e', 'boots', '2a2622', '14110f'),
+  L('classic', 'f3cfae', 'c4642c', 'messy', '4a7a3a', 'grin', 'flannel', 'b8402e', '1c1c22', 'patched', '35486a', 'hightops', 'f2f2f2', 'd94a3a'),
+  L('slim', 'd7a27a', '2a1c12', 'bald', '3a2a1a', 'sleepy', 'poncho', 'd9822b', 'f2c53d', 'skirt', 'c8701e', 'sandals', '8a5a32', 'c9a37a'),
+  L('slim', 'e8b48c', '3a2414', 'sidepart', '3e5a7a', 'stern', 'jacket', 'a08658', '3a2e22', 'pants', '4a3e2e', 'plain', '2e2218', '18120c'),
+  L('classic', '7a4c30', '0e0b09', 'undercut', '2a1a10', 'paint', 'jersey', 'd8283c', 'f2f2f2', 'track', '22222a', 'runners', 'f2f2f2', 'd8283c'),
+  L('classic', 'eac0a0', 'b0562a', 'bowl', '6f8fb8', 'freckles', 'flannel', 'a83a2e', 'f0e2c0', 'jeans', '4a628c', 'boots', '6a4a2a', '2a1d14'),
+  L('slim', 'f5d6bc', 'e6d06a', 'pigtails', '3a6aa8', 'smile', 'striped', '2b4f8f', 'f4f4f2', 'skirt', '22304f', 'plain', 'f2f2f2', 'c9c9c9'),
+  L('classic', 'a8714a', '2e2238', 'messy', '6a4a8a', 'bandage', 'puffer', '2f9a92', 'f2c53d', 'track', '2e2238', 'boots', '3a3a48', '1c1c24'),
 ];
+
+/** What a premade character wears besides its clothes. Only free hats and accessories, so a look never needs two unlocks. */
+export const PREMADE_WEAR: Record<string, Partial<Pick<Appearance, 'cape' | 'hat' | 'acc' | keyof WearColors>>> = {
+  s25: { hat: 'miner' },
+  s26: { hat: 'headband' },
+  s27: { hat: 'chef' },
+  s29: { hat: 'strawhat' },
+  s30: { acc: 'glasses' },
+  s31: { acc: 'scarf', accC: 'e8dcc0' },
+  s32: { acc: 'satchel' },
+  s34: { hat: 'beanie', hatC: '2b2b33' },
+  s36: { hat: 'fedora' },
+  s37: { acc: 'headphones', accC: 'ff5a5a' },
+  s38: { hat: 'strawhat', hatC: '3d5a8a' },
+  s39: { acc: 'bowtie', accC: 'c23b3b' },
+  s40: { hat: 'beanie', hatC: 'f2c53d', acc: 'shades' },
+};
 
 export const PREMADE_IDS = PREMADE.map((_, i) => `s${i + 1}`);
 
@@ -94,8 +144,31 @@ export function premadeLook(id: string): Look | null {
   return PREMADE[Number(m[1]) - 1] ?? null;
 }
 
+/** The premade character this look is, or '' when it is your own mix. */
+export function premadeOf(look: Look): string {
+  const i = PREMADE.findIndex((p) => (Object.keys(p) as (keyof Look)[]).every((k) => p[k] === look[k]));
+  return i < 0 ? '' : `s${i + 1}`;
+}
+
+const WEAR_PARTS = [['cape', ['capeC', 'capeC2']], ['hat', ['hatC']], ['acc', ['accC']]] as const;
+
+/** Put a premade character on. Your cape, hat and accessory stay, except the ones the last premade came with. */
+export function wearPremade(a: Appearance, id: string): Appearance {
+  const next = premadeLook(id);
+  if (!next) return a;
+  const had = PREMADE_WEAR[premadeOf(a.look)], now = PREMADE_WEAR[id];
+  const out: Record<string, unknown> = { ...a, upload: '', look: { ...next } };
+  for (const [part, colors] of WEAR_PARTS) {
+    const cameWithLast = had?.[part] !== undefined && a[part] === had[part] && colors.every((c) => a[c] === (had[c] ?? ''));
+    if (now?.[part] === undefined && !cameWithLast) continue;
+    out[part] = now?.[part] ?? 'none';
+    for (const c of colors) out[c] = now?.[c] ?? '';
+  }
+  return out as unknown as Appearance;
+}
+
 export function defaultAppearance(premade = 's1'): Appearance {
-  return { look: { ...(premadeLook(premade) ?? PREMADE[0]!) }, upload: '', cape: 'none', hat: 'none', acc: 'none' };
+  return { look: { ...(premadeLook(premade) ?? PREMADE[0]!) }, upload: '', cape: 'none', hat: 'none', acc: 'none', ...NO_WEAR_COLORS, ...PREMADE_WEAR[premade] };
 }
 
 const HEX = /^[0-9a-f]{6}$/;
@@ -105,21 +178,27 @@ const has = <T extends string>(list: readonly T[], v: string): v is T => (list a
 /**
  * The code: "a1" then the fields joined by '.', for example
  * a1.s.e0ac7e.3a2414.fringe.4a6fa8.plain.jacket.2f5fbf.e9e5da.pants.2a2f3d.sneakers.2b2b31.d9d4ca.none.none.none.
- * The last field is the uploaded skin's id or empty. A bare premade id (s1..s24) is a code too.
+ * The 19th field is the uploaded skin's id or empty. Four more follow only when something worn has its own colors:
+ * cape, cape pattern, hat, accessory. A bare premade id (s1..s40) is a code too.
  */
 export function encodeAppearance(a: Appearance): string {
   const l = a.look;
-  return ['a1', l.arms === 'classic' ? 'c' : 's', l.skin, l.hair, l.hairStyle, l.eyes, l.face, l.top, l.topColor, l.detail, l.bottom, l.bottomColor,
-    l.shoes, l.shoeColor, l.sole, a.cape, a.hat, a.acc, a.upload].join('.');
+  const f = ['a1', l.arms === 'classic' ? 'c' : 's', l.skin, l.hair, l.hairStyle, l.eyes, l.face, l.top, l.topColor, l.detail, l.bottom, l.bottomColor,
+    l.shoes, l.shoeColor, l.sole, a.cape, a.hat, a.acc, a.upload];
+  const own = [a.capeC, a.capeC2, a.hatC, a.accC];
+  return (own.some((c) => c) ? [...f, ...own] : f).join('.');
 }
+
+/** Longest look code either side reads (every field at its longest is shorter; a test checks). */
+export const LOOK_CODE_MAX = 200;
 
 /** Read a code; null when it is not a valid one. Never throws. */
 export function parseAppearance(code: unknown): Appearance | null {
-  if (typeof code !== 'string' || code.length > 160) return null;
+  if (typeof code !== 'string' || code.length > LOOK_CODE_MAX) return null;
   const pre = premadeLook(code);
   if (pre) return defaultAppearance(code);
   const f = code.split('.');
-  if (f.length !== 19 || f[0] !== 'a1') return null;
+  if ((f.length !== 19 && f.length !== 23) || f[0] !== 'a1') return null;
   const [, arms, skin, hair, hairStyle, eyes, face, top, topColor, detail, bottom, bottomColor, shoes, shoeColor, sole, cape, hat, acc, upload] = f as string[] as [
     string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string];
   if (arms !== 's' && arms !== 'c') return null;
@@ -127,9 +206,11 @@ export function parseAppearance(code: unknown): Appearance | null {
   if (!has(HAIR_STYLES, hairStyle) || !has(FACE_STYLES, face) || !has(TOP_STYLES, top) || !has(BOTTOM_STYLES, bottom) || !has(SHOE_STYLES, shoes)) return null;
   if (!has(CAPES, cape) || !has(HATS, hat) || !has(ACCS, acc)) return null;
   if (upload !== '' && !UPLOAD.test(upload)) return null;
+  const [capeC = '', capeC2 = '', hatC = '', accC = ''] = f.slice(19);
+  for (const c of [capeC, capeC2, hatC, accC]) if (c !== '' && !HEX.test(c)) return null;
   return {
     look: { arms: arms === 'c' ? 'classic' : 'slim', skin, hair, hairStyle, eyes, face, top, topColor, detail, bottom, bottomColor, shoes, shoeColor, sole },
-    upload, cape, hat, acc,
+    upload, cape, hat, acc, capeC, capeC2, hatC, accC,
   };
 }
 

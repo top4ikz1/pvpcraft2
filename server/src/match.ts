@@ -23,7 +23,7 @@ export interface MatchConfig {
   kit: KitId;
   map: string;
   region: string;
-  players: { uid: number; username: string; nick: string; skin?: string; gear?: string }[];
+  players: { uid: number; username: string; nick: string; skin?: string; gear?: string; emotes?: string[] }[];
 }
 
 interface Slot {
@@ -208,7 +208,7 @@ export class Match extends DurableObject<Env> {
     const durationS = Math.round((Date.now() - this.startedAt) / 1000);
     const result: MatchResult = {
       winner: duel.winner, score: [...duel.score], forfeit,
-      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked })),
+      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts })),
       durationS,
     };
     this.result = result;
@@ -291,7 +291,7 @@ export class Match extends DurableObject<Env> {
         } catch {
           return;
         }
-        if (!isUnlocked(cosItem('emote', id))) return;
+        if (!isUnlocked(cosItem('emote', id), new Set((this.cfg?.players[idx]?.emotes ?? []).map((e) => `emote:${e}`)))) return;
         s.lastEmote = now;
         this.sendTo(1 - idx, jsonMsg(S2C.Emote, { p: idx, id } satisfies EmoteMsg));
         break;

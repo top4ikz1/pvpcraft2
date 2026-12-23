@@ -19,13 +19,13 @@ import { loading } from '../core/loading.ts';
 import { PlayerModel } from '../game/player-model.ts';
 import { ViewModel } from '../game/view-model.ts';
 import { Effects } from '../game/effects.ts';
-import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { cleanGearCode, effectLook, gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { accentHex } from '../core/theme.ts';
 import { fxProfile } from '../game/fx-pack.ts';
 import { Recorder, playFinalKill, type Snap } from '../game/replay.ts';
 import { EMOTE_SECONDS } from '../game/poses.ts';
 import { orderOf } from '../core/custom.ts';
-import { cosItem, isUnlocked, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { cosItem, emoteVerb, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { Props } from '../game/props.ts';
 import { Hud } from '../game/hud.ts';
 import { Input } from '../game/input.ts';
@@ -117,9 +117,11 @@ register({
     }
     const root = ctx.root;
     root.classList.add('game');
+    // As the server shows it to others: a rare item not earned is the default.
+    const myGear = cleanGearCode(settings.s.gear, account.earned);
     const me: Who = account.user
-      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, gear: settings.s.gear, bot: false, connected: true }
-      : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', gear: settings.s.gear, bot: false, connected: true };
+      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, gear: myGear, bot: false, connected: true }
+      : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', gear: myGear, bot: false, connected: true };
 
     if (!engine.init()) {
       root.append(h('div', { class: 'gcard card' }, h('h2', null, '3D graphics are off in this browser'),
@@ -439,8 +441,8 @@ register({
           const o = host.pose(e.p);
           if (e.p !== meI) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, o.x, o.y + 1.4, o.z, 0.55);
           // The swinger's trail (cosmetic): mine runs low on the right of my view, never across the crosshair.
-          const tr = gearOf(host.who[e.p]!.gear).trail;
-          if (tr !== 'none') fx.trailArc(tr, e.p === meI ? myArc() : swingArc(o.x, o.y + (o.sneaking ? 1.27 : 1.62), o.z, o.yaw, o.pitch), e.p === meI ? 0.7 : 1);
+          const tr = effectLook(gearOf(host.who[e.p]!.gear), 'trail');
+          if (!tr.startsWith('none')) fx.trailArc(tr, e.p === meI ? myArc() : swingArc(o.x, o.y + (o.sneaking ? 1.27 : 1.62), o.z, o.yaw, o.pitch), e.p === meI ? 0.7 : 1, e.p === meI ? accentHex() : undefined);
           break;
         }
         case 'hit': {
@@ -487,7 +489,7 @@ register({
             if (e.v === oppI) model.struck(v.x - a.x, v.z - a.z);
             if (settings.s.hitPunch) fx.punch(e.x, e.y, e.z, v.x - a.x, v.z - a.z, !!strong);
             // Hit particles in the hitter's style (cosmetic), an impact ring on strong hits (effect pack, Flashes).
-            fx.hitFx(gearOf(host.who[e.a]!.gear).hitfx, e.x, e.y, e.z, e.dmg, e.a === meI ? accentHex() : undefined);
+            fx.hitFx(effectLook(gearOf(host.who[e.a]!.gear), 'hitfx'), e.x, e.y, e.z, e.dmg, e.a === meI ? accentHex() : undefined);
             if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
             if (e.crit) fx.crit(e.x, e.y, e.z);
             fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
@@ -608,7 +610,7 @@ register({
           playAt('death', o.x, o.y + 1, o.z, 1);
           fx.poof(o.x, o.y, o.z);
           // The other player's kill effect (cosmetic).
-          fx.killFx(gearOf(host.who[e.p === meI ? oppI : meI]!.gear).kill, o.x, o.y, o.z);
+          fx.killFx(effectLook(gearOf(host.who[e.p === meI ? oppI : meI]!.gear), 'kill'), o.x, o.y, o.z);
           rec.mark({ t: performance.now(), kind: 'death', p: e.p, x: o.x, y: o.y, z: o.z });
           break;
         }
@@ -684,7 +686,7 @@ register({
       }
       const local = host as LocalHost;
       const d = host.duel;
-      const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked }));
+      const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts }));
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
       if (named) {
         const rec = { ...settings.s.botRecord };
@@ -978,11 +980,8 @@ register({
     function emoteList(): CosItem[] {
       return settings.s.emotes.flatMap((id) => {
         const e = cosItem('emote', id);
-        return e && isUnlocked(e) ? [e] : [];
+        return e && account.has('emote', id) ? [e] : [];
       }).slice(0, 4);
-    }
-    function emoteVerb(id: string): string {
-      return `${(cosItem('emote', id)?.name ?? id).toLowerCase()}s`;
     }
     /** Which emote the mouse points at: 0 top, 1 right, 2 bottom, 3 left, or -1 near the middle. */
     function wheelPick(): number {

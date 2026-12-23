@@ -4,8 +4,9 @@
  */
 import { api, getToken } from './api.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
-import { defaultGear, encodeGear } from '../../../shared/src/cosmetics/gear.ts';
-import { cosItem, isUnlocked } from '../../../shared/src/cosmetics/catalog.ts';
+import { GEAR_CODE_MAX, cleanGearCode, cleanSkinCode, defaultGear, encodeGear } from '../../../shared/src/cosmetics/gear.ts';
+import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
+import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { ARENAS } from '../../../shared/src/world/maps.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
@@ -79,8 +80,9 @@ export function presetFx(q: Quality): Partial<WorldFx> {
   return { ...WORLD_FX[q] };
 }
 
-/** A saved Customize preset (section 22: several saved presets). */
-export interface Preset { name: string; skin: string; gear: string }
+/** A saved Customize preset (section 22: several saved presets). Presets from before 2026-12-22 hold only the first three. */
+export interface Preset { name: string; skin: string; gear: string; hitSound?: string; emotes?: string[]; badges?: string[]; banner?: string }
+export const PRESETS_MAX = 10;
 
 export interface Settings {
   v: 1;
@@ -189,6 +191,8 @@ export interface Settings {
   volCombat: number;
   volUi: number;
   volSteps: number;
+  /** Menu sound set (core/sound.ts UI_SETS). */
+  uiSound: string;
   // HUD
   hudPing: boolean;
   hudDamage: boolean;
@@ -239,7 +243,7 @@ export function defaults(): Settings {
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
-    volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6,
+    volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
     hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
@@ -334,6 +338,8 @@ export const DEFS: Def[] = [
   { key: 'volMaster', tab: 'audio', label: 'Master volume', help: 'All game sound.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volCombat', tab: 'audio', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volUi', tab: 'audio', label: 'Menus', help: 'Clicks and menu sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'uiSound', tab: 'audio', label: 'Menu sounds', help: 'What buttons and switches sound like. Your hit sound is in Customize.', type: 'choice',
+    choices: [{ v: 'standard', label: 'Standard' }, { v: 'soft', label: 'Soft' }, { v: 'crisp', label: 'Crisp' }, { v: 'glass', label: 'Glass' }, { v: 'wood', label: 'Wood' }, { v: 'pluck', label: 'Pluck' }] },
   { key: 'volSteps', tab: 'audio', label: 'Footsteps', help: 'Your steps and your opponent\'s.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
 
   { key: 'oppHealthAt', tab: 'hud', label: "Opponent's hearts", help: 'Over their name (blocks in between hide both), in a panel at the top of the screen, or both.', type: 'choice',
@@ -362,6 +368,8 @@ class SettingsStore {
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending = false;
+  /** The rare items you have earned (set by core/account.ts). */
+  earned: () => ReadonlySet<string> = () => new Set();
 
   constructor() {
     try {
@@ -388,6 +396,9 @@ class SettingsStore {
     const next = merge({ ...this.s, ...p } as Partial<Settings>);
     // Progress stays as it is on this account, whatever the code says.
     for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    // A code from someone else may hold rare items you have not earned: those become the default.
+    next.gear = cleanGearCode(next.gear, this.earned());
+    if (next.skin) next.skin = cleanSkinCode(next.skin, 's1', this.earned());
     this.patch(next);
   }
 
@@ -482,13 +493,15 @@ function merge(p: Partial<Settings>): Settings {
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
   if (!['quick', 'bot', 'train'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
   if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
+  if (!['standard', 'soft', 'crisp', 'glass', 'wood', 'pluck'].includes(out['uiSound'] as string)) out['uiSound'] = 'standard';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';
   out['hudLayout'] = cleanLayout(p.hudLayout);
   if (!['tag', 'top', 'both'].includes(out['oppHealthAt'] as string)) out['oppHealthAt'] = 'tag';
   out['cross'] = cleanCross(p.cross);
   out['slotOrder'] = cleanSlotOrder(p.slotOrder, Object.keys(KITS));
   out['banner'] = cleanBanner(p.banner);
-  out['badges'] = pickList(p.badges, (id) => isUnlocked(cosItem('badge', id)), BADGES_MAX);
+  // Locked ones stay in the list (your record may not have loaded yet); the profile shows the ones you have.
+  out['badges'] = pickList(p.badges, (id) => !!cosItem('badge', id), BADGES_MAX);
   out['showcase'] = Array.isArray(p.showcase) ? pickList(p.showcase, (id) => SHOWCASE.some((x) => x.id === id), SHOWCASE_MAX) : [...SHOWCASE_DEFAULT];
   if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = 'cloudstep';
   if (!MENU_TIMES.some((t) => t.id === out['menuTime'])) out['menuTime'] = 'day';
@@ -499,7 +512,13 @@ function merge(p: Partial<Settings>): Settings {
   const pr = out['presets'];
   out['presets'] = Array.isArray(pr)
     ? pr.filter((x): x is Preset => !!x && typeof x === 'object' && typeof (x as Preset).name === 'string' && typeof (x as Preset).skin === 'string' && typeof (x as Preset).gear === 'string')
-      .slice(0, 5).map((x) => ({ name: x.name.slice(0, 24), skin: x.skin.slice(0, 160), gear: x.gear.slice(0, 160) }))
+      .slice(0, PRESETS_MAX).map((x): Preset => ({
+        name: x.name.slice(0, 24), skin: x.skin.slice(0, LOOK_CODE_MAX), gear: x.gear.slice(0, GEAR_CODE_MAX),
+        ...(typeof x.hitSound === 'string' && cosItem('hitsound', x.hitSound) ? { hitSound: x.hitSound } : {}),
+        ...(Array.isArray(x.emotes) ? { emotes: pickList(x.emotes, (id) => !!cosItem('emote', id), 4) } : {}),
+        ...(Array.isArray(x.badges) ? { badges: pickList(x.badges, (id) => !!cosItem('badge', id), BADGES_MAX) } : {}),
+        ...(typeof x.banner === 'string' ? { banner: cleanBanner(x.banner) } : {}),
+      }))
     : [];
   if (!out['lessons'] || typeof out['lessons'] !== 'object' || Array.isArray(out['lessons'])) out['lessons'] = {};
   const rec = out['botRecord'];

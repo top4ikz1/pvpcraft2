@@ -14,8 +14,8 @@ import { spritePixels, loadImage } from './textures.ts';
 import { figureUrl, skinEntry } from './skin-art.ts';
 import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
-import { heldGeometry } from './held.ts';
-import { EMOTE_SECONDS, POSE_SECONDS } from './poses.ts';
+import { heldGeometry, heldLook } from './held.ts';
+import { EMOTE_SECONDS, POSE_SECONDS, SHOT_AT } from './poses.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KIT_ART } from './kit-art.ts';
@@ -129,6 +129,11 @@ function figure(skin: string): Promise<HTMLImageElement> {
   return p;
 }
 
+/** The tick a kill effect is at its fullest, for its still picture (7 when not listed). */
+const STILL_AT: Record<string, number> = {
+  burst: 4, lightning: 3, firework: 10, souls: 12, hearts: 14, bubbles: 13, snowfall: 15, notes: 11, rings: 8, ash: 12, geyser: 9, coins: 9, vortex: 8, pillar: 3, confetti: 9, petals: 9,
+};
+
 const fire = (kind: Kind, id: string, m: MiniFx, accent: string) => {
   if (kind === 'trail') {
     // A swing seen from the front: from upper right down to lower left.
@@ -137,7 +142,7 @@ const fire = (kind: Kind, id: string, m: MiniFx, accent: string) => {
       const t = i / 8, a = -0.4 + t * 2.3;
       arc.push([Math.cos(a) * 0.62, Math.sin(a) * 0.5 - 0.05, 0]);
     }
-    trail(id, m, arc, 1.6);
+    trail(id, m, arc, 1.6, accent);
   } else if (kind === 'hitfx') hitStyle(id, m, 0, 0.95, 0, 7, accent);
   else killStyle(id, m, 0, 0, 0, true);
 };
@@ -146,7 +151,7 @@ const fire = (kind: Kind, id: string, m: MiniFx, accent: string) => {
  * A moving picture of a trail, hit or kill effect. It plays while `live()` says so (the card is pointed at or worn)
  * and otherwise rests on a still frame from the middle of the effect.
  */
-export function fxPicture(kind: Kind, id: string, o: { skin: string; weapon: string; accent: string; live: () => boolean }): HTMLCanvasElement {
+export function fxPicture(kind: Kind, id: string, o: { skin: string; weapon: string; accent: string; live: () => boolean; weaponLook?: string }): HTMLCanvasElement {
   const v = VIEW[kind];
   const c = css(v.w, v.h, kind);
   const g = c.getContext('2d')!;
@@ -154,7 +159,7 @@ export function fxPicture(kind: Kind, id: string, o: { skin: string; weapon: str
   let fig: HTMLImageElement | null = null;
   let sword: HTMLCanvasElement | null = null;
   if (kind !== 'trail') void figure(o.skin).then((im) => (fig = im)).catch(() => undefined);
-  else void spritePixels(o.weapon, '').then(({ data, w, h }) => {
+  else void spritePixels(o.weapon, o.weaponLook ?? '').then(({ data, w, h }) => {
     sword = document.createElement('canvas');
     sword.width = w;
     sword.height = h;
@@ -162,7 +167,7 @@ export function fxPicture(kind: Kind, id: string, o: { skin: string; weapon: str
   });
   const m = new MiniFx();
   // A still frame where the effect is at its fullest.
-  const stillAt = kind === 'trail' ? 4 : kind === 'hitfx' ? 2 : ({ burst: 4, lightning: 3, firework: 10, souls: 12 } as Record<string, number>)[id] ?? 7;
+  const stillAt = kind === 'trail' ? 4 : kind === 'hitfx' ? 2 : STILL_AT[id.split('~')[0]!] ?? 7;
   const draw = () => {
     g.clearRect(0, 0, v.w, v.h);
     if (kind === 'kill') {
@@ -276,7 +281,34 @@ export function soundPicture(set: string, accent: string): HTMLCanvasElement {
 }
 
 // ------------------------------------------------------------------ badges
-const EMBLEMS: Record<string, { rows: string[]; cols: Record<string, string> }> = {
+interface Emblem {
+  rows: string[];
+  cols: Record<string, string>;
+  /** Number under the drawing. */
+  n?: string;
+}
+/** Metal rims, from easy to hard to earn; a badge without one has your accent color. */
+const RIM = { bronze: 'c98a5a', silver: 'c9d2e0', gold: 'f2c53d', diamond: '5ad8e0' };
+const RIMS: Record<string, keyof typeof RIM> = {
+  tutorial: 'bronze', lessons: 'silver', botslayer: 'gold', win1: 'bronze', win10: 'silver', win50: 'gold', win100: 'diamond', streak5: 'silver', streak10: 'diamond',
+  crit: 'silver', combo: 'silver', guard: 'silver', axe: 'silver', mace: 'silver', arrow: 'silver', blast: 'silver', maps: 'gold', bots: 'gold',
+};
+/** Badges that show an item from the game. */
+const BADGE_ITEM: Record<string, string> = { guard: 'shield', axe: 'axe', mace: 'mace', arrow: 'bow', blast: 'crystal' };
+const CUP = ['a.######.a..', 'aa######aa..', '.a######a...', '..a####a....', '....##......', '..######....'];
+const FLAME = ['.....#......', '....##..#...', '...####.#...', '..###a##....', '..##aaa##...', '...#aaa#....'];
+const cup = (n: string): Emblem => ({ rows: CUP, cols: { '#': 'f2c53d', a: 'c08a1e' }, n });
+const flame = (n: string): Emblem => ({ rows: FLAME, cols: { '#': 'f0742a', a: 'ffd36a' }, n });
+const DIGITS: Record<string, string[]> = { 0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 5: ['###', '#..', '###', '..#', '###'] };
+
+const EMBLEMS: Record<string, Emblem> = {
+  win1: cup('1'), win10: cup('10'), win50: cup('50'), win100: cup('100'), streak5: flame('5'), streak10: flame('10'),
+  heart: { rows: ['............', '..##....##..', '.#aa#..####.', '.#a########.', '.##########.', '..########..', '...######...', '....####....', '.....##.....', '............'], cols: { '#': 'e8405e', a: 'ff9aac' } },
+  smile: { rows: ['...######...', '..########..', '.###a##a###.', '.###a##a###.', '.##########.', '.##a####a##.', '.###aaaa###.', '..########..', '...######...', '............'], cols: { '#': 'ffd84a', a: '4a3410' } },
+  crit: { rows: ['.....##.....', '.....##.....', '....####....', '.####aa####.', '.####aa####.', '....####....', '.....##.....', '.....##.....', '............', '............'], cols: { '#': 'ffe27a', a: 'ffffff' } },
+  combo: { rows: ['..#...b...c.', '.##..bb..cc.', '.#..bb..cc..', '##..b...c...', '#..bb..cc...', '#..b...c....', '..bb..cc....', '..b...c.....', '............', '............'], cols: { '#': 'ff6a5a', b: 'ffb04a', c: 'ffe27a' } },
+  maps: { rows: ['...wwggww...', '..wggggwww..', '.wwgggwwggw.', '.wwwggwwggg.', '.wwwwgwwwgg.', '.wggwwwwwww.', '.wgggwwggww.', '..wggwwggw..', '...wwwwww...', '............'], cols: { w: '3a86d8', g: '6ac04a' } },
+  bots: { rows: ['............', '....g..g....', '..gggggggg..', '..g##gg##g..', '..g##gg##g..', '..gggggggg..', '..g.gggg.g..', '..gg....gg..', '...gggggg...', '............'], cols: { g: 'a7afba', '#': '4fe6cf' } },
   tutorial: { // a graduation cap
     rows: ['............', '.....##.....', '...######...', '.##########.', '...######...', '....#aa#t...', '....####t...', '........t...', '.......ttt..', '............'],
     cols: { '#': '2b3142', a: '3d4459', t: 'f5c542' },
@@ -295,8 +327,8 @@ const EMBLEMS: Record<string, { rows: string[]; cols: Record<string, string> }> 
 export function badgePicture(id: string, accent: string): HTMLCanvasElement {
   const c = css(24, 24, 'badge');
   const g = c.getContext('2d')!;
-  // The plate: a little shield shape with a rim in the accent colour.
-  g.fillStyle = `#${accent}`;
+  // The plate: a little shield shape with a metal rim, or one in the accent colour.
+  g.fillStyle = `#${RIMS[id] ? RIM[RIMS[id]!] : accent}`;
   g.fillRect(3, 1, 18, 16);
   g.fillRect(5, 17, 14, 3);
   g.fillRect(8, 20, 8, 2);
@@ -306,8 +338,9 @@ export function badgePicture(id: string, accent: string): HTMLCanvasElement {
   g.fillRect(6, 17, 12, 2);
   g.fillRect(9, 19, 6, 2);
   const kit = id.startsWith('kit_') ? (id.slice(4) as KitId) : null;
-  if (kit && KIT_ART[kit]) {
-    void spritePixels(KIT_ART[kit], '').then(({ data, w, h }) => {
+  const sprite = (kit && KIT_ART[kit]) || BADGE_ITEM[id];
+  if (sprite) {
+    void spritePixels(sprite, '').then(({ data, w, h }) => {
       const t = document.createElement('canvas');
       t.width = w;
       t.height = h;
@@ -322,11 +355,20 @@ export function badgePicture(id: string, accent: string): HTMLCanvasElement {
       const col = e.cols[ch];
       if (!col) return;
       g.fillStyle = `#${col}`;
-      g.fillRect(6 + x, 4 + y, 1, 1);
+      g.fillRect(6 + x, (e.n ? 3 : 4) + y, 1, 1);
     }));
+    if (e.n) {
+      // The number under the drawing, centred.
+      const w = e.n.length * 4 - 1;
+      g.fillStyle = '#ffffff';
+      [...e.n].forEach((d, i) => DIGITS[d]!.forEach((row, y) => [...row].forEach((ch, x) => ch === '#' && g.fillRect(12 - Math.ceil(w / 2) + i * 4 + x, 11 + y, 1, 1))));
+    }
   }
   return c;
 }
+
+/** Badges drawn here (a test checks the catalog has each, and the other way round). */
+export const DRAWN_BADGES = [...Object.keys(EMBLEMS), ...Object.keys(BADGE_ITEM), ...Object.keys(KIT_ART).map((k) => `kit_${k}`)];
 
 // ------------------------------------------------------------------ poses and emotes: your character, rendered
 const shots = new Map<string, Promise<string>>();
@@ -351,7 +393,7 @@ async function render(skin: string, gear: string, held: ItemId | null, id: strin
   const r = engine.renderer!;
   const g = gearOf(gear);
   // Load what the model needs first, so the one picture has the skin and the item.
-  if (held) await heldGeometry(held, held === 'shield' ? g.shield : ITEMS[held].weapon ? g.weapon : '');
+  if (held) await heldGeometry(held, heldLook(g, held));
   await Promise.race([skinEntry(skin, true).ready, new Promise((res) => setTimeout(res, 1500))]);
   const model = new PlayerModel(skin, null, true);
   model.setGear(gear);
@@ -366,7 +408,7 @@ async function render(skin: string, gear: string, held: ItemId | null, id: strin
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
   cam.position.set(0, 1.05, 5.2);
   cam.lookAt(0, 0.92, 0);
-  const t = kind === 'pose' ? POSE_SECONDS * 0.6 : EMOTE_SECONDS * 0.3;
+  const t = kind === 'pose' ? POSE_SECONDS * 0.6 : SHOT_AT[id] ?? EMOTE_SECONDS * 0.3;
   model.update({ x: 0, y: 0, z: 0, yaw: -22, pitch: 4, moving: false, attack: 0, crouch: false, age: 0, hurt: 0, dead: false, dt: 1, groundY: 0, visible: true, act: { id, t } });
   model.bodyYaw = -22;
   model.update({ x: 0, y: 0, z: 0, yaw: -22, pitch: 4, moving: false, attack: 0, crouch: false, age: 0, hurt: 0, dead: false, dt: 1, groundY: 0, visible: true, act: { id, t } });

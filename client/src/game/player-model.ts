@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
-import { ACC_BOXES, CAPE_ART, HAT_BOXES, capeFace, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
-import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, lerpDisplay, raiseEase } from './held.ts';
+import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
+import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
-import { ITEMS, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 
@@ -111,10 +111,10 @@ function wearableMesh(b: WBox): THREE.Mesh {
 
 // Cape textures: 32x32 canvases in Minecraft's cape layout (outside at the back, a darker inside).
 const capeTex = new Map<string, THREE.CanvasTexture>();
-function capeTexture(id: keyof typeof CAPE_ART): THREE.CanvasTexture {
+function capeTexture(art: CapeArt): THREE.CanvasTexture {
+  const id = `${art.pattern}|${art.base}|${art.second}`;
   let t = capeTex.get(id);
   if (!t) {
-    const art = CAPE_ART[id];
     const c = document.createElement('canvas');
     c.width = c.height = 32;
     const g = c.getContext('2d')!;
@@ -138,6 +138,12 @@ function capeTexture(id: keyof typeof CAPE_ART): THREE.CanvasTexture {
     t.generateMipmaps = false;
     t.colorSpace = THREE.SRGBColorSpace;
     capeTex.set(id, t);
+    // Own colors: every color tried makes a new one. three.js loads one again if it is still needed.
+    if (capeTex.size > 40) {
+      const old = capeTex.keys().next().value!;
+      capeTex.get(old)!.dispose();
+      capeTex.delete(old);
+    }
   }
   return t;
 }
@@ -315,8 +321,9 @@ export class PlayerModel {
   private worn: THREE.Object3D[] = [];
   private cape: THREE.Group | null = null;
   private capeAngle = 0.1;
-  /** Weapon look and shield design for the items in hand (cosmetics/gear.ts). */
-  private looks = { weapon: 'standard', shield: 'plain' };
+  /** Weapon looks and shield design for the items in hand (cosmetics/gear.ts). */
+  private gearCode = '';
+  private gear = gearOf('');
 
   constructor(skin: string, holding: ItemId | null = 'diamond_sword', own = false) {
     this.mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5 });
@@ -409,37 +416,39 @@ export class PlayerModel {
 
   private setWearables(a: Appearance): void {
     this.dropWorn();
-    const boxes: WBox[] = [...(a.hat !== 'none' ? HAT_BOXES[a.hat] : []), ...(a.acc !== 'none' && a.acc !== 'glasses' ? ACC_BOXES[a.acc] : [])];
-    for (const b of boxes) {
+    for (const b of wornBoxes(a)) {
       const m = wearableMesh(b);
       this.parts[b.part]!.add(m);
       this.worn.push(m);
     }
-    if (a.cape !== 'none') {
+    const art = capeArtOf(a);
+    if (art) {
       const grp = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ map: capeTexture(a.cape) });
+      const mat = new THREE.MeshLambertMaterial({ map: capeTexture(art) });
       const mesh = new THREE.Mesh(geo()['cape']!, mat);
       grp.add(mesh);
-      // Hung from the shoulders at the back of the body (further back over a backpack).
-      grp.position.set(0, 0, a.acc === 'backpack' ? -4.8 : -2);
+      // Hung from the shoulders at the back of the body (further back over a backpack or wings).
+      grp.position.set(0, 0, capeBack(a.acc));
       this.parts['body']!.add(grp);
       this.cape = grp;
       this.worn.push(grp);
     }
   }
 
-  /** The player's weapon look and shield design (a gear code). Only colours change: shapes and sizes stay. */
+  /** The player's weapon looks and shield design (a gear code). Only colours change: shapes and sizes stay. */
   setGear(code: string): void {
-    const g = gearOf(code);
-    if (g.weapon === this.looks.weapon && g.shield === this.looks.shield) return;
-    this.looks = { weapon: g.weapon, shield: g.shield };
+    if (code === this.gearCode) return;
     const [a, b] = [this.items[0].id, this.items[1].id];
+    const before = [a, b].map((id) => (id ? this.lookFor(id) : ''));
+    this.gearCode = code;
+    this.gear = gearOf(code);
+    if ([a, b].every((id, i) => (id ? this.lookFor(id) : '') === before[i])) return;
     this.items[0].id = this.items[1].id = null;
     this.setItems(a, b);
   }
 
   private lookFor(id: ItemId): string {
-    return id === 'shield' ? this.looks.shield : ITEMS[id].weapon ? this.looks.weapon : '';
+    return heldLook(this.gear, id);
   }
 
   /** What the player holds in the main (right) and off (left) hand. */

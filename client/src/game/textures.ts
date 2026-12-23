@@ -160,6 +160,8 @@ export async function spritePixels(name: string, look = ''): Promise<{ data: Uin
 }
 
 const itemGeo = new Map<string, Promise<THREE.BufferGeometry>>();
+/** Shapes in own colors kept at once: every color tried makes a new one, and three.js reloads one that is needed again. */
+const OWN_GEO_MAX = 24;
 
 /**
  * A held item as Minecraft draws it: the sprite extruded into a thin slab, one box face per pixel edge, sides a
@@ -207,6 +209,11 @@ export function itemGeometry(name: string, depth = 0.6, look = ''): Promise<THRE
       return g;
     });
     itemGeo.set(key, p);
+    const own = [...itemGeo.keys()].filter((k) => k.includes('~'));
+    for (const k of own.slice(0, Math.max(0, own.length - OWN_GEO_MAX))) {
+      void itemGeo.get(k)!.then((g) => g.dispose());
+      itemGeo.delete(k);
+    }
   }
   return p;
 }

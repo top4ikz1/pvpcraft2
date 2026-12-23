@@ -18,6 +18,7 @@ import type { Who } from './hosts.ts';
 import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '../core/custom.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { spritePixels } from './textures.ts';
+import { heldLook } from './held.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
 function cooldownOf(p: PlayerState, id: ItemId | null): number {
@@ -580,7 +581,9 @@ function myLook(id: ItemId): string {
     gearCode = settings.s.gear;
     gearNow = gearOf(gearCode);
   }
-  return id === 'shield' ? gearNow.shield : ITEMS[id].weapon ? gearNow.weapon : '';
+  const look = heldLook(gearNow, id);
+  // The plain look is the sprite as it is.
+  return look === 'standard' || look === 'plain' ? '' : look;
 }
 const lookIcons = new Map<string, string>();
 const lookIconsP = new Map<string, Promise<string>>();

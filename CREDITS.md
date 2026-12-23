@@ -43,6 +43,17 @@ OpenGameArt. Only the sounds the game uses were copied, under clear names:
 | hit-wood, hit-wood-strong (Wood) | Impact Sounds | impactWood_medium_000.ogg, impactWood_heavy_000.ogg |
 | hit-glass, hit-glass-strong (Glass) | Impact Sounds | impactGlass_light_000.ogg, impactGlass_medium_000.ogg |
 | hit-soft, hit-soft-strong (Soft) | Impact Sounds | impactSoft_medium_000.ogg, impactSoft_heavy_000.ogg |
+| hit-bell, hit-bell-strong (Bell) | Interface Sounds | switch_002.ogg, switch_001.ogg |
+| hit-stomp, hit-stomp-strong (Stomp) | RPG Audio | footstep06.ogg, footstep08.ogg |
+| hit-tin, hit-tin-strong (Tin) | RPG Audio | metalPot3.ogg, metalPot2.ogg |
+| hit-click, hit-click-strong (Click) | Interface Sounds | select_007.ogg, toggle_004.ogg |
+| hit-slice, hit-slice-strong (Slice) | Interface Sounds, RPG Audio | scratch_002.ogg, knifeSlice2.ogg |
+| hit-arcade, hit-arcade-strong (Arcade) | Sci-fi Sounds | laserRetro_000.ogg, laserRetro_003.ogg |
+| hit-pop, hit-pop-strong (Pop) | Interface Sounds | drop_003.ogg, drop_001.ogg |
+| ui-soft-hover, ui-soft-back (menu sound set Soft) | Interface Sounds | click_005.ogg, back_004.ogg |
+| ui-crisp-hover (Crisp) | Interface Sounds | tick_001.ogg |
+| ui-glass-click, ui-glass-back, ui-glass-toggle (Glass) | Interface Sounds | glass_002.ogg, glass_006.ogg, glass_005.ogg |
+| ui-pluck-click, ui-pluck-back, ui-pluck-toggle (Pluck) | Interface Sounds | pluck_001.ogg, pluck_002.ogg, select_001.ogg |
 
 - RPG Audio: https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip (Kenney, CC0)
 - Interface Sounds: https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip (Kenney, CC0)

@@ -236,6 +236,8 @@ export interface MatchResult {
   stats: {
     swings: number; hits: number; damageDealt: number; damageTaken: number; crits: number; sprintHits: number;
     longestCombo: number; roundsWon: number; blocked: number;
+    /** Since 2026-12-22: shields knocked down, mace smashes, arrow and crystal hits. */
+    broken?: number; smashes?: number; arrows?: number; blasts?: number;
   }[];
   durationS: number;
 }

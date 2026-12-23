@@ -1,10 +1,10 @@
 /**
  * Customize and the skin editor in a real browser (development build, stage 4): every category of the Character,
- * Weapons and effects and Profile tabs, picking items (saved to the account, checked by the server), trying on a rare
- * item (never saved), undo, presets, the pixel editor (paint, upload a file, save to the server), and layouts at
+ * Weapons and effects and Profile tabs, picking items (saved to the account, checked by the server), your own colors,
+ * a look for one weapon, trying on a rare item (never saved), undo, the filters, the Unlocks tab, presets, the pixel editor (paint, upload a file, save to the server), and layouts at
  * 1366x768, 1280x720 and 150% zoom. Screenshots go to tests/screens/out/cust-*.png. Needs the dev API and client.
  */
-// Usage: node tests/screens/customize.mjs [items] [layouts]   (nothing = both; each half takes about 50 s)
+// Usage: node tests/screens/customize.mjs [items] [colors] [editor] [layouts]   (nothing = all; each part takes under a minute)
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -97,9 +97,69 @@ await page.click('.cust-head .btn:has-text("Undo")');
 await page.waitForTimeout(200);
 if (!/\.beanie\./.test(await page.evaluate(() => window.__pvp.settings.s.skin))) problems.push('undo did not bring back the beanie');
 
+await page.close();
+}
+
+if (run('colors')) {
+const page = await open({ width: 1366, height: 768 });
+await page.evaluate(() => window.__pvp.nav.go('customize', { tab: 'character', group: 'hat' }));
+await page.waitForTimeout(1200);
+await page.click('.cust-item:has-text("Beanie")');
+// ---- your own colors: on a cape, and on a trail (any color, not only the ones shown)
+const setAny = (label, hex) => page.$eval(`.anycolor[aria-label="${label}: any color"]`, (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, hex);
+await page.click('.cust-groups .chipbtn:text-is("Capes")');
+await page.click('.cust-item:has-text("Checker")');
+await setAny('Cloth', '#123456');
+await page.click('.cust-head .tab:has-text("Weapons and effects")');
+await page.click('.cust-groups .chipbtn:text-is("Swing trails")');
+await page.click('.cust-item:has-text("Ribbon")');
+await setAny('Trail color', '#ab12cd');
+// ---- a look for the axe alone: the other weapons keep theirs
+await page.click('.cust-groups .chipbtn:text-is("Weapon looks")');
+await page.click('.cust-item:has-text("Ivory")');
+await page.click('.cust-row .seg button:text-is("Axe")');
+await page.click('.cust-item:has-text("Tiger bands")');
+await page.waitForTimeout(2600);
+const sent = await (await fetch(`${API}/api/me`, { headers: { Authorization: `Bearer ${user.token}` } })).json();
+console.log('server gear code:', sent.settings.gear, '| look code:', sent.user.skin);
+if (!/123456/.test(sent.user.skin)) problems.push('the cape color did not reach the account');
+if (!/ab12cd/.test(sent.settings.gear)) problems.push('the trail color did not reach the account');
+if (!/ivory/.test(sent.settings.gear) || !/tiger/.test(sent.settings.gear)) problems.push('the look for the axe alone did not reach the account beside the shared one');
+await page.locator('.cust-right').screenshot({ path: 'tests/screens/out/cust-axe-look.png' });
+await page.click('.cust-item:has-text("Same as the others")');
+if (/tiger/.test(await page.evaluate(() => window.__pvp.settings.s.gear))) problems.push('"Same as the others" did not take the axe look off');
+
+// ---- the filters: New shows only the latest items, Locked only what is still to earn
+const cards = () => page.$$eval('.cust-item', (els) => ({ n: els.length, locked: els.filter((e) => e.classList.contains('locked')).length }));
+const all = await cards();
+await page.click('.cust-tools .seg button:text-is("Locked")');
+const lk = await cards();
+await page.click('.cust-tools .seg button:text-is("New")');
+const nw = await cards();
+await page.click('.cust-tools .seg button:text-is("All")');
+console.log(`weapon looks: ${all.n} cards, ${lk.n} locked, ${nw.n} new`);
+if (!(lk.n > 0 && lk.locked >= lk.n - 1 && lk.n < all.n)) problems.push('the Locked filter shows the wrong cards');
+if (!(nw.n > 0 && nw.n < all.n)) problems.push('the New filter shows the wrong cards');
+
+// ---- unlocks: every goal says how far along you are; a click on a reward shows it on the character
+await page.click('.cust-head .tab:has-text("Unlocks")');
+const goals = await page.$$eval('.ugoals:not(.later) .ugoal', (els) => els.map((e) => ({ how: e.querySelector('.gt b')?.textContent, bar: !!e.querySelector('.gp'), rewards: e.querySelectorAll('.urew').length })));
+console.log(`unlocks: ${goals.length} goals, first: ${goals[0]?.how}`);
+if (goals.length < 60 || goals.some((g) => !g.how || !g.rewards)) problems.push('a goal has no text or no reward');
+await page.screenshot({ path: 'tests/screens/out/cust-unlocks.png' });
+await page.selectOption('.kitpick', 'mace_spear');
+const mg = await page.$$eval('.ugoals:not(.later) .ugoal .gt b', (els) => els.map((e) => e.textContent));
+if (!mg.length || mg.length >= goals.length || !mg.some((x) => /mace/i.test(x))) problems.push('the kit filter on Unlocks does nothing');
+await page.selectOption('.kitpick', '');
+const rname = await page.$eval('.ugoals:not(.later) .urew .nm', (e) => e.textContent);
+await page.click('.ugoals:not(.later) .urew');
+await page.waitForTimeout(200);
+const back = await page.$$eval('.cust-item', (els) => els.map((e) => e.querySelector('.nm')?.textContent));
+if (!back.includes(rname)) problems.push(`clicking the reward ${rname} did not show it in its list`);
+
 // ---- presets: save, change, wear again
 await page.click('.cust-head .tab:has-text("Presets")');
-await page.click('.cust-preset .btn:has-text("Save current look here")');
+await page.click('.btn:has-text("Save what I wear now")');
 await page.fill('.pop input', 'Frosty');
 await page.click('.pop .btn:has-text("Save")');
 await page.click('.cust-head .tab:has-text("Character")');
@@ -111,6 +171,11 @@ await page.waitForTimeout(200);
 if (!/\.beanie\./.test(await page.evaluate(() => window.__pvp.settings.s.skin))) problems.push('wearing the preset did not bring back its look');
 await page.screenshot({ path: 'tests/screens/out/cust-presets.png' });
 
+await page.close();
+}
+
+if (run('editor')) {
+const page = await open({ width: 1366, height: 768 });
 // ---- the pixel editor: paint, then upload a file with a hole in the face, then save to the server
 await page.evaluate(() => window.__pvp.nav.go('skineditor'));
 await page.waitForTimeout(1200);
@@ -140,8 +205,8 @@ console.log('upload toast:', toastText);
 if (!/filled in/.test(toastText)) problems.push('see-through pixels were not reported as filled');
 await page.click('.sked-right .btn:has-text("Save and wear")');
 await page.waitForTimeout(2500);
-skin = (await me()).user.skin;
-const up = skin.split('.').pop();
+const skin = (await me()).user.skin;
+const up = /\.([0-9a-f]{16})(\.|$)/.exec(skin)?.[1] ?? '';
 console.log('uploaded id:', up);
 if (!/^[0-9a-f]{16}$/.test(up)) problems.push('the saved skin did not reach the account');
 const got = await fetch(`${API}/api/skins/${up}.png`);

@@ -18,7 +18,8 @@ import { fxProfile } from './fx-pack.ts';
 import { accentHex } from '../core/theme.ts';
 import { loading } from '../core/loading.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { cosItem, isUnlocked } from '../../../shared/src/cosmetics/catalog.ts';
+import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { account } from '../core/account.ts';
 
 let drift: (() => void) | null = null;
 let watching = false;
@@ -105,8 +106,8 @@ export interface CharacterView {
 function myMove(): { id: string; kind: 'pose' | 'emote' } | null {
   const pose = gearOf(settings.s.gear).pose;
   const all = [
-    ...(pose && cosItem('pose', pose) ? [{ id: pose, kind: 'pose' as const }] : []),
-    ...settings.s.emotes.filter((id) => isUnlocked(cosItem('emote', id))).map((id) => ({ id, kind: 'emote' as const })),
+    ...(account.has('pose', pose) ? [{ id: pose, kind: 'pose' as const }] : []),
+    ...settings.s.emotes.filter((id) => account.has('emote', id)).map((id) => ({ id, kind: 'emote' as const })),
   ];
   return all[Math.floor(Math.random() * all.length)] ?? null;
 }
@@ -227,7 +228,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
           const t = i / 8, a = 0.95 - 1.7 * t, hgt = 0.32 - 0.8 * t, d = 0.95;
           pts.push([(fx0 * Math.cos(a) + rx * Math.sin(a)) * d, base + 1.5 + hgt, (fz0 * Math.cos(a) + rz * Math.sin(a)) * d]);
         }
-        fx.trailArc(id, pts);
+        fx.trailArc(id, pts, 1, accentHex());
       } else if (kind === 'hitfx' || kind === 'strong') {
         swingT = 0;
         // In front of the chest, between the character and the camera.

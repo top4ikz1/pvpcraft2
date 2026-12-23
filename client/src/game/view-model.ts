@@ -11,7 +11,7 @@
  * Stronger hits, the weapon knocking back a little when your hit lands.
  */
 import * as THREE from 'three';
-import { APPLE, ITEMS, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { APPLE, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 
@@ -27,7 +27,7 @@ function myGear(): ReturnType<typeof gearOf> {
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 import { armGeometry } from './player-model.ts';
-import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, lerpDisplay, raiseEase } from './held.ts';
+import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 
 const D = Math.PI / 180;
 const SWING_TICKS = 6;
@@ -211,9 +211,8 @@ export class ViewModel {
   /** Make sure the mesh for the shown item is in its hand (geometry loads once per item). */
   private load(h: Hand, root: THREE.Group): void {
     const id = h.shown;
-    // My own weapon look and shield design (Customize).
-    const g = myGear();
-    const look = !id ? '' : id === 'shield' ? g.shield : ITEMS[id].weapon ? g.weapon : '';
+    // My own weapon looks and shield design (Customize).
+    const look = id ? heldLook(myGear(), id) : '';
     const want = id ? `${id}:${look}` : null;
     if (h.loading === want && (h.mesh || !id)) return;
     h.loading = want;

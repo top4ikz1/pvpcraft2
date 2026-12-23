@@ -41,7 +41,7 @@ register({
       const g = gearOf(settings.s.gear);
       const nc = cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8';
       const title = g.title ? cosItem('title', g.title)?.name ?? '' : '';
-      const badges = settings.s.badges.map((id) => cosItem('badge', id)).filter((b) => !!b);
+      const badges = settings.s.badges.filter((id) => account.has('badge', id)).map((id) => cosItem('badge', id)).filter((b) => !!b);
       const show = settings.s.showcase.map((id) => SHOWCASE.find((x) => x.id === id)).filter((x) => !!x);
       info.append(h('h1', { class: 'nick', style: `color:#${nc}` }, u.nick));
       if (title) info.append(h('div', { class: 'ptitle' }, title));

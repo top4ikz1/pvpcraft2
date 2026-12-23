@@ -6,6 +6,8 @@
  */
 import * as THREE from 'three';
 import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
+import { shieldLook, weaponLook, type Gear } from '../../../shared/src/cosmetics/gear.ts';
+import { weaponKind } from './item-looks.ts';
 import { itemGeometry, loadImage } from './textures.ts';
 
 /** `left`: the turn in the left hand, for items that have their own; the others mirror `rot`. */
@@ -87,17 +89,18 @@ export function displayMatrix(d: Display, left: boolean, unit = 1 / 16): THREE.M
   return m;
 }
 
-const cache = new Map<string, Promise<THREE.BufferGeometry>>();
+/** How an item looks in this player's hands: the shield design or that weapon's look, with their own colors ('' is plain). */
+export function heldLook(g: Gear, id: ItemId): string {
+  if (id === 'shield') return shieldLook(g);
+  const kind = weaponKind(ITEMS[id].sprite);
+  return kind ? weaponLook(g, kind) : '';
+}
+
+let block: Promise<THREE.BufferGeometry> | null = null;
 
 /** The 3D shape of an item; `look` is a weapon look for weapons and a design for the shield (item-looks.ts). */
 export function heldGeometry(id: ItemId, look = ''): Promise<THREE.BufferGeometry> {
-  const k = `${id}:${look}`;
-  let p = cache.get(k);
-  if (!p) {
-    p = id === 'planks' ? blockGeometry('planks') : itemGeometry(ITEMS[id].sprite, 0.6, look);
-    cache.set(k, p);
-  }
-  return p;
+  return id === 'planks' ? (block ??= blockGeometry('planks')) : itemGeometry(ITEMS[id].sprite, 0.6, look);
 }
 
 /** A 16-pixel cube coloured pixel by pixel from one atlas tile (one material for every held item). */

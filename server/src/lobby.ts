@@ -15,6 +15,8 @@ export interface LobbyUser {
   nick: string;
   skin: string;
   gear: string;
+  /** Rare emotes they have earned. */
+  emotes?: string[];
   state: 'menu' | 'queue' | 'vote' | 'bot' | 'match' | 'warmup' | 'training';
   /** The kit shown to others (the first ticked kit while queued). */
   kit: string;
@@ -58,7 +60,7 @@ interface Pending {
   last: [string, string];
   deadline: number;
   region: string;
-  players: { uid: number; username: string; nick: string; skin: string; gear: string }[];
+  players: { uid: number; username: string; nick: string; skin: string; gear: string; emotes?: string[] }[];
   waits: number[];
 }
 
@@ -152,7 +154,7 @@ export class Lobby extends DurableObject<Env> {
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
     const att: LobbyUser = {
-      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, gear: user.gear, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false,
+      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, gear: user.gear, emotes: user.emotes, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false,
       cont: req.headers.get('X-Cont') ?? '', lon: Number(req.headers.get('X-Lon') ?? 0),
     };
     server.serializeAttachment(att);
@@ -351,7 +353,7 @@ export class Lobby extends DurableObject<Env> {
     const p: Pending = {
       id, kit, uids: [a.uid, b.uid], votes: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
       deadline: now + QUEUE.voteMs, region: regionFor(a.cont, a.lon),
-      players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear }],
+      players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear, emotes: a.emotes }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear, emotes: b.emotes }],
       waits: [a, b].map((x) => (x.state === 'queue' ? now - x.since : -1)),
     };
     this.pending.set(id, p);

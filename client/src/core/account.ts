@@ -1,11 +1,11 @@
 /** The logged-in player and the account calls the screens use. */
 import { api, setToken, getToken } from './api.ts';
 import { settings } from './settings.ts';
+import { cosItem, isUnlocked, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { earnedFrom, progressOf, type UserStats } from '../../../shared/src/cosmetics/unlocks.ts';
+import type { Progress } from '../../../shared/src/cosmetics/goals.ts';
 
-export interface UserStats {
-  played: number; wins: number; losses: number; botPlayed: number; botWins: number; streak: number; bestStreak: number;
-  damageDealt: number; damageTaken: number; hits: number; swings: number; crits: number; longestCombo: number;
-}
+export type { UserStats };
 
 export interface User {
   id: number;
@@ -25,9 +25,62 @@ export interface HistoryRow {
 
 type Listener = (u: User | null) => void;
 
+/** The last record the server sent, kept in this browser so earned items stay yours while the server is away. */
+const RECORD_KEY = 'pvp2.record';
+function savedRecord(): Partial<UserStats> | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null') as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<UserStats>) : null;
+  } catch {
+    return null;
+  }
+}
+function saveRecord(st: UserStats | null): void {
+  try {
+    if (st) localStorage.setItem(RECORD_KEY, JSON.stringify(st));
+    else localStorage.removeItem(RECORD_KEY);
+  } catch {
+    /* storage blocked: only matters while offline */
+  }
+}
+
 class Account {
   user: User | null = null;
   private listeners = new Set<Listener>();
+  private kept = savedRecord();
+  private sums: { st: unknown; le: unknown; br: unknown; progress: Progress; earned: ReadonlySet<string> } | null = null;
+
+  constructor() {
+    settings.earned = () => this.earned;
+  }
+
+  /** What you have done and the rare items it has earned you (shared/src/cosmetics/unlocks.ts, as the server counts). */
+  private count(): { progress: Progress; earned: ReadonlySet<string> } {
+    const st = this.user?.stats ?? this.kept, le = settings.s.lessons, br = settings.s.botRecord;
+    if (!this.sums || this.sums.st !== st || this.sums.le !== le || this.sums.br !== br) {
+      const progress = progressOf(st, { lessons: le, botRecord: br });
+      this.sums = { st, le, br, progress, earned: earnedFrom(progress) };
+    }
+    return this.sums;
+  }
+
+  get progress(): Progress {
+    return this.count().progress;
+  }
+
+  /** The rare items you have earned, as "cat:id". */
+  get earned(): ReadonlySet<string> {
+    return this.count().earned;
+  }
+
+  /** May you wear or use this item: free, or earned? */
+  owns(item: CosItem | undefined): boolean {
+    return isUnlocked(item, this.earned);
+  }
+
+  has(cat: Cat, id: string): boolean {
+    return this.owns(cosItem(cat, id));
+  }
 
   on(f: Listener): () => void {
     this.listeners.add(f);
@@ -36,6 +89,7 @@ class Account {
 
   set(u: User | null): void {
     this.user = u;
+    if (u) saveRecord((this.kept = u.stats));
     for (const f of this.listeners) f(u);
   }
 
@@ -88,13 +142,13 @@ class Account {
     } catch {
       /* logging out locally is enough */
     }
-    setToken('');
-    this.set(null);
+    this.drop();
   }
 
   /** Forget the login on this computer without a server call (the server already ended it). */
   drop(): void {
     setToken('');
+    saveRecord((this.kept = null));
     this.set(null);
   }
 }

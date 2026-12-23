@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
 import { drawSkin, makeSkinSafe } from '../../../shared/src/cosmetics/skin.ts';
-import { ACC_BOXES, CAPE_ART, HAT_BOXES, capeFace } from '../../../shared/src/cosmetics/wearables.ts';
+import { capeArtOf, capeFace, tinted, wornBoxes } from '../../../shared/src/cosmetics/wearables.ts';
 import { API_BASE, OFFLINE_ONLY } from '../core/api.ts';
 
 /** The id that means "the skin edited in this browser and not uploaded yet". */
@@ -33,22 +33,56 @@ function paint(canvas: HTMLCanvasElement, px: Uint8ClampedArray): void {
   g.putImageData(im, 0, 0);
 }
 
-/** Glasses are drawn on the hair layer around the eyes (frames only, never over the eyes). */
+/**
+ * Glasses, sunglasses and the bandana mask are drawn on the hair layer (wearables.ts DRAWN_ACCS), in your own color
+ * when you picked one. Glasses are frames only, never over the eyes.
+ */
 function drawAccessoryPixels(px: Uint8ClampedArray, a: Appearance): void {
-  if (a.acc !== 'glasses') return;
-  const set = (x: number, y: number, c: [number, number, number]) => {
+  if (a.acc !== 'glasses' && a.acc !== 'shades' && a.acc !== 'mask') return;
+  const set = (x: number, y: number, hex: string) => {
     const i = (y * 64 + x) * 4;
-    px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
+    px[i] = parseInt(hex.slice(0, 2), 16);
+    px[i + 1] = parseInt(hex.slice(2, 4), 16);
+    px[i + 2] = parseInt(hex.slice(4, 6), 16);
+    px[i + 3] = 255;
   };
-  const frame: [number, number, number] = [30, 30, 36];
-  // hair layer front face starts at (40, 8); row 4 of the face is y 12
-  for (const c of [0, 3, 4, 7]) set(40 + c, 12, frame);
-  for (const c of [1, 2, 5, 6]) {
-    set(40 + c, 11, frame);
-    set(40 + c, 13, frame);
+  // The hair layer's front face starts at (40, 8), its sides at x 32 and 48 and its back at 56; the eyes are on the
+  // face's row 4 (y 12). Rows of the front face below: '#' the color, '+' a darker shade, 'o' a lighter one.
+  const front = (rows: Record<number, string>, c: string, dark: string, light: string) => {
+    for (const [y, row] of Object.entries(rows)) [...row].forEach((ch, x) => ch !== '.' && set(40 + x, 8 + Number(y), ch === '#' ? c : ch === '+' ? dark : light));
+  };
+  /** Arms of glasses: from the front edge of each side back to the ear. */
+  const temples = (y: number, c: string) => {
+    for (let i = 0; i < 4; i++) {
+      set(39 - i, y, c);
+      set(48 + i, y, c);
+    }
+  };
+  if (a.acc === 'glasses') {
+    const c = a.accC || '1e1e24';
+    front({ 3: '.##..##.', 4: '#..##..#', 5: '.##..##.' }, c, c, c);
+    temples(12, c);
+  } else if (a.acc === 'shades') {
+    // The frame takes your color; the lenses are always dark, with a small shine.
+    const c = a.accC || '1e1e24';
+    front({ 3: '########' }, c, c, c);
+    front({ 4: '+o+..+o+', 5: '.++..++.' }, '16181f', '16181f', '5a6478');
+    temples(11, c);
+  } else {
+    const c = a.accC || 'b8322e', dark = tinted(c, 0.76), light = tinted(c, 1.35);
+    front({ 5: '########', 6: '#o##o##o', 7: '+######+' }, c, dark, light);
+    for (let i = 0; i < 8; i++) {
+      for (const x of [39 - i, 48 + i]) {
+        set(x, 13, i > 5 ? dark : c);
+        if (i < 5) set(x, 14, i === 2 ? light : c);
+        if (i < 3) set(x, 15, dark);
+      }
+      set(56 + i, 13, dark);
+    }
+    set(59, 14, c); // the knot at the back
+    set(60, 14, c);
+    set(59, 15, dark);
   }
-  set(32 + 4 + 3, 12, frame); // temples on the side faces
-  set(48 + 4, 12, frame);
 }
 
 /** The pixels for a look: parts drawn in code, or an uploaded skin when allowed. */
@@ -224,21 +258,27 @@ function drawHead(skin: HTMLCanvasElement): string {
 
 // ---------------------------------------------------------------- flat figures for item cards
 
+/** What part of the character a card shows: all of it, down to the waist, or close up on the head, the chest or the legs. */
+export type Crop = 'full' | 'bust' | 'head' | 'chest' | 'legs';
+/** x, y, width and height in skin pixels, on a sheet 24 wide and 40 tall with the character's top left at (4, 7). */
+const CROPS: Record<Crop, [number, number, number, number]> = { full: [2, 5, 20, 35], bust: [2, 1, 20, 27], head: [3, 0, 18, 18], chest: [3, 13, 18, 18], legs: [3, 24, 18, 16] };
+
 /**
- * The whole character seen straight from the front or the back (16 x 32 skin pixels, drawn 4x): the parts of the
- * skin, the second layer over them, and hats, accessories or the cape projected flat. For Customize cards.
+ * The character seen straight from the front or the back (16 x 32 skin pixels, drawn 4x): the parts of the skin, the
+ * second layer over them, and hats, accessories or the cape projected flat. For Customize cards, which show the part
+ * an item changes close up.
  */
-export function figureUrl(code: string, side: 'front' | 'back' = 'front'): string {
+export function figureUrl(code: string, side: 'front' | 'back' = 'front', crop: Crop = 'full'): string {
   const a = appearanceOf(code);
   const skin = skinEntry(code).canvas;
   const K = 4;
-  const c = document.createElement('canvas');
-  c.width = 20 * K;
-  c.height = 34 * K;
-  const g = c.getContext('2d')!;
+  const ox = 4, oy = 7; // room for hats, capes and wings
+  const sheet = document.createElement('canvas');
+  sheet.width = 24 * K;
+  sheet.height = 40 * K;
+  const g = sheet.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const aw = a.look.arms === 'classic' ? 4 : 3;
-  const ox = 2, oy = 2; // margin for hats and capes
   const blit = (sx: number, sy: number, w: number, hh: number, dx: number, dy: number) =>
     g.drawImage(skin, sx, sy, w, hh, (ox + dx) * K, (oy + dy) * K, w * K, hh * K);
   if (side === 'front') {
@@ -252,24 +292,44 @@ export function figureUrl(code: string, side: 'front' | 'back' = 'front'): strin
     blit(24, 8, 8, 8, 4, 0); blit(32, 20, 8, 12, 4, 8);
     blit(40 + aw + 8, 20, aw, 12, 12, 8); blit(32 + aw + 8, 52, aw, 12, 4 - aw, 8);
     blit(12, 20, 4, 12, 8, 20); blit(28, 52, 4, 12, 4, 20);
-    blit(56, 8, 8, 8, 4, 0);
+    // The second layer: long hair hangs down the back on it.
+    blit(56, 8, 8, 8, 4, 0); blit(32, 36, 8, 12, 4, 8);
+    blit(48 + aw, 36, aw, 12, 12, 8); blit(56 + aw, 52, aw, 12, 4 - aw, 8);
+    blit(12, 36, 4, 12, 8, 20); blit(12, 52, 4, 12, 4, 20);
   }
-  // Hats and accessories, flattened: nearer boxes drawn last.
-  const boxes = [...(a.hat !== 'none' ? HAT_BOXES[a.hat] : []), ...(a.acc !== 'none' && a.acc !== 'glasses' ? ACC_BOXES[a.acc] : [])];
-  const depth = (b: (typeof boxes)[number]) => (side === 'front' ? b.to[2] : -b.from[2]);
-  for (const b of [...boxes].sort((x, y) => depth(x) - depth(y))) {
-    const cx = 8, top = b.part === 'head' ? 8 : 8; // head y 0..8 sits at rows 0..8; body y -12..0 at rows 8..20
-    const yTop = b.part === 'head' ? top - b.to[1] : 8 - b.to[1];
-    const x0 = side === 'front' ? cx + b.from[0] : cx - b.to[0];
+  // Hats and accessories, flattened: nearer boxes drawn last, and nothing that is hidden behind the character.
+  const depth = (b: { from: number[]; to: number[] }) => (side === 'front' ? b.to[2]! : -b.from[2]!);
+  const cape = side === 'back' ? capeArtOf(a) : null;
+  const box = (b: ReturnType<typeof wornBoxes>[number]) => {
+    const x0 = side === 'front' ? 8 + b.from[0] : 8 - b.to[0];
+    const X = Math.round((ox + x0) * K), Y = Math.round((oy + 8 - b.to[1]) * K);
     g.fillStyle = `#${b.color}`;
-    g.fillRect((ox + x0) * K, (oy + yTop) * K, (b.to[0] - b.from[0]) * K, (b.to[1] - b.from[1]) * K);
+    g.fillRect(X, Y, Math.max(1, Math.round((ox + x0 + b.to[0] - b.from[0]) * K) - X), Math.max(1, Math.round((oy + 8 - b.from[1]) * K) - Y));
+  };
+  const boxes = wornBoxes(a).sort((x, y) => depth(x) - depth(y));
+  const behind = (b: (typeof boxes)[number]) => (b.part === 'head' ? depth(b) < 4 && b.to[1] <= 8 : depth(b) <= 2) && b.from[0] >= -4 && b.to[0] <= 4;
+  // Wings and tails stick out beside the body: draw them first, so the body covers the rest.
+  const under = boxes.filter((b) => b.part === 'body' && depth(b) <= -2);
+  if (under.length) {
+    const body = document.createElement('canvas');
+    body.width = sheet.width;
+    body.height = sheet.height;
+    body.getContext('2d')!.drawImage(sheet, 0, 0);
+    g.clearRect(0, 0, sheet.width, sheet.height);
+    under.forEach(box);
+    g.drawImage(body, 0, 0);
   }
-  if (side === 'back' && a.cape !== 'none') {
-    const rows = capeFace(CAPE_ART[a.cape], false);
-    rows.forEach((row, y) => row.forEach((col, x) => {
+  for (const b of boxes) if (!under.includes(b) && !behind(b)) box(b);
+  if (cape) {
+    capeFace(cape, false).forEach((row, y) => row.forEach((col, x) => {
       g.fillStyle = `#${col}`;
       g.fillRect((ox + 3 + x) * K, (oy + 8 + y) * K, K, K);
     }));
   }
+  const [cx, cy, cw, ch] = CROPS[crop];
+  const c = document.createElement('canvas');
+  c.width = cw * K;
+  c.height = ch * K;
+  c.getContext('2d')!.drawImage(sheet, -cx * K, -cy * K);
   return c.toDataURL();
 }

@@ -18,7 +18,7 @@ import { showMenuWorld } from '../game/menu-scene.ts';
 import { skinStudio, type Focus, type Layer, type Rect, type SkinStudio } from '../game/skin-studio.ts';
 import { LOCAL_UPLOAD, dropSkinCache, figureUrl, setLocalSkin, skinEntry } from '../game/skin-art.ts';
 import { PREMADE_IDS, appearanceOf, encodeAppearance } from '../../../shared/src/cosmetics/look.ts';
-import { cosItem, isUnlocked } from '../../../shared/src/cosmetics/catalog.ts';
+import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { makeSkinSafe } from '../../../shared/src/cosmetics/skin.ts';
 import {
   alike, brushRect, colorAt, faceAt, fillPixels, findFace, fromHex, paint, rectPixels, shade, skinFaces, solid, speckle, toHex, twinPixel,
@@ -699,7 +699,7 @@ register({
       });
       for (const id of PREMADE_IDS) {
         const it = cosItem('skin', id);
-        if (it && isUnlocked(it)) card(it.name, art(id), from(id));
+        if (it && account.owns(it)) card(it.name, art(id), from(id));
       }
       popup.show({ title: 'Start from', body: grid, wide: true, actions: [{ label: 'Cancel', cls: 'ghost' }] });
     };

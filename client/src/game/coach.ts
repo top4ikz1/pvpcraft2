@@ -13,6 +13,7 @@ import { spawnPlayer, type PlayerState } from '../../../shared/src/sim/state.ts'
 import type { Duel, DuelEvent } from '../../../shared/src/sim/duel.ts';
 import { COMBAT, KITS, type KitId } from '../../../shared/src/config/game.ts';
 import { KIT_ART } from './kit-art.ts';
+import { LESSON_GOALS } from '../../../shared/src/cosmetics/goals.ts';
 
 export const COACH_MAP = 'vine_court';
 /** Health comes back below this: one hit does at most 14 (the hard rule), so nobody falls in a safe step. */
@@ -87,37 +88,37 @@ export interface Lesson {
 }
 
 export const LESSONS: Lesson[] = [
-  { id: 'sword-wtap', kit: 'sword', title: 'Sprint resets', goalText: '6 sprint hits in 30 s', goal: 6, unit: 'sprint hits', secs: 30,
+  { id: 'sword-wtap', kit: 'sword', title: 'Sprint resets', goalText: '6 sprint hits in 30 s', goal: LESSON_GOALS['sword-wtap']!, unit: 'sprint hits', secs: 30,
     dummy: { mode: 'drift' }, level: 0, at: [4, 0], keepMe: true, keepThem: true,
     text: () => `Every hit stops your sprint. Let go of ${key('forward')} and press it again just before each hit (a W-tap), so every hit is a sprint hit with extra knockback. Count your sprint hits in 30 seconds.`,
     points: (e) => (e.t === 'hit' && e.a === 0 && e.sprint ? 1 : 0) },
-  { id: 'axe-break', kit: 'axe_shield', title: 'Break and punish', goalText: '4 hits on a lowered shield in 40 s', goal: 4, unit: 'hits while its shield is down', secs: 40,
+  { id: 'axe-break', kit: 'axe_shield', title: 'Break and punish', goalText: '4 hits on a lowered shield in 40 s', goal: LESSON_GOALS['axe-break']!, unit: 'hits while its shield is down', secs: 40,
     dummy: { mode: 'shield' }, level: 0, at: [5, 0], keepMe: true, keepThem: true,
     text: () => `The dummy keeps its shield up. Hit the shield with your axe (${key('slot1')}) to knock it down for 3 seconds, then hit the dummy before it comes back up.`,
     points: (e, d) => (e.t === 'hit' && e.a === 0 && d.players[1]!.shieldCd > 0 ? 1 : 0) },
-  { id: 'mace-smash', kit: 'mace_spear', title: 'Wind charge smash', goalText: '3 mace smashes in 45 s', goal: 3, unit: 'smashes', secs: 45,
+  { id: 'mace-smash', kit: 'mace_spear', title: 'Wind charge smash', goalText: '3 mace smashes in 45 s', goal: LESSON_GOALS['mace-smash']!, unit: 'smashes', secs: 45,
     dummy: { mode: 'stand' }, level: 0, at: [5, 0], keepMe: true, keepThem: true,
     refill: (p) => { if (p.off.id === 'wind_charge' && p.off.n < 1) p.off.n = 5; },
     text: () => `Take the mace (${key('slot2')}). Look at your feet and throw a wind charge (${key('use')}) to fly up, then come down on the dummy and hit it while you fall. Wind charges come back here.`,
     points: (e) => (e.t === 'hit' && e.a === 0 && e.smash ? 1 : 0) },
-  { id: 'uhc-bow', kit: 'uhc', title: 'Archery', goalText: '4 arrow hits in 45 s', goal: 4, unit: 'arrow hits', secs: 45,
+  { id: 'uhc-bow', kit: 'uhc', title: 'Archery', goalText: '4 arrow hits in 45 s', goal: LESSON_GOALS['uhc-bow']!, unit: 'arrow hits', secs: 45,
     dummy: { mode: 'pace' }, level: 0, at: [8, 0], keepMe: true, keepThem: true,
     refill: (p) => { if (p.arrows < 1) p.arrows = 8; },
     text: () => `Take the bow (${key('slot3')}). Hold ${key('use')} to draw it (a full draw takes 1 second), aim ahead of the walking dummy and let go. The dotted line shows where the arrow flies; it shows only in training. Arrows come back here.`,
     points: (e) => (e.t === 'hit' && e.a === 0 && e.ranged && e.weapon !== 'Crystal' ? 1 : 0) },
-  { id: 'pot-timing', kit: 'pot', title: 'Potion timing', goalText: 'Heal 24 HP with potions', goal: 24, unit: 'HP healed', secs: 45,
+  { id: 'pot-timing', kit: 'pot', title: 'Potion timing', goalText: 'Heal 24 HP with potions', goal: LESSON_GOALS['pot-timing']!, unit: 'HP healed', secs: 45,
     dummy: null, level: 1, at: [0, 0], keepMe: false, keepThem: true, endOnMyDeath: true,
     text: () => `A Normal bot fights you and cannot be beaten here. Throw potions at your feet (${key('potion')}) only when you are low enough for all 6 HP to count; healing past full health is wasted. 5 potions, 3 seconds apart, 45 seconds.`,
     points: (e) => (e.t === 'heal' && e.p === 0 && e.cause === 'potion' ? e.hp : 0) },
-  { id: 'smp-round', kit: 'smp', title: 'Win with health to spare', goalText: 'Win a round with 8 HP or more', goal: 8, unit: 'HP left', secs: 0,
+  { id: 'smp-round', kit: 'smp', title: 'Win with health to spare', goalText: 'Win a round with 8 HP or more', goal: LESSON_GOALS['smp-round']!, unit: 'HP left', secs: 0,
     dummy: null, level: 1, at: [0, 0], keepMe: false, keepThem: false, winRound: true,
     text: () => `Win one round against a Normal bot. Your score is the health you have left when you win, so block with your shield (${key('use')}) and eat a golden apple when you are low.` },
-  { id: 'crystal-blast', kit: 'crystal', title: 'Crystal placement', goalText: '3 blast hits in 60 s', goal: 3, unit: 'blast hits', secs: 60,
+  { id: 'crystal-blast', kit: 'crystal', title: 'Crystal placement', goalText: '3 blast hits in 60 s', goal: LESSON_GOALS['crystal-blast']!, unit: 'blast hits', secs: 60,
     dummy: { mode: 'drift' }, level: 0, at: [5, 0], keepMe: true, keepThem: true,
     text: () => `Aim at any block next to the dummy and press ${key('use')} to set a crystal there. Then step back and hit the crystal to make it explode: it hurts everyone close to it, you too, so hit it from as far as you can reach. No reload: two can stand at once, and a match gives you 8 a round.`,
     refill: (p) => { if (p.off.n < 1) p.off = { id: 'crystal', n: 8 }; },
     points: (e) => (e.t === 'hit' && e.a === 0 && e.weapon === 'Crystal' ? 1 : 0) },
-  { id: 'nethop-hard', kit: 'nethop', title: 'Beat a Hard bot', goalText: 'Win a round against a Hard bot', goal: 1, unit: 'HP left', secs: 0,
+  { id: 'nethop-hard', kit: 'nethop', title: 'Beat a Hard bot', goalText: 'Win a round against a Hard bot', goal: LESSON_GOALS['nethop-hard']!, unit: 'HP left', secs: 0,
     dummy: null, level: 2, at: [0, 0], keepMe: false, keepThem: false, winRound: true,
     text: () => `Win one round against a Hard bot. Netherite armor soaks a lot, so the round turns on healing: throw potions (${key('potion')}) and eat golden apples when you are low. Your score is the health you have left.` },
 ];

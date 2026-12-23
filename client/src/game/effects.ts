@@ -110,10 +110,10 @@ export class Effects implements Emitter {
     for (let i = 0; i < n; i++) this.push({ ...p, max: p.life, delay: p.delay ?? 0 });
   }
 
-  /** A swing trail (cosmetic) along an arc of points. */
-  trailArc(id: string, arc: [number, number, number][], scale = 1): void {
+  /** A swing trail (cosmetic) along an arc of points. Effects are "id" or "id~rrggbb" (gear.ts effectLook). */
+  trailArc(id: string, arc: [number, number, number][], scale = 1, accent?: string): void {
     this.prof = fxProfile();
-    trail(id, this, arc, scale);
+    trail(id, this, arc, scale, accent);
   }
 
   /** Hit particles in the hitter's style (cosmetic). */

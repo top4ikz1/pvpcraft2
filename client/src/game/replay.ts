@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
 import { POSE_SECONDS } from './poses.ts';
-import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { effectLook, gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 import type { Effects } from './effects.ts';
 import type { ItemId, UseKind } from '../../../shared/src/config/game.ts';
@@ -192,13 +192,13 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
             models[k.v]!.struck(v.x - a.x, v.z - a.z);
             if (settings.s.hitPunch) o.fx.punch(k.x, k.y, k.z, v.x - a.x, v.z - a.z, k.strong);
           }
-          o.fx.hitFx(gearOf(o.who[k.a]!.gear).hitfx, k.x, k.y, k.z, k.dmg, k.a === o.me ? o.accent : undefined);
+          o.fx.hitFx(effectLook(gearOf(o.who[k.a]!.gear), 'hitfx'), k.x, k.y, k.z, k.dmg, k.a === o.me ? o.accent : undefined);
           if (k.strong) o.fx.impact(k.x, k.y, k.z, k.crit);
           if (k.crit) o.fx.crit(k.x, k.y, k.z);
           o.onMark(k, 0.55 + 0.45 * speed);
         } else if (k.kind === 'death') {
           o.fx.poof(k.x, k.y, k.z);
-          o.fx.killFx(gearOf(o.who[1 - k.p]!.gear).kill, k.x, k.y, k.z);
+          o.fx.killFx(effectLook(gearOf(o.who[1 - k.p]!.gear), 'kill'), k.x, k.y, k.z);
           o.onMark(k, 0.55 + 0.45 * speed);
         }
       }

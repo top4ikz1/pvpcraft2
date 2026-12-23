@@ -1,9 +1,12 @@
 /**
  * Every cosmetic in the game (spec sections 22 and 37), its name, and how a rare one is earned. Most items are free
- * from the start; a rare one names exactly how to get it (tiers, quests and achievements, built in stage 8). Section 37
- * asks for at least 24 skins, 6 trails, 6 kill effects, 6 hit sound sets, 10 capes or accessories and 20 titles; a
- * test counts them.
+ * from the start; a rare one names exactly how to get it. Goals (`goal`) are earned by playing and count from a
+ * player's own record (goals.ts, unlocks.ts); tier and quest rewards come with ranked tiers and quests (stage 8).
+ * Section 37 asks for at least 24 skins, 6 trails, 6 kill effects, 6 hit sound sets, 10 capes or accessories and 20
+ * titles; stage 4 goes well past that (owner 2026-12-10: "an INSANE customization of like EVERYTHING"), and a test
+ * counts them.
  */
+import { goalText, type Need, type StatKey } from './goals.ts';
 import { ACCS, BOTTOM_STYLES, CAPES, FACE_STYLES, HAIR_STYLES, HATS, PREMADE_IDS, SHOE_STYLES, TOP_STYLES } from './look.ts';
 
 export type Cat =
@@ -15,6 +18,8 @@ export interface Unlock {
   by: 'tier' | 'quest' | 'achievement';
   /** Exactly how to get it, shown on the item. */
   how: string;
+  /** The number that earns it. Without one it cannot be earned yet (tiers and quests: stage 8). */
+  need?: Need;
 }
 
 export interface CosItem {
@@ -29,45 +34,78 @@ export interface CosItem {
   tags?: string;
   /** For name colors: the color; for others unused. */
   color?: string;
+  /** Came with this batch (the New filter shows the latest one). */
+  since?: number;
 }
+
+/** The latest batch of items: what the New filter in Customize shows. */
+export const NEWEST = 2;
 
 export const CAT_NAMES: Record<Cat, string> = {
   skin: 'Skins', hair: 'Hair', face: 'Face', top: 'Tops', bottom: 'Bottoms', shoes: 'Shoes', cape: 'Capes', hat: 'Hats', acc: 'Accessories',
   weapon: 'Weapon looks', shield: 'Shield designs', trail: 'Swing trails', hitfx: 'Hit particles', hitsound: 'Hit sounds', kill: 'Kill effects',
   pose: 'Victory poses', emote: 'Emotes', title: 'Titles', badge: 'Badges', namecolor: 'Name colors',
 };
+/** One item of a category, for sentences ("New cape"). */
+export const CAT_ONE: Record<Cat, string> = {
+  skin: 'Skin', hair: 'Hair', face: 'Face', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', cape: 'Cape', hat: 'Hat', acc: 'Accessory',
+  weapon: 'Weapon look', shield: 'Shield design', trail: 'Swing trail', hitfx: 'Hit particles', hitsound: 'Hit sound', kill: 'Kill effect',
+  pose: 'Victory pose', emote: 'Emote', title: 'Title', badge: 'Badge', namecolor: 'Name color',
+};
 
 const tier = (how: string): Unlock => ({ by: 'tier', how });
 const quest = (how: string): Unlock => ({ by: 'quest', how });
-const ach = (how: string): Unlock => ({ by: 'achievement', how });
+/** Earned by playing: a number from your record reaches `n`. */
+const goal = (stat: StatKey, n: number): Unlock => ({ by: 'achievement', how: goalText(stat, n), need: { stat, n } });
 
 const SKIN_NAMES = [
   'Scout', 'Ember', 'Fern', 'Knight', 'Violet', 'Rally', 'Tide', 'Nightfall',
   'Sprinter', 'Woodsman', 'Scholar', 'Frost', 'Rogue', 'Sunny', 'Captain', 'Gardener',
   'Rose', 'Striker', 'Reef', 'Gold Guard', 'Night Mage', 'Iron Shadow', 'Ember Knight', 'White Sage',
+  'Miner', 'Pirate', 'Chef', 'Diver', 'Beekeeper', 'Stargazer', 'Pilot', 'Ranger',
+  'Blacksmith', 'Skater', 'Monk', 'Detective', 'Racer', 'Farmer', 'Sailor', 'Snowboarder',
 ];
 const SKIN_UNLOCK: Record<number, Unlock> = {
   20: tier('Reach HT3 in any kit.'),
   21: quest('Finish 15 daily quests.'),
-  22: ach('Win 10 duels in a row against people.'),
+  22: goal('streak', 10),
   23: tier('Reach HT2 in any kit.'),
-  24: ach('Win 100 duels against people.'),
+  24: goal('wins', 100),
+  26: goal('botwins', 10),
+  30: goal('crits', 250),
+  33: goal('broken', 25),
+  35: goal('streak', 3),
+  37: goal('sprint', 250),
 };
 
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const HAIR_NAMES: Record<string, string> = { sidepart: 'Side part', bald: 'No hair' };
-const TOP_NAMES: Record<string, string> = { tee: 'T-shirt', tank: 'Tank top' };
-const SHOE_NAMES: Record<string, string> = { hightops: 'High-tops', plain: 'Plain shoes' };
+/** Ids that came before stage 4's second batch, per list: anything later is new. */
+const OLD = { skin: 24, hair: 10, face: 6, top: 8, bottom: 5, shoes: 5 } as const;
+const since = (i: number, old: number): { since?: number } => (i >= old ? { since: NEWEST } : {});
+
+const HAIR_NAMES: Record<string, string> = { sidepart: 'Side part', bald: 'No hair', bowl: 'Bowl cut' };
+const FACE_NAMES: Record<string, string> = { paint: 'Face paint' };
+const TOP_NAMES: Record<string, string> = {
+  tee: 'T-shirt', tank: 'Tank top', striped: 'Striped shirt', raglan: 'Baseball shirt', flannel: 'Flannel shirt', puffer: 'Puffer jacket',
+};
+const BOTTOM_NAMES: Record<string, string> = { track: 'Track pants', patched: 'Patched jeans', camo: 'Camo pants' };
+const SHOE_NAMES: Record<string, string> = { hightops: 'High-tops', plain: 'Plain shoes', runners: 'Running shoes', rain: 'Rain boots', wraps: 'Cloth wraps' };
+
+type Row = [id: string, name: string, desc?: string, unlock?: Unlock, tags?: string];
+/** Rows of the newest batch. */
+const batch = (cat: Cat, rows: Row[]): CosItem[] => rows.map(([id, name, desc, unlock, tags]) => ({
+  id, cat, name, since: NEWEST, ...(desc ? { desc } : {}), ...(unlock ? { unlock } : {}), ...(tags ? { tags } : {}),
+}));
 
 export const CATALOG: CosItem[] = [
   // ---- character
-  ...PREMADE_IDS.map((id, i): CosItem => ({ id, cat: 'skin', name: SKIN_NAMES[i]!, ...(SKIN_UNLOCK[i + 1] ? { unlock: SKIN_UNLOCK[i + 1] } : {}) })),
-  ...HAIR_STYLES.map((id): CosItem => ({ id, cat: 'hair', name: HAIR_NAMES[id] ?? title(id) })),
-  ...FACE_STYLES.map((id): CosItem => ({ id, cat: 'face', name: title(id) })),
-  ...TOP_STYLES.map((id): CosItem => ({ id, cat: 'top', name: TOP_NAMES[id] ?? title(id) })),
-  ...BOTTOM_STYLES.map((id): CosItem => ({ id, cat: 'bottom', name: title(id) })),
-  ...SHOE_STYLES.map((id): CosItem => ({ id, cat: 'shoes', name: SHOE_NAMES[id] ?? title(id) })),
+  ...PREMADE_IDS.map((id, i): CosItem => ({ id, cat: 'skin', name: SKIN_NAMES[i]!, ...since(i, OLD.skin), ...(SKIN_UNLOCK[i + 1] ? { unlock: SKIN_UNLOCK[i + 1] } : {}) })),
+  ...HAIR_STYLES.map((id, i): CosItem => ({ id, cat: 'hair', name: HAIR_NAMES[id] ?? title(id), ...since(i, OLD.hair) })),
+  ...FACE_STYLES.map((id, i): CosItem => ({ id, cat: 'face', name: FACE_NAMES[id] ?? title(id), ...since(i, OLD.face) })),
+  ...TOP_STYLES.map((id, i): CosItem => ({ id, cat: 'top', name: TOP_NAMES[id] ?? title(id), ...since(i, OLD.top) })),
+  ...BOTTOM_STYLES.map((id, i): CosItem => ({ id, cat: 'bottom', name: BOTTOM_NAMES[id] ?? title(id), ...since(i, OLD.bottom) })),
+  ...SHOE_STYLES.map((id, i): CosItem => ({ id, cat: 'shoes', name: SHOE_NAMES[id] ?? title(id), ...since(i, OLD.shoes) })),
   { id: 'none', cat: 'cape', name: 'No cape' },
   { id: 'cloth', cat: 'cape', name: 'Red cloth', tags: 'cape' },
   { id: 'checker', cat: 'cape', name: 'Checker', tags: 'cape' },
@@ -75,21 +113,66 @@ export const CATALOG: CosItem[] = [
   { id: 'leaf', cat: 'cape', name: 'Leaf', tags: 'cape green' },
   { id: 'ember', cat: 'cape', name: 'Ember', tags: 'cape fire' },
   { id: 'royal', cat: 'cape', name: 'Royal', tags: 'cape purple gold', unlock: tier('Reach HT4 in any kit.') },
-  { id: 'starry', cat: 'cape', name: 'Starry night', tags: 'cape stars', unlock: ach('Land a 10-hit combo against a person.') },
+  { id: 'starry', cat: 'cape', name: 'Starry night', tags: 'cape stars', unlock: goal('combop', 10) },
+  ...batch('cape', [
+    ['bands', 'Bands', '', undefined, 'cape stripes'],
+    ['cross', 'Cross', '', undefined, 'cape'],
+    ['chevron', 'Chevrons', '', undefined, 'cape arrows'],
+    ['heart', 'Heart', '', undefined, 'cape love'],
+    ['waves', 'Waves', '', undefined, 'cape sea water'],
+    ['bolt', 'Bolt', '', goal('crits', 100), 'cape lightning'],
+    ['sun', 'Sunburst', '', goal('botwins', 5), 'cape'],
+    ['sunset', 'Sunset', '', goal('duels', 10), 'cape fade'],
+    ['diamond', 'Diamonds', '', undefined, 'cape'],
+    ['halves', 'Halves', '', undefined, 'cape two'],
+    ['honey', 'Honeycomb', '', goal('duels', 50), 'cape bee'],
+    ['bricks', 'Bricks', '', undefined, 'cape wall'],
+    ['moon', 'Moonlight', '', goal('bots', 4), 'cape night'],
+  ]),
   { id: 'none', cat: 'hat', name: 'No hat' },
   { id: 'cap', cat: 'hat', name: 'Cap' },
   { id: 'beanie', cat: 'hat', name: 'Beanie' },
   { id: 'strawhat', cat: 'hat', name: 'Straw hat' },
   { id: 'headband', cat: 'hat', name: 'Headband' },
   { id: 'crown', cat: 'hat', name: 'Crown', unlock: tier('Reach HT1 in any kit.') },
+  ...batch('hat', [
+    ['tophat', 'Top hat'],
+    ['cowboy', 'Cowboy hat'],
+    ['chef', 'Chef hat'],
+    ['miner', 'Miner helmet'],
+    ['beret', 'Beret'],
+    ['party', 'Party hat', '', goal('duels', 25)],
+    ['wizard', 'Wizard hat', '', goal('kit:pot', 5)],
+    ['flowers', 'Flower crown'],
+    ['catears', 'Cat ears'],
+    ['halo', 'Halo', '', goal('flawless', 1)],
+    ['horns', 'Small horns', '', goal('wins', 5)],
+    ['pirate', 'Pirate hat', '', goal('kit:uhc', 5)],
+    ['fisher', 'Bucket hat'],
+    ['fedora', 'Fedora'],
+  ]),
   { id: 'none', cat: 'acc', name: 'Nothing' },
   { id: 'scarf', cat: 'acc', name: 'Scarf' },
   { id: 'backpack', cat: 'acc', name: 'Backpack' },
   { id: 'glasses', cat: 'acc', name: 'Glasses' },
   { id: 'headphones', cat: 'acc', name: 'Headphones' },
   { id: 'pouch', cat: 'acc', name: 'Belt pouch' },
+  ...batch('acc', [
+    ['shades', 'Sunglasses'],
+    ['quiver', 'Quiver', '', goal('arrows', 25), 'bow arrows'],
+    ['wings', 'Small wings', '', goal('sweeps', 5)],
+    ['medal', 'Medal', '', goal('wins', 10)],
+    ['sash', 'Sash'],
+    ['pads', 'Shoulder pads', '', goal('blocked', 50)],
+    ['satchel', 'Satchel', '', undefined, 'bag'],
+    ['bowtie', 'Bow tie'],
+    ['mask', 'Bandana mask'],
+    ['lantern', 'Belt lantern', '', goal('maps', 10), 'light'],
+    ['flower', 'Flower', 'Behind the ear.'],
+    ['tail', 'Tail', '', undefined, 'cat fox'],
+  ]),
 
-  // ---- weapons and effects (the material always follows the kit: these change the grip and engraving only)
+  // ---- weapons and effects (the material always follows the kit: these change the grip, engraving and trim only)
   { id: 'standard', cat: 'weapon', name: 'Standard', desc: 'The plain grip.' },
   { id: 'leather', cat: 'weapon', name: 'Leather wrap', desc: 'Brown leather grip.' },
   { id: 'crimson', cat: 'weapon', name: 'Crimson wrap', desc: 'Red cloth grip.' },
@@ -98,6 +181,22 @@ export const CATALOG: CosItem[] = [
   { id: 'engraved', cat: 'weapon', name: 'Engraved', desc: 'A thin line engraved along the head or blade.' },
   { id: 'runed', cat: 'weapon', name: 'Runed', desc: 'Engraved marks and a dark grip.', unlock: quest('Finish 10 weekly quests.') },
   { id: 'gilded', cat: 'weapon', name: 'Gilded', desc: 'Gold grip and guard trim.', unlock: tier('Reach HT3 in any kit.') },
+  ...batch('weapon', [
+    ['moss', 'Moss wrap', 'Green cloth grip.'],
+    ['violet', 'Violet wrap', 'Purple cloth grip.'],
+    ['charcoal', 'Charcoal', 'Plain dark grip.'],
+    ['candy', 'Candy stripe', 'Red and white stripes along the grip.'],
+    ['tiger', 'Tiger bands', 'Orange with dark bands.'],
+    ['studded', 'Studded', 'Brown leather with pale studs.'],
+    ['halves', 'Two-tone', 'Two colors, half and half.'],
+    ['ember', 'Ember fade', 'Dark at the end, glowing orange at the top.'],
+    ['glacier', 'Glacier fade', 'White fading to deep blue.'],
+    ['etched', 'Zigzag etching', 'A zigzag engraved along the head or blade.'],
+    ['copper', 'Copper trim', 'Copper guard and a dark grip.', goal('kit:sword', 10)],
+    ['silver', 'Silver trim', 'Silver guard and a grey-blue grip.', goal('wins', 10)],
+    ['starlit', 'Starlit', 'Points of light along the blade, navy grip.', goal('crits', 100)],
+    ['regal', 'Regal', 'Purple grip with gold trim.', goal('streak', 5)],
+  ]),
   { id: 'plain', cat: 'shield', name: 'Standard', desc: 'Blue with a white chevron.' },
   { id: 'oak', cat: 'shield', name: 'Oak', desc: 'Plain oak boards.' },
   { id: 'cross', cat: 'shield', name: 'Cross' },
@@ -105,7 +204,25 @@ export const CATALOG: CosItem[] = [
   { id: 'border', cat: 'shield', name: 'Border' },
   { id: 'stripes', cat: 'shield', name: 'Stripes' },
   { id: 'checker', cat: 'shield', name: 'Checker' },
-  { id: 'sun', cat: 'shield', name: 'Sun', unlock: ach('Block 500 hits with a shield.') },
+  { id: 'sun', cat: 'shield', name: 'Sun', unlock: goal('blocked', 500) },
+  ...batch('shield', [
+    ['quarters', 'Quarters'],
+    ['chevrons', 'Chevrons'],
+    ['diamond', 'Diamond'],
+    ['heart', 'Heart'],
+    ['star', 'Star', '', goal('kit:axe_shield', 10)],
+    ['waves', 'Waves'],
+    ['target', 'Target'],
+    ['bolt', 'Bolt', '', goal('broken', 50)],
+    ['crown', 'Crown', '', goal('wins', 25)],
+    ['tree', 'Tree'],
+    ['flame', 'Flame', '', goal('blocked', 100)],
+    ['moon', 'Moon'],
+    ['smile', 'Smile'],
+    ['bands', 'Bands'],
+    ['spiral', 'Spiral', '', goal('lessons', 3)],
+    ['bricks', 'Bricks'],
+  ]),
   { id: 'none', cat: 'trail', name: 'No trail' },
   { id: 'clean', cat: 'trail', name: 'Clean arc', desc: 'A thin white arc.' },
   { id: 'ember', cat: 'trail', name: 'Ember', desc: 'Warm sparks.' },
@@ -113,19 +230,54 @@ export const CATALOG: CosItem[] = [
   { id: 'leaf', cat: 'trail', name: 'Leaf', desc: 'Small green leaves.' },
   { id: 'spark', cat: 'trail', name: 'Spark', desc: 'Short yellow streaks.' },
   { id: 'ink', cat: 'trail', name: 'Ink', desc: 'A dark brush stroke.' },
-  { id: 'star', cat: 'trail', name: 'Starlight', desc: 'Tiny twinkling stars.', unlock: ach('Win 25 duels without losing a round.') },
+  { id: 'star', cat: 'trail', name: 'Starlight', desc: 'Tiny twinkling stars.', unlock: goal('sweeps', 25) },
+  ...batch('trail', [
+    ['petal', 'Petals', 'Pink petals drift off the blade.'],
+    ['bubble', 'Bubbles', 'Small rising bubbles.'],
+    ['ribbon', 'Ribbon', 'A smooth, solid band.'],
+    ['smoke', 'Smoke', 'A soft grey wisp.'],
+    ['note', 'Notes', 'Little music notes.'],
+    ['heart', 'Hearts', 'Tiny hearts.'],
+    ['snow', 'Snow', 'Falling snow.'],
+    ['ash', 'Ash', 'Dark flakes with a glowing edge.'],
+    ['pixel', 'Pixels', 'Square bits in your accent color.'],
+    ['rainbow', 'Rainbow', 'Every color along the arc.', goal('duels', 100)],
+    ['gold', 'Gold dust', 'Fine golden dust.', goal('wins', 25)],
+    ['comet', 'Comet', 'A bright head and a long tail.', goal('crits', 500)],
+  ]),
   { id: 'sparks', cat: 'hitfx', name: 'Sparks', desc: 'Dark red bits and short white sparks (default).' },
   { id: 'stars', cat: 'hitfx', name: 'Stars', desc: 'Little star shapes.' },
   { id: 'shards', cat: 'hitfx', name: 'Shards', desc: 'Glassy shards.' },
   { id: 'puff', cat: 'hitfx', name: 'Puff', desc: 'A soft dust puff.' },
   { id: 'pixels', cat: 'hitfx', name: 'Pixels', desc: 'Square bits in your accent color.' },
   { id: 'petals', cat: 'hitfx', name: 'Petals', desc: 'Pink petals.' },
+  ...batch('hitfx', [
+    ['hearts', 'Hearts', 'Small red hearts.'],
+    ['bubbles', 'Bubbles', 'Round bubbles float up.'],
+    ['snow', 'Snow', 'A puff of snow.'],
+    ['leaves', 'Leaves', 'Green leaves fly off.'],
+    ['notes', 'Notes', 'Music notes pop out.'],
+    ['embers', 'Embers', 'Glowing orange bits.'],
+    ['ink', 'Ink', 'Dark ink drops.'],
+    ['confetti', 'Confetti', 'Bits of every color.', goal('wins', 5)],
+    ['rings', 'Rings', 'Quick hollow rings.', goal('crits', 50)],
+    ['coins', 'Coins', 'Spinning gold coins.', goal('damage', 5000)],
+  ]),
   { id: 'classic', cat: 'hitsound', name: 'Classic', desc: 'The default chop.' },
   { id: 'punch', cat: 'hitsound', name: 'Punch', desc: 'Heavy, dull punches.' },
   { id: 'plate', cat: 'hitsound', name: 'Plate', desc: 'Bright metal hits.' },
   { id: 'wood', cat: 'hitsound', name: 'Wood', desc: 'Hollow wooden knocks.' },
   { id: 'glass', cat: 'hitsound', name: 'Glass', desc: 'Crisp glassy clicks.' },
   { id: 'soft', cat: 'hitsound', name: 'Soft', desc: 'Quiet, soft thumps.' },
+  ...batch('hitsound', [
+    ['bell', 'Bell', 'A small, clear bell.'],
+    ['stomp', 'Stomp', 'A heavy boot on the floor.'],
+    ['tin', 'Tin', 'Clanking tin pots.'],
+    ['click', 'Click', 'A short, dry click.'],
+    ['slice', 'Slice', 'A quick knife slice.'],
+    ['arcade', 'Arcade', 'A retro blip.'],
+    ['pop', 'Pop', 'A small bubble pops.'],
+  ]),
   { id: 'burst', cat: 'kill', name: 'Burst', desc: 'A quick ring of sparks (default).' },
   { id: 'shatter', cat: 'kill', name: 'Shatter', desc: 'Blocky shards fall away.' },
   { id: 'firework', cat: 'kill', name: 'Firework', desc: 'A small firework above them.' },
@@ -133,12 +285,36 @@ export const CATALOG: CosItem[] = [
   { id: 'lightning', cat: 'kill', name: 'Lightning', desc: 'A short bolt from above.' },
   { id: 'leaves', cat: 'kill', name: 'Leaves', desc: 'A swirl of leaves.' },
   { id: 'souls', cat: 'kill', name: 'Souls', desc: 'Pale wisps rise slowly.', unlock: tier('Reach HT2 in any kit.') },
+  ...batch('kill', [
+    ['confetti', 'Confetti', 'A burst of colored paper.'],
+    ['hearts', 'Hearts', 'Hearts float up.'],
+    ['bubbles', 'Bubbles', 'A column of bubbles.'],
+    ['snowfall', 'Snowfall', 'Snow falls from above.'],
+    ['petals', 'Petals', 'A ring of pink petals.'],
+    ['notes', 'Notes', 'A little tune of notes.'],
+    ['rings', 'Rings', 'Rings climb up the body.'],
+    ['ash', 'Ash', 'Glowing ash drifts away.'],
+    ['geyser', 'Geyser', 'A jet of water shoots up.', goal('kit:uhc', 10)],
+    ['coins', 'Coins', 'Gold coins spill out.', goal('wins', 25)],
+    ['vortex', 'Vortex', 'Everything spins inward.', goal('kit:mace_spear', 10)],
+    ['pillar', 'Light pillar', 'A thin pillar of light.', goal('streak', 5)],
+  ]),
   { id: 'salute', cat: 'pose', name: 'Salute' },
   { id: 'raise', cat: 'pose', name: 'Weapon up' },
   { id: 'flex', cat: 'pose', name: 'Flex' },
   { id: 'bow', cat: 'pose', name: 'Bow' },
   { id: 'lean', cat: 'pose', name: 'Lean back' },
-  { id: 'kneel', cat: 'pose', name: 'Kneel', unlock: ach('Win a duel without taking damage.') },
+  { id: 'kneel', cat: 'pose', name: 'Kneel', unlock: goal('flawless', 1) },
+  ...batch('pose', [
+    ['arms', 'Arms crossed'],
+    ['sky', 'Point up'],
+    ['hero', 'Stand tall'],
+    ['guard', 'On guard'],
+    ['stretch', 'Stretch'],
+    ['welcome', 'Open arms'],
+    ['sit', 'Sit down', '', goal('botwins', 10)],
+    ['dab', 'Dab', '', goal('wins', 5)],
+  ]),
   { id: 'wave', cat: 'emote', name: 'Wave' },
   { id: 'clap', cat: 'emote', name: 'Clap' },
   { id: 'nod', cat: 'emote', name: 'Nod' },
@@ -147,6 +323,18 @@ export const CATALOG: CosItem[] = [
   { id: 'cheer', cat: 'emote', name: 'Cheer' },
   { id: 'think', cat: 'emote', name: 'Think' },
   { id: 'dance', cat: 'emote', name: 'Dance', unlock: quest('Finish 30 daily quests.') },
+  ...batch('emote', [
+    ['no', 'Shake head'],
+    ['facepalm', 'Facepalm'],
+    ['laugh', 'Laugh'],
+    ['hail', 'Salute'],
+    ['flap', 'Flap', 'Like a chicken.'],
+    ['yawn', 'Yawn'],
+    ['come', 'Come here'],
+    ['jacks', 'Star jumps'],
+    ['robot', 'Robot', '', goal('botwins', 25)],
+    ['guitar', 'Air guitar', '', goal('duels', 50)],
+  ]),
 
   // ---- profile
   ...([
@@ -154,28 +342,103 @@ export const CATALOG: CosItem[] = [
     ['skyborn', 'Skyborn'], ['archer', 'Archer'], ['alchemist', 'Alchemist'], ['survivor', 'Survivor'], ['strategist', 'Strategist'],
     ['sparring', 'Sparring Partner'], ['lefty', 'Left Click Hero'],
   ] as const).map(([id, name]): CosItem => ({ id, cat: 'title', name })),
-  { id: 'resetter', cat: 'title', name: 'Sprint Resetter', unlock: ach('Land 500 sprint hits.') },
-  { id: 'comboartist', cat: 'title', name: 'Combo Artist', unlock: ach('Land a 10-hit combo against a person.') },
-  { id: 'shieldwall', cat: 'title', name: 'Shield Wall', unlock: ach('Block 500 hits with a shield.') },
-  { id: 'breaker', cat: 'title', name: 'Shield Breaker', unlock: ach('Knock down 200 shields with an axe.') },
-  { id: 'smasher', cat: 'title', name: 'Sky Smasher', unlock: ach('Land 100 mace smashes.') },
-  { id: 'unbroken', cat: 'title', name: 'Unbroken', unlock: ach('Win 10 duels in a row against people.') },
-  { id: 'bothunter', cat: 'title', name: 'Bot Hunter', unlock: ach('Beat every named bot once.') },
+  ...batch('title', [
+    ['rookie', 'Rookie'], ['wanderer', 'Wanderer'], ['cloudy', 'Cloudwalker'], ['nightowl', 'Night Owl'], ['earlyup', 'Early Bird'],
+    ['splash', 'Potion Thrower'], ['shardy', 'Crystal Hand'], ['builder', 'Block Builder'], ['quickdrw', 'Quickdraw'], ['calm', 'Calm One'],
+    ['lucky', 'Lucky One'], ['applecook', 'Golden Apple Cook'], ['speedy', 'Speedy'], ['quiet', 'Quiet Type'], ['fairplay', 'Good Sport'],
+    ['afk', 'Back in a Minute'], ['lagless', 'Zero Ping'], ['snacks', 'Here for the Snacks'],
+  ]),
+  { id: 'resetter', cat: 'title', name: 'Sprint Resetter', unlock: goal('sprint', 500) },
+  { id: 'comboartist', cat: 'title', name: 'Combo Artist', unlock: goal('combop', 10) },
+  { id: 'shieldwall', cat: 'title', name: 'Shield Wall', unlock: goal('blocked', 500) },
+  { id: 'breaker', cat: 'title', name: 'Shield Breaker', unlock: goal('broken', 200) },
+  { id: 'smasher', cat: 'title', name: 'Sky Smasher', unlock: goal('smashes', 100) },
+  { id: 'unbroken', cat: 'title', name: 'Unbroken', unlock: goal('streak', 10) },
+  { id: 'bothunter', cat: 'title', name: 'Bot Hunter', unlock: goal('bots', 12) },
   { id: 'regular', cat: 'title', name: 'Regular', unlock: quest('Finish 20 daily quests.') },
-  { id: 'veteran', cat: 'title', name: 'Veteran', unlock: ach('Play 500 duels against people.') },
+  { id: 'veteran', cat: 'title', name: 'Veteran', unlock: goal('played', 500) },
   { id: 'champion', cat: 'title', name: 'Champion', unlock: tier('Reach HT1 in any kit.') },
+  ...batch('title', [
+    ['firstwin', 'Winner', '', goal('wins', 1)],
+    ['tendown', 'Ten Down', '', goal('wins', 10)],
+    ['rising', 'Rising Star', '', goal('wins', 25)],
+    ['proven', 'Proven', '', goal('wins', 50)],
+    ['century', 'Centurion', '', goal('wins', 100)],
+    ['unstop', 'Unstoppable', '', goal('wins', 250)],
+    ['onaroll', 'On a Roll', '', goal('streak', 3)],
+    ['hotstrk', 'Hot Streak', '', goal('streak', 5)],
+    ['warmedup', 'Warmed Up', '', goal('duels', 5)],
+    ['keen', 'Keen', '', goal('duels', 50)],
+    ['tireless', 'Tireless', '', goal('duels', 250)],
+    ['botbreak', 'Bot Breaker', '', goal('botwins', 50)],
+    ['machines', 'Machine Hunter', '', goal('botwins', 100)],
+    ['giant', 'Giant Slayer', '', goal('expert', 5)],
+    ['critic', 'Critic', '', goal('crits', 100)],
+    ['sharpeye', 'Sharp Eye', '', goal('crits', 1000)],
+    ['thousand', 'Thousand Cuts', '', goal('hits', 1000)],
+    ['heavy', 'Heavy Hands', '', goal('hits', 5000)],
+    ['wrecker', 'Wrecking Ball', '', goal('damage', 20000)],
+    ['juggler', 'Juggler', '', goal('combo', 6)],
+    ['endless', 'Endless Combo', '', goal('combo', 15)],
+    ['eagle', 'Eagle Eye', '', goal('arrows', 100)],
+    ['boom', 'Demolition', '', goal('blasts', 50)],
+    ['explorer', 'Explorer', '', goal('maps', 12)],
+    ['traveler', 'World Traveler', '', goal('maps', 22)],
+    ['untouch', 'Untouched', '', goal('flawless', 3)],
+    ['clean', 'Clean Sweep', '', goal('sweeps', 10)],
+    ['swordm', 'Sword Master', '', goal('kit:sword', 25)],
+    ['axem', 'Axe Master', '', goal('kit:axe_shield', 25)],
+    ['macem', 'Mace Master', '', goal('kit:mace_spear', 25)],
+    ['uhcm', 'UHC Master', '', goal('kit:uhc', 25)],
+    ['potm', 'Pot Master', '', goal('kit:pot', 25)],
+    ['smpm', 'SMP Master', '', goal('kit:smp', 25)],
+    ['crystalm', 'Crystal Master', '', goal('kit:crystal', 25)],
+    ['nethopm', 'NethOP Master', '', goal('kit:nethop', 25)],
+  ]),
   ...([
     ['sword', 'Sword'], ['axe_shield', 'Axe and Shield'], ['mace_spear', 'Mace and Spear'], ['uhc', 'UHC Lite'], ['pot', 'Pot Lite'], ['smp', 'SMP Simple'],
   ] as const).map(([id, name]): CosItem => ({ id: `kit_${id}`, cat: 'badge', name: `${name} fan`, desc: 'Shows your favorite kit.' })),
-  { id: 'tutorial', cat: 'badge', name: 'Graduate', desc: 'Finished the tutorial.', unlock: ach('Finish the tutorial.') },
-  { id: 'lessons', cat: 'badge', name: 'Studious', desc: 'Met the goal of every lesson.', unlock: ach('Meet the goal of all 8 lessons.') },
-  { id: 'botslayer', cat: 'badge', name: 'Bot Slayer', desc: 'Beat an Expert bot.', unlock: ach('Beat an Expert bot.') },
+  ...batch('badge', [
+    ['kit_crystal', 'Crystal Lite fan', 'Shows your favorite kit.'],
+    ['kit_nethop', 'NethOP Lite fan', 'Shows your favorite kit.'],
+    ['heart', 'Heart', 'Just a heart.'],
+    ['smile', 'Smile', 'Be nice.'],
+  ]),
+  { id: 'tutorial', cat: 'badge', name: 'Graduate', desc: 'Finished the tutorial.', unlock: goal('tutorial', 1) },
+  { id: 'lessons', cat: 'badge', name: 'Studious', desc: 'Met the goal of every lesson.', unlock: goal('lessons', 8) },
+  { id: 'botslayer', cat: 'badge', name: 'Bot Slayer', desc: 'Beat an Expert bot.', unlock: goal('expert', 1) },
+  ...batch('badge', [
+    ['win1', 'First win', 'Won a duel against a person.', goal('wins', 1)],
+    ['win10', '10 wins', 'Won 10 duels against people.', goal('wins', 10)],
+    ['win50', '50 wins', 'Won 50 duels against people.', goal('wins', 50)],
+    ['win100', '100 wins', 'Won 100 duels against people.', goal('wins', 100)],
+    ['streak5', 'Streak of 5', 'Won 5 in a row against people.', goal('streak', 5)],
+    ['streak10', 'Streak of 10', 'Won 10 in a row against people.', goal('streak', 10)],
+    ['crit', 'Critical', 'Landed 250 critical hits.', goal('crits', 250)],
+    ['combo', 'Combo', 'Landed an 8-hit combo.', goal('combo', 8)],
+    ['guard', 'Guard', 'Blocked 250 hits.', goal('blocked', 250)],
+    ['axe', 'Shield breaker', 'Knocked down 100 shields.', goal('broken', 100)],
+    ['mace', 'Smasher', 'Landed 50 mace smashes.', goal('smashes', 50)],
+    ['arrow', 'Marksman', 'Hit with 50 arrows.', goal('arrows', 50)],
+    ['blast', 'Blaster', 'Hit with 25 crystal blasts.', goal('blasts', 25)],
+    ['maps', 'Traveler', 'Played on every arena.', goal('maps', 22)],
+    ['bots', 'Bot collector', 'Beat every named bot.', goal('bots', 12)],
+  ]),
   ...([
     ['white', 'White', 'f2f4f8'], ['sky', 'Sky', '7cc4ff'], ['mint', 'Mint', '6fe3b4'], ['lime', 'Lime', 'a6e05a'], ['sun', 'Sun', 'ffd34d'],
     ['orange', 'Orange', 'ff9a4a'], ['coral', 'Coral', 'ff7a70'], ['rose', 'Rose', 'ff8ac2'], ['violet', 'Violet', 'b79bff'], ['ice', 'Ice', 'bfe9ff'],
   ] as const).map(([id, name, color]): CosItem => ({ id, cat: 'namecolor', name, color })),
+  ...([
+    ['silver', 'Silver', 'c4ccd8'], ['steel', 'Steel', '9fb4cc'], ['teal', 'Teal', '4fd1c5'], ['aqua', 'Aqua', '5ee6f0'], ['grass', 'Grass', '7ed36a'],
+    ['cream', 'Cream', 'fff0c8'], ['sand', 'Sand', 'e6c88a'], ['peach', 'Peach', 'ffbf9a'], ['copper', 'Copper', 'e89a6a'], ['blush', 'Blush', 'ffb3c6'],
+    ['magenta', 'Magenta', 'ff7ae0'], ['lilac', 'Lilac', 'd8b8ff'], ['denim', 'Denim', '8aa8ff'],
+  ] as const).map(([id, name, color]): CosItem => ({ id, cat: 'namecolor', name, color, since: NEWEST })),
   { id: 'gold', cat: 'namecolor', name: 'Gold', color: 'f5c542', unlock: tier('Reach HT3 in any kit.') },
-  { id: 'ruby', cat: 'namecolor', name: 'Ruby', color: 'ff4d6d', unlock: ach('Win 50 duels against people.') },
+  { id: 'ruby', cat: 'namecolor', name: 'Ruby', color: 'ff4d6d', unlock: goal('wins', 50) },
+  ...([
+    ['emerald', 'Emerald', '2fe07a', goal('wins', 10)], ['sapphire', 'Sapphire', '4a9bff', goal('crits', 500)], ['amethyst', 'Amethyst', 'c07aff', goal('streak', 5)],
+    ['amber', 'Amber', 'ffb020', goal('botwins', 25)],
+  ] as const).map(([id, name, color, unlock]): CosItem => ({ id, cat: 'namecolor', name, color, unlock, since: NEWEST })),
 ];
 
 const BY_KEY = new Map(CATALOG.map((c) => [`${c.cat}:${c.id}`, c]));
@@ -188,14 +451,19 @@ export function itemsOf(cat: Cat): CosItem[] {
   return CATALOG.filter((c) => c.cat === cat);
 }
 
-/**
- * Whether a player may use an item. `earned` holds the rare items a player has earned ("cat:id"); nothing can be
- * earned until tiers, quests and achievements exist (stage 8), so every rare item is locked until then.
- */
+/** Whether a player may use an item. `earned` holds the rare items they have earned, as "cat:id" (unlocks.ts). */
 export function isUnlocked(item: CosItem | undefined, earned: ReadonlySet<string> = new Set()): boolean {
   if (!item) return false;
   return !item.unlock || earned.has(`${item.cat}:${item.id}`);
 }
+
+/** What an emote does, after a name: "Kim waves". */
+const EMOTE_VERBS: Record<string, string> = {
+  wave: 'waves', clap: 'claps', nod: 'nods', shrug: 'shrugs', point: 'points', cheer: 'cheers', think: 'thinks', dance: 'dances', no: 'shakes their head',
+  facepalm: 'facepalms', laugh: 'laughs', hail: 'salutes', flap: 'flaps like a chicken', yawn: 'yawns', come: 'waves you over', jacks: 'does star jumps',
+  robot: 'does the robot', guitar: 'plays air guitar',
+};
+export const emoteVerb = (id: string): string => EMOTE_VERBS[id] ?? 'waves';
 
 export const UNLOCK_WORD: Record<Unlock['by'], string> = { tier: 'Tier reward', quest: 'Quest reward', achievement: 'Achievement' };
 

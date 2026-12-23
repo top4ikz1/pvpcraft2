@@ -28,6 +28,11 @@ const group = async (g) => {
   await page.evaluate((g) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('customize', { tab: 'profile', group: g }); }, g);
   await sleep(700);
 };
+/** The accent and the menu background are in Settings since 2026-12-15. */
+const look = async () => {
+  await page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('settings', { tab: 'menus' }); });
+  await sleep(700);
+};
 const flush = () => page.evaluate(() => window.__pvp.settings.flush());
 
 // ------------------------------------------------------------------ banner
@@ -86,7 +91,7 @@ await page.mouse.move(5, 5);
 await page.screenshot({ path: `${OUT}/prof-stats.png` });
 
 // ------------------------------------------------------------------ accent: a dark pick is lifted
-await group('accent');
+await look();
 await page.locator('.anycolor').first().evaluate((el) => { el.value = '#301040'; el.dispatchEvent(new Event('change', { bubbles: true })); });
 await sleep(400);
 const acc = await page.evaluate(() => {
@@ -107,12 +112,11 @@ await sleep(400);
 const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent-ink').trim());
 check(ink !== '#ffffff', `accent: a light yellow gets dark button text (${ink})`);
 await page.screenshot({ path: `${OUT}/prof-accent-light.png` });
-await page.locator('.cust-row .sw').nth(3).click();
+await page.locator('.sw').nth(3).click();
 await sleep(300);
 const accent = await s('accent');
 
 // ------------------------------------------------------------------ menu background
-await group('menubg');
 const maps = page.locator('.mbg');
 check((await maps.count()) === 22, 'menu background: all 22 arenas to pick from');
 // A daylight arena (the neon cities are always at night, so the time of day would not show on them).

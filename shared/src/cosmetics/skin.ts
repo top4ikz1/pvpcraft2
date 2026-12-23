@@ -35,6 +35,10 @@ class Face {
     const i = (r * this.w + c) * 4;
     return [this.px[i]!, this.px[i + 1]!, this.px[i + 2]!];
   }
+  /** Whether this pixel is drawn at all. */
+  alpha(r: number, c: number): boolean {
+    return this.px[(r * this.w + c) * 4 + 3]! > 0;
+  }
   shade(r: number, c: number, k: number): void {
     if (r < 0 || c < 0 || r >= this.h || c >= this.w) return;
     const i = (r * this.w + c) * 4;
@@ -114,9 +118,18 @@ const HAIR: Record<HairStyle, { front: number; side: number; back: number; base:
   mohawk: { front: 0, side: 0, back: 0, base: 0, lim: 0 },
   sidepart: { front: 2, side: 3, back: 7, base: 2, lim: 6 },
   bald: { front: 0, side: 0, back: 0, base: 0, lim: 0 },
+  ponytail: { front: 2, side: 3, back: 4, base: 2, lim: 5 },
+  braids: { front: 2, side: 4, back: 6, base: 2, lim: 6 },
+  afro: { front: 3, side: 6, back: 8, base: 3, lim: 7 },
+  undercut: { front: 2, side: 1, back: 2, base: 2, lim: 2 },
+  bowl: { front: 3, side: 5, back: 5, base: 2, lim: 5 },
+  messy: { front: 2, side: 3, back: 7, base: 2, lim: 6 },
+  pigtails: { front: 2, side: 3, back: 5, base: 2, lim: 5 },
+  wavy: { front: 2, side: 5, back: 8, base: 2, lim: 8 },
 };
 
-function headParts(look: Look, r: R): { head: Box; hat: Box } {
+/** `over`: hair that hangs down over the body, drawn on the body's second layer (tails, braids, long waves). */
+function headParts(look: Look, r: R): { head: Box; hat: Box; over?: Box } {
   const S = look.skin, skin = hex(S), hairC = hex(look.hair);
   const head = box(() => cloth(r, 8, 8, S, 0.03, 0.05));
   const f = head['+z'];
@@ -152,6 +165,43 @@ function headParts(look: Look, r: R): { head: Box; hat: Box } {
     case 'sleepy':
       f.set(4, 1, skin, 0.82); f.set(4, 6, skin, 0.82);
       f.set(4, 2, mix(eyes, skin, 0.35)); f.set(4, 5, mix(eyes, skin, 0.35));
+      break;
+    case 'beard': {
+      const b = mul(hairC, 0.92);
+      for (const [rr, cc] of [[5, 0], [5, 7], [6, 0], [6, 1], [6, 2], [6, 5], [6, 6], [6, 7], [7, 0], [7, 1], [7, 2], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7]] as const) f.set(rr, cc, b, 0.94 + ((rr + cc) % 3) * 0.05);
+      for (const [key, near] of [['+x', [0, 1]], ['-x', [7, 6]]] as const) for (const rr of [5, 6, 7]) for (const cc of rr === 5 ? near.slice(0, 1) : near) head[key].set(rr, cc, b, 0.9);
+      break;
+    }
+    case 'stubble':
+      for (const [rr, cc] of [[6, 0], [6, 1], [6, 2], [6, 5], [6, 6], [6, 7], [7, 0], [7, 1], [7, 2], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7]] as const) f.set(rr, cc, mix(skin, mul(hairC, 0.8), (rr + cc) % 2 ? 0.34 : 0.24), 0.96);
+      break;
+    case 'mustache':
+      for (const cc of [2, 3, 4, 5]) f.set(6, cc, hairC, cc === 2 || cc === 5 ? 0.8 : 0.95);
+      f.set(7, 3, lip); f.set(7, 4, lip, 0.95);
+      break;
+    case 'grin':
+      f.set(6, 1, lip, 0.8); f.set(6, 6, lip, 0.8);
+      for (const cc of [2, 3, 4, 5]) f.set(6, cc, hex(cc % 2 ? 'f4f0ea' : 'e4ddd4'));
+      f.set(7, 3, lip, 0.85); f.set(7, 4, lip, 0.8);
+      break;
+    case 'scar': {
+      const sc = mix(skin, hex('a8484a'), 0.55);
+      f.set(2, 6, sc); f.set(3, 6, sc, 1.04); f.set(5, 6, sc); f.set(6, 6, sc, 1.06); f.set(5, 5, mix(skin, sc, 0.4));
+      break;
+    }
+    case 'eyepatch': {
+      const p = hex('1c1c22');
+      for (const [rr, cc] of [[3, 4], [3, 5], [3, 6], [4, 5], [4, 6], [5, 5], [5, 6]] as const) f.set(rr, cc, p, rr === 4 && cc === 5 ? 1.5 : 1);
+      for (const cc of [0, 1, 2, 3, 7]) f.set(3, cc, p, 1.15);
+      for (const key of ['+x', '-x', '-z'] as const) for (let cc = 0; cc < 8; cc++) head[key].set(3, cc, p, 1.15);
+      break;
+    }
+    case 'paint':
+      for (const cc of [1, 2, 5, 6]) f.set(5, cc, hex('24242c'));
+      f.set(5, 0, hex('24242c'), 1.2); f.set(5, 7, hex('24242c'), 1.2);
+      break;
+    case 'bandage':
+      for (const cc of [2, 3, 4, 5]) f.set(5, cc, hex(cc === 3 || cc === 4 ? 'f2e2c4' : 'dcbf96'));
       break;
     default:
       break;
@@ -206,6 +256,37 @@ function headParts(look: Look, r: R): { head: Box; hat: Box } {
     hat['+z'].shade(0, 5, 0.78); hat['+z'].shade(1, 5, 0.82);
   } else if (hs === 'bun') {
     hat['+z'].take(ht, 1, 0); hat['+z'].take(ht, 1, 7);
+  } else if (hs === 'ponytail') {
+    for (const c of [0, 1, 7]) hat['+z'].take(ht, 2, c);
+    hat['+z'].take(ht, 3, 0);
+  } else if (hs === 'braids') {
+    for (const c of [0, 1, 6, 7]) hat['+z'].take(ht, 2, c);
+    for (let row = 3; row < 8; row++) for (const c of [0, 7]) {
+      hat['+z'].take(ht, row, c);
+      hat['+z'].shade(row, c, row % 2 ? 1.14 : 0.86);
+    }
+  } else if (hs === 'afro') {
+    for (const c of [0, 1, 6, 7]) hat['+z'].take(ht, 3, c);
+    for (const row of [4, 5]) for (const c of [0, 7]) hat['+z'].take(ht, row, c);
+    for (let row = 0; row < 6; row++) for (let c = 0; c < 8; c++) hat['+z'].shade(row, c, (row * 3 + c * 5) % 4 === 0 ? 1.18 : (row + c) % 3 === 0 ? 0.86 : 1);
+  } else if (hs === 'undercut') {
+    for (const c of [3, 4, 5, 6, 7]) hat['+z'].take(ht, 2, c);
+    hat['+z'].take(ht, 3, 7);
+  } else if (hs === 'bowl') {
+    hat['+z'].take(ht, 3, 0); hat['+z'].take(ht, 3, 7);
+    for (let c = 0; c < 8; c++) hat['+z'].shade(2, c, 0.84);
+  } else if (hs === 'messy') {
+    for (const c of [0, 2, 3, 5, 7]) hat['+z'].take(ht, 2, c);
+    for (const c of [2, 7]) hat['+z'].take(ht, 3, c);
+    for (const [row, c, k] of [[0, 1, 1.2], [0, 4, 0.8], [0, 6, 1.18], [1, 2, 0.82], [1, 5, 1.16], [1, 7, 0.84]] as const) hat['+z'].shade(row, c, k);
+  } else if (hs === 'pigtails') {
+    for (const c of [0, 1, 6, 7]) hat['+z'].take(ht, 2, c);
+    hat['+z'].take(ht, 3, 0); hat['+z'].take(ht, 3, 7);
+    hat['+z'].shade(0, 3, 0.76); hat['+z'].shade(1, 3, 0.8);
+  } else if (hs === 'wavy') {
+    for (let row = 2; row < 8; row++) for (const c of [0, 7]) hat['+z'].take(ht, row, c);
+    for (const [row, c] of [[2, 1], [2, 6], [3, 1], [5, 1], [6, 6], [4, 6]] as const) hat['+z'].take(ht, row, c);
+    for (let row = 2; row < 8; row++) for (const c of [0, 1, 6, 7]) hat['+z'].shade(row, c, row % 3 === 0 ? 0.84 : row % 3 === 1 ? 1.1 : 1);
   }
   for (const key of ['+x', '-x'] as const) {
     const s = hairTex(r, 8, 8, look.hair);
@@ -224,7 +305,84 @@ function headParts(look: Look, r: R): { head: Box; hat: Box } {
   for (const key of SIDES) head[key].takeRows(hairTex(r, 8, 8, look.hair), 0, H.base);
   head['+y'] = hairTex(r, 8, 8, look.hair);
   head['-z'] = hairTex(r, 8, 8, look.hair);
-  return { head, hat };
+  return { head, hat, ...hangingHair(look, r, head, hat) };
+}
+
+/** The parts of the newer hair styles that need more than rows on the head: shaved sides, tails, braids and waves. */
+function hangingHair(look: Look, r: R, head: Box, hat: Box): { over?: Box } {
+  const hs = look.hairStyle, skin = hex(look.skin), hairC = hex(look.hair), tie = hex(look.detail);
+  if (hs === 'afro') {
+    for (const key of ['+x', '-x', '-z', '+y'] as const) for (let row = 0; row < 8; row++) for (let c = 0; c < 8; c++) {
+      if (hat[key].alpha(row, c)) hat[key].shade(row, c, (row * 3 + c * 5) % 4 === 0 ? 1.18 : (row + c) % 3 === 0 ? 0.86 : 1);
+    }
+    return {};
+  }
+  if (hs === 'messy') {
+    for (const key of ['+x', '-x', '-z', '+y'] as const) for (let row = 0; row < 7; row++) for (let c = 0; c < 8; c++) {
+      if (hat[key].alpha(row, c)) hat[key].shade(row, c, (row * 5 + c * 3) % 7 === 0 ? 1.2 : (row * 2 + c * 5) % 7 === 0 ? 0.8 : 1);
+    }
+    return {};
+  }
+  if (hs === 'undercut') {
+    // Shaved sides and back under a long top.
+    const shaved = mix(skin, hairC, 0.32);
+    for (const [key, from, to] of [['+x', 1, 5], ['-x', 1, 5], ['-z', 2, 7]] as const) {
+      for (let row = from; row < 8; row++) for (let c = 0; c < 8; c++) head[key].set(row, c, row < to ? shaved : skin, 0.94 + r() * 0.06);
+    }
+    head['+x'].set(4, 4, skin, 0.82); head['-x'].set(4, 3, skin, 0.82);
+    return {};
+  }
+  if (hs !== 'ponytail' && hs !== 'braids' && hs !== 'pigtails' && hs !== 'wavy') return {};
+  const over: Box = {
+    '+z': clear(12, 8), '-z': clear(12, 8), '+x': clear(12, 4), '-x': clear(12, 4), '+y': clear(4, 8), '-y': clear(4, 8),
+  };
+  const fall = hairTex(r, 12, 8, look.hair);
+  if (hs === 'ponytail') {
+    // Tied high at the back; the tail falls to the middle of the back.
+    const t = hairTex(r, 8, 8, look.hair);
+    for (const c of [3, 4]) {
+      hat['-z'].set(4, c, tie);
+      for (let row = 5; row < 8; row++) hat['-z'].take(t, row, c);
+      for (let row = 0; row < 5; row++) over['-z'].take(fall, row, c);
+    }
+    hat['-z'].take(t, 6, 2); hat['-z'].take(t, 6, 5); hat['-z'].take(t, 7, 2); hat['-z'].take(t, 7, 5);
+    for (const row of [0, 1, 2]) for (const c of [2, 5]) over['-z'].take(fall, row, c);
+  } else if (hs === 'braids') {
+    // Two braids over the front of the shoulders, each with a tie at its end.
+    for (const c of [1, 6]) {
+      for (let row = 0; row < 5; row++) {
+        over['+z'].take(fall, row, c);
+        over['+z'].shade(row, c, row % 2 ? 0.84 : 1.14);
+      }
+      over['+z'].set(5, c, tie);
+    }
+  } else if (hs === 'pigtails') {
+    for (const [key, c0] of [['+x', 4], ['-x', 2]] as const) {
+      const t = hairTex(r, 8, 8, look.hair);
+      for (const c of [c0, c0 + 1]) {
+        hat[key].set(3, c, tie);
+        for (let row = 4; row < 8; row++) {
+          hat[key].take(t, row, c);
+          hat[key].shade(row, c, row === 7 ? 0.84 : 1.06);
+        }
+      }
+    }
+  } else {
+    for (let row = 0; row < 4; row++) for (let c = row === 3 ? 2 : 0; c < (row === 3 ? 6 : 8); c++) {
+      over['-z'].take(fall, row, c);
+      over['-z'].shade(row, c, (row + (c >> 1)) % 3 === 0 ? 0.84 : 1.04);
+    }
+    for (let row = 0; row < 8; row++) for (let c = 0; c < 8; c++) if (hat['-z'].alpha(row, c)) hat['-z'].shade(row, c, (row + (c >> 1)) % 3 === 0 ? 0.86 : 1.04);
+  }
+  return { over };
+}
+
+/** A checked shirt: bands of the second color both ways, full where they cross. */
+function plaid(f: Face, a: C3, b: C3, r: R, rows: number): void {
+  for (let row = 0; row < rows; row++) for (let c = 0; c < f.w; c++) {
+    const v = c % 3 === 1, h = row % 4 === 2;
+    f.set(row, c, v && h ? b : v || h ? mix(a, b, 0.5) : a, 0.95 + r() * 0.06);
+  }
 }
 
 function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
@@ -316,6 +474,70 @@ function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
     for (const key of ['+x', '-x'] as const) for (const c of [0, 1, 2, 3]) body[key].set(0, c, skin, 0.9);
     // a stripe in the detail color
     for (const key of ['+z', '-z', '+x', '-x'] as const) body[key].fillRow(6, D);
+  } else if (style === 'striped') {
+    for (const key of ['+z', '-z', '+x', '-x'] as const) for (const row of [1, 2, 5, 6, 9, 10]) for (let c = 0; c < body[key].w; c++) body[key].set(row, c, D, 0.95 + r() * 0.05);
+    fr.set(0, 3, skin, 0.95); fr.set(0, 4, skin, 0.9);
+  } else if (style === 'overalls') {
+    // a shirt in the detail color under a bib with two straps
+    belt = false;
+    for (const key of ['+z', '-z', '+x', '-x'] as const) {
+      const f = body[key], wide = f.w === 8;
+      for (let row = 0; row < (wide ? 4 : 6); row++) for (let c = 0; c < f.w; c++) if (!wide || (c !== 1 && c !== 6)) f.set(row, c, D, 0.94 + r() * 0.06);
+      if (wide) {
+        for (let row = 4; row < 6; row++) for (const c of [0, 7]) f.set(row, c, D, 0.92);
+        for (let row = 0; row < 4; row++) for (const c of [1, 6]) f.set(row, c, mul(T, 0.92));
+      }
+    }
+    fr.set(4, 1, hex('e3c45a')); fr.set(4, 6, hex('c9a83f'));
+    for (const c of [2, 3, 4, 5]) fr.set(6, c, mul(T, 0.8));
+    fr.set(7, 2, mul(T, 0.84)); fr.set(7, 5, mul(T, 0.84));
+  } else if (style === 'suit') {
+    // a white shirt and a tie in the detail color between the lapels
+    const shirt = hex('f4f4f0');
+    for (const c of [2, 3, 4, 5]) fr.set(0, c, shirt, 0.98);
+    for (const c of [2, 5]) { fr.set(1, c, shirt, 0.95); fr.set(2, c, shirt, 0.9); }
+    for (let row = 0; row < 6; row++) { fr.set(row, 3, D, 1.04 - row * 0.03); fr.set(row, 4, D, 0.94 - row * 0.03); }
+    for (let row = 0; row < 4; row++) { fr.set(row, 1, mul(T, 1.2)); fr.set(row, 6, mul(T, 1.14)); }
+    fr.set(3, 2, mul(T, 1.16)); fr.set(3, 5, mul(T, 1.1));
+    for (let row = 6; row < 11; row++) fr.set(row, 4, mul(T, 0.76));
+    fr.set(7, 3, hex('e8e4da')); fr.set(9, 3, hex('e8e4da'));
+    fr.set(4, 6, D);
+  } else if (style === 'raglan') {
+    for (const c of [2, 3, 4, 5]) fr.set(0, c, D, 0.96);
+    for (const key of ['+z', '-z'] as const) for (const [row, c] of [[0, 0], [0, 7], [1, 0], [1, 7], [2, 0], [2, 7], [0, 1], [0, 6]] as const) body[key].set(row, c, D, 0.94);
+  } else if (style === 'jersey') {
+    // side panels, a collar and a number block in the detail color
+    for (const key of ['+x', '-x'] as const) for (let row = 0; row < 11; row++) for (const c of [1, 2]) body[key].set(row, c, D, 0.95);
+    fr.set(0, 3, D); fr.set(0, 4, D, 0.94); fr.set(0, 2, mul(T, 0.82)); fr.set(0, 5, mul(T, 0.82));
+    for (const [row, cs] of [[3, [3, 4]], [4, [2, 3, 4]], [5, [3, 4]], [6, [3, 4]], [7, [3, 4]], [8, [2, 3, 4, 5]]] as const) for (const c of cs) {
+      fr.set(row, c, D, 0.98);
+      body['-z'].set(row, c, D, 0.96);
+    }
+  } else if (style === 'poncho') {
+    belt = false;
+    const under = mul(hex(look.bottomColor), 1.12);
+    for (const key of ['+z', '-z', '+x', '-x'] as const) {
+      const f = body[key];
+      for (let c = 0; c < f.w; c++) {
+        f.set(5, c, D, 0.98);
+        f.set(c % 2 ? 6 : 4, c, D, 0.9);
+        f.set(8, c, mul(T, 0.8));
+        for (let row = 9; row < 12; row++) f.set(row, c, under, 0.96 - (row - 9) * 0.05);
+      }
+    }
+    for (const c of [2, 3, 4, 5]) fr.set(0, c, mul(T, 0.76));
+    fr.set(1, 3, mul(T, 0.8)); fr.set(1, 4, mul(T, 0.8));
+  } else if (style === 'flannel') {
+    for (const key of ['+z', '-z', '+x', '-x'] as const) plaid(body[key], T, D, r, 11);
+    for (let row = 0; row < 11; row++) fr.set(row, 4, mul(T, 0.7));
+    for (const row of [2, 5, 8]) fr.set(row, 3, hex('e8e4da'));
+    fr.set(0, 2, mul(T, 1.15)); fr.set(0, 5, mul(T, 1.1)); fr.set(0, 3, skin, 0.92); fr.set(0, 4, skin, 0.88);
+  } else if (style === 'puffer') {
+    belt = false;
+    for (const key of ['+z', '-z', '+x', '-x'] as const) for (let row = 0; row < 12; row++) body[key].shadeRow(row, [1.12, 1, 0.8][row % 3]!);
+    for (let row = 0; row < 12; row++) { fr.set(row, 3, D, 0.96 - row * 0.008); }
+    for (const c of [1, 2, 4, 5, 6]) fr.set(0, c, mul(T, 1.18));
+    fr.set(8, 1, mul(T, 0.7)); fr.set(8, 6, mul(T, 0.7));
   }
   if (belt) {
     const b = hex('3b2a1c');
@@ -335,9 +557,10 @@ function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
     });
     return fs;
   };
-  const longSleeve = style === 'hoodie' || style === 'jacket' || style === 'armor' || style === 'sweater' || style === 'robe';
-  const sleeveRows = style === 'tank' ? 0 : longSleeve ? 10 : 4;
-  const sleeveColor = style === 'armor' ? look.detail : style === 'vest' ? look.detail : top;
+  const longSleeve = style === 'hoodie' || style === 'jacket' || style === 'armor' || style === 'sweater' || style === 'robe'
+    || style === 'suit' || style === 'raglan' || style === 'flannel' || style === 'puffer';
+  const sleeveRows = style === 'tank' ? 0 : longSleeve ? 10 : style === 'poncho' ? 7 : 4;
+  const sleeveColor = style === 'armor' || style === 'vest' || style === 'overalls' || style === 'raglan' ? look.detail : top;
   const arm = limb(style === 'tank' ? look.skin : sleeveColor, sleeveRows, look.skin);
   for (const key of SIDES) {
     const a = arm[key];
@@ -351,13 +574,27 @@ function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
       a.fillRow(8, D); a.fillRow(9, mul(D, 0.86));
     } else if (style === 'sweater') {
       a.fillRow(9, mul(T, 0.8));
+    } else if (style === 'striped') {
+      for (const row of [1, 2]) a.fillRow(row, D);
+    } else if (style === 'suit') {
+      a.fillRow(9, hex('f0f0ec'));
+    } else if (style === 'jersey') {
+      a.fillRow(3, D); a.fillRow(2, mul(T, 0.86));
+    } else if (style === 'poncho') {
+      for (let c = 0; c < 4; c++) { a.set(4, c, D, 0.96); a.set(c % 2 ? 5 : 3, c, D, 0.88); }
+    } else if (style === 'flannel') {
+      plaid(a, T, D, r, 10);
+      a.fillRow(9, mul(T, 0.78));
+    } else if (style === 'puffer') {
+      for (let row = 0; row < 10; row++) a.shadeRow(row, [1.12, 1, 0.8][row % 3]!);
     }
   }
 
   const P = look.bottomColor, Sh = look.shoeColor, sole = hex(look.sole);
   let pantsRows = 9;
-  if (look.shoes === 'boots') pantsRows = 7;
+  if (look.shoes === 'boots' || look.shoes === 'wraps') pantsRows = 7;
   else if (look.shoes === 'hightops') pantsRows = 8;
+  else if (look.shoes === 'rain') pantsRows = 6;
   const leg = limb(P, 9, Sh, false);
   for (const key of SIDES) {
     const lt = leg[key];
@@ -374,6 +611,22 @@ function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
       } else if (look.bottom === 'cargo' && (key === '+x' || key === '-x')) {
         for (let row = 4; row < 7; row++) for (let c = 1; c < 3; c++) lt.set(row, c, hex(P), 0.82);
         lt.set(4, 1, hex(P), 1.1); lt.set(4, 2, hex(P), 1.1);
+      } else if (look.bottom === 'track' && (key === '+x' || key === '-x')) {
+        for (let row = 0; row < 9; row++) { lt.set(row, 1, hex('f0f0f0'), 0.98); lt.set(row, 2, hex('f0f0f0'), 0.9); }
+      } else if (look.bottom === 'patched') {
+        for (let row = 0; row < 9; row++) lt.shade(row, 1, 1.1);
+        if (key === '+z') {
+          for (const [row, c] of [[4, 1], [4, 2], [5, 1], [5, 2]] as const) lt.set(row, c, mix(hex(P), hex('e8dcc0'), 0.5), (row + c) % 2 ? 1 : 0.88);
+          lt.set(2, 2, hex(P), 0.7);
+        } else if (key === '-z') lt.set(3, 1, mix(hex(P), hex('c23b3b'), 0.6));
+      } else if (look.bottom === 'leggings') {
+        for (let row = 0; row < 9; row++) lt.shade(row, 0, 0.84);
+        lt.shadeRow(4, 1.12); lt.shadeRow(5, 1.05);
+      } else if (look.bottom === 'camo') {
+        for (let row = 0; row < 9; row++) for (let c = 0; c < 4; c++) {
+          const n = (row * 5 + c * 3 + (row >> 1) * 2 + (key === '+z' ? 0 : key === '-z' ? 3 : 5)) % 7;
+          lt.shade(row, c, n < 2 ? 0.66 : n < 4 ? 1.24 : 1);
+        }
       }
     }
     for (let row = 0; row < 9; row++) lt.shade(row, 3, 0.9);
@@ -398,6 +651,18 @@ function bodyParts(look: Look, r: R): { body: Box; arm: Box; leg: Box } {
     for (const row of [9, 10]) {
       leg['+z'].set(row, 1, hex('e8e8e8')); leg['+z'].set(row, 2, hex('d0d0d0'));
     }
+  }
+  if (look.shoes === 'runners') {
+    // a bright stripe along each side and a thicker sole
+    for (const key of ['+x', '-x'] as const) { leg[key].set(9, 1, sole); leg[key].set(10, 2, sole); leg[key].set(9, 2, sole, 0.94); }
+    leg['+z'].set(9, 1, hex('f4f4f4')); leg['+z'].set(9, 2, hex('d6d6d6')); leg['+z'].fillRow(11, mul(sole, 1.06));
+  } else if (look.shoes === 'rain') {
+    for (const key of SIDES) { leg[key].fillRow(6, mul(hex(Sh), 1.3)); leg[key].set(8, 1, mix(hex(Sh), hex('ffffff'), 0.45)); leg[key].set(9, 1, mix(hex(Sh), hex('ffffff'), 0.3)); }
+  } else if (look.shoes === 'wraps') {
+    for (const key of SIDES) for (let row = 7; row < 11; row++) leg[key].shadeRow(row, row % 2 ? 1.12 : 0.8);
+  } else if (look.shoes === 'slippers') {
+    for (const key of SIDES) for (let c = 0; c < 4; c++) leg[key].set(9, c, skin, 0.93);
+    leg['+z'].set(10, 1, mix(hex(Sh), hex('ffffff'), 0.4)); leg['+z'].set(10, 2, mix(hex(Sh), hex('ffffff'), 0.3));
   }
   leg['-y'] = cloth(r, 4, 4, look.sole, 0.05, 0);
   if (look.bottom === 'skirt') {
@@ -478,7 +743,7 @@ export function boxPixels(u: number, v: number, w: number, h: number, d: number)
 /** The look as 64x64 RGBA pixels. The same look always gives the same pixels. */
 export function drawSkin(look: Look, seed = 1): Uint8ClampedArray {
   const r = rng(seed * 7919 + 17);
-  const { head, hat } = headParts(look, r);
+  const { head, hat, over } = headParts(look, r);
   const { body, arm, leg } = bodyParts(look, r);
   const img = new Uint8ClampedArray(64 * 64 * 4);
   const slim = look.arms !== 'classic';
@@ -486,6 +751,7 @@ export function drawSkin(look: Look, seed = 1): Uint8ClampedArray {
   putBox(img, head, 0, 0, 8, 8, 8);
   putBox(img, hat, 32, 0, 8, 8, 8);
   putBox(img, body, 16, 16, 8, 12, 4);
+  if (over) putBox(img, over, 16, 32, 8, 12, 4);
   putBox(img, leg, 0, 16, 4, 12, 4);
   putBox(img, mirror(leg, 0.93), 16, 48, 4, 12, 4);
   putBox(img, arm, 40, 16, aw, 12, 4);

@@ -31,6 +31,11 @@ export interface Stats {
   longestCombo: number;
   roundsWon: number;
   blocked: number;
+  /** Shields knocked down with an axe, landed mace smashes, arrow hits and crystal hits (for the player's record). */
+  broken: number;
+  smashes: number;
+  arrows: number;
+  blasts: number;
 }
 
 export interface RoundRecap {
@@ -93,7 +98,7 @@ interface Pose { x: number; y: number; z: number; sneaking: boolean; alive: bool
 const HISTORY = 12;
 
 export function newStats(): Stats {
-  return { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, sprintHits: 0, combo: 0, longestCombo: 0, roundsWon: 0, blocked: 0 };
+  return { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, sprintHits: 0, combo: 0, longestCombo: 0, roundsWon: 0, blocked: 0, broken: 0, smashes: 0, arrows: 0, blasts: 0 };
 }
 function newRecap(): RoundRecap {
   return { dealt: 0, taken: 0, hits: 0, killedBy: -1, cause: '', weapon: '' };
@@ -513,6 +518,7 @@ export class Duel {
       if (disabled) disableShield(tgt);
       this.touch(v);
       this.stats[v]!.blocked++;
+      if (disabled) this.stats[a]!.broken++;
       this.events.push({ t: 'block', a, v, disabled, x: hx, y: hy, z: hz });
       if (smash) this.stagger(a);
       return;
@@ -539,6 +545,7 @@ export class Duel {
     this.book(a, v, dealt);
     if (crit) s.crits++;
     if (sprint) s.sprintHits++;
+    if (smash) s.smashes++;
     this.events.push({ t: 'hit', a, v, dmg: dealt, crit, sprint, sweep, smash, ranged: false, weapon: w.name, x: hx, y: hy, z: hz });
     if (tgt.health <= 0) this.kill(v, 'hit', w.name);
   }
@@ -774,6 +781,7 @@ export class Duel {
     if (dealt <= 0) return;
     if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback, -pr.vx, -pr.vz);
     this.book(pr.owner, v, dealt);
+    if (pr.kind === 'arrow' && pr.owner >= 0 && pr.owner !== v) this.stats[pr.owner]!.arrows++;
     this.events.push({ t: 'hit', a: pr.owner, v, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z });
     if (tgt.health <= 0) this.kill(v, 'hit', weapon);
   }
@@ -852,6 +860,7 @@ export class Duel {
         const { dealt } = this.hurt(k, b.damage, from, true, CRYSTAL.maxDamage);
         if (dealt > 0) {
           this.book(from, k, dealt);
+          if (from >= 0) this.stats[from]!.blasts++;
           if (from >= 0) this.events.push({ t: 'hit', a: from, v: k, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon: 'Crystal', x: p.x, y: p.y + 1.1, z: p.z });
           else this.events.push({ t: 'env', p: k, dmg: dealt, cause: 'blast' });
           if (p.health <= 0) this.kill(k, 'blast', 'Crystal');
