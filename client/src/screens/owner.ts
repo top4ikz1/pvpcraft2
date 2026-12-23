@@ -276,7 +276,7 @@ function render(ctx: Ctx): void {
     };
     band.append(
       h('div', { class: 'ome' }, h('span', { class: 'itile' }, icon('crown')), h('div', null, h('b', null, account.user!.nick), h('span', { class: 'ownertag' }, icon('crown', 's'), 'OWNER'))),
-      t('players', 'blue', 'people', n ? big(n.players) : '-', n ? `players, ${n.newWeek} new` : 'players'),
+      t('players', 'blue', 'people', n ? big(n.players) : '-', n ? `players, ${big(n.newWeek)} new` : 'players'),
       t('live', 'green', 'signal', lobby.connected ? String(lobby.online.length) : '-', 'online now'),
       t('live', 'orange', 'swords', lobby.connected ? String(lobby.live.length) : '-', lobby.live.length === 1 ? 'duel right now' : 'duels right now'),
       t('reports', 'red', 'flag', n ? String(n.openReports) : '-', n?.openReports === 1 ? 'open report' : 'open reports'),
@@ -650,7 +650,7 @@ function render(ctx: Ctx): void {
       };
       const reset = Math.max(1, Math.round((s.resetAt - Date.now()) / 3_600_000));
       body.append(h('div', { class: 'ostats' },
-        t('blue', 'people', big(n.players), 'players', `${n.newWeek} new in 7 days`), t('green', 'signal', big(n.activeDay), 'played today', `${big(n.activeWeek)} in 7 days`),
+        t('blue', 'people', big(n.players), 'players', `${big(n.newWeek)} new in 7 days`), t('green', 'signal', big(n.activeDay), 'played today', `${big(n.activeWeek)} in 7 days`),
         t('orange', 'swords', big(n.duels), 'duels between players', `${big(n.duelsWeek)} in 7 days`), t('teal', 'bot', big(n.botDuels), 'bot duels', 'Saved to a record'),
         t('red', 'flag', big(n.openReports), n.openReports === 1 ? 'open report' : 'open reports', 'Waiting for you'), t('purple', 'chat', big(n.posts), 'posts', 'On the Ideas board')),
       h('div', { class: 'osplit2 even', style: 'margin-top:16px' },

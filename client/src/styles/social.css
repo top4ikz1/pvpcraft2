@@ -12,6 +12,7 @@
 .dot.on { background: var(--good); } .dot.wait { background: var(--gold); } .dot.game { background: var(--qd); }
 .pbtns { display: flex; align-items: center; gap: 6px; flex: none; }
 .icobtn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--fillc) 78%, #fff), var(--fillc) 52%, color-mix(in srgb, var(--fillc) 86%, #000)); }
+.olist [hidden], .feed [hidden] { display: none; }
 .icobtn.watch { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); }
 .icobtn.done { opacity: .55; } .icobtn.good { background: linear-gradient(180deg, #6fd87a, #2b8f41); }
 .hc-slate { --hc: var(--c-slate); }
@@ -212,7 +213,7 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 @media (max-width: 860px) { .dsplit { grid-template-columns: minmax(0, 1fr); } }
 .countnote { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); } .countnote.yes { color: #9fe6a4; }
 .mapgrid.msetup { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 268px; overflow-y: auto; padding-right: 4px; }
-.mapgrid.msetup .mapcard { height: 66px; } .mapgrid.msetup .mapcard .t b { font-size: 12px; } .mapgrid.msetup .rnd img.ico { width: 24px; height: 24px; } .mapgrid.msetup .rnd .tiny { font-size: 11px; color: var(--text-2); }
+.mapgrid.msetup .mapcard { height: 66px; } .mapgrid.msetup .mapcard .t b { font-size: 12px; } .mapgrid.msetup .rnd { gap: 1px; padding: 4px 4px 6px; justify-content: center; } .mapgrid.msetup .rnd img.ico { width: 22px; height: 22px; } .mapgrid.msetup .rnd .tiny { font-size: 11px; color: var(--text-2); }
 
 @media (max-width: 1100px) {
   .friends { grid-template-columns: minmax(0, 1fr); } .fleft { flex-direction: row; flex-wrap: wrap; order: 2; } .fleft > .card { flex: 1 1 260px; }
@@ -254,6 +255,16 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 @media (max-width: 1240px) { .lobby { grid-template-columns: minmax(0, 1fr) 520px; } }
 @media (min-height: 900px) and (min-width: 1300px) { .mode .tx b { font-size: 20px; } }
 @media (min-width: 1500px) { .lobby { grid-template-columns: minmax(0, 1fr) 660px; } }
+/* A Chromebook's browser leaves about 650 px of height: lower cards and bar, and the panel scrolls inside itself when it
+   must, so PLAY is always whole on the screen. */
+@media (min-width: 1081px) and (max-height: 700px) {
+  .lobby { min-height: 400px; } .lstage .me3d { min-height: 160px; }
+  .lright { gap: 11px; }
+  .mode { height: 118px; background-size: auto 96px; } .mode::before { background: linear-gradient(0deg, var(--c-lo) 0 48px, transparent 48px); } .mode .fade { bottom: 48px; height: 24px; }
+  .mode .tx { left: 11px; bottom: 9px; } .mode .tx b { font-size: 15px; white-space: nowrap; } .mode .tx b br { display: none; } .mode .tx span { margin-top: 4px; }
+  .mode .ic { left: 9px; top: 9px; width: 40px; height: 40px; } .mode .ic img.ico { width: 28px; height: 28px; }
+  .bigplay { height: 74px; }
+}
 
 /* ------------------------------------------------------------------ a custom lobby */
 .main:has(> .screen > .room) { display: flex; flex-direction: column; }
@@ -291,6 +302,13 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 .lline { display: flex; align-items: center; gap: 8px; margin: 2px 2px 0; font-size: 13px; color: var(--text-2); }
 .rchat { flex: 1 1 0; min-height: 178px; display: flex; flex-direction: column; } .rchat .ph { flex: none; }
 .roomchip { gap: 8px; padding: 0 12px 0 9px; background: linear-gradient(180deg, color-mix(in srgb, var(--cu) 60%, #2b3048), color-mix(in srgb, var(--cu-lo) 80%, #1b1f30)); } .roomchip img.ico { width: 24px; height: 24px; }
+/* The same low window: a custom lobby and a party fit whole, with their big button and their chat. */
+@media (min-width: 1081px) and (max-height: 700px) {
+  .main { padding-top: 14px; padding-bottom: 14px; } .topbar { margin-bottom: 11px; }
+  .room, .friends { min-height: 420px; } .room { gap: 12px; } .rleft, .rright { gap: 10px; } .rstage { min-height: 150px; }
+  .rpeople { min-height: 128px; } .rchat { min-height: 164px; } .rchat > .ph { display: none; } .fcode.six span { height: 36px; } .fcode.six .btn { height: 36px; }
+  .pwrap { min-height: 320px; } .pseat { min-height: 136px; } .pseat .ppic, .pseat .ppic img { height: 80px; } .pseat.free { gap: 5px; } .pseat.free .itile { width: 40px; height: 40px; }
+}
 @media (max-width: 1100px) { .room { grid-template-columns: minmax(0, 1fr); } .rstage { flex: none; height: 320px; } .rpick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rpick .kslots { grid-column: 1 / -1; } .rchat { min-height: 320px; } }
 
 /* ------------------------------------------------------------------ in a duel: chat, reactions, watchers, owner tools */

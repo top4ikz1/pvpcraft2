@@ -5,6 +5,7 @@
  *  party:   invite, join, chat, new leader, take out, into a lobby together, leave.
  *  lobby:   create, the code, the public list, seats, ready, rules, host tools, private, a direct challenge.
  *  privacy: nobody may ask, write or invite; appear offline.
+ *  cards:   every kind of corner card has its own switch, and Do not disturb turns them all off.
  *
  * Needs the dev API (8790) and dev client (5190). Run: node --experimental-transform-types tests/screens/social.mjs [part]
  * Screenshots: tests/screens/out/soc-*.png
@@ -285,6 +286,41 @@ const parts = {
     check(await wait(B, (u) => window.__pvp.lobby.online.some((o) => o.username === u), kes.username), 'and back');
     const open = await tries();
     check(open.ask && open.write && open.invite, 'with everything allowed again all three arrive');
+  },
+
+  async cards() {
+    await A.evaluate(() => window.__pvp.nav.reset('home'));
+    await noCards(A);
+    // Every card that comes is written down and closed, so that three at most is no limit here.
+    await A.evaluate(() => {
+      window.seen = [];
+      new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.dataset?.note) { window.seen.push(n.dataset.note.split(':')[0]); n.querySelector('.nx').click(); } }).observe(document.querySelector('.toasts') ?? document.body, { childList: true, subtree: true });
+    });
+    const KINDS = { ntRequests: 'acc', ntOnline: 'on', ntChat: 'dm', ntInvites: 'inv' }, all = Object.values(KINDS);
+    // One new player does all four: says yes to a request, comes online, writes, invites.
+    const round = async (nick, set) => {
+      await A.evaluate((s) => { window.seen.length = 0; window.__pvp.settings.patch({ dnd: false, ntRequests: true, ntOnline: true, ntChat: true, ntInvites: true, ...s }); }, set);
+      const p = await Person.make(nick);
+      extra.push(p);
+      await kes.friend(p);
+      await wait(A, (u) => !!window.__pvp.social.friend(u), p.username);
+      await p.connect();
+      p.send({ t: 'say', ch: 'dm', to: kes.username, text: 'hey' });
+      p.send({ t: 'invite', kind: 'party', to: kes.username });
+      const got = await wait(A, (n) => window.__pvp.social.openInvites().some((i) => i.from.nick === n) && window.__pvp.social.talks.some((t) => t.with.nick === n), nick);
+      await sleep(500);
+      return { got, seen: await A.evaluate(() => [...new Set(window.seen)]) };
+    };
+    const same = (a, x) => a.length === x.length && x.every((k) => a.includes(k));
+    const every = await round('Cardall', {});
+    check(same(every.seen, all), `all switches on: a card for each of the four (${every.seen.join(' ')})`);
+    const dnd = await round('Carddnd', { dnd: true });
+    check(dnd.got && !dnd.seen.length, `Do not disturb: no card at all, and the message and the invite still wait in Friends (${dnd.seen.join(' ') || 'none'})`);
+    for (const [key, kind] of Object.entries(KINDS)) {
+      const r = await round(`Card${kind}`, { [key]: false });
+      check(r.got && same(r.seen, all.filter((k) => k !== kind)), `${key} off: only that kind stays away (${r.seen.join(' ')})`);
+    }
+    await A.evaluate(() => window.__pvp.settings.patch({ dnd: false, ntRequests: true, ntOnline: true, ntChat: true, ntInvites: true }));
   },
 };
 

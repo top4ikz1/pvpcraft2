@@ -156,12 +156,29 @@ function render(ctx: Ctx): void {
     else if (!lobby.connected) onlineList.append(h('li', { class: 'empty' }, 'Offline. Bot duels and training still work.'));
     else if (!others.length) onlineList.append(h('li', { class: 'empty' }, 'Nobody else right now.'));
     for (const o of others.slice(0, 4)) onlineList.append(onlineRow(o));
-    allBtn.hidden = others.length <= 4;
+    allBtn.dataset['n'] = String(others.length);
     allBtn.textContent = `Show all ${others.length}`;
     for (const l of live) feedList.append(liveLine(l));
     if (!lobby.feed.length && !live.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
     for (const f of lobby.feed.slice(0, 3 - live.length)) feedList.append(feedRow(f));
+    fitLobby();
   };
+  /** A low window: fewer lines in these two lists, so they never cover my numbers and the Updates button above them. */
+  const fitLobby = () => {
+    const left = lobbyBox.parentElement, on = [...onlineList.children] as HTMLElement[], duels = [...feedList.children] as HTMLElement[];
+    if (!left?.clientHeight) return;
+    for (const r of [...on, ...duels]) r.hidden = false;
+    const all = Number(allBtn.dataset['n'] ?? 0);
+    allBtn.hidden = all <= 4;
+    for (const r of [duels[2], on[3], duels[1], on[2], on[1]]) {
+      if (stats.offsetHeight + 14 + lobbyBox.offsetHeight <= left.clientHeight + 1) break;
+      if (!r) continue;
+      r.hidden = true;
+      if (r.parentElement === onlineList) allBtn.hidden = false;
+    }
+  };
+  const lobbySize = new ResizeObserver(fitLobby);
+  ctx.cleanup(() => lobbySize.disconnect());
 
   // ------------------------------------------------------------------ right: the three ways to play
   const cards: HTMLElement = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Way to play' });
@@ -604,6 +621,7 @@ function render(ctx: Ctx): void {
   ctx.root.append(h('div', { class: 'lobby' },
     h('div', { class: 'lleft' }, stats, stage, lobbyBox),
     h('div', { class: 'lright' }, boardLine(ctx.cleanup), cards, panel, h('div', { class: 'playwrap' }, playBtn))));
+  for (const el of [stats, lobbyBox.parentElement!]) lobbySize.observe(el);
 
   const view = characterView(stage3d, account.skin, { poses: true });
   ctx.cleanup(() => view?.dispose());
