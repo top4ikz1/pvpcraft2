@@ -403,7 +403,7 @@ export class Hall {
   /** Public lobbies, for everybody's list. */
   publicRooms(): RoomLine[] {
     return this.sql.exec<{ data: string }>('SELECT data FROM rooms').toArray().map((x) => JSON.parse(x.data) as Room).filter((r) => r.open)
-      .map((r) => ({ code: r.code, host: this.person(r.host), kit: r.setup.kit, map: r.setup.map, rules: r.setup.rules, ...(r.setup.mode ? { mode: r.setup.mode } : {}), players: r.uids.length, seatsFree: r.seats.filter((s) => s === null).length, playing: !!r.playing }));
+      .map((r) => ({ code: r.code, host: this.person(r.host), kit: r.setup.kit, map: r.setup.map, rules: r.setup.rules, ...(r.setup.mode ? { mode: r.setup.mode } : {}), ...(r.setup.shape ? { shape: r.setup.shape } : {}), players: r.uids.length, seatsFree: r.seats.filter((s) => s === null).length, playing: !!r.playing }));
   }
 
   private create(uid: number, open: boolean, setup: unknown): void {
@@ -412,7 +412,7 @@ export class Hall {
     do code = [...crypto.getRandomValues(new Uint8Array(SOCIAL.codeLen))].map((x) => CODE_LETTERS[x % CODE_LETTERS.length]).join('');
     while (this.room(code));
     this.setPlace(uid, 'room', code);
-    this.saveRoom({ code, open, host: uid, setup: this.setup(setup), seats: this.fit([uid], this.setup(setup).mode), uids: [uid], ready: [], off: {}, playing: null, last: '', out: [] });
+    this.saveRoom({ code, open, host: uid, setup: this.setup(setup), seats: this.fit([uid], this.setup(setup)), uids: [uid], ready: [], off: {}, playing: null, last: '', out: [] });
   }
 
   private setup(v: unknown): DuelSetup {
@@ -420,8 +420,8 @@ export class Hall {
     return cleanSetup(v, mapsFor(isMode(mode) ? mode : 'duel'));
   }
   /** The seats for this mode: whoever sat keeps a place while there are any, players before bots. */
-  private fit(seats: Room['seats'], mode?: ModeId): Room['seats'] {
-    const n = seatsOf(mode), out: Room['seats'] = Array(n).fill(null) as null[];
+  private fit(seats: Room['seats'], setup: DuelSetup): Room['seats'] {
+    const n = seatsOf(setup), out: Room['seats'] = Array(n).fill(null) as null[];
     const kept = [...seats.filter((s) => typeof s === 'number'), ...seats.filter((s) => typeof s === 'string')].slice(0, n);
     seats.forEach((s, i) => { if (s !== null && i < n && kept.includes(s)) { out[i] = s; kept.splice(kept.indexOf(s), 1); } });
     for (const s of kept) out[out.indexOf(null)] = s;
@@ -497,7 +497,7 @@ export class Hall {
     switch (what) {
       case 'setup':
         r.setup = this.setup(m['setup']);
-        r.seats = this.fit(r.seats, r.setup.mode);
+        r.seats = this.fit(r.seats, r.setup);
         r.ready = []; // everybody agrees to the new rules again
         return this.saveRoom(r);
       case 'open':
@@ -709,6 +709,6 @@ export class Hall {
   lives(all: boolean): LiveMatch[] {
     return this.sql.exec<{ data: string }>('SELECT data FROM live ORDER BY at DESC LIMIT 30').toArray().map((r) => JSON.parse(r.data) as Live)
       .filter((l) => all || !l.uids.some((u) => u > 0 && this.rel(u).privacy.hidden))
-      .map((l) => ({ id: l.id, kit: l.kit, map: l.map, ...(l.sides ? { mode: l.mode, sides: l.sides } : {}), players: l.uids.map((u) => (u < 0 ? { ...l.bots![u]!, bot: true } : this.person(u))), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, watch: l.watch }));
+      .map((l) => ({ id: l.id, kit: l.kit, map: l.map, ...(l.sides ? { mode: l.mode, sides: l.sides } : {}), players: l.uids.map((u) => (u < 0 ? { bot: true, ...l.bots![u]! } : this.person(u))), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, watch: l.watch }));
   }
 }

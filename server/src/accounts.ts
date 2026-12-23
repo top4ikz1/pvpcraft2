@@ -9,7 +9,7 @@ import {
 } from '../../shared/src/account/rules.ts';
 import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, sameString, sha256 } from './crypto.ts';
 import type { Env } from './env.ts';
-import { BOT_LEVELS, isKit } from '../../shared/src/config/game.ts';
+import { BOT_LEVELS, anyKit, isKit } from '../../shared/src/config/game.ts';
 import { HOME_MAP, MAPS } from '../../shared/src/world/maps.ts';
 import { cleanGearCode, cleanSkinCode } from '../../shared/src/cosmetics/gear.ts';
 import {
@@ -115,6 +115,11 @@ export interface HistoryRow {
   mode?: ModeId;
   n?: number;
   kills?: number;
+  /** Matches with a goal: flags brought home, beds broken, and which place your team came in of how many. */
+  caps?: number;
+  beds?: number;
+  place?: number;
+  teams?: number;
   /** You left before the end. */
   left?: boolean;
 }
@@ -131,7 +136,9 @@ export interface MatchRecord {
   sides?: number[];
   forfeit: boolean;
   durationS: number;
-  stats: (DuelCounts & { kills?: number; deaths?: number; assists?: number })[];
+  stats: (DuelCounts & { kills?: number; deaths?: number; assists?: number; caps?: number; returns?: number; beds?: number; finals?: number })[];
+  /** Which place each side came in (matches with a goal). */
+  places?: number[];
   /** The bot's level, 0 to 3 (since 2026-12-22). */
   botLevel?: number;
   /** A custom duel's own rules, and whether the owner's tools were used in it. */
@@ -992,6 +999,7 @@ export class Accounts extends DurableObject<Env> {
       const s = m.stats[i]!, side = sides[i]!, won = m.winner === side && !p.left, against = m.players.filter((_, j) => sides[j] !== side);
       const row: HistoryRow = {
         id: m.id, ended: now, kit: m.kit, map: m.map, mode, n: m.players.length, kills: s.kills ?? 0,
+        ...(MODES[mode].goal === 'flag' ? { caps: s.caps ?? 0 } : {}), ...(MODES[mode].goal === 'bed' ? { beds: s.beds ?? 0, place: m.places?.[side] ?? (won ? 1 : 2), teams: Math.max(...sides) + 1 } : {}),
         opponent: MODES[mode].perSide > 1 ? against.map((o) => o.name).join(', ').slice(0, 80) : `${against.length} others`, bot: anyBot, won,
         score: [m.score[side] ?? 0, Math.max(0, ...m.score.filter((_, k) => k !== side))], forfeit: !!p.left,
         dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
@@ -1017,7 +1025,7 @@ export class Accounts extends DurableObject<Env> {
   }
 
   /** A duel against an in-browser bot, reported by the browser. Bot results never change anything ranked. */
-  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: number[]; stats: MatchRecord['stats'][number]; durationS: number; mode?: string; names?: string[]; winner?: number }): Promise<R<object>> {
+  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: number[]; stats: MatchRecord['stats'][number]; durationS: number; mode?: string; names?: string[]; winner?: number; teams?: number; places?: number[] }): Promise<R<object>> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
@@ -1026,21 +1034,24 @@ export class Accounts extends DurableObject<Env> {
     const s = r?.stats;
     if (!s || typeof r.id !== 'string' || r.id.length > 40) return { ok: false, status: 400, error: 'Bad result.' };
     const clamp = (v: unknown, hi: number) => Math.max(0, Math.min(hi, Number(v) || 0));
+    // A match with a goal goes on for up to a quarter of an hour.
+    const most = isMode(r.mode) && MODES[r.mode].goal ? 6000 : 500;
     const stats = {
-      swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500),
+      swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, most), damageTaken: clamp(s.damageTaken, most), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500),
       sprintHits: clamp(s.sprintHits, 500), blocked: clamp(s.blocked, 500), broken: clamp(s.broken, 100), smashes: clamp(s.smashes, 100), arrows: clamp(s.arrows, 200), blasts: clamp(s.blasts, 100),
     };
     const mode = isMode(r.mode) ? r.mode : 'duel';
     if (mode !== 'duel') {
       // A team fight or last one standing with bots only: you are always the first in the list.
-      const names = (Array.isArray(r.names) ? r.names : []).slice(0, MODES[mode].max - 1).map((n) => String(n).slice(0, 24)), sides = sidesOf(mode, names.length + 1);
-      if (names.length + 1 < MODES[mode].min) return { ok: false, status: 400, error: 'Bad result.' };
+      const names = (Array.isArray(r.names) ? r.names : []).slice(0, MODES[mode].max - 1).map((n) => String(n).slice(0, 24)), goal = !!MODES[mode].goal, sides = sidesOf(mode, names.length + 1, goal ? Math.round(Math.max(2, clamp(r.teams, 4))) : undefined);
+      if (names.length + 1 < (goal ? 2 : MODES[mode].min)) return { ok: false, status: 400, error: 'Bad result.' };
       const none = { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, longestCombo: 0 };
       await this.recordMatch({
-        id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP, mode, sides,
+        id: `bot-${a.user.id}-${r.id}`, kit: anyKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP, mode, sides,
+        ...(goal ? { places: Array.from({ length: Math.max(...sides) + 1 }, (_, i) => Math.round(clamp(r.places?.[i], 4)) || 1) } : {}),
         players: [{ uid: a.user.id, name: a.user.nick, bot: false }, ...names.map((name) => ({ uid: 0, name, bot: true }))],
         winner: r.won ? 0 : Math.round(clamp(r.winner, Math.max(...sides))) || 1, score: Array.from({ length: Math.max(...sides) + 1 }, (_, i) => Math.round(clamp(r.score?.[i], 5))), forfeit: false, durationS: clamp(r.durationS, 3600),
-        stats: [{ ...stats, kills: clamp(s.kills, 200), deaths: clamp(s.deaths, 200), assists: clamp(s.assists, 200) }, ...names.map(() => none)],
+        stats: [{ ...stats, kills: clamp(s.kills, 200), deaths: clamp(s.deaths, 200), assists: clamp(s.assists, 200), caps: clamp(s.caps, 5), returns: clamp(s.returns, 100), beds: clamp(s.beds, 3), finals: clamp(s.finals, 12) }, ...names.map(() => none)],
       });
       return { ok: true };
     }

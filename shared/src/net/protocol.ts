@@ -342,6 +342,8 @@ export interface MatchResult {
   winner: number;
   score: number[];
   forfeit: boolean;
+  /** Which place each side came in (BedWars has four teams). */
+  places?: number[];
   stats: {
     swings: number; hits: number; damageDealt: number; damageTaken: number; crits: number; sprintHits: number;
     longestCombo: number; roundsWon: number; blocked: number;

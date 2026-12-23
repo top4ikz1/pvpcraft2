@@ -4,7 +4,7 @@
  * server's own numbers for them are never sent out.
  */
 import { KIT_ORDER, type KitId } from '../config/game.ts';
-import { MODES, isMode, type ModeId } from '../config/modes.ts';
+import { MODES, cleanShape, isMode, type ModeId, type Shape } from '../config/modes.ts';
 import { cosItem } from '../cosmetics/catalog.ts';
 import { defaultGear, gearOf } from '../cosmetics/gear.ts';
 
@@ -138,20 +138,22 @@ export function countsFor(r: DuelRules, mode: ModeId = 'duel'): boolean {
 
 /** How a custom duel gets its map: both vote, a random one that was not just played, or this one. */
 export type MapPick = 'vote' | 'random' | string;
-/** `mode`: which way to play (a duel when it is left out: saved setups from before stage 6). */
-export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId }
+/** `mode`: which way to play (a duel when it is left out: saved setups from before stage 6). `shape`: teams and players in
+ *  each, and `pickups`: things lie on the arena, both for the modes with a goal (stage 7). */
+export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId; shape?: Shape; pickups?: boolean }
 export function cleanSetup(v: unknown, maps: readonly string[]): DuelSetup {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const kit = KIT_ORDER.includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
   const map = o['map'] === 'vote' || o['map'] === 'random' || maps.includes(o['map'] as string) ? (o['map'] as string) : 'random';
   const mode = isMode(o['mode']) ? o['mode'] : 'duel', given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
-  return { kit, map, rules: cleanRules({ ...((o['rules'] as object | undefined) ?? {}), firstTo: given ?? MODES[mode].firstTo }), ...(mode === 'duel' ? {} : { mode }) };
+  return { kit, map, rules: cleanRules({ ...((o['rules'] as object | undefined) ?? {}), firstTo: MODES[mode].goal === 'bed' ? 1 : given ?? MODES[mode].firstTo }), ...(mode === 'duel' ? {} : { mode }),
+    ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}), ...(MODES[mode].goal === 'flag' && o['pickups'] === true ? { pickups: true } : {}) };
 }
 
 /** A bot in a seat of a custom lobby: "bot:<level>". A player's name never has a colon in it. */
 export const botSeat = (s: string | null): number => (s?.startsWith('bot:') ? Math.max(0, Math.min(3, Number(s.slice(4)) || 0)) : -1);
-/** How many seats a custom lobby has for this mode. */
-export const seatsOf = (mode: ModeId | undefined): number => MODES[mode ?? 'duel'].max;
+/** How many seats a custom lobby has for this setup. */
+export const seatsOf = (s: Pick<DuelSetup, 'mode' | 'shape'>): number => { const m = MODES[s.mode ?? 'duel']; return m.goal ? cleanShape(m.id, s.shape).teams * cleanShape(m.id, s.shape).per : m.max; };
 
 export type InviteKind = 'party' | 'room' | 'challenge';
 export interface Invite { id: string; kind: InviteKind; from: Person; until: number; setup?: DuelSetup; code?: string }
@@ -167,7 +169,7 @@ export interface RoomView {
   members: RoomMember[];
   playing: string | null;
 }
-export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; mode?: ModeId; players: number; seatsFree: number; playing: boolean }
+export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; mode?: ModeId; shape?: Shape; players: number; seatsFree: number; playing: boolean }
 /** `players`: in seat order, bots too; `sides` says who is with whom (left out for a duel). `score`: rounds won by side. */
 export interface LiveMatch { id: string; kit: string; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
 /** One private conversation in the list: the other player, the last message and how many are new. */

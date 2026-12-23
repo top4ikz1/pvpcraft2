@@ -1339,6 +1339,13 @@ export class Duel {
     this.events.push({ t: 'phase', phase, round: this.round, score: [...this.score] });
   }
 
+  /** How each side did, 1 for the winner. In BedWars by who stayed in longest, otherwise by the score. */
+  places(): number[] {
+    const g = this.goal instanceof Beds ? this.goal : null, last = g ? g.fell : [];
+    const worth = (s: number) => (s === this.winner ? 1e6 : 0) + (g ? (last.includes(s) ? last.indexOf(s) : 100) : this.score[s]!);
+    return this.score.map((_, s) => 1 + this.score.filter((_x, o) => worth(o) > worth(s)).length);
+  }
+
   /** End the match early because a player left (forfeit): the other side wins. With more than two sides, the one ahead. */
   forfeit(loser: number): void {
     if (this.phase === 'matchEnd') return;

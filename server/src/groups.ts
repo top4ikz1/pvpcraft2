@@ -1,5 +1,6 @@
 /**
- * Finding a match for more than two (spec sections 14, 16, 19, 20): Team Fight and Last One Standing. A player ticks
+ * Finding a match for more than two (spec sections 14, 16, 19, 20): Team Fight, Last One Standing, Capture the Flag and
+ * BedWars. In Capture the Flag the kit is everybody's own choice instead of a vote; BedWars has none. A player ticks
  * several ways to play and the first that fills starts; a party is one block and stays on one side. When enough people
  * wait, or somebody presses "Fill with bots", the players of a match are set, teams are made as even as they can be, and
  * everybody votes for one of three arenas and one of three kits for 10 s. It works on the Lobby object and keeps a vote
@@ -9,9 +10,9 @@ import type { Lobby, LobbyUser, Side } from './lobby.ts';
 import { regionFor } from './lobby.ts';
 import type { MatchConfig } from './match.ts';
 import { KIT_ORDER, QUEUE, type KitId } from '../../shared/src/config/game.ts';
-import { LAST_FILL, MODES, MODE_ORDER, balance, isMode, isTeam, type ModeId } from '../../shared/src/config/modes.ts';
+import { LAST_FILL, MODES, MODE_ORDER, balance, isMode, isTeam, shapeOf, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
 import { groupMaps, mostVotes } from '../../shared/src/world/maps.ts';
-import { pickBots } from '../../shared/src/bot/roster.ts';
+import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
 import { rng } from '../../shared/src/util/rng.ts';
 import type { DuelRules } from '../../shared/src/social/social.ts';
 import type { UserStats } from '../../shared/src/cosmetics/unlocks.ts';
@@ -31,7 +32,7 @@ export interface GroupVote {
   deadline: number;
   region: string;
   waits: number[];
-  custom?: { code: string; rules: DuelRules };
+  custom?: { code: string; rules: DuelRules; pickups?: boolean };
 }
 
 /** How strong a player is on the scale of the bot levels (0 Easy to 3 Expert), until ratings come (stage 8). */
@@ -104,13 +105,14 @@ export class Groups {
   private async begin(mode: ModeId, units: Unit[], level: number): Promise<void> {
     const m = MODES[mode], uids = units.flatMap((u) => u.uids);
     const sides = uids.map((u) => this.lobby.seat(u)).filter((s): s is Side => !!s);
-    const size = isTeam(mode) ? m.max : Math.max(m.min, LAST_FILL, sides.length);
+    const shape = shapeOf(mode, sides.length), size = m.goal ? shape.teams * shape.per : isTeam(mode) ? m.max : Math.max(m.min, LAST_FILL, sides.length);
     const bots = this.bots(size - sides.length, level);
     const blocks = [
       ...units.map((u) => ({ list: u.uids.flatMap((x) => sides.filter((s) => s.a.uid === x).map((s) => this.player(s.a))), power: u.power })),
       ...bots.map(({ power, ...b }) => ({ list: [b as Player], power })),
     ];
-    const players = isTeam(mode) ? balance(blocks, m.perSide) : blocks.flatMap((b) => b.list);
+    const players = isTeam(mode) ? balance(blocks, shape.per, shape.teams) : blocks.flatMap((b) => b.list);
+    if (m.goal) return this.vote(mode, sides, players, groupMaps(mode, [], Math.random), m.goal === 'flag' ? [...KIT_ORDER] : ['bed']);
     // The kits offered: those the players ticked, the most wanted first, then others.
     const want = new Map<KitId, number>();
     for (const s of sides) for (const k of s.a.kits ?? []) want.set(k, (want.get(k) ?? 0) + 1);
@@ -120,10 +122,10 @@ export class Groups {
   }
 
   /** Open the vote for these players. */
-  async vote(mode: ModeId, sides: Side[], players: Player[], maps: string[], kits: KitId[], custom?: GroupVote['custom']): Promise<void> {
+  async vote(mode: ModeId, sides: Side[], players: Player[], maps: string[], kits: KitId[], custom?: GroupVote['custom'], teams?: number): Promise<void> {
     const now = Date.now(), id = crypto.randomUUID(), first = sides[0]!.a;
     const v: GroupVote = {
-      id, mode, players, sides: MODES[mode].perSide > 1 ? players.map((_, i) => (i < MODES[mode].perSide ? 0 : 1)) : players.map((_, i) => i), maps, kits, votes: {},
+      id, mode, players, sides: sidesOf(mode, players.length, teams), maps, kits, votes: {},
       deadline: now + QUEUE.voteMs, region: regionFor(first.cont, first.lon), waits: custom ? [] : sides.map((s) => now - s.a.since), ...(custom ? { custom } : {}),
     };
     this.votes.set(id, v);
@@ -131,12 +133,16 @@ export class Groups {
     await this.lobby.wake(v.deadline);
     const shown = players.map((p) => ({ username: p.username, nick: p.nick, skin: p.skin, gear: p.gear, bot: !!p.bot }));
     for (const s of sides) {
-      Object.assign(s.a, { state: 'vote', pend: id, kit: kits[0], since: now, switchable: false, mode });
+      Object.assign(s.a, { state: 'vote', pend: id, kit: this.own(v, s.a), since: now, switchable: false, mode });
       this.lobby.keep(s);
-      s.ws.send(JSON.stringify({ t: 'gvote', id, mode, maps, kits, ms: QUEUE.voteMs, players: shown, sides: v.sides, you: players.findIndex((p) => p.uid === s.a.uid), ...(custom ? { rules: custom.rules, code: custom.code } : {}) }));
+      s.ws.send(JSON.stringify({ t: 'gvote', id, mode, maps, kits, ms: QUEUE.voteMs, players: shown, sides: v.sides, ...(MODES[mode].goal ? { kit: this.own(v, s.a) } : {}), you: players.findIndex((p) => p.uid === s.a.uid), ...(custom ? { rules: custom.rules, code: custom.code } : {}) }));
     }
   }
 
+  /** The kit this player has when they say nothing: in Capture the Flag the first one they ticked. */
+  private own(v: GroupVote, a: LobbyUser): KitId {
+    return MODES[v.mode].goal === 'flag' ? a.kits?.find((k) => v.kits.includes(k)) ?? 'sword' : v.kits[0]!;
+  }
   private async load(id: string): Promise<GroupVote | null> {
     const v = this.votes.get(id) ?? (await this.store.get<GroupVote>(`group:${id}`)) ?? null;
     if (v) this.votes.set(id, v);
@@ -156,7 +162,7 @@ export class Groups {
     await this.store.put(`group:${id}`, v);
     const here = this.here(v);
     for (const s of here) s.ws.send(JSON.stringify({ t: 'gvoted', id, i, ...v.votes[a.uid] }));
-    const full = (x: { map: string | null; kit: KitId | null } | undefined) => !!x && (!!x.map || v.maps.length < 2) && (!!x.kit || v.kits.length < 2);
+    const full = (x: { map: string | null; kit: KitId | null } | undefined) => !!x && (!!x.map || v.maps.length < 2) && (!!x.kit || v.kits.length < 2 || !!MODES[v.mode].goal);
     if (here.every((s) => full(v.votes[s.a.uid]))) await this.settle(v);
   }
 
@@ -186,8 +192,10 @@ export class Groups {
       const { power: _, ...b } = spare.shift()!;
       return b as Player;
     });
+    // Capture the Flag: everybody their own kit, a bot its favourite.
+    const own = MODES[v.mode].goal !== 'flag' ? null : players.map((p) => { const s = here.find((x) => x.a.uid === p.uid); return s ? v.votes[p.uid]?.kit ?? this.own(v, s.a) : rosterBot(p.bot ?? '')?.kit ?? 'sword'; });
     this.lobby.waited(v.waits);
-    if (await this.lobby.launch(here, { kit: kit.pick as KitId, map: map.pick, region: v.region, players, mode: v.mode, sides: v.sides, how: map.how, kitHow: kit.how, custom: v.custom })) return;
+    if (await this.lobby.launch(here, { kit: kit.pick as KitId, map: map.pick, region: v.region, players, mode: v.mode, sides: v.sides, how: map.how, kitHow: kit.how, custom: v.custom, ...(own ? { kits: own } : {}) })) return;
     for (const s of here) {
       Object.assign(s.a, { state: 'menu', pend: '' });
       this.lobby.keep(s);

@@ -6,7 +6,7 @@
  * shuts down a minute after the match ends (rematch window) or as soon as everyone has left.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { NET, TICK_MS, isKit, type KitId } from '../../shared/src/config/game.ts';
+import { NET, TICK_MS, anyKit, type KitId } from '../../shared/src/config/game.ts';
 import { mapOf } from '../../shared/src/world/maps.ts';
 import { Duel, IDLE, type DuelInput, type DuelEvent } from '../../shared/src/sim/duel.ts';
 import {
@@ -18,6 +18,7 @@ import { NORMAL_RULES, REACTIONS, REACTION_GAP_MS, type DuelRules, type Person }
 import { MODES, type ModeId } from '../../shared/src/config/modes.ts';
 import { Bot } from '../../shared/src/bot/bot.ts';
 import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
+import type { Act } from '../../shared/src/sim/goal.ts';
 import { cosItem, isUnlocked } from '../../shared/src/cosmetics/catalog.ts';
 import { Feed } from '../../shared/src/net/feed.ts';
 import type { Env } from './env.ts';
@@ -34,6 +35,10 @@ export interface MatchConfig {
   /** A match of more than two: which mode, and the side of each player. Left out for a duel. */
   mode?: ModeId;
   sides?: number[];
+  /** Capture the Flag: everybody plays their own kit (by seat). */
+  kits?: KitId[];
+  /** A custom lobby wants things to pick up in Capture the Flag. */
+  pickups?: boolean;
   /** A challenge or custom lobby duel: its rules, and the lobby's code ('' for a challenge). */
   rules?: DuelRules;
   code?: string;
@@ -57,6 +62,8 @@ interface Slot {
   /** A bot plays here: from the start, or in place of someone who left (`standin`). */
   bot: Bot | null;
   standin: boolean;
+  /** Out for good in BedWars, and gone: nobody has to play on for them. */
+  done: boolean;
 }
 
 const NO_SHOW_MS = 20_000;
@@ -92,7 +99,7 @@ export class Match extends DurableObject<Env> {
   }
 
   private newSlot(i: number): Slot {
-    return { ws: null, feed: new Feed(i, { ...IDLE }), droppedAt: null, msgs: 0, msgWindow: 0, lastEmote: 0, lastReact: 0, ping: 0, bot: null, standin: false };
+    return { ws: null, feed: new Feed(i, { ...IDLE }), droppedAt: null, msgs: 0, msgWindow: 0, lastEmote: 0, lastReact: 0, ping: 0, bot: null, standin: false, done: false };
   }
   /** More than two: a team fight or last one standing. */
   private get crowd(): boolean {
@@ -117,7 +124,7 @@ export class Match extends DurableObject<Env> {
     if (!this.duel) {
       const cfg = this.cfg!;
       const mode = cfg.mode ?? 'duel';
-      this.duel = new Duel(mapOf(cfg.map), isKit(cfg.kit) ? cfg.kit : 'sword', 1, cfg.rules ?? { ...NORMAL_RULES, firstTo: MODES[mode].firstTo as DuelRules['firstTo'] }, cfg.sides ? { mode, sides: [...cfg.sides] } : {});
+      this.duel = new Duel(mapOf(cfg.map), cfg.kits?.map((k) => (anyKit(k) ? k : 'sword')) ?? (anyKit(cfg.kit) ? cfg.kit : 'sword'), 1, cfg.rules ?? { ...NORMAL_RULES, firstTo: MODES[mode].firstTo as DuelRules['firstTo'] }, cfg.sides ? { mode, sides: [...cfg.sides], ...(cfg.pickups ? { pickups: true } : {}) } : {});
       this.duel.drain();
       this.slots = cfg.players.map((p, i) => {
         const s = this.newSlot(i);
@@ -141,7 +148,16 @@ export class Match extends DurableObject<Env> {
   /** Someone left a match of more than two for good: a named bot, tagged as one, plays on for them. */
   private standIn(i: number): void {
     const s = this.slots[i]!, cfg = this.cfg!;
-    if (s.bot || this.ended) return;
+    if (s.bot || s.done || this.ended) return;
+    if (this.duel!.goal?.back[i] === -1) {
+      // Out of a BedWars match already: they may go, and it still counts as they played it.
+      s.done = true;
+      s.droppedAt = null;
+      const p = cfg.players[i]!;
+      this.standNews(i, { username: '', nick: p.nick, skin: p.skin ?? 's1', gear: p.gear ?? '', bot: false } as Person);
+      this.emptyNow(i);
+      return;
+    }
     const b = pickBots(1, 1, Date.now() + i, cfg.players.flatMap((p) => p.bot ?? []))[0]!;
     s.standin = true;
     s.droppedAt = null;
@@ -152,8 +168,11 @@ export class Match extends DurableObject<Env> {
     this.toPlayers(msg);
     this.toWatchers(msg);
     this.standNews(i, { username: '', nick: b.name, skin: b.skin, gear: b.gear ?? '' });
-    if (this.slots.some((x) => !x.bot)) return;
-    // Nobody but bots is left: it ends here.
+    this.emptyNow(i);
+  }
+  /** Nobody but bots (and people who are out and gone) is left: it ends here. */
+  private emptyNow(i: number): void {
+    if (this.slots.some((x) => !x.bot && !x.done)) return;
     this.duel!.forfeit(i);
     this.finish(true);
   }
@@ -188,6 +207,8 @@ export class Match extends DurableObject<Env> {
     slot.ws = server;
     slot.feed.reset();
     slot.droppedAt = null;
+    if (slot.done) this.standNews(idx, null);
+    slot.done = false;
     if (slot.standin) { // back after all: the bot that played on for them makes room
       slot.bot = null;
       slot.standin = false;
@@ -210,7 +231,7 @@ export class Match extends DurableObject<Env> {
     const cfg = this.cfg!, duel = this.duel!;
     return {
       you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.changes(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
-      ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null } : {}),
+      ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null, ...(cfg.pickups ? { pickups: true } : {}) } : {}),
       players: cfg.players.map((p, i) => {
         const s = this.slots[i]!, now = this.stand.get(i);
         return { name: now ? '' : p.username, nick: now?.nick ?? p.nick, skin: now?.skin ?? p.skin ?? 's1', gear: now?.gear ?? p.gear ?? '', bot: !!s.bot, connected: !!s.ws || !!s.bot || i === idx };
@@ -358,19 +379,22 @@ export class Match extends DurableObject<Env> {
     }
     duel.step(inputs);
     const events: DuelEvent[] = duel.drain();
-    const news = events.length ? jsonMsg(S2C.Events, events) : null;
+    // What a team buys for its base only that team is told.
+    const open = events.filter((e) => e.t !== 'bought'), news = open.length ? jsonMsg(S2C.Events, open) : null, own = events.filter((e) => e.t === 'bought');
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i]!;
       if (!s.ws) continue;
       this.sendTo(i, this.snap(i, s.feed.q.ack, s.feed.provisional));
       if (news) this.sendTo(i, news);
+      const mine = own.length ? own.filter((e) => e.only === duel.sides[i]) : own;
+      if (mine.length) this.sendTo(i, jsonMsg(S2C.Events, mine));
     }
     if (this.ctx.getWebSockets('w').length) {
       this.toWatchers(this.snap(-1, 0));
       if (news) this.toWatchers(news);
     }
     if (duel.phase === 'matchEnd') this.finish(false);
-    else if (events.some((e) => e.t === 'round')) this.report();
+    else if (events.some((e) => e.t === 'round' || e.t === 'bed' || (e.t === 'flag' && e.what === 'captured'))) this.report();
   }
 
   /** The state for player `to` (-1: someone watching). The others' shields go out as far up as their holders see them
@@ -378,7 +402,7 @@ export class Match extends DurableObject<Env> {
   private snap(to: number, ack: number, provisional = false): ArrayBuffer {
     const d = this.duel!;
     const players = d.players.map((p, i) => (i !== to && p.using === 'shield' ? { ...p, useTicks: d.shieldShown(i) } : p));
-    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players, projectiles: d.projectiles, crystals: d.crystals, ...this.lying() }, this.crowd && to >= 0 ? to : undefined);
+    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players, projectiles: d.projectiles, crystals: d.crystals, ...this.lying(), ...(d.goal ? { goal: d.goal.view(to) } : {}) }, this.crowd && to >= 0 ? to : undefined);
   }
 
   /** The ring and the pickups, in the modes that have them. */
@@ -407,8 +431,8 @@ export class Match extends DurableObject<Env> {
     const cfg = this.cfg!;
     const durationS = Math.round((Date.now() - this.startedAt) / 1000);
     const result: MatchResult = {
-      winner: duel.winner, score: [...duel.score], forfeit,
-      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, ...(this.crowd ? { kills: s.kills, deaths: s.deaths, assists: s.assists } : {}) })),
+      winner: duel.winner, score: [...duel.score], forfeit, ...(duel.goal ? { places: duel.places() } : {}),
+      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, ...(this.crowd ? { kills: s.kills, deaths: s.deaths, assists: s.assists } : {}), ...(duel.goal ? { caps: s.caps, returns: s.returns, beds: s.beds, finals: s.finals } : {}) })),
       durationS,
     };
     this.result = result;
@@ -429,15 +453,15 @@ export class Match extends DurableObject<Env> {
       await accounts.recordMatch({
         id: cfg.id, kit: cfg.kit, map: cfg.map, players: cfg.players.map((p, i) => ({ uid: Math.max(0, p.uid), name: p.nick, bot: !!p.bot, ...(this.slots[i]?.standin ? { left: true } : {}) })),
         ...(cfg.sides ? { mode: cfg.mode, sides: this.duel!.sides } : {}),
-        winner: result.winner, score: result.score, forfeit: result.forfeit, durationS, stats: result.stats, ...(cfg.rules ? { rules: cfg.rules } : {}), modded,
+        winner: result.winner, score: result.score, ...(result.places ? { places: result.places } : {}), forfeit: result.forfeit, durationS, stats: result.stats, ...(cfg.rules ? { rules: cfg.rules } : {}), modded,
       });
       const w = result.winner;
       if (this.crowd && w >= 0 && !modded) {
         const names = (side: number) => cfg.players.filter((_, i) => this.duel!.sides[i] === side).map((p) => p.nick), one = cfg.mode === 'last';
         await lobby.addFeed({
-          at: Date.now(), kind: 'duel', mode: cfg.mode!, kit: cfg.kit, score: one ? [result.score[w]!, 0] : [result.score[w]!, result.score[1 - w]!],
+          at: Date.now(), kind: 'duel', mode: cfg.mode!, kit: cfg.kit, score: one || cfg.sides!.includes(2) ? [result.score[w]!, 0] : [result.score[w]!, result.score[1 - w]!],
           winner: { nick: names(w).join(', '), bot: cfg.players.every((p, i) => !!p.bot || this.duel!.sides[i] !== w) },
-          loser: { nick: one ? `${cfg.players.length - 1} others` : names(1 - w).join(', '), bot: false },
+          loser: { nick: one ? `${cfg.players.length - 1} others` : cfg.sides!.includes(2) ? `${Math.max(...cfg.sides!)} other teams` : names(1 - w).join(', '), bot: false },
         });
       } else if ((w === 0 || w === 1) && !modded) {
         await lobby.addFeed({
@@ -514,6 +538,17 @@ export class Match extends DurableObject<Env> {
         this.toWatchers(msg);
         break;
       }
+      case C2S.Act: {
+        // Another kit for next time, or one thing from the shop; the duel checks place, money and room.
+        if (!this.duel || this.ended) return;
+        try {
+          const a = readJson<Act>(r);
+          if (a && typeof a === 'object') this.duel.act(idx, a);
+        } catch {
+          return;
+        }
+        break;
+      }
       case C2S.React: {
         // GG and quick reactions (section 21), during the duel and after it: fixed words, so nothing else can be sent.
         if (now - s.lastReact < REACTION_GAP_MS) return;
@@ -569,7 +604,8 @@ export class Match extends DurableObject<Env> {
       return { uid: -1 - i, username: '', nick: b.name, skin: b.skin, gear: b.gear ?? '', bot: b.id };
     }) : cfg.players;
     // A map the owner picked for the next match (mod menu), or the same one again.
-    const next: MatchConfig = { ...cfg, id, players, map: (await this.ctx.storage.get<string>('nextMap')) ?? cfg.map };
+    const kits = cfg.kits && this.duel ? players.map((p, i) => (p.bot ? rosterBot(p.bot)?.kit : undefined) ?? this.duel!.kits[i] ?? cfg.kit) : cfg.kits;
+    const next: MatchConfig = { ...cfg, id, players, ...(kits ? { kits } : {}), map: (await this.ctx.storage.get<string>('nextMap')) ?? cfg.map };
     const stub = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: cfg.region as DurableObjectLocationHint });
     await stub.init(next);
     await this.env.LOBBY.getByName('main').matchStarted(next).catch(() => undefined);
@@ -606,9 +642,10 @@ export class Match extends DurableObject<Env> {
       if (this.slots.every((x) => !x.ws)) this.ctx.waitUntil(this.shutdown());
       return;
     }
-    s.droppedAt = Date.now();
     s.feed.reset();
-    if (s.bot) return; // left for good: a bot has their place already
+    if (s.bot || s.done) return; // left for good: a bot has their place already, or nobody needs to
+    if (this.duel?.goal?.back[i] === -1) return this.standIn(i);
+    s.droppedAt = Date.now();
     const gone = jsonMsg(S2C.Info, { kind: 'opponentLeft', p: i, graceS: NET.reconnectGraceMs / 1000 } satisfies InfoMsg);
     this.toPlayers(gone, i);
     this.toWatchers(gone);
