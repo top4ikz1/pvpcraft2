@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (night): eleven new arenas (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release maps-2026-12-23)
+## 2026-12-23 (night): eleven new arenas (live 2026-12-23: server d9b163d5, site 5b45cdbe, game file, GitHub page, pvpcraft2.pages.dev, release maps-2026-12-23)
 
 Your words: "delete those old maps that are like boring", "make some that are like open and yk detailed fun and make others
 that u already made like special like the cake the chess the dinasaur ribs".
