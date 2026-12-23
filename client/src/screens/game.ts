@@ -1645,7 +1645,13 @@ register({
         hud.emoteLine(online.who[p]!, r.text, r.icon);
         sound.ui('toggle');
       };
+      let asked = false;
       online.onChange = () => {
+        // Capture the Flag: the kit I picked last is mine from the start, however the match was made.
+        if (goal === 'flag' && !asked && online.state === 'playing') {
+          asked = true;
+          if (online.kit !== settings.s.lastKit && online.duel.phase === 'countdown') online.act({ do: 'kit', kit: settings.s.lastKit });
+        }
         hud.setMe(online.me);
         hud.setWho(online.who);
         syncBodies();

@@ -78,9 +78,10 @@ export function playLast(): void {
 
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
-  return h('li', null, item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
-    f.mode === 'last' ? h('span', { class: 't' }, name(f.winner), ` beat ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
-    h('span', { class: 'sc num' }, f.mode === 'last' ? icon('crown', 's') : `${f.score[0]}-${f.score[1]}`),
+  const goal = f.mode ? MODES[f.mode].goal : undefined, one = f.mode === 'last' || goal === 'bed';
+  return h('li', null, goal ? icon(MODES[f.mode!].icon, 's') : item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
+    one ? h('span', { class: 't' }, name(f.winner), ` beat ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
+    h('span', { class: 'sc num' }, one ? icon('crown', 's') : `${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
@@ -95,7 +96,7 @@ function onlineRow(o: OnlineEntry): HTMLElement {
 function liveLine(l: LiveMatch): HTMLElement {
   const w = h('button', { class: 'icobtn', type: 'button', title: 'Watch this duel', 'aria-label': `Watch ${l.players.map((p) => p.nick).join(' against ')}` }, icon('eye'));
   w.addEventListener('click', () => { sound.ui('click'); watchDuel(l); });
-  if (l.mode) return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, MODES[l.mode].name), l.mode === 'last' ? `, ${l.players.length} players` : ` ${l.score[0]}-${l.score[1]}`), mayWatch(l) ? w : null);
+  if (l.mode) return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, MODES[l.mode].name), l.mode === 'last' || MODES[l.mode].goal === 'bed' ? `, ${l.players.length} players` : ` ${l.score[0]}-${l.score[1]}`), mayWatch(l) ? w : null);
   return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, l.players[0]?.nick), ` ${l.score[0]}-${l.score[1]} `, h('b', null, l.players[1]?.nick)), mayWatch(l) ? w : null);
 }
 

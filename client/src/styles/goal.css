@@ -98,3 +98,19 @@
   .mcell .mtick { width: 21px; height: 21px; right: 7px; top: 7px; }
   .p-bed .wsh, .p-bed .wsg .tiny { display: none; } .p-bed .wshow { gap: 6px 9px; } .p-bed .wshow .hs { width: 29px; height: 29px; } .p-bed .wshow .khot { gap: 2px; } .gstep .itile { width: 32px; height: 32px; } .gstep .itile .ico { width: 22px; height: 22px; } .p-bed .crule, .p-ctf .crule { line-height: 1.3; }
 }
+
+/* ------------------------------------------------------------------ the vote */
+.gvmaps.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gvmaps.n2 .gvmap { height: 210px; } .gvkits.n8 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .gvkits.n8 .gvkit { min-height: 68px; padding-top: 7px; padding-bottom: 7px; } .gvkits.n8 .gvkit .t { padding-right: 0; } .gvkits.n8 .gvkit > img { width: 38px; height: 38px; }
+.gvside em { align-self: center; padding: 4px 8px 3px; background: linear-gradient(180deg, color-mix(in srgb, var(--t) 80%, #12141f), color-mix(in srgb, var(--t) 42%, #12141f)); box-shadow: inset 0 0 0 2px var(--ink); font: normal 12px/1.1 var(--pix); color: #fff; } .gvside.t0 .gvp, .gvside.t1 .gvp, .gvside.t2 .gvp, .gvside.t3 .gvp { box-shadow: inset 3px 0 0 var(--t); }
+@media (max-height: 700px) { .gvmaps.n2 .gvmap { height: 150px; } .gvkits.n8 .gvkit { min-height: 58px; } .gvkits.n8 .gvkit > img { width: 32px; height: 32px; } }
+
+/* ------------------------------------------------------------------ a custom lobby with teams in color */
+.ropts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: -2px 0 10px; } .ropt { display: inline-flex; align-items: center; gap: 9px; font: 600 13px/1.2 var(--head); color: var(--text-2); }
+.rshop { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
+.gteam { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 7px; } .gteam > .gside { min-height: 0; } .gteams { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.gth { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px 4px 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--t) 78%, #12141f), color-mix(in srgb, var(--t) 40%, #12141f)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.2); clip-path: var(--cut); color: #fff; } .gth b { font: 14px/1 var(--pix); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); } .gth .ico { width: 22px; height: 22px; }
+.rgrid.goal .gseat { --side: var(--t); } .rgrid.goal.n3, .rgrid.goal.n4 { flex-direction: column; } .rgrid.goal.n3 .gmid, .rgrid.goal.n4 .gmid { flex-direction: row; }
+.rgrid.goal.wide .gside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-height: 859px), (max-width: 1100px) { .rgrid.goal .gpic { max-height: 84px; min-width: 30px; } .rgrid.goal.n3 .gseat, .rgrid.goal.n4 .gseat, .rgrid.goal.wide .gseat { gap: 7px; padding: 4px 7px; } .rgrid.goal.n3 .gseat.empty .itile, .rgrid.goal.n4 .gseat.empty .itile, .rgrid.goal.wide .gseat.empty .itile { display: none; } .rgrid.goal.wide .gacts .btn, .rgrid.goal.n4 .gacts .btn { padding-left: 7px; padding-right: 7px; } }
+.rgrid.goal .gstx { min-width: 0; } .rgrid.goal .gseat .sname { max-width: 100%; overflow: hidden; } .rgrid.goal .gseat .sname .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 859px), (max-width: 1100px) { .rgrid.goal.wide .gstx, .rgrid.goal.n4 .gstx, .rgrid.goal.n3 .gstx { flex: 1; flex-direction: row; align-items: center; gap: 5px; } .rgrid.goal.wide .isbot .gpic, .rgrid.goal.n4 .isbot .gpic { display: none; } .rgrid.goal .btools { gap: 3px; } .rgrid.goal.wide .btools .icobtn, .rgrid.goal.n4 .btools .icobtn { width: 27px; height: 27px; } .rgrid.goal.wide .me .sready, .rgrid.goal.n4 .me .sready { display: none; } }

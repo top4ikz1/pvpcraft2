@@ -33,7 +33,7 @@ export function doing(username: string): Doing {
     case 'match': {
       if (live?.mode && live.sides) {
         const s = live.sides[live.players.findIndex((p) => p.username === username)] ?? 0, m = MODES[live.mode];
-        return { on: true, busy: true, cls: 'game', kit, live, text: live.mode === 'last' ? `In ${m.name}, ${live.players.length} players` : `${live.score[s]}-${live.score[1 - s]} in ${m.name}` };
+        return { on: true, busy: true, cls: 'game', kit, live, text: live.mode === 'last' || m.goal === 'bed' ? `In ${m.name}, ${live.players.length} players` : `${live.score[s]}-${live.score[1 - s]} in ${m.name}` };
       }
       if (e.mode && e.mode !== 'duel') return { on: true, busy: true, cls: 'game', kit, text: `In ${MODES[e.mode].name}` };
       const i = live ? live.players.findIndex((p) => p.username === username) : -1;
@@ -93,8 +93,9 @@ export function challengeWith(p: Person): void {
 }
 /** Someone waits in the queue: wait for the same, and you meet. */
 export function joinQueue(kit: KitId, modes: ModeId[] = []): void {
-  const team = modes.filter((m) => m === 'team2' || m === 'team3'), to = team.length ? 'team' : modes.includes('last') ? 'last' : 'quick';
-  settings.patch({ queueKits: [kit], lastKit: kit, homeMode: to, alsoModes: [], ...(team.length ? { teamSizes: team } : {}) });
+  const team = modes.filter((m) => m === 'team2' || m === 'team3'), beds = modes.filter((m) => m === 'bedquick' || m === 'bedfull');
+  const to = team.length ? 'team' : modes.includes('last') ? 'last' : modes.includes('ctf') ? 'ctf' : beds.length ? 'bed' : 'quick';
+  settings.patch({ queueKits: [kit], lastKit: kit, homeMode: to, alsoModes: [], ...(team.length ? { teamSizes: team } : {}), ...(beds.length ? { bedKinds: beds } : {}) });
   if (queue.state === 'queued') lobby.queue();
   else queue.start();
   if (nav.id !== 'home') nav.reset('home', { mode: to });

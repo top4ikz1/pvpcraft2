@@ -1,6 +1,6 @@
 /**
  * Custom lobbies (spec sections 16, 19, 28, 30): the lobby itself with its seats (two for a duel, four or six for a team
- * fight, up to twelve for last one standing; bots can sit in free ones), the bench for people who watch,
+ * fight, up to twelve for the others, in two to four teams for flags and beds; bots can sit in free ones), the bench for people who watch,
  * the kit, map and rules, ready and start, the host's controls, the code and the chat. Also what Home shows of them:
  * join with a code, the open lobbies with one-click Join, and the duels going on right now with Watch.
  */
@@ -15,7 +15,11 @@ import { characterView, showMenuWorld, type CharacterView } from '../game/menu-s
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
-import { MODES, MODE_ORDER, isTeam, type ModeId } from '../../../shared/src/config/modes.ts';
+import { MODES, cleanShape, isTeam, sidesOf, type ModeId, type Shape } from '../../../shared/src/config/modes.ts';
+import { waresOf } from '../../../shared/src/config/bedwars.ts';
+import { PEOPLE_MODES, cardOf, type PeopleMode } from '../net/lobby.ts';
+import { teamIcon, teamName } from '../game/teams.ts';
+import { warePic } from '../game/shop-panel.ts';
 import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
 import { BOT_SKINS } from '../game/hosts.ts';
 import { portrait } from './people.ts';
@@ -26,6 +30,9 @@ import { pickPerson } from './friends.ts';
 import { headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
 
 const me = () => account.user?.username ?? '';
+/** The ways to play as the lobby lists them, and the mode each one starts with. */
+const CARD_NAMES: Record<PeopleMode, string> = { quick: '1v1', team: 'Teams', last: 'Last One', ctf: 'Flags', bed: 'BedWars' };
+const FIRST: Record<PeopleMode, ModeId> = { quick: 'duel', team: 'team2', last: 'last', ctf: 'ctf', bed: 'bedquick' };
 /** A picture for the map: the arena, or a mix when it is voted on or random. */
 const mapArt = (m: string) => (m === 'vote' || m === 'random' ? '/assets/map-dragons_rest.jpg' : mapInfo(m).img);
 const mainItem = (kit: KitId) => KITS[kit].hotbar[0]?.[0] ?? null;
@@ -74,6 +81,8 @@ function render(ctx: Ctx): void {
 
   // ---------------------------------------------------------------- the seats
   const modeOf = (r: RoomView): ModeId => r.setup.mode ?? 'duel';
+  /** Teams and players in each, in the modes where the host picks both. */
+  const shapeFor = (r: RoomView): Shape | null => (MODES[modeOf(r)].goal ? cleanShape(modeOf(r), r.setup.shape) : null);
   /** Host: the bot's level goes up with each click, and out after the last one. */
   const botTools = (i: number, lv: number) => {
     const up = h('button', { class: 'icobtn', type: 'button', title: `Level: ${BOT_LEVELS[lv]!.name}. Click for the next.`, 'aria-label': 'Next level' }, icon('bars')), out = h('button', { class: 'icobtn', type: 'button', title: 'Take the bot out', 'aria-label': 'Take the bot out' }, icon('trash'));
@@ -83,9 +92,9 @@ function render(ctx: Ctx): void {
   };
   /** More than two: every seat is a card with a picture; the teams stand left and right. */
   const drawGrid = (r: RoomView) => {
-    const mode = modeOf(r), host = r.host === me(), mine = seated(r), team = isTeam(mode), half = r.seats.length / 2;
+    const mode = modeOf(r), host = r.host === me(), mine = seated(r), team = isTeam(mode), half = r.seats.length / 2, shape = shapeFor(r);
     const seat = (u: string | null, i: number) => {
-      const lv = botSeat(u), m = lv < 0 && u ? r.members.find((x) => x.username === u) : undefined, col = team ? (i < half ? 's0' : 's1') : '';
+      const lv = botSeat(u), m = lv < 0 && u ? r.members.find((x) => x.username === u) : undefined, col = shape ? `t${Math.floor(i / shape.per)}` : team ? (i < half ? 's0' : 's1') : '';
       if (m) {
         const pic = h('img', { class: 'gpic', alt: '' }), up = m.username === r.host || m.ready;
         void portrait(m, 4).then((src) => { if (src) pic.setAttribute('src', src); });
@@ -104,14 +113,19 @@ function render(ctx: Ctx): void {
     };
     const all = r.seats.map(seat);
     clear(grid);
-    grid.className = `rgrid m-${mode}`;
-    const mids = h('div', { class: 'gmid' }, team ? h('span', { class: 'vs' }, 'VS') : h('span', { class: 'gsum' }, `${r.seats.filter(Boolean).length} of ${MODES[mode].min} to ${MODES[mode].max}`));
+    grid.className = `rgrid m-${mode}${shape ? ` goal n${shape.teams}${shape.per > 3 ? ' wide' : ''}` : ''}`;
+    const mids = h('div', { class: 'gmid' }, shape && shape.teams > 2 ? null : team ? h('span', { class: 'vs' }, 'VS') : h('span', { class: 'gsum' }, `${r.seats.filter(Boolean).length} of ${MODES[mode].min} to ${MODES[mode].max}`));
     if (host && !r.playing) {
       if (r.seats.includes(null)) mids.append(btn('Fill with bots', { cls: 'sm', icon: 'bot', onClick: () => act('fill', { level: settings.s.botLevel }) }));
-      if (team && r.seats.some(Boolean)) mids.append(btn('Swap sides', { cls: 'sm', icon: 'redo', onClick: () => act('swap') }));
+      if (team && (!shape || shape.teams === 2) && r.seats.some(Boolean)) mids.append(btn('Swap sides', { cls: 'sm', icon: 'redo', onClick: () => act('swap') }));
     }
     if (r.members.length < SOCIAL.roomSize && !r.playing) mids.append(btn('Invite', { cls: 'sm', icon: 'addfriend', onClick: () => invite() }));
-    if (team) grid.append(h('div', { class: 'gside' }, ...all.slice(0, half)), mids, h('div', { class: 'gside' }, ...all.slice(half)));
+    if (shape) {
+      // Every team in its color: two stand left and right, more stand side by side.
+      const teams = Array.from({ length: shape.teams }, (_, s) => h('div', { class: `gteam t${s}` }, h('div', { class: 'gth' }, icon(teamIcon(MODES[mode].goal!, s)), h('b', null, teamName(s))), h('div', { class: 'gside' }, ...all.slice(s * shape.per, (s + 1) * shape.per))));
+      if (shape.teams === 2) grid.append(teams[0]!, mids, teams[1]!);
+      else grid.append(h('div', { class: 'gteams' }, ...teams), mids);
+    } else if (team) grid.append(h('div', { class: 'gside' }, ...all.slice(0, half)), mids, h('div', { class: 'gside' }, ...all.slice(half)));
     else grid.append(h('div', { class: 'gall' }, ...all), mids);
   };
   const drawSeats = (r: RoomView) => {
@@ -178,7 +192,7 @@ function render(ctx: Ctx): void {
     const mode = modeOf(social.room!);
     let cur = structuredClone(social.room!.setup.rules);
     const box = h('div', { class: 'col', style: 'gap:10px' });
-    const draw = () => { clear(box); box.append(ruleRows(() => cur, (x) => { cur = x; draw(); }), countsNote(cur, mode)); };
+    const draw = () => { clear(box); box.append(ruleRows(() => cur, (x) => { cur = x; draw(); }, false, mode), countsNote(cur, mode)); };
     draw();
     popup.show({ title: 'Rules', icon: 'gear', body: box, wide: true, actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Use these rules', cls: 'primary', run: () => change({ rules: cur }) }] });
   };
@@ -186,20 +200,37 @@ function render(ctx: Ctx): void {
     const host = r.host === me(), locked = !host || !!r.playing, mode = modeOf(r), words = ruleWords(r.setup.rules, mode);
     clear(setup);
     // Which way to play: the seats follow.
-    const modes = h('div', { class: 'seg rmodes', role: 'radiogroup', 'aria-label': 'Way to play' }, ...MODE_ORDER.map((id) => {
-      const b = h('button', { type: 'button', class: id === mode ? 'on' : '', role: 'radio', 'aria-checked': String(id === mode), title: `${MODES[id].name}: ${MODES[id].rule}`, 'data-mode': id }, icon(MODES[id].icon, 's'), MODES[id].short);
+    const to = (id: ModeId) => { if (id !== mode) { sound.ui('toggle'); change({ mode: id, shape: cleanShape(id, cardOf(id) === cardOf(mode) ? r.setup.shape : null), rules: { ...r.setup.rules, firstTo: MODES[id].firstTo as DuelSetup['rules']['firstTo'] } }); } };
+    /** One choice out of a few. */
+    const seg = <T extends string | number | boolean>(name: string, list: [T, string, string?][], now: T, set: (v: T) => void, cls = '', dataset = '') => h('div', { class: `seg ${cls}`, role: 'radiogroup', 'aria-label': name }, ...list.map(([v, label, tip]) => {
+      const b = h('button', { type: 'button', class: v === now ? 'on' : '', role: 'radio', 'aria-checked': String(v === now), title: tip ?? null, ...(dataset ? { [`data-${dataset}`]: String(v) } : {}) }, cls === 'rmodes' ? icon(MODES[FIRST[v as PeopleMode]].icon, 's') : null, label);
       b.disabled = locked;
-      b.addEventListener('click', () => { if (id !== mode) { sound.ui('toggle'); change({ mode: id, rules: { ...r.setup.rules, firstTo: MODES[id].firstTo as DuelSetup['rules']['firstTo'] } }); } });
+      b.addEventListener('click', () => { if (v !== now) set(v); });
       return b;
     }));
-    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup.map)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
+    const card = cardOf(mode), goal = MODES[mode].goal, shape = shapeFor(r);
+    const modes = seg<PeopleMode>('Way to play', PEOPLE_MODES.map((c) => [c, CARD_NAMES[c], `${MODES[FIRST[c]].name}: ${MODES[FIRST[c]].rule}`]), card, (c) => to(FIRST[c]), 'rmodes', 'mode');
+    const reshape = (s: Partial<Shape>) => { sound.ui('toggle'); change({ shape: cleanShape(mode, { ...shape, ...s }) }); };
+    const opt = (name: string, el: HTMLElement) => h('span', { class: 'ropt' }, h('span', null, name), el);
+    // What only this way to play has: the size of the teams, which shop, things to pick up.
+    const opts = card === 'team' ? [opt('Size', seg<ModeId>('Size', [['team2', '2v2'], ['team3', '3v3']], mode, to, '', 'size'))]
+      : goal === 'flag' ? [opt('Size', seg('Size', MODES.ctf.shapes!.per.map((n): [number, string] => [n, `${n}v${n}`]), shape!.per, (per) => reshape({ per }), '', 'per')),
+        opt('Things to pick up', seg('Things to pick up', [[false, 'Off'], [true, 'On', 'Apples, health and wind charges lie on the arena, the same for both']], !!r.setup.pickups, (v) => { sound.ui('toggle'); change({ pickups: v }); }, '', 'pickups'))]
+      : goal === 'bed' ? [opt('Shop', seg<ModeId>('Shop', [['bedquick', 'Quick', MODES.bedquick.rule], ['bedfull', 'Full', MODES.bedfull.rule]], mode, to, '', 'size')),
+        opt('Teams', seg('Teams', MODES[mode].shapes!.teams.map((n): [number, string] => [n, String(n)]), shape!.teams, (teams) => reshape({ teams, per: Math.min(shape!.per, Math.floor(MODES[mode].max / teams)) }), '', 'teams')),
+        opt('In each', seg('Players in each team', MODES[mode].shapes!.per.filter((n) => n * shape!.teams <= MODES[mode].max).map((n): [number, string] => [n, String(n)]), shape!.per, (per) => reshape({ per }), '', 'per'))] : [];
+    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup.map)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : goal ? 'One of two, 10 s' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
     map.disabled = locked;
     map.addEventListener('click', () => mapBox(r.setup.map, (m) => change({ map: m }), mode));
-    const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
+    const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : goal === 'bed' ? 'Last team standing' : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
     rules.disabled = locked;
     rules.addEventListener('click', rulesBox);
-    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
-      h('div', { class: 'rpick' }, kitRow(() => r.setup.kit, (kit) => change({ kit }), locked), map, rules));
+    // The kit: the host's for everybody; in Capture the Flag everybody picks their own; in BedWars the shop has it all.
+    const kits = goal === 'bed' ? h('div', { class: 'rshop' }, h('span', { class: 'tiny dim' }, 'Everybody starts with a wooden sword. In the shop:'), h('span', { class: 'khot' }, ...waresOf(mode === 'bedfull' ? 'full' : 'quick').map((w) => h('span', { class: 'hs', title: w.name }, h('img', { class: 'px', src: `/assets/${warePic(w.id)}.png`, alt: w.name })))))
+      : goal === 'flag' ? kitRow(() => settings.s.lastKit, (kit) => { settings.set('lastKit', kit); drawSetup(r); }) : kitRow(() => r.setup.kit, (kit) => change({ kit }), locked);
+    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(goal ? MODES[mode].icon : 'chest')), h('h3', null, goal === 'flag' ? `Your kit: ${KITS[settings.s.lastKit].name}` : goal ? MODES[mode].name : KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
+      opts.length ? h('div', { class: 'ropts' }, ...opts) : '',
+      h('div', { class: 'rpick' }, kits, map, rules));
   };
 
   // ---------------------------------------------------------------- the code, and who may find the lobby
@@ -259,7 +290,7 @@ function render(ctx: Ctx): void {
     let label = 'READY', sub = setupLine(r.setup), ico = 'check', run: () => void = () => act('ready', { on: !ready }), off: string | null = null, busy = false;
     if (r.playing) {
       label = 'WATCH'; ico = 'eye';
-      sub = live ? (live.mode ? (live.mode === 'last' ? `${MODES.last.name}, ${live.players.length} players` : `${MODES[live.mode].name}, ${live.score[0]}-${live.score[1]}`) : `${live.players[0]?.nick} ${live.score[0]}-${live.score[1]} ${live.players[1]?.nick}`) : `The ${word} is on`;
+      sub = live ? (live.mode ? (live.mode === 'last' || MODES[live.mode].goal === 'bed' ? `${MODES[live.mode].name}, ${live.players.length} players` : `${MODES[live.mode].name}, ${live.score[0]}-${live.score[1]}`) : `${live.players[0]?.nick} ${live.score[0]}-${live.score[1]} ${live.players[1]?.nick}`) : `The ${word} is on`;
       run = () => watch(r);
       if (mine >= 0) { label = mode === 'duel' ? 'DUEL ON' : 'MATCH ON'; off = `Your ${word} is running.`; }
     } else if (host) {
@@ -294,7 +325,7 @@ function render(ctx: Ctx): void {
   const watch = (r: RoomView) => {
     const l = lobby.live.find((x) => x.id === r.playing);
     const mode = modeOf(r), p = r.seats.flatMap((u): (Person & { bot?: boolean })[] => { const m = r.members.find((x) => x.username === u); return m ? [m] : u ? [{ username: '', nick: 'Bot', skin: 's3', bot: true }] : []; });
-    const table = mode === 'duel' ? {} : { mode, sides: p.map((_, i) => (isTeam(mode) ? (i < MODES[mode].perSide ? 0 : 1) : i)) };
+    const table = mode === 'duel' ? {} : { mode, sides: sidesOf(mode, p.length, shapeFor(r)?.teams) };
     if (r.playing) watchDuel(l ?? { ...table, id: r.playing, kit: r.setup.kit, map: '', players: p, score: [0, 0], since: Date.now(), watchers: 0, custom: true, watch: 'all' });
   };
 
@@ -378,9 +409,9 @@ function joinBox(): HTMLElement {
 }
 
 function roomRow(r: RoomLine): HTMLElement {
-  const kit = isKit(r.kit) ? r.kit : 'sword', mode = r.mode ?? 'duel', words = ruleWords(r.rules, mode);
-  const el = h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-code': r.code }, h('span', { class: 'kpic' }, item(KIT_ART[kit])),
-    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [...(mode === 'duel' ? [] : [MODES[mode].short]), KITS[kit].name, mapPickName(r.map, mode), ...(words.length ? words : [`First to ${MODES[mode].firstTo}`])].join(', '))),
+  const kit = isKit(r.kit) ? r.kit : 'sword', mode = r.mode ?? 'duel', words = ruleWords(r.rules, mode), goal = MODES[mode].goal, sh = goal ? cleanShape(mode, r.shape) : null;
+  const el = h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-code': r.code }, h('span', { class: 'kpic' }, goal ? icon(MODES[mode].icon) : item(KIT_ART[kit])),
+    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [...(mode === 'duel' ? [] : [MODES[mode].short]), sh ? (goal === 'flag' ? `${sh.per}v${sh.per}` : `${sh.teams} teams of ${sh.per}`) : KITS[kit].name, mapPickName(r.map, mode), ...(words.length || goal === 'bed' ? words : [`First to ${MODES[mode].firstTo}`])].join(', '))),
     h('span', { class: 'vsrec num', title: 'Players in the lobby' }, icon('people', 's'), `${r.players}/${SOCIAL.roomSize}`));
   const full = r.players >= SOCIAL.roomSize;
   const b = btn(full ? 'Full' : r.seatsFree && !r.playing ? 'Join' : 'Watch', { cls: `sm ${full ? '' : 'primary'}`, icon: r.seatsFree && !r.playing ? 'swords' : 'eye', onClick: () => void social.roomDo('join', { code: r.code }) });
@@ -392,13 +423,14 @@ function roomRow(r: RoomLine): HTMLElement {
 /** A duel going on: both players, the score, and Watch when both allow it. */
 export function liveRow(l: LiveMatch): HTMLElement {
   const kit = isKit(l.kit) ? l.kit : 'sword', [a, b] = l.players, ok = mayWatch(l);
-  const where = `${KITS[kit].name} on ${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`;
+  const goal = l.mode ? MODES[l.mode].goal : undefined;
+  const where = `${goal ? '' : `${KITS[kit].name} on `}${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`;
   const w = btn('Watch', { cls: 'sm', icon: 'eye', onClick: () => watchDuel(l) });
   disable(w, ok ? null : 'These players do not let everybody watch.');
   if (l.mode && l.sides) {
     const side = (s: number) => l.players.filter((_, i) => l.sides![i] === s).map((p) => headEl(p.skin, 20));
     return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, icon(MODES[l.mode].icon)), h('span', { class: 'who' },
-      h('span', { class: 'lvs' }, h('b', { class: 'nm' }, MODES[l.mode].name), ...(isTeam(l.mode) ? [...side(0), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), ...side(1)] : [h('span', { class: 'num sc' }, `${l.players.length} players`)])), h('span', { class: 'stt' }, where)), w);
+      h('span', { class: 'lvs' }, h('b', { class: 'nm' }, MODES[l.mode].name), ...(isTeam(l.mode) && goal !== 'bed' ? [...side(0), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), ...side(1)] : goal ? [h('span', { class: 'num sc' }, `${Math.max(...l.sides) + 1} teams`)] : [h('span', { class: 'num sc' }, `${l.players.length} players`)])), h('span', { class: 'stt' }, where)), w);
   }
   return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, item(KIT_ART[kit])),
     h('span', { class: 'who' }, h('span', { class: 'lvs' }, a ? headEl(a.skin, 22) : null, h('b', { class: 'nm' }, a?.nick ?? ''), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), h('b', { class: 'nm' }, b?.nick ?? ''), b ? headEl(b.skin, 22) : null),

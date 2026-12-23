@@ -10,7 +10,7 @@ import { sound } from '../core/sound.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { SIZE_NAMES, isFav, mapInfo, mapsInOrder } from '../game/map-info.ts';
 import { KITS, KIT_ORDER } from '../../../shared/src/config/game.ts';
-import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
+import { MODES, cleanShape, type ModeId } from '../../../shared/src/config/modes.ts';
 import { DUEL_MAPS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { NORMAL_RULES, RULE_STEPS, countsFor, type DuelRules, type DuelSetup } from '../../../shared/src/social/social.ts';
 
@@ -32,6 +32,8 @@ export function ruleWords(r: DuelRules, mode: ModeId = 'duel'): string[] {
 /** "Sword, both vote, first to 3". */
 export function setupLine(s: DuelSetup): string {
   const mode = s.mode ?? 'duel', w = ruleWords(s.rules, mode);
+  const goal = MODES[mode].goal, sh = goal ? cleanShape(mode, s.shape) : null;
+  if (sh) return [MODES[mode].short, goal === 'flag' ? `${sh.per}v${sh.per}` : `${sh.teams} teams of ${sh.per}`, mapPickName(s.map, mode).replace(/^(Random|Everybody)/, (x) => x.toLowerCase()), ...w.map((x) => x.toLowerCase())].join(', ');
   return [...(mode === 'duel' ? [] : [MODES[mode].short]), KITS[s.kit].name, mapPickName(s.map, mode).replace(/^(Both|Random|Everybody)/, (x) => x.toLowerCase()), ...(w.length ? w.map((x) => x.toLowerCase()) : [`first to ${MODES[mode].firstTo}`])].join(', ');
 }
 
@@ -54,9 +56,11 @@ export function kitRow(now: () => string, pick: (k: DuelSetup['kit']) => void, l
 }
 
 /** Every rule as a row of steps. */
-export function ruleRows(now: () => DuelRules, set: (r: DuelRules) => void, locked = false): HTMLElement {
+export function ruleRows(now: () => DuelRules, set: (r: DuelRules) => void, locked = false, mode: ModeId = 'duel'): HTMLElement {
   const box = h('div', { class: 'rulerows' });
   for (const r of RULES) {
+    // BedWars has no rounds and nothing to count to.
+    if (r.id === 'firstTo' && MODES[mode].goal === 'bed') continue;
     const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': r.name });
     for (const v of RULE_STEPS[r.id]) {
       const on = now()[r.id] === v;
@@ -69,7 +73,7 @@ export function ruleRows(now: () => DuelRules, set: (r: DuelRules) => void, lock
       });
       seg.append(b);
     }
-    box.append(h('div', { class: `rulerow hc-${r.hc}` }, h('span', { class: 'itile sm' }, icon(r.icon)), h('b', null, r.id === 'firstTo' ? 'First to' : r.name), seg));
+    box.append(h('div', { class: `rulerow hc-${r.hc}` }, h('span', { class: 'itile sm' }, icon(r.icon)), h('b', null, r.id === 'firstTo' ? (MODES[mode].goal ? 'Flags to win' : 'First to') : r.name), seg));
   }
   return box;
 }
@@ -83,7 +87,7 @@ export function mapTiles(now: () => string, pick: (m: string) => void, locked = 
     b.addEventListener('click', () => { sound.ui('toggle'); pick(id); });
     grid.append(b);
   };
-  special('vote', 'people', mapPickName('vote', mode), mode === 'duel' ? '10 seconds' : 'One of three');
+  special('vote', 'people', mapPickName('vote', mode), mode === 'duel' ? '10 seconds' : mapsFor(mode).length < 3 ? 'One of two' : 'One of three');
   special('random', 'dice', 'Random', 'Never the last one');
   for (const id of mapsInOrder([...(mode === 'duel' ? DUEL_MAPS : mapsFor(mode))])) {
     const m = mapInfo(id), on = now() === id;
