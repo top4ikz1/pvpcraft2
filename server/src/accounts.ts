@@ -23,7 +23,7 @@ import { PIC_MAX_BYTES, cleanJpeg } from './jpeg.ts';
 
 import { Social } from './social.ts';
 import { Owner, ownedItems, untilText } from './owner.ts';
-import { countsFor, privacyOf, type Board, type DuelRules, type Person, type Relations } from '../../shared/src/social/social.ts';
+import { countsFor, nameColorOf, privacyOf, type Board, type DuelRules, type Person, type Relations } from '../../shared/src/social/social.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
@@ -313,7 +313,8 @@ export class Accounts extends DurableObject<Env> {
   /** A player as the lists show them. */
   private person(u: UserRow): Person {
     const earned = earnedOf(JSON.parse(u.stats) as Partial<UserStats>, u.settings, u.items);
-    return { username: u.username, nick: u.nick, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)) };
+    const nc = nameColorOf(gearOfSettings(u.settings, earned));
+    return { username: u.username, nick: u.nick, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), ...(nc ? { nc } : {}) };
   }
   /** Why this account may not play right now, or null. */
   private barred(u: UserRow): { ok: false; status: number; error: string } | null {

@@ -7,6 +7,7 @@ import { register as reg, nav, errorBox, popup } from '../core/ui.ts';
 import { api, ApiError, OFFLINE_ONLY, limitText } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
+import { lobby } from '../net/lobby.ts';
 import { sound } from '../core/sound.ts';
 import { checkUsername, checkPassword, USERNAME_RULE, PASSWORD_RULE, MIN_ANSWER } from '../../../shared/src/account/rules.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
@@ -100,6 +101,11 @@ function offlineOffer(): HTMLElement {
       btn('Start lesson', { cls: 'sm', onClick: () => nav.go('game', { mode: 'lesson', lesson: lesson.value }) })));
 }
 
+/** Where a player who just came in goes: a new password after a one-time one, the setup once, then Home. */
+export function firstScreen(): string {
+  return account.user?.mustChange ? 'newpass' : settings.s.setupDone ? 'home' : 'setup';
+}
+
 // ---------------------------------------------------------------- Log in
 
 const draft = { username: '', password: '', password2: '', agreed: false };
@@ -137,7 +143,7 @@ reg({
           draft.username = '';
           await account.loggedIn(r.token, r.user);
           sound.ui('click');
-          nav.reset(settings.s.setupDone ? 'home' : 'setup');
+          nav.reset(firstScreen(), firstScreen() === 'newpass' ? { old: password } : {});
         } catch (e2) {
           err.append(errText(e2));
           sound.ui('error');
@@ -181,6 +187,43 @@ async function submitBusy(b: HTMLButtonElement, f: () => Promise<void>): Promise
     delete b.dataset['busy'];
   }
 }
+
+// ---------------------------------------------------------------- After a one-time password from the owner (section 40)
+
+reg({
+  id: 'newpass', title: 'Choose a new password', layout: 'auth', root: true, auth: true,
+  render(ctx) {
+    const known = String(ctx.params['old'] ?? '');
+    const old = field('The one-time password', { id: 'np-old', type: 'password', auto: 'current-password', value: known });
+    const p = field('New password', { id: 'np-new', type: 'password', auto: 'new-password', rule: PASSWORD_RULE });
+    const p2 = field('New password again', { id: 'np-new2', type: 'password', auto: 'new-password' });
+    const err = h('div', { class: 'formerr', role: 'alert' });
+    const submit = btn('Save and play', { cls: 'primary wide', type: 'submit', key: 'Enter' });
+    const form = h('form', { class: 'card authcard hc-gold', novalidate: true }, authHead('key', 'New password'),
+      h('p', { class: 'muted', style: 'margin:0' }, 'The owner gave you a password that works once. Choose your own now: nobody else knows it, not even the owner.'),
+      known ? null : old.wrap, p.wrap, p2.wrap, err, submit, btn('Log out', { cls: 'ghost sm', onClick: async () => { await account.logout(); nav.reset('login'); } }));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void submitBusy(submit, async () => {
+        clear(err);
+        const bad = checkPassword(p.input.value);
+        if (bad) return err.append(bad);
+        if (p.input.value !== p2.input.value) return err.append('The two passwords are not the same.');
+        try {
+          await api('POST', '/api/password', { old: old.input.value, new: p.input.value });
+          await account.refresh();
+          lobby.connect();
+          nav.reset(firstScreen());
+        } catch (e2) {
+          err.append(errText(e2));
+          sound.ui('error');
+        }
+      });
+    });
+    authFrame(ctx, form);
+    (known ? p.input : old.input).focus();
+  },
+});
 
 // ---------------------------------------------------------------- Register
 

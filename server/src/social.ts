@@ -187,10 +187,12 @@ export class Social {
   }
 
   private request(me: PublicUser, name: string, code: string): Out {
-    const c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const w = this.h.limited(`friend:${me.id}`, 30, 3_600_000);
     if (w) return this.h.tooMany(w);
-    const u = c ? this.sql.exec<UserRow>('SELECT * FROM users WHERE friend_code = ? AND deleted = 0', c).toArray()[0] : this.h.userByName(name);
+    let u = c ? this.sql.exec<UserRow>('SELECT * FROM users WHERE friend_code = ? AND deleted = 0', c).toArray()[0] : undefined;
+    // What looks like a code may be a name in capitals: then both come along.
+    if (!u && name && (u = this.h.userByName(name) ?? undefined)) c = '';
     if (!u) return c ? bad('No player has that friend code.', 404) : NOBODY;
     if (u.id === me.id) return bad(c ? 'That is your own friend code.' : 'That is you.');
     if (this.has('friends', me.id, u.id)) return bad(`${u.nick} is your friend already.`, 409);

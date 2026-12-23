@@ -1,0 +1,136 @@
+/**
+ * Kit, map and rules of a duel of your own (spec sections 16, 28, 30): for a challenge and for a custom lobby. The map
+ * is voted on, random without repeats, or one arena; the rules are the rounds and three steps each of damage,
+ * knockback, gravity and speed, the same for both players.
+ */
+import { h, clear, icon, item } from '../core/dom.ts';
+import { popup } from '../core/ui.ts';
+import { settings } from '../core/settings.ts';
+import { sound } from '../core/sound.ts';
+import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
+import { SIZE_NAMES, isFav, mapInfo, mapsInOrder } from '../game/map-info.ts';
+import { KITS, KIT_ORDER } from '../../../shared/src/config/game.ts';
+import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { NORMAL_RULES, RULE_STEPS, countsFor, type DuelRules, type DuelSetup } from '../../../shared/src/social/social.ts';
+
+type Rule = keyof DuelRules;
+export const RULES: { id: Rule; name: string; icon: string; hc: string; say: (v: number) => string }[] = [
+  { id: 'firstTo', name: 'Rounds', icon: 'trophy', hc: 'gold', say: (v) => (v === 1 ? 'One round' : `First to ${v}`) },
+  { id: 'damage', name: 'Damage', icon: 'swords', hc: 'red', say: (v) => (v < 1 ? 'Half' : v > 1 ? 'Double' : 'Normal') },
+  { id: 'knockback', name: 'Knockback', icon: 'fire', hc: 'orange', say: (v) => (v < 1 ? 'Half' : v > 1 ? 'Double' : 'Normal') },
+  { id: 'gravity', name: 'Gravity', icon: 'moon', hc: 'purple', say: (v) => (v < 1 ? 'Low' : v > 1 ? 'High' : 'Normal') },
+  { id: 'speed', name: 'Speed', icon: 'bolt', hc: 'teal', say: (v) => (v < 1 ? 'Slow' : v > 1 ? 'Fast' : 'Normal') },
+];
+
+export const mapPickName = (m: string): string => (m === 'vote' ? 'Both vote' : m === 'random' ? 'Random map' : mapInfo(m).name);
+
+/** The rules that are not normal, in words: "First to 5", "Low gravity". Empty for a normal duel. */
+export function ruleWords(r: DuelRules): string[] {
+  return RULES.filter((x) => r[x.id] !== NORMAL_RULES[x.id]).map((x) => (x.id === 'firstTo' ? x.say(r.firstTo) : `${x.say(r[x.id])} ${x.name.toLowerCase()}`));
+}
+/** "Sword, both vote, first to 3". */
+export function setupLine(s: DuelSetup): string {
+  const w = ruleWords(s.rules);
+  return [KITS[s.kit].name, mapPickName(s.map).replace(/^Both/, 'both').replace(/^Random/, 'random'), ...(w.length ? w.map((x) => x.toLowerCase()) : ['first to 3'])].join(', ');
+}
+
+/** The kit row used here and in a custom lobby. */
+export function kitRow(now: () => string, pick: (k: DuelSetup['kit']) => void, locked = false): HTMLElement {
+  const row = h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Kit' });
+  for (const id of KIT_ORDER) {
+    const on = now() === id;
+    const b = h('button', { class: `kslot${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `${KITS[id].name}: ${KITS[id].rule}`, style: `--k:${KIT_COLOR[id]}`, 'data-kit': id },
+      item(KIT_ART[id]), KITS[id].casual ? h('span', { class: 'cas' }, 'Casual') : null);
+    b.disabled = locked;
+    b.addEventListener('click', () => {
+      if (now() === id) return;
+      sound.ui('toggle');
+      pick(id);
+    });
+    row.append(h('div', { class: 'kcell' }, b));
+  }
+  return row;
+}
+
+/** Every rule as a row of steps. */
+export function ruleRows(now: () => DuelRules, set: (r: DuelRules) => void, locked = false): HTMLElement {
+  const box = h('div', { class: 'rulerows' });
+  for (const r of RULES) {
+    const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': r.name });
+    for (const v of RULE_STEPS[r.id]) {
+      const on = now()[r.id] === v;
+      const b = h('button', { type: 'button', class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), title: r.say(v) }, r.id === 'firstTo' ? String(v) : r.say(v));
+      b.disabled = locked;
+      b.addEventListener('click', () => {
+        if (now()[r.id] === v) return;
+        sound.ui('toggle');
+        set({ ...now(), [r.id]: v });
+      });
+      seg.append(b);
+    }
+    box.append(h('div', { class: `rulerow hc-${r.hc}` }, h('span', { class: 'itile sm' }, icon(r.icon)), h('b', null, r.id === 'firstTo' ? 'First to' : r.name), seg));
+  }
+  return box;
+}
+
+/** Vote, random, or one arena as pictures. */
+export function mapTiles(now: () => string, pick: (m: string) => void, locked = false): HTMLElement {
+  const grid = h('div', { class: 'mapgrid msetup' });
+  const special = (id: string, ico: string, name: string, sub: string) => {
+    const b = h('button', { class: `mapcard rnd${now() === id ? ' on' : ''}`, type: 'button', 'aria-pressed': String(now() === id) }, icon(ico), h('b', null, name), h('span', { class: 'tiny' }, sub));
+    b.disabled = locked;
+    b.addEventListener('click', () => { sound.ui('toggle'); pick(id); });
+    grid.append(b);
+  };
+  special('vote', 'people', 'Both vote', '10 seconds');
+  special('random', 'dice', 'Random', 'Never the last one');
+  for (const id of mapsInOrder([...DUEL_MAPS])) {
+    const m = mapInfo(id), on = now() === id;
+    const b = h('button', { class: `mapcard${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), style: `background-image:url(${m.img})`, title: m.blurb },
+      h('span', { class: `sz sz-${m.size}` }, SIZE_NAMES[m.size]), h('span', { class: 't' }, h('b', null, isFav(id) ? `★ ${m.name}` : m.name)));
+    b.disabled = locked;
+    b.addEventListener('click', () => { sound.ui('toggle'); pick(id); });
+    grid.append(b);
+  }
+  return grid;
+}
+
+/** The map picker on its own (a custom lobby's host). */
+export function mapBox(now: string, pick: (m: string) => void): void {
+  let cur = now;
+  const box = h('div', null);
+  const draw = () => {
+    clear(box);
+    box.append(mapTiles(() => cur, (m) => { cur = m; draw(); }));
+  };
+  draw();
+  popup.show({ title: 'Map', icon: 'picture', wide: true, body: box, actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Use this map', cls: 'primary', run: () => pick(cur) }] });
+}
+
+/** The line under the rules: does this duel count? */
+export function countsNote(r: DuelRules): HTMLElement {
+  const yes = countsFor(r);
+  return h('div', { class: `countnote ${yes ? 'yes' : 'no'}` }, icon(yes ? 'check' : 'moon', 's'), yes ? 'Counts for your record, like any duel.' : 'Just for fun: it changes nobody\'s record.');
+}
+
+/** One popup with all of it. What was picked is kept for next time. */
+export function duelSetupBox(o: { title: string; yes: string; run: (s: DuelSetup) => void }): void {
+  let s: DuelSetup = structuredClone(settings.s.duelSetup);
+  const body = h('div', { class: 'col dsetup', style: 'gap:10px' });
+  const kh = (t: string, more = '') => h('h3', { class: 'kh' }, t, more ? h('span', { class: 'khm' }, more) : null);
+  const draw = () => {
+    const grid = body.querySelector('.mapgrid'), top = grid?.scrollTop ?? 0;
+    clear(body);
+    body.append(kh('Kit', KITS[s.kit].name), kitRow(() => s.kit, (kit) => { s = { ...s, kit }; draw(); }),
+      h('div', { class: 'dsplit' },
+        h('div', null, kh('Map', mapPickName(s.map)), mapTiles(() => s.map, (map) => { s = { ...s, map }; draw(); })),
+        h('div', null, kh('Rules', 'The same for both'), ruleRows(() => s.rules, (rules) => { s = { ...s, rules }; draw(); }), countsNote(s.rules))));
+    const g = body.querySelector('.mapgrid');
+    if (g) g.scrollTop = top;
+  };
+  draw();
+  popup.show({
+    title: o.title, icon: 'swords', wide: true, body,
+    actions: [{ label: 'Cancel', cls: 'ghost' }, { label: o.yes, cls: 'primary', run: () => { settings.set('duelSetup', s); o.run(s); } }],
+  });
+}

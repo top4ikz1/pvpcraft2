@@ -48,6 +48,16 @@ class Queue {
       toast(reason, 'info');
       this.resume();
     };
+    // Going into a custom lobby takes you out of the queue.
+    lobby.onUnqueued = () => {
+      if (this.state === 'queued') this.stop();
+    };
+    // A challenge or a custom duel fell through at the map vote: back to where you were, never into the queue.
+    lobby.onVoteOver = (reason) => {
+      closeVote();
+      toast(reason, 'info');
+      if (this.state === 'vote') this.stop();
+    };
     lobby.onError = (e) => {
       closeVote();
       toast(e, 'bad');
@@ -120,10 +130,10 @@ class Queue {
     // The vote shows its result over the loading duel for a moment and closes by itself.
     const shown = settleVote(m);
     this.stop();
-    settings.set('lastMap', m.map);
+    if (!m.rules) settings.set('lastMap', m.map);
     if (!shown) sound.play('match-found', 'ui', { vol: 0.9 });
     if (this.onMatch) this.onMatch(m);
-    else nav.go('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map });
+    else nav.go('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map, ...(m.rules ? { rules: m.rules, code: m.code ?? '' } : {}) });
   }
 }
 

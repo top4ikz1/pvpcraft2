@@ -8,7 +8,8 @@ import { GEAR_CODE_MAX, cleanGearCode, cleanSkinCode, defaultGear, encodeGear } 
 import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
-import { ARENAS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
   cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuTime,
@@ -17,7 +18,7 @@ import { HUD_STYLE_DEFAULT, POINTERS, cleanHudStyle, type HudStyle } from './hud
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
-  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard' | 'emote';
+  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard' | 'emote' | 'chat';
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'forward', label: 'Walk forward (double-tap to sprint)' },
@@ -39,13 +40,14 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'slot5', label: 'Hotbar slot 5' },
   { id: 'slot6', label: 'Hotbar slot 6' },
   { id: 'scoreboard', label: 'Scoreboard (hold)' },
-  { id: 'emote', label: 'Emote wheel (hold, point, let go)' },
+  { id: 'emote', label: 'Emotes and reactions (hold, point, let go)' },
+  { id: 'chat', label: 'Chat' },
 ];
 
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sneak: 'ShiftLeft', sprint: '',
   attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
-  scoreboard: 'Tab', emote: 'KeyB',
+  scoreboard: 'Tab', emote: 'KeyB', chat: 'Enter',
 };
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
@@ -104,8 +106,13 @@ export interface Settings {
   setupDone: boolean;
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
-  /** The way to play picked on Home: Quick Duel, Bot duel or Training (2026-12-17 rework). */
-  homeMode: 'quick' | 'bot' | 'train';
+  /** The way to play picked on Home: Quick Duel, Bot duel, Training or a custom lobby (2026-12-17 rework). */
+  homeMode: 'quick' | 'bot' | 'train' | 'custom';
+  /** Kit, map and rules of your last challenge or custom lobby, and whether that lobby was public. */
+  duelSetup: DuelSetup;
+  lobbyOpen: boolean;
+  /** On the bench of a custom lobby: its duels open by themselves. */
+  benchWatch: boolean;
   /** The lesson picked under Training on Home ('' is the tutorial). */
   homeLesson: string;
   /** The kit shown on the Play screen and used for bot duels (section 20: preselected from last time). */
@@ -234,6 +241,23 @@ export interface Settings {
   /** Menu background: the arena behind the menus and its time of day. */
   menuMap: string;
   menuTime: MenuTime;
+  // friends and chat (sections 27, 29, 31); the server reads the pv ones
+  pvRequests: Privacy['requests'];
+  pvMessages: Privacy['messages'];
+  pvInvites: Privacy['invites'];
+  pvWatch: Privacy['watch'];
+  pvHidden: boolean;
+  /** The corner cards, each kind with its own switch, and one switch for quiet. */
+  dnd: boolean;
+  ntOnline: boolean;
+  ntRequests: boolean;
+  ntInvites: boolean;
+  ntChat: boolean;
+  ntEvents: boolean;
+  ntItems: boolean;
+  /** Chat and reactions while you play. */
+  duelChat: boolean;
+  duelReact: boolean;
   // accessibility
   reducedMotion: boolean;
   noFlash: boolean;
@@ -250,7 +274,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -260,6 +284,8 @@ export function defaults(): Settings {
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
     hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, hudStyle: { ...HUD_STYLE_DEFAULT }, itemSize: 1, itemX: 0, itemY: 0, shieldLow: 0, pointer: 'system', pointerC: '', cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
+    pvRequests: 'all', pvMessages: 'all', pvInvites: 'all', pvWatch: 'all', pvHidden: false,
+    dnd: false, ntOnline: true, ntRequests: true, ntInvites: true, ntChat: true, ntEvents: true, ntItems: true, duelChat: true, duelReact: true,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
   };
 }
@@ -269,7 +295,7 @@ export const PRESETS: Record<Settings['preset'], Partial<Settings>> = {
   trackpad: { preset: 'trackpad', sens: 1.5, toggleSprint: true, toggleSneak: false },
 };
 
-export type Tab = 'controls' | 'video' | 'menus' | 'effects' | 'audio' | 'hud' | 'access';
+export type Tab = 'controls' | 'video' | 'menus' | 'effects' | 'audio' | 'hud' | 'social' | 'access';
 
 export interface Def {
   key: keyof Settings;
@@ -288,6 +314,7 @@ export interface Def {
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const WHO = [{ v: 'all', label: 'Everyone' }, { v: 'friends', label: 'Friends' }, { v: 'none', label: 'Nobody' }];
 const side = (minus: string, plus: string) => (v: number) => (Math.abs(v) < 0.005 ? 'Middle' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? minus : plus}`);
 
 export const DEFS: Def[] = [
@@ -373,6 +400,22 @@ export const DEFS: Def[] = [
   { key: 'shieldLow', tab: 'hud', group: 'Items in your hands', label: 'Lower raised shield', help: 'Your raised shield covers less of your own view. It blocks the same and others see it the same.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'hudOpacity', tab: 'hud', group: 'All of it', label: 'Display opacity', help: 'Fades the in-game display.', type: 'range', min: 0.4, max: 1, step: 0.05, fmt: pct, advanced: true },
 
+  { key: 'pvRequests', tab: 'social', group: 'Who can reach you', label: 'Friend requests', help: 'Someone you gave your friend code to can always ask.', type: 'choice', choices: [{ v: 'all', label: 'Everyone' }, { v: 'none', label: 'Nobody' }] },
+  { key: 'pvMessages', tab: 'social', group: 'Who can reach you', label: 'Private messages', help: 'Who can write to you. People you blocked never can.', type: 'choice', choices: WHO },
+  { key: 'pvInvites', tab: 'social', group: 'Who can reach you', label: 'Challenges and invites', help: 'Who can challenge you, or invite you to a party or a lobby.', type: 'choice', choices: WHO },
+  { key: 'pvWatch', tab: 'social', group: 'Who can reach you', label: 'Watching your duels', help: 'The stricter choice of the two players counts. You always see how many are watching.', type: 'choice', choices: WHO },
+  { key: 'pvHidden', tab: 'social', group: 'Who can reach you', label: 'Appear offline', help: 'Nobody sees that you are here or what you are doing. Only the owner does.', type: 'toggle' },
+  { key: 'dnd', tab: 'social', group: 'Corner cards', label: 'Do not disturb', help: 'No cards at all. Invites and requests still wait for you in Friends.', type: 'toggle' },
+  { key: 'ntInvites', tab: 'social', group: 'Corner cards', label: 'Challenges and invites', help: 'Someone challenges you, or invites you to a party or a lobby.', type: 'toggle' },
+  { key: 'ntRequests', tab: 'social', group: 'Corner cards', label: 'Friend requests', help: 'Someone wants to be friends, or said yes to you.', type: 'toggle' },
+  { key: 'ntOnline', tab: 'social', group: 'Corner cards', label: 'Friends coming online', help: 'A friend opens the game.', type: 'toggle' },
+  { key: 'ntChat', tab: 'social', group: 'Corner cards', label: 'Private messages', help: 'Someone writes to you.', type: 'toggle' },
+  { key: 'ntEvents', tab: 'social', group: 'Corner cards', label: 'News and events', help: 'An announcement from the owner, or an event that starts.', type: 'toggle' },
+  { key: 'ntItems', tab: 'social', group: 'Corner cards', label: 'New items', help: 'You earned something or the owner gave you an item.', type: 'toggle' },
+  { key: 'benchWatch', tab: 'social', group: 'Custom lobbies', label: 'Watch from the bench', help: 'When you sit out in a custom lobby, its duel opens for you by itself.', type: 'toggle' },
+  { key: 'duelChat', tab: 'social', group: 'In a duel', label: 'Chat', help: 'What people in your duel write. Off hides it while you play.', type: 'toggle' },
+  { key: 'duelReact', tab: 'social', group: 'In a duel', label: 'Reactions', help: 'GG and the other quick reactions of your opponent.', type: 'toggle' },
+
   { key: 'reducedMotion', tab: 'access', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
   { key: 'noFlash', tab: 'access', label: 'No flashes', help: 'Removes the white flashes on hits and banners.', type: 'toggle' },
   { key: 'colorblind', tab: 'access', label: 'Color vision', help: 'Changes you-versus-them colors so they stay easy to tell apart.', type: 'choice',
@@ -414,7 +457,7 @@ class SettingsStore {
   importFrom(p: Record<string, unknown>): void {
     const next = merge({ ...this.s, ...p } as Partial<Settings>);
     // Progress stays as it is on this account, whatever the code says.
-    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'unlockSeen'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'unlockSeen', 'pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
     // A code from someone else may hold rare items you have not earned: those become the default.
     next.gear = cleanGearCode(next.gear, this.earned());
     if (next.skin) next.skin = cleanSkinCode(next.skin, 's1', this.earned());
@@ -425,7 +468,7 @@ class SettingsStore {
    *  the last player's look, records and progress. */
   newPerson(): void {
     const next = defaults() as unknown as Record<string, unknown>, now = this.s as unknown as Record<string, unknown>;
-    for (const d of DEFS) if (d.tab !== 'hud') next[d.key] = now[d.key];
+    for (const d of DEFS) if (d.tab !== 'hud' && d.tab !== 'social') next[d.key] = now[d.key];
     for (const k of ['keys', 'accent', 'menuMap', 'menuTime', 'pointer', 'pointerC']) next[k] = now[k];
     this.s = next as unknown as Settings;
     this.saveLocal();
@@ -521,7 +564,10 @@ function merge(p: Partial<Settings>): Settings {
   out['soften'] = Math.max(0, Math.min(1, Number(out['soften']) || 0));
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
-  if (!['quick', 'bot', 'train'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
+  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, DUEL_MAPS);
+  const pv = privacyOf(out);
+  Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });
+  if (!['quick', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
   if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
   if (!['standard', 'soft', 'crisp', 'glass', 'wood', 'pluck'].includes(out['uiSound'] as string)) out['uiSound'] = 'standard';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';

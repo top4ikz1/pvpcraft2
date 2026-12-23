@@ -227,7 +227,7 @@ export class Hall {
       if (!this.may(a.uid, c.other, 'messages')) return this.oops(a.uid, `${this.person(c.other).nick} does not take messages from you right now.`);
     }
     this.said.set(a.uid, [...times, now]);
-    const s: Stored = { from: { username: a.username, nick: a.nick, skin: a.skin }, text };
+    const s: Stored = { from: this.person(a.uid), text };
     if (me.owner) s.owner = true;
     if (c.uids && ch !== 'dm') s.to = c.uids;
     const re = Number(m['re']) || 0;
@@ -325,7 +325,11 @@ export class Hall {
     for (const u of p.uids) this.send(u, { t: 'party', party: view });
   }
   private partyView(p: Party): PartyView {
-    return { id: p.id, leader: this.person(p.lead).username, members: p.uids.map((u) => ({ ...this.person(u), online: !p.off[u] })) };
+    return { id: p.id, leader: this.person(p.lead).username, members: p.uids.map((u) => ({ ...this.person(u), gear: this.gear(u), online: !p.off[u] })) };
+  }
+  /** What someone online wears, so their character stands in a party or a lobby as it does in a duel. */
+  private gear(uid: number): string {
+    return this.lobby.sockets().find((s) => s.a.uid === uid)?.a.gear ?? '';
   }
   leaveParty(uid: number, why = ''): void {
     const p = this.party(this.place(uid).party);
@@ -383,7 +387,7 @@ export class Hall {
     const name = (u: number | null) => (u === null ? null : this.person(u).username);
     return {
       code: r.code, open: r.open, host: this.person(r.host).username, setup: r.setup, seats: [name(r.seats[0]), name(r.seats[1])], playing: r.playing,
-      members: r.uids.map((u) => ({ ...this.person(u), ready: r.ready.includes(u), online: !r.off[u] })),
+      members: r.uids.map((u) => ({ ...this.person(u), gear: this.gear(u), ready: r.ready.includes(u), online: !r.off[u] })),
     };
   }
   /** Public lobbies, for everybody's list. */

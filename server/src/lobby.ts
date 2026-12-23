@@ -9,7 +9,7 @@ import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { KIT_ORDER, QUEUE, isKit, type KitId } from '../../shared/src/config/game.ts';
 import { DUEL_MAPS, voteMap } from '../../shared/src/world/maps.ts';
-import { NORMAL_RULES, changedFight, countsFor, type Board, type DuelRules, type DuelSetup, type Relations } from '../../shared/src/social/social.ts';
+import { NORMAL_RULES, changedFight, countsFor, nameColorOf, type Board, type DuelRules, type DuelSetup, type Person, type Relations } from '../../shared/src/social/social.ts';
 import { Hall, type Someone } from './hall.ts';
 import type { MatchConfig } from './match.ts';
 
@@ -165,7 +165,8 @@ export class Lobby extends DurableObject<Env> {
     const user = JSON.parse(decodeURIComponent(req.headers.get('X-User') ?? 'null')) as PublicUser | null;
     const rel = JSON.parse(req.headers.get('X-Rel') ?? 'null') as Relations | null;
     if (!user || !rel) return new Response('Unauthorized', { status: 401 });
-    this.hall.remember({ uid: user.id, person: { username: user.username, nick: user.nick, skin: user.skin }, rel });
+    const nc = nameColorOf(user.gear);
+    this.hall.remember({ uid: user.id, person: { username: user.username, nick: user.nick, skin: user.skin, ...(nc ? { nc } : {}) }, rel });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
@@ -251,14 +252,14 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** One entry per person (several tabs count once). Bots are never listed: they are not online humans. */
-  private present(owner: boolean): Pick<LobbyUser, 'username' | 'nick' | 'skin' | 'state' | 'kit' | 'since'>[] {
+  private present(owner: boolean): (Person & Pick<LobbyUser, 'state' | 'kit' | 'since'>)[] {
     const seen = new Map<number, LobbyUser>();
     for (const { a } of this.sockets()) {
       if (!owner && this.hall.rel(a.uid).privacy.hidden) continue;
       const prev = seen.get(a.uid);
       if (!prev || (prev.state === 'menu' && a.state !== 'menu')) seen.set(a.uid, a);
     }
-    return [...seen.values()].map((a) => ({ username: a.username, nick: a.nick, skin: a.skin, state: a.state, kit: a.kit, since: a.since }));
+    return [...seen.values()].map((a) => ({ ...this.hall.person(a.uid), state: a.state, kit: a.kit, since: a.since }));
   }
 
   /** Players waiting per kit (someone who ticked several kits counts for each). */

@@ -36,7 +36,8 @@ const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string
   { id: 'style', label: 'HUD style', icon: 'pencil', hc: 'gold', about: 'What it all looks like: hearts, hotbar, attack charge, crosshair, hit marker, damage numbers, combo and score.' },
   { id: 'effects', label: 'Effects', icon: 'bolt', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
   { id: 'audio', label: 'Audio', icon: 'bell', hc: 'teal', about: 'Volume of everything, combat, menus and footsteps.' },
-  { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and color vision.' },
+  { id: 'social', label: 'Friends and chat', icon: 'people', hc: 'blue', about: 'Who can reach you, which corner cards show, and chat while you play.' },
+  { id: 'access', label: 'Accessibility', icon: 'eye', hc: 'gold', about: 'Less motion, no flashes, and color vision.' },
   { id: 'account', label: 'Account', icon: 'lock', hc: 'pink', about: 'Your name, password, recovery codes, devices and data.' },
 ];
 

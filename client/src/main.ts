@@ -6,6 +6,7 @@
 import './styles/ds.css';
 import './styles/app.css';
 import './styles/materials.css';
+import './styles/social.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
@@ -14,6 +15,7 @@ import { settings } from './core/settings.ts';
 import { sound } from './core/sound.ts';
 import { nav, popup, searchOpen, closeSearch, openSearch, switchTab } from './core/ui.ts';
 import { lobby } from './net/lobby.ts';
+import { social } from './net/social.ts';
 import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
 import { dropSkinCache, headUrl, skinRules } from './game/skin-art.ts';
@@ -29,7 +31,13 @@ import './screens/settings.ts';
 import './screens/setup.ts';
 import './screens/customize.ts';
 import './screens/news.ts';
+import './screens/friends.ts';
+import './screens/room.ts';
+import './screens/corner.ts';
 import { loading } from './core/loading.ts';
+import { firstScreen } from './screens/auth.ts';
+import { chatOpen, closeChat, toggleChat } from './screens/chat.ts';
+import { noteKey } from './core/notify.ts';
 
 installErrorBoundary();
 
@@ -83,7 +91,7 @@ setAuthLostHandler((msg) => {
   nav.reset('login', { msg });
 });
 account.on((u) => {
-  if (u) lobby.connect();
+  if (u && !u.mustChange) lobby.connect();
   else lobby.disconnect();
 });
 
@@ -103,6 +111,11 @@ addEventListener('keydown', (e) => {
       e.preventDefault();
       return;
     }
+    if (chatOpen()) {
+      closeChat();
+      e.preventDefault();
+      return;
+    }
     if (nav.key(e)) {
       e.preventDefault();
       return;
@@ -116,6 +129,16 @@ addEventListener('keydown', (e) => {
   if (e.key === '/' && !typing && account.user && nav.def?.layout === 'menu') {
     e.preventDefault();
     openSearch();
+    return;
+  }
+  // Y and N answer the newest corner card, T opens the chat (every menu screen).
+  if (!typing && account.user && nav.id !== 'game' && noteKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (!typing && account.user && nav.def?.layout === 'menu' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 't') {
+    e.preventDefault();
+    toggleChat();
     return;
   }
   if (typing && e.key !== 'Enter') return;
@@ -166,7 +189,11 @@ async function start(): Promise<void> {
     return;
   }
   if (!ok) {
-    nav.reset('login');
+    nav.reset('login', account.refused ? { msg: account.refused } : {});
+    return;
+  }
+  if (account.user!.mustChange) {
+    nav.reset('newpass');
     return;
   }
   lobby.connect();
@@ -176,10 +203,10 @@ async function start(): Promise<void> {
     nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit });
     return;
   }
-  nav.reset(settings.s.setupDone ? 'home' : 'setup');
+  nav.reset(firstScreen());
 }
 
 // Development builds expose the screen manager so the automated screen tests can visit every screen.
-if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby, engine } });
+if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby, engine, social } });
 
 void start();

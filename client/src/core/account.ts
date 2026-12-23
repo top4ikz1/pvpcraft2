@@ -16,11 +16,15 @@ export interface User {
   hasQuestions: boolean;
   skin: string;
   stats: UserStats;
+  /** Items the owner gave or took back, as "cat:id". */
+  items?: { give: string[]; take: string[] };
+  /** Logged in with a one-time password from the owner: a new one must be picked before anything else works. */
+  mustChange?: boolean;
 }
 
 export interface HistoryRow {
   id: string; ended: number; kit: string; map: string; opponent: string; bot: boolean; won: boolean;
-  score: [number, number]; forfeit: boolean; dealt: number; taken: number; accuracy: number; longestCombo: number; durationS: number;
+  score: [number, number]; forfeit: boolean; counts?: boolean; dealt: number; taken: number; accuracy: number; longestCombo: number; durationS: number;
 }
 
 type Listener = (u: User | null) => void;
@@ -63,9 +67,11 @@ function keepWho(name: string): void {
 
 class Account {
   user: User | null = null;
+  /** Why the saved login was refused (a ban), for the log in screen. */
+  refused = '';
   private listeners = new Set<Listener>();
   private kept = savedRecord();
-  private sums: { st: unknown; le: unknown; br: unknown; progress: Progress; earned: ReadonlySet<string> } | null = null;
+  private sums: { st: unknown; le: unknown; br: unknown; it: unknown; progress: Progress; earned: ReadonlySet<string> } | null = null;
 
   constructor() {
     settings.earned = () => this.earned;
@@ -73,10 +79,13 @@ class Account {
 
   /** What you have done and the rare items it has earned you (shared/src/cosmetics/unlocks.ts, as the server counts). */
   private count(): { progress: Progress; earned: ReadonlySet<string> } {
-    const st = this.user?.stats ?? this.kept, le = settings.s.lessons, br = settings.s.botRecord;
-    if (!this.sums || this.sums.st !== st || this.sums.le !== le || this.sums.br !== br) {
+    const st = this.user?.stats ?? this.kept, le = settings.s.lessons, br = settings.s.botRecord, it = this.user?.items;
+    if (!this.sums || this.sums.st !== st || this.sums.le !== le || this.sums.br !== br || this.sums.it !== it) {
       const progress = progressOf(st, { lessons: le, botRecord: br });
-      this.sums = { st, le, br, progress, earned: earnedFrom(progress) };
+      const earned = earnedFrom(progress);
+      for (const k of it?.give ?? []) earned.add(k);
+      for (const k of it?.take ?? []) earned.delete(k);
+      this.sums = { st, le, br, it, progress, earned };
     }
     return this.sums;
   }
@@ -93,6 +102,11 @@ class Account {
   /** May you wear or use this item: free, or earned? */
   owns(item: CosItem | undefined): boolean {
     return isUnlocked(item, this.earned);
+  }
+
+  /** The owner gave this one: there is no goal to show for it. */
+  given(item: CosItem | undefined): boolean {
+    return !!item && !!this.user?.items?.give.includes(`${item.cat}:${item.id}`);
   }
 
   has(cat: Cat, id: string): boolean {
@@ -128,6 +142,12 @@ class Account {
     } catch (e) {
       if ((e as { kind?: string }).kind === 'auth') {
         setToken('');
+        return false;
+      }
+      // Banned: the log in screen says until when and why, instead of "the server can not be reached".
+      if ((e as { status?: number }).status === 403) {
+        setToken('');
+        this.refused = (e as Error).message;
         return false;
       }
       throw e;

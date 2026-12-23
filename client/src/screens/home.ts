@@ -18,6 +18,10 @@ import { settings } from '../core/settings.ts';
 import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
 import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
+import { social } from '../net/social.ts';
+import { actButtons, doing, headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
+import { createRoom, customPanel } from './room.ts';
+import type { LiveMatch } from '../../../shared/src/social/social.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
@@ -34,11 +38,7 @@ import { accentHex } from '../core/theme.ts';
 
 export { KIT_ART };
 
-export const STATE_TEXT: Record<string, string> = {
-  menu: 'In menus', queue: 'Looking for a duel', vote: 'Starting a duel', bot: 'Playing a bot duel', match: 'In a duel', warmup: 'Warming up', training: 'Training',
-};
-
-type Mode = 'quick' | 'bot' | 'train';
+type Mode = 'quick' | 'custom' | 'bot' | 'train';
 
 
 const LEVEL_COLOR = ['#43b84f', '#d8b32a', '#f07a1e', '#e0313d'];
@@ -57,10 +57,6 @@ const HEALING: Record<Kit['healing'], string> = {
   apples_regen: 'Apples, slow regen',
   apples_potions: 'Apples and potions',
 };
-
-function kitName(k: string): string {
-  return isKit(k) ? KITS[k].name : 'Sword';
-}
 
 /** Start the player's last mode: Quick Duel, or a bot duel at their last level (search, other screens). */
 export function playLast(): void {
@@ -81,13 +77,18 @@ function feedRow(f: FeedItem): HTMLElement {
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
+/** Someone online: what they do, and the one thing you most likely want (Join, Watch or Challenge). */
 function onlineRow(o: OnlineEntry): HTMLElement {
-  const st = o.state === 'match' || o.state === 'bot' ? 'game' : o.state === 'menu' ? '' : 'away';
-  const hd = head(o.skin || 's1', 30);
-  hd.append(h('span', { class: `st ${st}` }));
-  const kit = o.state === 'queue' || o.state === 'match' || o.state === 'vote' ? `, ${kitName(o.kit)}` : '';
-  return h('li', { class: 'friend', title: `@${o.username}` }, hd,
-    h('div', { class: 'who' }, h('span', { class: 'nm' }, o.nick), h('span', { class: 'stt' }, `${STATE_TEXT[o.state] ?? 'Online'}${kit}`)));
+  const d = doing(o.username), friend = !!social.friend(o.username);
+  const who = h('button', { class: 'who', type: 'button', title: `Open ${o.nick}'s card` }, nameEl(o), h('span', { class: 'stt' }, d.text));
+  who.addEventListener('click', () => { sound.ui('click'); openPerson(o); });
+  return h('li', { class: `friend${friend ? ' mine' : ''}` }, headOf(o, 30, d), who, actButtons(o, 1));
+}
+/** A duel that is going on, above the finished ones. */
+function liveLine(l: LiveMatch): HTMLElement {
+  const w = h('button', { class: 'icobtn', type: 'button', title: 'Watch this duel', 'aria-label': `Watch ${l.players.map((p) => p.nick).join(' against ')}` }, icon('eye'));
+  w.addEventListener('click', () => { sound.ui('click'); watchDuel(l); });
+  return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, l.players[0]?.nick), ` ${l.score[0]}-${l.score[1]} `, h('b', null, l.players[1]?.nick)), mayWatch(l) ? w : null);
 }
 
 function render(ctx: Ctx): void {
@@ -97,7 +98,7 @@ function render(ctx: Ctx): void {
   const st = u.stats;
   const p = ctx.params;
   if (p['training']) settings.set('homeMode', 'train');
-  else if (p['mode'] === 'quick' || p['mode'] === 'bot' || p['mode'] === 'train') settings.set('homeMode', p['mode']);
+  else if (p['mode'] === 'quick' || p['mode'] === 'custom' || p['mode'] === 'bot' || p['mode'] === 'train') settings.set('homeMode', p['mode']);
   let mode: Mode = settings.s.homeMode;
   let kit: KitId = settings.s.lastKit;
   let level = Math.max(0, Math.min(3, settings.s.botLevel));
@@ -132,13 +133,18 @@ function render(ctx: Ctx): void {
   const onlineList = h('ul', { class: 'olist' });
   const feedList = h('ul', { class: 'feed' });
   const onlineMeta = h('span', { class: 'meta' });
+  const allBtn = h('button', { class: 'allbtn', type: 'button', hidden: true });
+  allBtn.addEventListener('click', () => { sound.ui('click'); nav.go('friends', { tab: 'friends' }); });
   const lobbyBox = h('div', { class: 'card lobbybox hc-teal' },
-    h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online'), onlineMeta), onlineList,
+    h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online'), onlineMeta), onlineList, allBtn,
     h('div', { class: 'ph sub hc-gold' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Latest duels')), feedList);
   let lobbyKey = '';
   const drawLobby = () => {
-    const others = lobby.online.filter((o) => o.username !== u.username);
-    const key = JSON.stringify([lobby.connected, lobby.connecting, lobby.problem, others.slice(0, 5).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
+    // Friends first, then who can duel right now.
+    const rank = (o: OnlineEntry) => (social.friend(o.username) ? 0 : 10) + (o.state === 'queue' ? 0 : o.state === 'menu' ? 1 : 2);
+    const others = lobby.online.filter((o) => o.username !== u.username && !social.blocked(o.username)).sort((a, b) => rank(a) - rank(b));
+    const live = lobby.live.filter((l) => !l.players.some((x) => x.username === u.username)).slice(0, 1);
+    const key = JSON.stringify([lobby.connected, lobby.connecting, lobby.problem, others.length, others.slice(0, 4).map((o) => [o.username, o.nick, o.skin, o.nc, doing(o.username).text, !!social.friend(o.username)]), live, !!social.room, social.party?.members.length,
       lobby.feed.slice(0, 3).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
     if (key === lobbyKey) return;
     lobbyKey = key;
@@ -149,9 +155,11 @@ function render(ctx: Ctx): void {
     else if (!lobby.connected) onlineList.append(h('li', { class: 'empty' }, 'Offline. Bot duels and training still work.'));
     else if (!others.length) onlineList.append(h('li', { class: 'empty' }, 'Nobody else right now.'));
     for (const o of others.slice(0, 4)) onlineList.append(onlineRow(o));
-    if (others.length > 4) onlineList.append(h('li', { class: 'more' }, `and ${others.length - 4} more`));
-    if (!lobby.feed.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
-    for (const f of lobby.feed.slice(0, 3)) feedList.append(feedRow(f));
+    allBtn.hidden = others.length <= 4;
+    allBtn.textContent = `Show all ${others.length}`;
+    for (const l of live) feedList.append(liveLine(l));
+    if (!lobby.feed.length && !live.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
+    for (const f of lobby.feed.slice(0, 3 - live.length)) feedList.append(feedRow(f));
   };
 
   // ------------------------------------------------------------------ right: the three ways to play
@@ -169,8 +177,10 @@ function render(ctx: Ctx): void {
       { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
         pill: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mpill2 off' }, 'Offline')
           : waitingHere().length ? h('span', { class: 'mpill2' }, h('i'), `${waitingHere().length} waiting`) : undefined },
-      { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: `12 bots, 4 levels` },
-      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons done` : 'Start with the tutorial' },
+      { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: '12 bots' },
+      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
+      { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-blossom_shrine.jpg', sub: 'Your own rules',
+        pill: social.room ? h('span', { class: 'mpill2' }, h('i'), 'Yours') : lobby.connected && lobby.rooms.length ? h('span', { class: 'mpill2' }, h('i'), `${lobby.rooms.length} open`) : undefined },
     ];
     defs.forEach((d, i) => {
       const on = d.id === mode;
@@ -479,6 +489,12 @@ function render(ctx: Ctx): void {
       ico = 'target';
       const picked = botById(settings.s.botPick);
       sub = `Bot duel: ${picked && picked.level === level ? `${picked.name}, ` : ''}${BOT_LEVELS[level]!.name}`;
+    } else if (mode === 'custom') {
+      ico = 'door';
+      label = social.room ? 'OPEN' : 'CREATE';
+      sub = social.room ? `Lobby ${social.room.code}` : `${settings.s.lobbyOpen ? 'Public' : 'Private'} lobby`;
+      if (lobby.connecting) sub = 'Connecting...';
+      else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
     } else {
       ico = 'star';
       const l = LESSONS.find((x) => x.id === settings.s.homeLesson);
@@ -518,6 +534,10 @@ function render(ctx: Ctx): void {
       nav.go('game', { mode: 'bot', level, bot: botById(settings.s.botPick)?.level === level ? settings.s.botPick : undefined, kit, map: settings.s.botMap });
       return;
     }
+    if (mode === 'custom') {
+      createRoom();
+      return;
+    }
     const l = LESSONS.find((x) => x.id === settings.s.homeLesson);
     nav.go('game', l ? { mode: 'lesson', lesson: l.id } : { mode: 'tutorial' });
   };
@@ -525,12 +545,15 @@ function render(ctx: Ctx): void {
   startFn = start;
   pickFn = pick;
 
+  let drawCustom: (() => void) | null = null;
   const drawAll = () => {
     drawCards();
     clear(panel);
     panel.className = `card mpanel p-${mode}`;
     qKey = '';
+    drawCustom = null;
     if (mode === 'quick') drawQuick();
+    else if (mode === 'custom') drawCustom = customPanel(panel);
     else if (mode === 'bot') drawBot();
     else drawTrain();
     drawPlay();
@@ -546,8 +569,9 @@ function render(ctx: Ctx): void {
     }
     drawLobby();
     drawQline();
+    drawCustom?.();
     drawPlay();
-    const k = `${lobby.connected} ${lobby.connecting} ${waitingHere().length}`;
+    const k = `${lobby.connected} ${lobby.connecting} ${waitingHere().length} ${lobby.rooms.length} ${social.room?.code}`;
     if (k !== cardKey) {
       cardKey = k;
       drawCards();
@@ -555,6 +579,7 @@ function render(ctx: Ctx): void {
   };
   ctx.cleanup(lobby.on(live));
   ctx.cleanup(queue.on(live));
+  ctx.cleanup(social.on(live));
   live();
   if (p['autoQueue'] && queue.state === 'idle' && mode === 'quick') start();
 
@@ -608,7 +633,7 @@ function onKey(e: KeyboardEvent): boolean {
     startFn?.();
     return true;
   }
-  const m = ({ '1': 'quick', '2': 'bot', '3': 'train' } as const)[e.key as '1' | '2' | '3'];
+  const m = ({ '1': 'quick', '2': 'bot', '3': 'train', '4': 'custom' } as const)[e.key as '1' | '2' | '3' | '4'];
   if (m && pickFn) {
     pickFn(m);
     return true;
@@ -616,7 +641,7 @@ function onKey(e: KeyboardEvent): boolean {
   return false;
 }
 
-const HINTS: [string, string][] = [['Enter', 'Play'], ['1 2 3', 'Mode']];
+const HINTS: [string, string][] = [['Enter', 'Play'], ['1 2 3 4', 'Mode']];
 // Home is the Play tab; "play" is the same screen (other screens and links open it by that name).
 register({ id: 'home', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
 register({ id: 'play', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });

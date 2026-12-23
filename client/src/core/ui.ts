@@ -17,12 +17,13 @@ export interface Ctx {
   readonly gone: boolean;
 }
 
+export type TabId = 'play' | 'friends' | 'customize' | 'profile' | 'settings';
 export interface ScreenDef {
   id: string;
   title: string;
   /** menu: top bar, content and key bar; full: the whole window (game, result); auth: a centred card over the world. */
   layout: 'menu' | 'full' | 'auth';
-  nav?: 'play' | 'customize' | 'profile' | 'settings';
+  nav?: TabId;
   /** The icon beside the screen's title (assets/ui). */
   icon?: string;
   /** Keys shown in the bar at the bottom ([key, what it does]); Back, tabs and search are added for every screen. */
@@ -200,15 +201,39 @@ export function setCrashHandler(f: (e: unknown) => void): void {
 
 // ---------------------------------------------------------------- the menu frame: top bar, content, key bar
 
-const TABS: { id: 'play' | 'customize' | 'profile' | 'settings'; label: string; icon: string; go: () => void }[] = [
+const TABS: { id: TabId; label: string; icon: string; go: () => void }[] = [
   { id: 'play', label: 'Play', icon: 'swords', go: () => nav.reset('home') },
+  { id: 'friends', label: 'Friends', icon: 'people', go: () => nav.go('friends') },
   { id: 'customize', label: 'Customize', icon: 'tunic', go: () => nav.go('customize') },
   { id: 'profile', label: 'Profile', icon: 'head', go: () => nav.go('profile') },
   { id: 'settings', label: 'Settings', icon: 'gear', go: () => nav.go('settings') },
 ];
 
+/** A red number on a tab: something there waits for an answer. */
+const badges = new Map<TabId, number>();
+export function tabBadge(id: TabId, n: number): void {
+  if ((badges.get(id) ?? 0) === n) return;
+  badges.set(id, n);
+  drawBadge(document.querySelector<HTMLElement>(`.nav[data-nav="${id}"]`), n);
+}
+function drawBadge(a: HTMLElement | null, n: number): void {
+  a?.querySelector('.count')?.remove();
+  if (a && n) a.append(h('i', { class: 'count' }, n > 99 ? '99+' : String(n)));
+}
+/** Buttons other parts of the game put in the top bar, before the player's own chip (the chat). */
+const topButtons: (() => HTMLElement)[] = [];
+export function addTopButton(make: () => HTMLElement): void {
+  topButtons.push(make);
+}
+/** Keys that work on every menu screen, for the bar at the bottom. */
+const allHints: [string, string][] = [];
+export function addHint(key: string, label: string): void {
+  allHints.push([key, label]);
+}
+
 function navItem(t: (typeof TABS)[number]): HTMLElement {
   const a = h('a', { class: 'nav', href: `#${t.id}`, 'data-nav': t.id, title: t.label }, icon(t.icon), h('span', null, t.label.toUpperCase()));
+  drawBadge(a, badges.get(t.id) ?? 0);
   a.addEventListener('click', (ev) => {
     ev.preventDefault();
     sound.ui('click');
@@ -270,7 +295,7 @@ function menuFrame(): HTMLElement {
     brand,
     h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem)),
     h('div', { class: 'grow' }),
-    h('div', { class: 'right' }, search, conn, me));
+    h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f()), me));
   const bar = h('footer', { class: 'mbar' });
   return h('div', { class: 'app' }, top, h('main', { class: 'main' }), bar);
 }
@@ -283,6 +308,7 @@ function fillHints(bar: HTMLElement, def: ScreenDef): void {
   for (const [k, label] of def.hints ?? []) bar.append(hk(k.split(' '), label));
   if (!def.root) bar.append(hk(['Esc'], 'Back'));
   else if (def.layout === 'menu' && def.nav !== 'play') bar.append(hk(['Esc'], 'Home'));
+  for (const [k, label] of allHints) bar.append(hk([k], label));
   bar.append(hk(['Q', 'E'], 'Tabs'), hk(['/'], 'Search'));
 }
 
@@ -325,12 +351,14 @@ export interface PopupAction {
 class Popup {
   private el: HTMLElement | null = null;
   private onCancel: (() => void) | null = null;
+  private onClosed: (() => void) | null = null;
 
   get open(): boolean {
     return !!this.el;
   }
 
-  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; wide?: boolean; icon?: string }): void {
+  /** `cancel`: closed without picking a button. `closed`: gone in any way, for what has to be tidied up. */
+  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; closed?: () => void; wide?: boolean; icon?: string }): void {
     this.closeAll();
     sound.ui('open');
     const box = h('div', { class: `pop card${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title });
@@ -340,7 +368,8 @@ class Popup {
         cls: a.cls ?? '', key: a.key,
         onClick: async () => {
           const r = await a.run?.();
-          if (r !== false) this.close();
+          // The button may have opened the next popup already: that one stays.
+          if (r !== false && this.el === scrim) this.close();
         },
       });
       acts.append(b);
@@ -353,6 +382,7 @@ class Popup {
     document.body.append(scrim);
     this.el = scrim;
     this.onCancel = o.cancel ?? null;
+    this.onClosed = o.closed ?? null;
     queueMicrotask(() => (box.querySelector<HTMLElement>('input, .btn.primary, .btn') ?? box).focus());
   }
 
@@ -364,18 +394,18 @@ class Popup {
 
   close(): void {
     if (!this.el) return;
-    this.el.remove();
-    this.el = null;
-    this.onCancel = null;
+    this.closeAll();
     sound.ui('close');
   }
 
   closeAll(): void {
-    if (this.el) {
-      this.el.remove();
-      this.el = null;
-      this.onCancel = null;
-    }
+    if (!this.el) return;
+    const f = this.onClosed;
+    this.el.remove();
+    this.el = null;
+    this.onCancel = null;
+    this.onClosed = null;
+    f?.();
   }
 }
 

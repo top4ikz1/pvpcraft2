@@ -9,13 +9,15 @@ import { note } from '../core/errors.ts';
 import { settings } from '../core/settings.ts';
 import { KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
 import type { VoteHow } from '../../../shared/src/world/maps.ts';
+import type { DuelRules, LiveMatch, RoomLine } from '../../../shared/src/social/social.ts';
 
-export interface OnlineEntry { username: string; nick: string; skin: string; state: string; kit: string; since: number }
+export interface OnlineEntry { username: string; nick: string; skin: string; nc?: string; state: string; kit: string; since: number }
 export interface FeedItem { at: number; kind: 'duel'; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
-export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
+/** `rules` and `code`: a challenge or a duel in a custom lobby. `how` then also says 'picked' or 'random' (no vote). */
+export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
 export interface Offer { nick: string; username: string; skin: string }
 /** Two players found each other: each votes for a map (section 16, a vote since 2026-12-21). */
-export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string } }
+export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string }; rules?: DuelRules }
 
 /** The kits this player queues for: the ticked ones, in the usual order, never none. */
 export function queueKits(): KitId[] {
@@ -23,9 +25,14 @@ export function queueKits(): KitId[] {
   return ticked.length ? ticked : [settings.s.lastKit];
 }
 
+/** What everybody sees at this moment: who is online, who waits, the public custom lobbies and the duels going on. */
+interface Now { online: OnlineEntry[]; waiting: Record<string, number>; est: number | null; rooms: RoomLine[]; live: LiveMatch[] }
 type Msg =
-  | { t: 'hello'; region: string; regionName: string; feed: FeedItem[]; online: OnlineEntry[]; waiting: Record<string, number>; est: number | null }
-  | { t: 'presence'; online: OnlineEntry[]; waiting: Record<string, number>; est: number | null }
+  | { t: 'hello'; region: string; regionName: string; feed: FeedItem[] } & Now
+  | { t: 'presence' } & Now
+  | { t: 'kicked'; reason: string; ban: boolean }
+  | { t: 'unqueued' }
+  | { t: 'voteover'; reason: string }
   | { t: 'feed'; item: FeedItem }
   | { t: 'matched' } & Matched
   | { t: 'offer' } & Offer
@@ -41,6 +48,8 @@ class Lobby {
   feed: FeedItem[] = [];
   waiting: Record<string, number> = {};
   est: number | null = null;
+  rooms: RoomLine[] = [];
+  live: LiveMatch[] = [];
   region = '';
   connected = false;
   /** Why the last connection failed, for the screens to show. */
@@ -51,6 +60,10 @@ class Lobby {
   }
   private ws: WebSocket | null = null;
   private wanted = false;
+  /** The connection being made right now. Three screens asking at the start made three of them, and every message came
+   * three times (found 2026-12-23): only the newest one counts. */
+  private opening = 0;
+  private turn = 0;
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -62,7 +75,19 @@ class Lobby {
   onVote: ((v: VoteStart) => void) | null = null;
   onVoted: ((id: string, map: string | null) => void) | null = null;
   onRequeue: ((reason: string) => void) | null = null;
+  /** Taken out of the queue by the server (you went into a custom lobby). */
+  onUnqueued: (() => void) | null = null;
+  /** A challenge's map vote ended without a duel. */
+  onVoteOver: ((reason: string) => void) | null = null;
+  /** The owner disconnected this player, or banned them. */
+  onKicked: ((reason: string, ban: boolean) => void) | null = null;
+  private hooks = new Set<(m: Record<string, unknown>) => void>();
   queued = false;
+
+  /** Every message as it came, before the screens draw: friends, chat, parties and lobbies (net/social.ts) read here. */
+  hook(f: (m: Record<string, unknown>) => void): void {
+    this.hooks.add(f);
+  }
 
   on(f: Listener): () => void {
     this.listeners.add(f);
@@ -76,12 +101,13 @@ class Lobby {
   connect(): void {
     this.wanted = true;
     setStatus({ connecting: this.connecting });
-    if (this.ws) return;
+    if (this.ws || this.opening) return;
     void this.open();
   }
 
   disconnect(): void {
     this.wanted = false;
+    this.opening = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.ws?.close(1000, 'bye');
     this.ws = null;
@@ -97,19 +123,23 @@ class Lobby {
   }
 
   private async open(): Promise<void> {
+    const me = (this.opening = ++this.turn);
     let url: string;
     try {
       url = await socketUrl('/ws/lobby');
     } catch (e) {
+      if (this.opening !== me) return;
+      this.opening = 0;
       this.problem = (e as Error).message;
       this.scheduleRetry();
       return;
     }
-    if (!this.wanted) return;
+    if (this.opening !== me || !this.wanted) return;
+    this.opening = 0;
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onmessage = (ev) => {
-      if (typeof ev.data !== 'string') return;
+      if (this.ws !== ws || typeof ev.data !== 'string') return;
       if (ev.data === 'pong') {
         setStatus({ ping: Math.round(performance.now() - this.pingSent) });
         return;
@@ -123,6 +153,7 @@ class Lobby {
       this.handle(m);
     };
     ws.onopen = () => {
+      if (this.ws !== ws) return ws.close(1000, 'old');
       this.retry = 0;
       this.problem = '';
       this.setConnected(true);
@@ -143,6 +174,13 @@ class Lobby {
         this.emit();
         return;
       }
+      if (ev.code === 4403) {
+        // The owner sent this player away: it stays closed until they press Retry or come back.
+        this.wanted = false;
+        this.problem ||= 'The owner disconnected you.';
+        this.emit();
+        return;
+      }
       if (ev.code === 4401) this.problem = 'Please log in again.';
       else this.problem = "Can't reach the game server. Training against bots still works.";
       note(`lobby closed ${ev.code}`);
@@ -156,7 +194,10 @@ class Lobby {
     this.retry++;
     const wait = Math.min(30_000, 1000 * 2 ** Math.min(5, this.retry - 1));
     if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(() => void this.open(), wait);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.wanted && !this.ws && !this.opening) void this.open();
+    }, wait);
     this.emit();
   }
 
@@ -172,20 +213,36 @@ class Lobby {
     this.ws.send('ping'); // answered by the server without waking it (free)
   }
 
+  private now(m: Now): void {
+    this.online = m.online;
+    this.waiting = m.waiting;
+    this.est = m.est;
+    this.rooms = m.rooms ?? [];
+    this.live = m.live ?? [];
+  }
+
   private handle(m: Msg): void {
     switch (m.t) {
       case 'hello':
         this.region = m.regionName;
         this.feed = m.feed;
-        this.online = m.online;
-        this.waiting = m.waiting;
-        this.est = m.est;
+        this.now(m);
         setStatus({ region: m.regionName, online: true });
         break;
       case 'presence':
-        this.online = m.online;
-        this.waiting = m.waiting;
-        this.est = m.est;
+        this.now(m);
+        break;
+      case 'kicked':
+        this.problem = m.reason;
+        this.onKicked?.(m.reason, m.ban);
+        break;
+      case 'unqueued':
+        this.queued = false;
+        this.onUnqueued?.();
+        break;
+      case 'voteover':
+        this.queued = false;
+        this.onVoteOver?.(m.reason);
         break;
       case 'feed':
         this.feed = [m.item, ...this.feed].slice(0, 20);
@@ -211,6 +268,7 @@ class Lobby {
         this.onError?.(m.error);
         break;
     }
+    for (const f of this.hooks) f(m as unknown as Record<string, unknown>);
     this.emit();
   }
 
@@ -239,8 +297,14 @@ class Lobby {
     this.send({ t: 'cancel' });
   }
 
-  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training'): void {
-    this.send({ t: 'state', s });
+  /** What this player is doing, for the others. `id`: the duel being watched. */
+  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training' | 'watch', id?: string): void {
+    this.send({ t: 'state', s, ...(id ? { id } : {}) });
+  }
+
+  /** The duel this player is in, if others may see it. */
+  duelOf(username: string): LiveMatch | undefined {
+    return this.live.find((l) => l.players.some((p) => p.username === username));
   }
 
   /** Open (or close) a bot duel in this kit to a human who queues for it (section 20). */

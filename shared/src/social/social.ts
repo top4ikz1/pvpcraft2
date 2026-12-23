@@ -4,6 +4,8 @@
  * server's own numbers for them are never sent out.
  */
 import { KIT_ORDER, type KitId } from '../config/game.ts';
+import { cosItem } from '../cosmetics/catalog.ts';
+import { defaultGear, gearOf } from '../cosmetics/gear.ts';
 
 export const SOCIAL = { maxFriends: 200, maxRequests: 50, partySize: 6, roomSize: 8, codeLen: 6, inviteMs: 60_000, challengeMs: 30_000, awayKeepMs: 60_000 } as const;
 export const CHAT = { maxLen: 200, burst: 5, windowMs: 6000, page: 40, keepDays: 30 } as const;
@@ -11,8 +13,13 @@ export const CHAT = { maxLen: 200, burst: 5, windowMs: 6000, page: 40, keepDays:
 /** Letters that are never mistaken for one another (no 0 O 1 I L). */
 export const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-/** A person as the lists show them. */
-export interface Person { username: string; nick: string; skin: string; gear?: string }
+/** A person as the lists show them. `nc`: the color of their name (hex), when they picked one. */
+export interface Person { username: string; nick: string; skin: string; nc?: string; gear?: string }
+/** The name color inside a gear code, or undefined for the plain one. */
+export function nameColorOf(gear: string): string | undefined {
+  const id = gearOf(gear).namecolor;
+  return id === defaultGear().namecolor ? undefined : cosItem('namecolor', id)?.color;
+}
 
 // ------------------------------------------------------------------ privacy (section 27: privacy and chat options)
 export type Who = 'all' | 'friends' | 'none';
