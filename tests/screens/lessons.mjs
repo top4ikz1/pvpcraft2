@@ -85,7 +85,7 @@ async function startLesson(index) {
   await page.waitForFunction(() => window.__pvp.nav.id === 'game' && window.__game && document.querySelector('.gover.on .resume'));
   await page.waitForTimeout(500);
   const start = await page.evaluate(() => ({ h2: document.querySelector('.gover.on h2')?.textContent ?? '', goal: document.querySelector('.gover.on .goal')?.textContent ?? '' }));
-  check(start.h2 === name && start.goal.startsWith('Goal:'), `start card "${start.h2}" with "${start.goal.slice(0, 60)}"`);
+  check(start.h2.toLowerCase() === name.toLowerCase() && start.goal.startsWith('Goal:'), `start card "${start.h2}" with "${start.goal.slice(0, 60)}"`);
   return start;
 }
 

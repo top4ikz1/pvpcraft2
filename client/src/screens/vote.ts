@@ -43,11 +43,11 @@ export function showVote(v: VoteStart): void {
   const kit = KITS[v.kit];
   const card = h('div', { class: 'card vote', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vote for a map' },
     h('div', { class: 'votetime' }, bar),
-    h('div', { class: 'row between wrap', style: 'gap:12px' },
-      h('div', { class: 'row', style: 'gap:12px' }, head(v.opponent.skin || 's1', 44),
-        h('div', { class: 'col', style: 'gap:0' }, h('h2', { class: 'nick' }, `Vote for a map against ${v.opponent.nick}`),
-          h('span', { class: 'small muted' }, `@${v.opponent.username}, ${kit.name} duel, first to 3`))),
-      h('div', { class: 'row', style: 'gap:6px' }, icon('clock', 's'), secs)),
+    h('div', { class: 'ph' },
+      h('span', { class: 'itile' }, head(v.opponent.skin || 's1', 30)),
+      h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', { class: 'nick' }, `Vote for a map against ${v.opponent.nick}`),
+        h('span', { class: 'phsub' }, `@${v.opponent.username}, ${kit.name} duel, first to 3`)),
+      h('span', { class: 'meta voteclock' }, icon('clock', 's'), secs)),
     grid,
     h('div', { class: 'row between wrap', style: 'gap:10px' }, note, any));
   const el = h('div', { class: 'scrim vote-scrim' }, card);

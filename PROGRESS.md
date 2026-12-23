@@ -5,8 +5,8 @@
 | 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
 | 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live; approved 2026-12-05 |
 | 3 | Combat accuracy pass, all kits, balance report | Built and live. 2026-12-22 you wrote "ok continue if u did everything i asked u"; I read that as the go-ahead. The questions in BALANCE.md and HARD_MODES.md are still open |
-| 4 | Full customization, effect packs, UI animation | Built 2026-12-22; waits for your OK. Try docs/stage4/CHECKLIST.md |
-| 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Not started |
+| 4 | Full customization, effect packs, UI animation | Live 2026-12-22, new menu look live 2026-12-23. You wrote "after u are done with everything, dont stop for anything", so stage 5 started right after. Try docs/stage4/CHECKLIST.md |
+| 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | In progress since 2026-12-22: docs/stage5/PLAN.md |
 | 6 | Team Fight and Last One Standing | Not started |
 | 7 | Capture the Flag, then BedWars Lite | Not started |
 | 8 | Tiers, leaderboards, quests, achievements, seasons | Not started |

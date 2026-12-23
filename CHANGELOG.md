@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-23: menus that shine (live 2026-12-23: site 6f28e5da, game file, GitHub page, pvpcraft2.pages.dev, release ui-2026-12-23)
+
+Your words: "make the UI more clean", then "u made it insanly plain ... i want it clean, nice looking, and detailed".
+
+- **One look on every screen, with color, light and detail**: solid colored headers that end in pixels, framed panels
+  with a lit edge, item tiles, gold for what you picked. Materials live in one file (client/src/styles/materials.css),
+  so every screen gets the same ones.
+- **Home**: your four numbers as tiles, mode cards with their arena on them, the arena picker right there on big
+  screens, one-line duel feed, PLAY always in view in small windows.
+- **Result, unlocks, map vote, pause, login, setup, settings, customize, profile**: same headers, same frames.
+- **PLAY works before the server answers**: it waits for the connection and then queues you.
+- The Quick Duel card follows your accent color too, so a red accent leaves nothing blue.
+- The round banner no longer sits behind a lesson's end card.
+
 ## 2026-12-22 (stage 4): make everything yours (live 2026-12-22: server 98a215f7, site 55b3ae8f, game file, GitHub page, pvpcraft2.pages.dev, release stage4-2026-12-22)
 
 Built after your "ok continue if u did everything i asked u" (2026-12-22), which I read as the go-ahead to move on from

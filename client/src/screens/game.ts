@@ -1161,6 +1161,9 @@ register({
     }
 
     function learnEnd(r: CoachResult): HTMLElement {
+      // The end card comes up where the round banner and the recap are.
+      hud.hideBanner();
+      hud.recap(null, '');
       if (r.kind === 'tutorial') {
         return h('div', { class: `gcard card start learn ${modeHc}` },
           gHead(h('img', { class: 'ico', src: '/assets/ui/check.png', alt: '' }), 'Tutorial complete'),

@@ -74,6 +74,9 @@ export function applyTheme(): void {
   st.setProperty('--fillc', `#${t.fill}`);
   st.setProperty('--fill-ink', `#${t.fillInk}`);
   st.setProperty('--accent-rgb', toRgb(t.accent).join(' '));
+  // The Quick Duel card is the accent's own colour; with the default accent it keeps its bright sky blue.
+  const own = settings.s.accent !== DEFAULT_ACCENT && isHex(settings.s.accent);
+  for (const [k, v] of [['--qd', t.accent], ['--qd-lo', t.fill]] as const) own ? st.setProperty(k, `#${v}`) : st.removeProperty(k);
   // Menu motion (section 24: a UI motion slider); Reduce motion turns it off.
   st.setProperty('--motion', String(settings.s.reducedMotion ? 0 : settings.s.uiMotion));
 }
