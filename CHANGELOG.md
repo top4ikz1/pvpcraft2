@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (stage 7): Capture the Flag and BedWars (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release stage7-2026-12-23)
+## 2026-12-23 (stage 7): Capture the Flag and BedWars (live 2026-12-23: server 0177ea8c, site 8b83efb7, game file, GitHub page, pvpcraft2.pages.dev, release stage7-2026-12-23)
 
 Started after your "Yes, go on". docs/stage7/PLAN.md has every rule of the prompt for it as a ticked line, and
 docs/stage7/MAPS.md shows the arenas.
