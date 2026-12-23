@@ -57,7 +57,7 @@ export function rangeCtl(label: string, min: number, max: number, step: number, 
 export function swatchCtl(label: string, value: string, def: string, on: (c: string) => void, colors: string[] = HUD_COLORS): HTMLElement {
   const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label });
   const add = (c: string, title: string) => {
-    const b = h('button', { class: `sw${c === value ? ' on' : ''}${c === '' ? ' def' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(c === value), 'aria-label': title, title, style: `background:#${c || def}` });
+    const b = h('button', { class: `sw${c === value ? ' on' : ''}${c === '' ? ' def' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(c === value), 'aria-label': title, title: c ? null : title, style: `background:#${c || def}` });
     b.addEventListener('click', () => on(c));
     sw.append(b);
   };

@@ -206,6 +206,7 @@ img.ico.l { width: 48px; height: 48px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 2px 8px 0; font: 11px/1 var(--pix); color: #e6e8f2; white-space: nowrap; text-shadow: 1px 1px 0 #000;
   background: rgba(0, 0, 0, 0.45); box-shadow: var(--ol-s); }
 .pill.blue { background: color-mix(in srgb, var(--c-blue) 40%, #000); }
+.pill.acc { background: color-mix(in srgb, var(--accent) 40%, #000); }
 .pill.green { background: color-mix(in srgb, var(--c-green) 35%, #000); }
 .bot { display: inline-grid; place-items: center; height: 18px; padding: 2px 5px 0; font: 10px/1 var(--pix); letter-spacing: 0.04em; color: #fff; text-shadow: 1px 1px 0 #000;
   background: linear-gradient(#ff6b5e, #b3202c); box-shadow: var(--ol-s); vertical-align: middle; }

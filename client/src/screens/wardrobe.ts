@@ -353,7 +353,7 @@ export class Wardrobe {
       const on = this.isOn(c), locked = !account.owns(c), trying = this.trying?.item === c;
       const b = h('button', {
         class: `cust-item${on && !locked ? ' on' : ''}${locked ? ' locked' : ''}${trying ? ' trying' : ''}`, type: 'button', role: 'option', 'aria-selected': String(on && !locked),
-        'data-item': `${c.cat}:${c.id}`, title: locked ? `${UNLOCK_WORD[c.unlock!.by]}: ${c.unlock!.how}` : c.desc ?? c.name,
+        'data-item': `${c.cat}:${c.id}`, title: locked ? `${UNLOCK_WORD[c.unlock!.by]}: ${c.unlock!.how}` : c.desc ?? null,
       });
       const art = this.art(c, () => b.isConnected && (b.matches(':hover') || b.classList.contains('on') || b.classList.contains('trying')));
       if (art) b.append(art);
@@ -376,7 +376,7 @@ export class Wardrobe {
   colorRow(label: string, swatches: readonly string[], value: string, set: (c: string) => void, own = ''): HTMLElement {
     const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label });
     const add = (c: string, title: string, cls = '') => {
-      const b = h('button', { class: `sw${cls}${c === value ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(c === value), 'aria-label': title, title, style: c ? `background:#${c}` : null });
+      const b = h('button', { class: `sw${cls}${c === value ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(c === value), 'aria-label': title, title: c ? null : title, style: c ? `background:#${c}` : null });
       b.addEventListener('click', () => {
         sound.ui('toggle');
         set(c);
@@ -528,7 +528,7 @@ export class Wardrobe {
     const colors = (label: string, value: string, on: (id: string) => void) => {
       const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label });
       for (const [id, hex] of BANNER_COLORS) {
-        const c = h('button', { class: `sw${id === value ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(id === value), 'aria-label': id, title: id, style: `background:#${hex}` });
+        const c = h('button', { class: `sw${id === value ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(id === value), 'aria-label': id, style: `background:#${hex}` });
         c.addEventListener('click', () => on(id));
         sw.append(c);
       }

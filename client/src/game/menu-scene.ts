@@ -26,6 +26,29 @@ let watching = false;
 /** Bumped by stopMenuWorld: a menu world still loading when a match starts must not take the camera afterwards. */
 let menuGen = 0;
 
+let windowEl: HTMLElement | null = null;
+/** Bring the arena into this part of the screen instead of the middle (the setup's window onto it), until it is gone. */
+export function menuWindow(el: HTMLElement | null): void {
+  windowEl = el;
+}
+function aimAtWindow(): void {
+  const c = engine.camera, b = windowEl?.isConnected ? windowEl.getBoundingClientRect() : null;
+  if (!b || b.width < 40) return centered();
+  const W = innerWidth, H = innerHeight, x = Math.round(W / 2 - b.left - b.width / 2), y = Math.round(H / 2 - b.top - b.height / 2);
+  // The arena fills about 60% of a wide screen: smaller, until it fits the window.
+  const zoom = Math.min(1, b.width / (W * 0.6));
+  const v = c.view;
+  if (v?.enabled && v.offsetX === x && v.offsetY === y && v.fullWidth === W && v.fullHeight === H && c.zoom === zoom) return;
+  c.zoom = zoom;
+  c.setViewOffset(W, H, x, y, W, H);
+}
+function centered(): void {
+  const c = engine.camera;
+  if (!c.view?.enabled) return;
+  c.zoom = 1;
+  c.clearViewOffset();
+}
+
 /** Show the menu world behind the interface. Safe to call again; only one drift runs. */
 export async function showMenuWorld(): Promise<void> {
   if (!engine.init()) {
@@ -60,6 +83,7 @@ export async function showMenuWorld(): Promise<void> {
   let t = 0;
   drift = engine.on((dt) => {
     t += dt;
+    aimAtWindow();
     const v = engine.map?.view;
     if (!v) return;
     const still = settings.s.reducedMotion;
@@ -76,6 +100,7 @@ export function stopMenuWorld(): void {
   menuGen++;
   drift?.();
   drift = null;
+  centered();
   // Matches are played in daylight, except in Crystal Cavern, which is always dark (the engine reads map.night).
   engine.setTime('day');
 }

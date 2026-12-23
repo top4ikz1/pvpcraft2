@@ -30,7 +30,7 @@ const SCREENS = [
   { name: 'customize-unlocks', id: 'customize', params: { tab: 'unlocks' } },
   { name: 'customize-presets', id: 'customize', params: { tab: 'presets' } },
   { name: 'profile', id: 'profile' },
-  { name: 'setup', id: 'setup' },
+  ...['skin', 'body', 'extras', 'name', 'banner', 'menus', 'hud', 'cross', 'effects', 'sound', 'controls', 'graphics', 'kit', 'safety'].map((step) => ({ name: `setup-${step}`, id: 'setup', params: { step, again: true } })),
 ].filter((s) => s.name.includes(only));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

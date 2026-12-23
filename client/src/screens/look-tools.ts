@@ -43,7 +43,7 @@ export function accentTools(): HTMLElement {
     box.append(
       lookRow('Accent colour', 'Buttons, tabs, sliders, outlines and highlights all use it. A dark colour is lifted until it reads well.', sw, ['accent'], cur === '4c8dff'),
       t.accent !== cur ? h('p', { class: 'small', role: 'status' }, 'Shown as ', h('span', { class: 'acc-chip', style: `background:#${t.accent}` }), ` #${t.accent}, lifted from #${cur} so it stays readable.`) : '',
-      h('div', { class: 'acc-prev', 'aria-label': 'Preview' }, btn('Play', { cls: 'primary sm' }), btn('Second', { cls: 'sm' }), h('span', { class: 'pill blue' }, 'Selected'), h('span', { class: 'acc-text' }, 'Highlighted text'),
+      h('div', { class: 'acc-prev', 'aria-label': 'Preview' }, btn('Play', { cls: 'primary sm' }), btn('Second', { cls: 'sm' }), h('span', { class: 'pill acc' }, 'Selected'), h('span', { class: 'acc-text' }, 'Highlighted text'),
         h('div', { class: 'grow' })));
   };
   const set = (c: string) => {

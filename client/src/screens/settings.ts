@@ -4,7 +4,7 @@
  * Changes apply at once (sound plays a sample, the interface resizes live). The same panel opens inside the pause
  * menu, without the Account tab.
  */
-import { h, btn, clear, toggle, head, ago, slider, sliderValue, icon } from '../core/dom.ts';
+import { h, btn, clear, toggle, ago, slider, sliderValue, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -38,7 +38,6 @@ const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string
   { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and colour vision.' },
   { id: 'account', label: 'Account', icon: 'lock', hc: 'pink', about: 'Your name, password, recovery codes, devices and data.' },
 ];
-export const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 
 let advanced = localStorage.getItem('pvp2.advanced') === '1';
 
@@ -100,9 +99,10 @@ function row(d: Def): HTMLElement {
       const b = h('button', { type: 'button', role: 'radio' }, c.label);
       parts.push([b, c.v]);
       b.addEventListener('click', () => {
-        sound.ui('toggle');
         if (d.key === 'preset') settings.patch(PRESETS[c.v as Settings['preset']]);
         else settings.set(d.key, c.v as never);
+        // After the change, so picking Menu sounds plays the ones you picked.
+        sound.ui('toggle');
       });
       control.append(b);
     }
@@ -188,6 +188,27 @@ function keysBox(inGame: boolean): HTMLElement {
   return box;
 }
 
+/** Every key, for screens outside Settings (the guided setup). */
+export function keysPanel(): HTMLElement {
+  const box = h('div', null, keysBox(false));
+  const unsub = settings.on((_, ch) => {
+    if (!box.isConnected) return unsub();
+    if (ch.includes('keys')) box.replaceChildren(keysBox(false));
+  });
+  return box;
+}
+
+/** The rows of these settings, kept up to date, for screens outside Settings (the guided setup). */
+export function settingRows(keys: (keyof Settings)[]): HTMLElement {
+  const rows = keys.map((k) => row(DEFS.find((d) => d.key === k)!));
+  const box = h('div', { class: 'srows' }, ...rows);
+  const unsub = settings.on(() => {
+    if (!box.isConnected) return unsub();
+    for (const r of rows) refreshers.get(r)?.();
+  });
+  return box;
+}
+
 /** Other names a link, a search or an older version may use for a tab. */
 const TAB_ALIAS: Record<string, AnyTab> = { accessibility: 'access', graphics: 'video', sound: 'audio', menu: 'menus', looks: 'menus', keys: 'controls', crosshair: 'style' };
 
@@ -270,6 +291,7 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
   drawBody();
   const tools = h('div', { class: 'stools' },
     h('label', { class: 'row small', style: 'gap:10px;justify-content:space-between' }, h('span', null, 'Show advanced'), advBtn),
+    o.inGame || !account.user ? null : btn('Guided setup', { cls: 'ghost sm wide', icon: 'pencil', title: 'Pick your look, colors, controls and sound step by step', onClick: () => nav.go('setup', { again: true }) }),
     o.inGame ? null : btn('Settings code', { cls: 'ghost sm wide', icon: 'chest', title: 'Copy all your settings as one line of text, or use a code', onClick: () => openSettingsCode() }));
   wrap.append(h('div', { class: 'stabs' }, tabs, tools), body);
   return wrap;
@@ -346,24 +368,6 @@ function colourPreview(): HTMLElement {
 function accountPanel(): HTMLElement {
   const u = account.user!;
   const wrap = h('div', { class: 'acctp' });
-
-  // Look: the 8 skins (stage 4 adds the full customization).
-  const skins = h('div', { class: 'skins', role: 'radiogroup', 'aria-label': 'Character look' });
-  const drawSkins = () => {
-    clear(skins);
-    for (const sk of SKINS) {
-      const on = account.skin === sk;
-      const b = h('button', { class: `skin${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `Look ${sk.slice(1)}` }, head(sk, 48));
-      b.addEventListener('click', () => {
-        sound.ui('toggle');
-        settings.set('skin', sk);
-        drawSkins();
-        lobby.refresh();
-      });
-      skins.append(b);
-    }
-  };
-  drawSkins();
 
   // Nickname.
   const nick = field('Display name', { id: 'set-nick', value: u.nick, max: 20, rule: `${NICK_RULE}. Your username @${u.username} never changes.` });
@@ -458,7 +462,8 @@ function accountPanel(): HTMLElement {
   }, 'Delete for good') });
 
   wrap.append(
-    sect('Look', 'Your character in menus and duels. More looks come with customization.', skins),
+    sect('Look', 'Your character, clothes, name color and banner.', h('div', { class: 'row wrap', style: 'gap:10px' }, btn('Customize', { cls: 'sm', icon: 'tunic', onClick: () => nav.go('customize', { tab: 'character' }) }),
+      btn('Guided setup', { cls: 'sm ghost', icon: 'pencil', onClick: () => nav.go('setup', { again: true }) }))),
     sect('Display name', 'What others see. Your username stays the same.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, nick.wrap, nickErr, h('div', null, nickBtn))),
     sect('Password', 'Changing it logs out your other devices.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, oldPw.wrap, newPw.wrap, pwErr, h('div', null, pwBtn))),
     sect('Devices', 'Where you are logged in.', h('div', { class: 'col', style: 'gap:8px' }, devBox, h('div', null, othersBtn))),
@@ -591,6 +596,6 @@ addSearch(() => account.user ? [
   { label: 'Key bindings', hint: 'Settings · Controls', icon: 'gear', keywords: 'keys rebind controls keyboard mouse', run: () => nav.go('settings', { tab: 'controls' }) },
   { label: 'Change password', hint: 'Settings · Account', icon: 'lock', keywords: 'password security', run: () => nav.go('settings', { tab: 'account' }) },
   { label: 'Display name', hint: 'Settings · Account', icon: 'head', keywords: 'nickname name', run: () => nav.go('settings', { tab: 'account' }) },
-  { label: 'Character look', hint: 'Settings · Account', icon: 'head', keywords: 'skin look character', run: () => nav.go('settings', { tab: 'account' }) },
+  { label: 'Character look', hint: 'Customize · Character', icon: 'head', keywords: 'skin look character', run: () => nav.go('customize', { tab: 'character' }) },
   { label: 'Log out', hint: 'Settings · Account', icon: 'lock', keywords: 'sign out logout', run: () => nav.go('settings', { tab: 'account' }) },
 ] : []);

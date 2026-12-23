@@ -20,7 +20,7 @@ import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
-import { KIT_ART } from '../game/kit-art.ts';
+import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { ARENAS } from '../../../shared/src/world/maps.ts';
@@ -36,10 +36,6 @@ export const STATE_TEXT: Record<string, string> = {
 
 type Mode = 'quick' | 'bot' | 'train';
 
-/** Each kit's colour: its slot glows in it when picked. */
-export const KIT_COLOR: Record<KitId, string> = {
-  sword: '#36c9f0', axe_shield: '#ff9a3c', mace_spear: '#a77bff', uhc: '#d9a35a', pot: '#ff6fb0', smp: '#ffd23f', crystal: '#ff4fd8', nethop: '#8d3cff',
-};
 
 const LEVEL_COLOR = ['#43b84f', '#d8b32a', '#f07a1e', '#e0313d'];
 
