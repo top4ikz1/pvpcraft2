@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-23 (later): kit pictures and the lobby's arena (live 2026-12-23: site , game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
+
+Your picture of the custom lobby, "fix this".
+
+- **The kit pictures sit inside their boxes** on every screen size. On wide screens they slid out at the bottom, and on
+  Home they were a little squashed. "Casual" is a strip under the picture now and no longer covers it.
+- **The arena shows behind the players in a custom lobby** in the one-file game, on the GitHub page and on
+  pvpcraft2.pages.dev. It was black there. `tests/screens/html-file.mjs` checks every picture on Home and in a lobby.
+
 ## 2026-12-23 (stage 5): bring your friends (live 2026-12-23: server 49e008e1, site bcaadcf4, game file, GitHub page, pvpcraft2.pages.dev, release stage5-2026-12-23)
 
 Started right after stage 4 because you wrote "dont stop for anything and continue onto the next thing in the prompt".

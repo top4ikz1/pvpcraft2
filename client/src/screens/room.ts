@@ -106,7 +106,8 @@ function render(ctx: Ctx): void {
       sw.addEventListener('click', () => act('swap'));
       mid.append(sw);
     }
-    back.style.backgroundImage = `url(${mapArt(r.setup.map)})`;
+    // As an attribute: only then does the one-file game put its built-in picture here (tools/singlefile.mjs).
+    back.setAttribute('style', `background-image:url(${mapArt(r.setup.map)})`);
   };
   const invite = () => pickPerson('Invite to your lobby', (p) => void social.invite('room', p.username), (p) => !social.room?.members.some((m) => m.username === p.username));
 

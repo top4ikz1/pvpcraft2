@@ -3,6 +3,7 @@
  * redirecting or anything"). Uses a copy of the file built for the local dev server, opened from disk:
  *  1. It never loads or opens the website; the only address it asks is the game's server.
  *  2. Log in through the file's own log in form, then Play.
+ *     A custom lobby shows its arena picture: every picture comes out of the file (owner 2026-12-23: it was black).
  *  3. Two copies of the file queue for Quick Duel, meet in the map vote and start the match online.
  *  4. With the server unreachable, the log in screen offers play on this computer, and a bot duel starts.
  * Needs the dev API (8790). Builds release/PvPCraft2-localtest.html and deletes it after.
@@ -64,6 +65,19 @@ await A.click('.nav[data-nav=play]');
 await A.waitForSelector('.bigplay', { timeout: 20000 });
 await A.waitForTimeout(800);
 await A.screenshot({ path: 'tests/screens/out/htmlfile-play.png' });
+
+// ---- 2b: no picture still points at a web address the file does not have.
+const missing = () => A.evaluate(() => [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).backgroundImage.includes('/assets/') || (e instanceof HTMLImageElement && e.src.includes('/assets/') && !e.src.startsWith('data:'))).map((e) => e.className || e.tagName));
+check(!(await missing()).length, `every picture on Home is in the file ${await missing()}`);
+await A.click('.mode.m-custom');
+await A.waitForTimeout(1200);
+await A.click('.bigplay');
+const back = await A.waitForFunction(() => getComputedStyle(document.querySelector('.rback') ?? document.body).backgroundImage.startsWith('url("data:'), null, { timeout: 8000 }).then(() => true, () => false);
+check(back && !(await missing()).length, `the custom lobby shows its arena ${await missing()}`);
+await A.screenshot({ path: 'tests/screens/out/htmlfile-lobby.png' });
+await A.click('.topbar .btn:has-text("Leave the lobby")');
+await A.waitForSelector('.mode.m-quick');
+await A.click('.mode.m-quick');
 
 // ---- 3: two files meet online.
 const B = await player(users[1].token);

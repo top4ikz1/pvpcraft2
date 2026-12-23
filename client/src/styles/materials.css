@@ -135,7 +135,7 @@
 .kslot, .khot .hs { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k, #7f89ad) 34%, #1a1e2d) 0, #161927 72%); }
 .kslot::before { content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 3px; background: var(--k); opacity: .75; }
 .kslot:hover { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k) 52%, #252a3e) 0, #1c2032 76%); }
-.kslot img.px, .khot .hs img.px, .cust-item .art, .urew .art, .lesson .lk img { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4)); }
+.kslot img, .khot .hs img.px, .cust-item .art, .urew .art, .lesson .lk img { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4)); }
 .cust-item, .hstile, .urew, .bopt, .showopt, .mbg, .hepart { background: radial-gradient(ellipse 70% 52% at 50% 40%, color-mix(in srgb, var(--hc, var(--accent)) 20%, #272c41) 0, transparent 100%), linear-gradient(180deg, #232840, #171a28); }
 .cust-item:hover, .hstile:hover, .urew:hover, .bopt:hover, .showopt:hover, .mbg:hover, .hepart:hover { background: radial-gradient(ellipse 80% 62% at 50% 40%, color-mix(in srgb, var(--hc, var(--accent)) 42%, #2f3550) 0, transparent 100%), linear-gradient(180deg, #2b3150, #1c2033); }
 .kslot.on { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k) 78%, #2b3048) 0, color-mix(in srgb, var(--k) 22%, #161927) 78%); box-shadow: var(--pick); }
