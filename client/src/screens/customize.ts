@@ -5,22 +5,22 @@
  * every goal with what it earns, the closest first. The pickers themselves are in wardrobe.ts, shared with the
  * first-time setup.
  */
-import { h, btn, clear, icon, item, disable } from '../core/dom.ts';
+import { h, btn, clear, icon, disable } from '../core/dom.ts';
 import { register, nav, toast, confirmBox, popup, addSearch } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings, PRESETS_MAX, type Preset } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
+import { countUp } from '../core/count.ts';
 import { lobby } from '../net/lobby.ts';
 import { characterView, showMenuWorld, type CharacterView } from '../game/menu-scene.ts';
-import { KIT_ART } from '../game/kit-art.ts';
 import { itemPicture, kitWeaponSprite } from '../game/cos-art.ts';
 import { CATALOG, CAT_NAMES, CAT_ONE, NEWEST, UNLOCK_WORD, cosItem, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { cleanGearCode, cleanSkinCode, defaultGear, effectLook, encodeGear, gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { kitsFor, type StatKey } from '../../../shared/src/cosmetics/goals.ts';
+import { kitsFor } from '../../../shared/src/cosmetics/goals.ts';
 import { goalRows, type GoalRow } from '../../../shared/src/cosmetics/unlocks.ts';
 import { KITS, KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
 import { BANNER_DEFAULT, SHOWCASE_DEFAULT, encodeBanner } from '../core/custom.ts';
-import { GROUP_NAMES, Wardrobe, findItems, goalBar, lookPicture, short, worn, type Group, type Worn } from './wardrobe.ts';
+import { GROUP_NAMES, Wardrobe, findItems, goalArt, goalBar, lookPicture, short, worn, type Group, type Worn } from './wardrobe.ts';
 
 type TabId = 'character' | 'combat' | 'profile' | 'unlocks' | 'presets';
 
@@ -39,17 +39,6 @@ type Filter = 'all' | 'mine' | 'locked' | 'new';
 const FILTERS: [Filter, string, string][] = [
   ['all', 'All', 'Everything'], ['mine', 'Yours', 'Everything you can wear now'], ['locked', 'Locked', 'What you can still earn'], ['new', 'New', 'Added in the latest update'],
 ];
-
-/** The picture beside a goal: the thing you do it with. */
-function goalArt(stat: StatKey): HTMLElement {
-  if (stat.startsWith('kit:')) return item(KIT_ART[stat.slice(4) as KitId]);
-  const items: Partial<Record<StatKey, string>> = { blocked: 'shield', broken: 'axe', smashes: 'mace', arrows: 'bow', blasts: 'crystal', flawless: 'golden-apple' };
-  const icons: Partial<Record<StatKey, string>> = {
-    wins: 'trophy', played: 'swords', duels: 'swords', streak: 'fire', botwins: 'head', bots: 'head', expert: 'head', hits: 'target', crits: 'star', damage: 'heart',
-    combo: 'bolt', combop: 'bolt', sprint: 'bolt', sweeps: 'crown', maps: 'picture', lessons: 'check', tutorial: 'check',
-  };
-  return items[stat] ? item(items[stat]!) : icon(icons[stat] ?? 'star');
-}
 
 let lastTab: TabId = 'character';
 let lastGroup: Group = 'skin';
@@ -274,6 +263,7 @@ register({
     };
 
     // ---------------------------------------------------------------- unlocks
+    let counted = false;
     const unlocksPanel = (): HTMLElement[] => {
       const rows = goalRows(account.progress);
       const have = CATALOG.filter((c) => account.owns(c)).length;
@@ -304,6 +294,10 @@ register({
         out.push(h('h3', { class: 'cust-sub' }, 'With ranked tiers and quests'),
           h('p', { class: 'muted small' }, 'These wait for ranked play and quests, which are not in the game yet. You can already try them on.'),
           h('div', { class: 'ugoals later' }, ...later.map((c) => h('div', { class: 'ugoal' }, h('span', { class: 'gi' }, icon(c.unlock!.by === 'tier' ? 'crown' : 'calendar')), h('div', { class: 'gt' }, h('b', null, c.unlock!.how)), h('div', { class: 'gr' }, reward(c))))));
+      }
+      if (!counted) {
+        counted = true;
+        queueMicrotask(() => countUp(out[0]!, 'b.num'));
       }
       return out;
     };

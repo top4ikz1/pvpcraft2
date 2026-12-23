@@ -44,6 +44,23 @@ function saveRecord(st: UserStats | null): void {
   }
 }
 
+/** Whose settings this browser holds, so a second player on a shared computer never starts with the first one's. */
+const WHO_KEY = 'pvp2.who';
+function lastWho(): string {
+  try {
+    return localStorage.getItem(WHO_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+function keepWho(name: string): void {
+  try {
+    localStorage.setItem(WHO_KEY, name);
+  } catch {
+    /* storage blocked: nothing is kept between visits anyway */
+  }
+}
+
 class Account {
   user: User | null = null;
   private listeners = new Set<Listener>();
@@ -89,7 +106,10 @@ class Account {
 
   set(u: User | null): void {
     this.user = u;
-    if (u) saveRecord((this.kept = u.stats));
+    if (u) {
+      saveRecord((this.kept = u.stats));
+      keepWho(u.username);
+    }
     for (const f of this.listeners) f(u);
   }
 
@@ -115,6 +135,8 @@ class Account {
   }
 
   async loggedIn(token: string, user: User): Promise<void> {
+    const was = lastWho();
+    if (was && was !== user.username) settings.newPerson();
     setToken(token);
     this.set(user);
     try {

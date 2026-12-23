@@ -7,6 +7,7 @@ import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
 import { GEAR_CODE_MAX, cleanGearCode, cleanSkinCode, defaultGear, encodeGear } from '../../../shared/src/cosmetics/gear.ts';
 import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
 import { ARENAS } from '../../../shared/src/world/maps.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
@@ -130,6 +131,8 @@ export interface Settings {
   /** Your record against each named bot: [your wins, their wins]. */
   botRecord: Record<string, [number, number]>;
   fillBotNow: boolean;
+  /** The items you were already told you earned: your record at that moment (screens/unlock-show.ts). */
+  unlockSeen: UnlockSeen | null;
   // controls
   preset: 'mouse' | 'trackpad';
   sens: number;
@@ -236,7 +239,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -395,11 +398,22 @@ class SettingsStore {
   importFrom(p: Record<string, unknown>): void {
     const next = merge({ ...this.s, ...p } as Partial<Settings>);
     // Progress stays as it is on this account, whatever the code says.
-    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'unlockSeen'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
     // A code from someone else may hold rare items you have not earned: those become the default.
     next.gear = cleanGearCode(next.gear, this.earned());
     if (next.skin) next.skin = cleanSkinCode(next.skin, 's1', this.earned());
     this.patch(next);
+  }
+
+  /** Another person's account starts here: keep what belongs to this computer (controls, video, sound, menus), not
+   *  the last player's look, records and progress. */
+  newPerson(): void {
+    const next = defaults() as unknown as Record<string, unknown>, now = this.s as unknown as Record<string, unknown>;
+    for (const d of DEFS) if (d.tab !== 'hud') next[d.key] = now[d.key];
+    for (const k of ['keys', 'accent', 'menuMap', 'menuTime']) next[k] = now[k];
+    this.s = next as unknown as Settings;
+    this.saveLocal();
+    this.emit(Object.keys(this.s) as (keyof Settings)[]);
   }
 
   set<K extends keyof Settings>(k: K, v: Settings[K]): void {
@@ -520,6 +534,10 @@ function merge(p: Partial<Settings>): Settings {
         ...(typeof x.banner === 'string' ? { banner: cleanBanner(x.banner) } : {}),
       }))
     : [];
+  const us = p.unlockSeen;
+  out['unlockSeen'] = us && typeof us === 'object' && typeof us.v === 'number' && us.p && typeof us.p === 'object' && !Array.isArray(us.p)
+    ? { v: us.v, p: Object.fromEntries(Object.entries(us.p).filter(([, n]) => typeof n === 'number' && Number.isFinite(n)).slice(0, 60)) }
+    : null;
   if (!out['lessons'] || typeof out['lessons'] !== 'object' || Array.isArray(out['lessons'])) out['lessons'] = {};
   const rec = out['botRecord'];
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) out['botRecord'] = {};

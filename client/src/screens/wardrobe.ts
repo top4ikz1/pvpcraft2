@@ -4,7 +4,7 @@
  * first-time setup (section 27) both use them, so they can never offer different things. A picker only says what
  * changed (`host.save`); undo, saving and telling the other players belong to the screen.
  */
-import { h, btn, icon } from '../core/dom.ts';
+import { h, btn, icon, item } from '../core/dom.ts';
 import { toast } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
@@ -16,12 +16,14 @@ import {
   statValue, type Banner,
 } from '../core/custom.ts';
 import type { CharacterView } from '../game/menu-scene.ts';
+import { KIT_ART } from '../game/kit-art.ts';
 import { figureUrl, headUrlNow, skinEntry, type Crop } from '../game/skin-art.ts';
 import { badgePicture, fxPicture, itemPicture, kitWeaponSprite, poseShot, soundPicture } from '../game/cos-art.ts';
 import { bannerCanvas, bannerChoice } from '../game/banner-art.ts';
 import { CATALOG, CAT_NAMES, UNLOCK_WORD, cosItem, itemsOf, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { appearanceOf, encodeAppearance, premadeOf, randomLook, wearPremade, type AccId, type Appearance, type Look, type WearColors } from '../../../shared/src/cosmetics/look.ts';
 import { LOOK_WEAPONS, effectLook, encodeGear, gearOf, shieldLook, type Gear, type GearColor, type LookWeapon } from '../../../shared/src/cosmetics/gear.ts';
+import type { StatKey } from '../../../shared/src/cosmetics/goals.ts';
 import { goalProgress } from '../../../shared/src/cosmetics/unlocks.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { openSkinEditor } from './skin-editor.ts';
@@ -75,6 +77,17 @@ const BRIGHT = ['ff5a5a', 'ff9a4a', 'ffd34d', 'a6e05a', '6fe3b4', '5ee6f0', '4c8
 
 const pct = (f: number) => `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`;
 export const short = (n: number) => (n >= 10_000 ? `${Math.floor(n / 1000)}k` : String(n));
+
+/** The picture beside a goal: the thing you do it with. */
+export function goalArt(stat: StatKey): HTMLElement {
+  if (stat.startsWith('kit:')) return item(KIT_ART[stat.slice(4) as KitId]);
+  const items: Partial<Record<StatKey, string>> = { blocked: 'shield', broken: 'axe', smashes: 'mace', arrows: 'bow', blasts: 'crystal', flawless: 'golden-apple' };
+  const icons: Partial<Record<StatKey, string>> = {
+    wins: 'trophy', played: 'swords', duels: 'swords', streak: 'fire', botwins: 'head', bots: 'head', expert: 'head', hits: 'target', crits: 'star', damage: 'heart',
+    combo: 'bolt', combop: 'bolt', sprint: 'bolt', sweeps: 'crown', maps: 'picture', lessons: 'check', tutorial: 'check',
+  };
+  return items[stat] ? item(items[stat]!) : icon(icons[stat] ?? 'star');
+}
 
 /** "7 of 10" as a bar, for a locked item with a goal. */
 export function goalBar(c: CosItem): HTMLElement | null {

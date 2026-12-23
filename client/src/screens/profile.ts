@@ -16,6 +16,7 @@ import { isKit } from '../../../shared/src/config/game.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { SHOWCASE, statValue } from '../core/custom.ts';
+import { countUp } from '../core/count.ts';
 import { bannerCanvas, drawBanner } from '../game/banner-art.ts';
 import { badgePicture } from '../game/cos-art.ts';
 import { accentHex } from '../core/theme.ts';
@@ -132,6 +133,7 @@ register({
       h('div', { class: 'card hc-gold', style: 'margin-top:14px' },
         h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', null, 'Match history'), h('span', { class: 'meta' }, segs)),
         list)));
+    countUp(ctx.root, '.pshow .num, .kv .num');
 
     const view = characterView(me3d, account.skin, { plinth: false, yaw: 20, poses: true });
     ctx.cleanup(() => view?.dispose());

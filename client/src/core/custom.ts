@@ -267,7 +267,7 @@ export const MENU_TIMES: { id: MenuTime; label: string }[] = [{ id: 'day', label
 // ------------------------------------------------------------------ settings code (section 22: export and import)
 
 /** Progress and records stay with the account; the code carries the player's choices only. */
-export const NOT_IN_CODE = ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins'];
+export const NOT_IN_CODE = ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'unlockSeen'];
 const CODE_PREFIX = 'PVP2S1-';
 export const CODE_MAX = 12_000;
 

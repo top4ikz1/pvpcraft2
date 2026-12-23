@@ -10,6 +10,8 @@ import { h, btn, clear, botTag, kbd, fmtTime, headImg, icon } from '../core/dom.
 import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account } from '../core/account.ts';
+import { lessonReward } from './unlock-show.ts';
+import type { Progress } from '../../../shared/src/cosmetics/goals.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { sound, type SoundName } from '../core/sound.ts';
 import { note } from '../core/errors.ts';
@@ -70,6 +72,8 @@ export interface ResultData {
   region?: string;
   kit: KitId;
   map: string;
+  /** Your record when the duel started: the result shows how far each goal moved. */
+  before?: Progress;
 }
 
 /** The named bot for a bot duel: the one asked for, else any of the level's (section 35). */
@@ -103,6 +107,7 @@ register({
   render(ctx) {
     const p = ctx.params;
     const mode = (p['mode'] as GameMode) ?? 'bot';
+    const startProgress = { ...account.progress };
     const level = Math.max(0, Math.min(3, Number(p['level'] ?? settings.s.botLevel) || 0));
     const learning = mode === 'tutorial' || mode === 'lesson';
     const lesson = mode === 'lesson' ? lessonById(p['lesson']) : null;
@@ -773,7 +778,7 @@ register({
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
-        kit: host.duel.kit, map: host.duel.map.id,
+        kit: host.duel.kit, map: host.duel.map.id, before: startProgress,
       };
     }
 
@@ -1158,6 +1163,7 @@ register({
           gHead(h('img', { class: 'ico', src: '/assets/ui/check.png', alt: '' }), 'Tutorial complete'),
           h('p', { class: 'muted', style: 'margin:0' }, `Done in ${fmtTime(r.secs)}. You can move, sprint hit, time your charge, land crits, block and knock a shield down.`),
           r.best < r.secs ? h('div', { class: 'tiny dim' }, `Your best: ${fmtTime(r.best)}`) : null,
+          lessonReward(),
           h('div', { class: 'small muted' }, 'Each kit has a lesson under Training on the Play screen.'),
           h('div', { class: 'row', style: 'gap:8px' },
             btn('Go to Play', { cls: 'primary', key: 'Enter', onClick: () => leaveTo('play') }),
@@ -1169,6 +1175,7 @@ register({
         h('div', { class: 'lscore' }, h('b', { class: 'num' }, String(r.score)), h('span', null, l.unit)),
         h('div', { class: `goal${r.met ? ' met' : ''}` }, h('b', null, r.met ? '✓ Goal met' : `Goal: ${l.goalText}`),
           h('span', { class: 'muted' }, r.newBest && r.score > 0 ? 'New best' : `Your best: ${r.best}`)),
+        lessonReward(),
         h('div', { class: 'row', style: 'gap:8px' },
           btn('Try again', { cls: 'primary', key: 'Enter', onClick: () => restartLesson() }),
           btn('Back to Training', { cls: 'ghost', onClick: () => leaveTo('play') })));

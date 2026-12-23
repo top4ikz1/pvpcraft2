@@ -18,6 +18,8 @@ import { BOT_LEVELS, KITS, weaponStats } from '../../../shared/src/config/game.t
 import type { ResultData } from './game.ts';
 import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
 import { settings } from '../core/settings.ts';
+import { countUp, menusMove } from '../core/count.ts';
+import { rewardsPanel } from './unlock-show.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
 function tipFor(d: ResultData): string {
@@ -92,7 +94,7 @@ register({
       stat('orange', 'fire', 'Longest combo', String(s.longestCombo), 'hits in a row'),
       stat('gold', 'bolt', 'Critical hits', String(s.crits), 'falling, 90%+ charge'),
       KITS[d.kit].offhand?.[0] === 'shield' || s.blocked
-        ? stat('teal', 'shield', 'Hits blocked', String(s.blocked), 'with your shield', true)
+        ? stat('teal', 'shield', 'Hits blocked', String(s.blocked ?? 0), 'with your shield', true)
         : stat('teal', 'swords', 'Sprint hits', String(s.sprintHits), 'extra knockback'),
       stat('green', 'check', 'Rounds won', String(d.score[me]), `of ${d.score[me]! + d.score[opp]!} played`));
 
@@ -159,10 +161,31 @@ register({
     else if (!lobby.connected) disable(again, "Can't reach the game server right now.");
     const menu = btn('Main menu', { onClick: () => nav.reset(account.user ? 'home' : 'login') });
 
-    ctx.root.append(h('div', { class: 'rwrap' }, h('div', { class: 'res' },
+    // New items and goals arrive a moment later, once the server has counted the duel; they sit under the buttons, so
+    // nothing you are about to click moves.
+    const rewards = account.user && d.kind !== 'training' ? rewardsPanel(d.before) : null;
+    if (rewards) ctx.cleanup(account.on(() => !ctx.gone && rewards.update()));
+    if (rewards && d.kind !== 'warmup') {
+      const count = () => (account.user ? account.user.stats.played + account.user.stats.botPlayed : 0);
+      const had = d.before?.duels ?? count();
+      const ask = [500, 1500, 4000];
+      const again2 = () => {
+        const wait = ask.shift();
+        if (wait === undefined || ctx.gone) return;
+        setTimeout(() => {
+          if (ctx.gone || count() > had) return;
+          void account.refresh().then(again2);
+        }, wait);
+      };
+      again2();
+    }
+
+    ctx.root.append(h('div', { class: `rwrap${menusMove() && settings.s.screenFx ? ' reveal' : ''}` }, h('div', { class: 'res' },
       banner, left,
       h('div', { class: 'col', style: 'gap:12px' }, stats, tip),
-      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), again, menu))));
+      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), again, menu), rewards?.el ?? null)));
+    [...stats.children, ...rounds.children].forEach((el, i) => (el as HTMLElement).style.setProperty('--i', String(i % 6)));
+    countUp(stats);
 
     ctx.cleanup(() => {
       if (!leftForGame) holdMatch(null);

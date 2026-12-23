@@ -16,6 +16,7 @@ import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
+import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
@@ -537,6 +538,9 @@ function render(ctx: Ctx): void {
   const view = characterView(stage3d, account.skin, { poses: true });
   ctx.cleanup(() => view?.dispose());
   ctx.cleanup(settings.on((s2, ch) => ch.includes('skin') && view?.setSkin(s2.skin)));
+  // Items earned while no result screen could show them (another computer, a closed tab), once the screen has settled.
+  const waiting = setTimeout(() => !ctx.gone && queue.state === 'idle' && showWaiting(), 900);
+  ctx.cleanup(() => clearTimeout(waiting));
   ctx.cleanup(() => { startFn = null; pickFn = null; });
 }
 
