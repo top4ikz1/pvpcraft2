@@ -161,6 +161,96 @@ export function lineClear(w: World, a: Cell, b: Cell): boolean {
   return Math.abs(y - b[1]) <= 1;
 }
 
+/**
+ * The way to one place from everywhere at once: how far each cell is from it, walking (tenths of a block). Worked out once
+ * for each flag and shared by all bots of a match, it costs less than a few single searches and never runs out of budget
+ * on a long arena. `lane` (-1, 0, 1) makes one side of the arena, or its middle, a little shorter, so not everybody comes
+ * the same way.
+ */
+export interface Field { d: Uint16Array; w: World }
+const FAR = 65535;
+export function fieldTo(w: World, to: Cell, lane: -1 | 0 | 1 = 0): Field {
+  const d = new Uint16Array(w.data.length).fill(FAR), mid = w.sx / 2;
+  const extra = (x: number, z: number) => {
+    // Seen from the target's own side: left and right are the same for both teams.
+    const side = ((x + 0.5 - mid) / mid) * (to[2] < w.sz / 2 ? 1 : -1);
+    return 1 + 0.55 * Math.min(1, Math.abs(side - lane * 0.4));
+  };
+  // Buckets by distance: every step costs 10 to 35, so a ring of 64 is enough.
+  const ring: number[][] = Array.from({ length: 64 }, () => []);
+  let left = 1, at = 0;
+  const start = w.idx(...to);
+  d[start] = 0;
+  ring[0]!.push(start);
+  while (left > 0 && at < 60000) {
+    const list = ring[at % 64]!;
+    while (list.length) {
+      const c = list.pop()!;
+      left--;
+      if (d[c] !== at) continue;
+      const [x, y, z] = w.coords(c), k = extra(x, z);
+      for (const [dx, dz, cost] of DIRS) {
+        // Which cells beside this one can a player step here from? Down to three above, one below, or level.
+        for (let dy = -1; dy <= 3; dy++) {
+          if (dy && dx && dz) continue;
+          const px = x + dx, py = y + dy, pz = z + dz;
+          if (!w.inside(px, py, pz) || !standable(w, px, py, pz)) continue;
+          if (dx && dz ? !free(w, px, y, z) || !free(w, px, y + 1, z) || !free(w, x, y, pz) || !free(w, x, y + 1, pz) : step(w, px, py, pz, -dx, -dz, 3) !== y) continue;
+          const n = at + Math.round((cost + (dy < 0 ? 0.6 : dy > 0 ? 0.2 : 0) + (w.get(x, y, z) === Block.Water ? 0.9 : 0)) * 10 * k), i = w.idx(px, py, pz);
+          if (n >= d[i]!) continue;
+          d[i] = n;
+          ring[n % 64]!.push(i);
+          left++;
+        }
+      }
+    }
+    at++;
+  }
+  return { d, w };
+}
+/** Is there a way from this cell? */
+export const onField = (f: Field, c: Cell): boolean => f.w.inside(...c) && f.d[f.w.idx(...c)]! < FAR;
+/** Out of deep water: the nearest cell round here from which the way goes on, or null. */
+export function ashore(f: Field, x: number, y: number, z: number, r = 9): Cell | null {
+  let best: Cell | null = null, low = Infinity;
+  // Nothing over the head or in the way: not up through a bridge.
+  const clear = (a: number, b: number, c: number) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(a + 0.5 - x, c + 0.5 - z) * 2));
+    for (let k = 0; k <= n; k++) for (const h of [0, 1]) if (isSolidBlock(f.w.get(Math.floor(x + ((a + 0.5 - x) * k) / n), b + h, Math.floor(z + ((c + 0.5 - z) * k) / n)))) return false;
+    return true;
+  };
+  for (let a = Math.floor(x) - r; a <= x + r; a++) for (let c = Math.floor(z) - r; c <= z + r; c++) for (let b = Math.floor(y); b <= y + 3; b++) {
+    if (!onField(f, [a, b, c]) || f.w.get(a, b, c) === Block.Water) continue;
+    const v = Math.hypot(a + 0.5 - x, c + 0.5 - z) * 14 + f.d[f.w.idx(a, b, c)]!;
+    if (v < low && clear(a, b, c)) { low = v; best = [a, b, c]; }
+  }
+  return best;
+}
+/** The next cells on the way, from `a`: always to the neighbour that is nearest to the target. */
+export function followField(f: Field, a: Cell, steps: number): Cell[] | null {
+  const { d, w } = f, at = (x: number, y: number, z: number) => (w.inside(x, y, z) ? d[w.idx(x, y, z)]! : FAR);
+  if (at(...a) === FAR) return null;
+  const out: Cell[] = [a];
+  let [x, y, z] = a;
+  for (let k = 0; k < steps; k++) {
+    let best: Cell | null = null, low = at(x, y, z);
+    for (const [dx, dz] of DIRS) {
+      let ny: number | null;
+      if (dx && dz) {
+        if (!standable(w, x + dx, y, z + dz) || !free(w, x + dx, y, z) || !free(w, x + dx, y + 1, z) || !free(w, x, y, z + dz) || !free(w, x, y + 1, z + dz)) continue;
+        ny = y;
+      } else ny = step(w, x, y, z, dx, dz, 3);
+      if (ny === null) continue;
+      const v = at(x + dx, ny, z + dz);
+      if (v < low) { low = v; best = [x + dx, ny, z + dz]; }
+    }
+    if (!best) break;
+    out.push(best);
+    [x, y, z] = best;
+  }
+  return out;
+}
+
 /** Path length in blocks (diagonals count 1.414). */
 export function pathLength(p: Cell[]): number {
   let s = 0;

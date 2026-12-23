@@ -32,6 +32,8 @@ import { blocking, countOf, IDLE, mainItem, type DuelInput, type PlayerState } f
 import { Block, isSolidBlock } from '../world/world.ts';
 import { rng } from '../util/rng.ts';
 import { findPath, groundCell, lineClear, pathLength, type Cell } from './nav.ts';
+import { FlagJob, type Job } from './flag-job.ts';
+import { Flags } from '../sim/flags.ts';
 
 /** Personalities (section 35). 'plain' is the level's own way of playing. */
 export type BotStyle = 'plain' | 'rusher' | 'defender' | 'trickster' | 'coach';
@@ -127,12 +129,13 @@ const isWeapon = (kind: string) => (id: ItemId) => ITEMS[id].weapon === kind;
 export class Bot {
   readonly level: BotLevel;
   readonly style: StyleTune;
-  private readonly r: () => number;
-  private t = 0;
+  /** Its own dice and clock (jobs use them too). */
+  readonly r: () => number;
+  t = 0;
   private seen: Seen[] = [];
   // ---- hand
-  private yaw = 0;
-  private pitch = 0;
+  yaw = 0;
+  pitch = 0;
   private vYaw = 0;
   private vPitch = 0;
   private offYaw = 0;
@@ -150,7 +153,7 @@ export class Bot {
   private feintUntil = 0;
   private feintBack = 0;
   private slotWant = -1;
-  private mode: Mode = 'fight';
+  mode: Mode = 'fight';
   private modeTicks = 0;
   // ---- clicks and timing
   private want = 1;
@@ -250,13 +253,13 @@ export class Bot {
     return more.length ? `${doing[this.mode]}: ${more.join(', ')}` : doing[this.mode];
   }
 
-  private setMode(m: Mode): void {
+  setMode(m: Mode): void {
     this.mode = m;
     this.modeTicks = 0;
   }
 
   /** The crosshair follows a wanted look like a hand: lag, a little overshoot, wander, shake. */
-  private track(wantYaw: number, wantPitch: number, speed = 1): void {
+  track(wantYaw: number, wantPitch: number, speed = 1): void {
     const L = this.level;
     this.offYaw = this.offYaw * 0.9 + this.gauss() * L.aimErrDeg * 0.25;
     this.offPitch = this.offPitch * 0.9 + this.gauss() * L.aimErrDeg * 0.12;
@@ -270,9 +273,12 @@ export class Bot {
 
   // ------------------------------------------------------------------ each tick
 
+  /** What it is after in a match with a goal: flags (flag-job.ts) or beds (bed-job.ts). */
+  job: Job | null = null;
+
   /** Whom to fight: in a duel the other player, otherwise the best of those still standing. -1: nobody. */
   private pickFoe(d: Duel): number {
-    if (d.players.length === 2) return 1 - this.me;
+    if (d.players.length === 2 && !d.goal) return 1 - this.me;
     const p = d.players[this.me]!, now = this.foe >= 0 && d.players[this.foe]!.alive ? this.foe : -1;
     if (now >= 0 && this.t < this.lookAt_) return now;
     this.lookAt_ = this.t + 12 + Math.floor(this.r() * 10);
@@ -285,6 +291,7 @@ export class Bot {
       if (o.health <= 6) v -= 1.5;
       for (const b of this.crew) if (b !== this && b.foe === i && d.players[b.me]!.alive && d.sides[b.me] === d.sides[this.me]) v += 5;
       v += ((this.me * 7 + i * 3) % 5) * 0.5; // not all of them on the same one
+      v += this.job?.foe(d, i) ?? 0;
       if (v < low) { low = v; best = i; }
     });
     return best;
@@ -292,6 +299,7 @@ export class Bot {
 
   think(d: Duel): DuelInput {
     const L = this.level, S = this.style;
+    if (d.goal && !this.job) this.job = d.goal instanceof Flags ? new FlagJob(this) : null;
     const foe = this.pickFoe(d), p = d.players[this.me]!, o = d.players[foe >= 0 ? foe : this.me]!;
     this.t++;
     if (foe !== this.foe) {
@@ -320,7 +328,9 @@ export class Bot {
       if (d.score.some((s, i) => i !== d.sides[this.me] && s > (this.lastScore[i] ?? 0))) this.lostRounds++;
       this.lastScore = [...d.score];
     }
-    if (d.locked || !p.alive || foe < 0 || !view.alive) {
+    const nobody = foe < 0 || !view.alive;
+    if (d.locked || !p.alive || (nobody && !this.job)) {
+      this.job?.rest(d);
       this.setMode('fight');
       this.shieldTicks = 0;
       this.wtap = 0;
@@ -340,7 +350,7 @@ export class Bot {
       this.myHitsInRow = 0;
     }
     this.hurtSeen = p.hurtTime;
-    this.learn(d, p, view);
+    if (!nobody) this.learn(d, p, view);
 
     // Where it believes the other player is now: where it saw them, led by how they were moving, and a little
     // towards the side they usually strafe to.
@@ -351,8 +361,18 @@ export class Bot {
     const dist = Math.hypot(tx - p.x, tz - p.z);
     const [aimYaw, aimPitch] = lookAt(p.x, eyeY, p.z, tx, view.y + 1.15, tz);
 
+    // ---- a match with a goal: what it is after comes first; fighting is what it does on the way
+    if (this.job && (this.mode === 'fight' || nobody)) {
+      const go = this.job.go(d, p, inp, nobody ? Infinity : Math.hypot(dist, (view.y - p.y) * 1.5));
+      if (go) {
+        this.apart(d, p, go);
+        if (!inp.bridge) this.climb(d, p, go);
+        return go;
+      }
+    }
+    if (nobody) return inp;
     // ---- the ring, and things worth fetching (matches of more than two)
-    if (d.ring && this.mode === 'fight') {
+    if (d.ring && this.mode === 'fight' && !this.job) {
       const go = this.errand(d, p, inp, dist);
       if (go) {
         this.apart(d, p, go);
@@ -437,7 +457,7 @@ export class Bot {
   }
 
   /** Walk to a place: along a path when there is one, else straight at it. */
-  private goTo(d: Duel, p: PlayerState, inp: DuelInput, x: number, y: number, z: number): DuelInput {
+  goTo(d: Duel, p: PlayerState, inp: DuelInput, x: number, y: number, z: number): DuelInput {
     const there: Seen = { x, y, z, vx: 0, vz: 0, alive: true, onGround: true, blocking: false, using: 'none', held: null, swingTick: 0, health: 20 };
     const dist = Math.hypot(x - p.x, z - p.z);
     const walked = dist > 3 ? this.walkRoute(d, p, { ...inp }, there, dist + 5) : null;
@@ -456,7 +476,7 @@ export class Bot {
    * and on about the same level, or when the path is about as short as the straight line and stays on one level (the
    * usual fighting already walks that, jumping single steps).
    */
-  private walkRoute(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, dist: number): DuelInput | null {
+  walkRoute(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, dist: number): DuelInput | null {
     const dy = view.y - p.y;
     if (dist < 4.5 && Math.abs(dy) < 1.5) {
       this.route = null;
@@ -482,6 +502,13 @@ export class Bot {
     }
     const r = this.route;
     if (!r || r.length < 2) return null;
+    const go = this.steer(d, p, inp, r);
+    if (!go) this.route = null;
+    return go;
+  }
+
+  /** Walk along these cells; null when it is not on them (any more). */
+  steer(d: Duel, p: PlayerState, inp: DuelInput, r: Cell[]): DuelInput | null {
     // Where along the path it is now: the nearest of the next cells.
     const fx = Math.floor(p.x), fz = Math.floor(p.z), fy = Math.floor(p.y + 0.01);
     let at = 0, best = Infinity;
@@ -490,10 +517,7 @@ export class Bot {
       const dd = Math.abs(c[0] - fx) + Math.abs(c[2] - fz) + Math.abs(c[1] - fy) * 2;
       if (dd < best) { best = dd; at = i; }
     }
-    if (best > 3) {
-      this.route = null;
-      return null;
-    }
+    if (best > 3) return null;
     // Aim a few cells ahead, but no further than the next change of level (walk into the step, not past it).
     let to = Math.min(r.length - 1, at + 3);
     for (let i = at + 1; i <= to; i++) {
@@ -514,6 +538,7 @@ export class Bot {
     const next = r[Math.min(r.length - 1, at + 1)]!;
     if (next[1] > fy && p.onGround && Math.hypot(next[0] + 0.5 - p.x, next[2] + 0.5 - p.z) < 1.4) inp.jump = true;
     if (this.t < this.pauseUntil) inp.forward = 0;
+    void d;
     return inp;
   }
 
@@ -555,7 +580,7 @@ export class Bot {
   }
 
   /** Walking into a block: jump up a one-block step, as a player would; slide along a taller wall. */
-  private climb(d: Duel, p: PlayerState, inp: DuelInput): void {
+  climb(d: Duel, p: PlayerState, inp: DuelInput): void {
     if (!p.hCollision || !p.onGround || inp.sneak || (inp.forward === 0 && inp.strafe === 0)) return;
     const r = (inp.yaw * Math.PI) / 180;
     const dx = -Math.sin(r) * inp.forward + Math.cos(r) * inp.strafe, dz = Math.cos(r) * inp.forward + Math.sin(r) * inp.strafe;
@@ -782,7 +807,7 @@ export class Bot {
   }
 
   /** Do not walk off the island or into lava: drop any part of the movement that leads to a drop. */
-  private edgeGuard(d: Duel, p: PlayerState, inp: DuelInput): void {
+  edgeGuard(d: Duel, p: PlayerState, inp: DuelInput): void {
     const r = (this.yaw * Math.PI) / 180;
     const fx = -Math.sin(r), fz = Math.cos(r); // forward
     const sx = Math.cos(r), sz = Math.sin(r); // left (Minecraft's +strafe)
