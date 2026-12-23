@@ -1,7 +1,8 @@
 /**
  * In-game pictures of each duel arena (section 18: "show me a screenshot of each"), taken from the map's own menu
  * camera with the interface hidden, and what a player sees standing on spawn A. Writes tests/screens/out/map-<id>.png
- * and spawn-<id>.png (1280 x 720); tools/make_map_cards.py turns the map shots into the Play and map-ban card pictures. Needs the dev API (8790) and client (5190).
+ * (2560 x 1440 drawn at one and a half times that, everything on its highest) and spawn-<id>.png;
+ * tools/make_map_cards.py turns the map shots into the loading screens and the cards. NOSPAWN=1 leaves the second out. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/maps.mjs [map ...]
  */
 import { chromium } from './browser.mjs';
@@ -10,15 +11,15 @@ const maps = process.argv.slice(2).length ? process.argv.slice(2) : ['sky_dojo',
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'maps' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
 const user = await res.json();
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1.5 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quality: 'high', menuTime: 'day' }); window.__pvp.nav.reset('play'); });
+await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quality: 'ultra', menuTime: 'day', renderScale: 1, showFps: false }); window.__pvp.nav.reset('play'); });
 await page.waitForTimeout(1500);
-for (const [id, shot] of maps.flatMap((m) => [[m, 'map'], [m, 'spawn']])) {
+for (const [id, shot] of maps.flatMap((m) => (process.env.NOSPAWN ? [[m, 'map']] : [[m, 'map'], [m, 'spawn']]))) {
   await page.evaluate(async ([id, shot]) => {
     const e = window.__pvp.engine;
     const map = await e.setMap(id);

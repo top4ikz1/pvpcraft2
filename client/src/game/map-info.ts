@@ -49,6 +49,9 @@ export function mapInfo(id: string): MapInfo {
   return MAP_INFO[id] ?? { ...MAP_INFO[HOME_MAP]!, name: GONE[id] ?? 'An old arena' };
 }
 
+/** The arena filling a whole screen (2560 x 1440), for the loading screen; the cards are smaller. */
+export const bigPicture = (id: string): string => mapInfo(id).img.replace('.jpg', '-big.avif');
+
 export function isFav(id: string): boolean {
   return settings.s.favMaps.includes(id);
 }

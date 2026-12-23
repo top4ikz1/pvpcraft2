@@ -19,8 +19,8 @@
  * Run: node tools/singlefile.mjs [output name]
  */
 import { build } from 'vite';
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, rmSync } from 'node:fs';
-import { join, extname, dirname, relative } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, rmSync } from 'node:fs';
+import { basename, join, extname, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +41,7 @@ await build({
 
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
-  '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml', '.avif': 'image/avif', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.txt': 'text/plain',
 };
 
@@ -66,7 +66,8 @@ for (const f of files) {
   if (f === js[0] || f === css[0]) continue;
   const mime = MIME[extname(f).toLowerCase()];
   if (!mime) throw new Error(`no type for ${f}`);
-  const buf = readFileSync(f);
+  // The arenas' full-screen pictures have a smaller copy for this file (tools/make_map_cards.py).
+  const small = join(CLIENT, 'onefile', basename(f)), buf = readFileSync(existsSync(small) ? small : f);
   bytes += buf.length;
   assets['/' + relative(OUT, f).split('\\').join('/')] = `data:${mime};base64,${buf.toString('base64')}`;
 }
@@ -118,11 +119,11 @@ const html = `<!doctype html>
 <title>PvPCraft 2</title>
 <link rel="icon" type="image/png" href="${icon}">
 <style>${style}</style>
-<script>${patch}</script>
 </head>
 <body>
 <div id="app"><div class="boot"><img src="${boot}" alt="" width="96" height="96"><span>Loading PvPCraft 2</span></div></div>
 <noscript>PvPCraft 2 needs JavaScript to run.</noscript>
+<script>${patch}</script>
 <script type="module">${script}</script>
 </body>
 </html>

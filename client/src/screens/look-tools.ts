@@ -9,7 +9,7 @@ import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
 import { themeColors } from '../core/theme.ts';
 import { mapInfo } from '../game/map-info.ts';
-import { ACCENTS, MENU_TIMES, type MenuTime } from '../core/custom.ts';
+import { ACCENTS, MENU_CAMS, MENU_TIMES } from '../core/custom.ts';
 import { ARENAS } from '../../../shared/src/world/maps.ts';
 import type { Settings } from '../core/settings.ts';
 
@@ -76,24 +76,22 @@ export function menuBackgroundTools(): HTMLElement {
       });
       maps.append(b);
     }
-    const time = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Time of day' });
-    for (const x of MENU_TIMES) {
-      const on = settings.s.menuTime === x.id;
-      const b = h('button', { type: 'button', class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on) }, x.label);
-      b.addEventListener('click', () => {
+    const seg = (key: 'menuTime' | 'menuCam', label: string, list: readonly { id: string; label: string }[]) => h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, ...list.map((x) => {
+      const on = settings.s[key] === x.id;
+      return h('button', { type: 'button', class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), onclick: () => {
         sound.ui('toggle');
-        settings.set('menuTime', x.id as MenuTime);
-      });
-      time.append(b);
-    }
+        settings.patch({ [key]: x.id });
+      } }, x.label);
+    }));
     box.append(
-      lookRow('Time of day', 'Of the arena behind the menus. Crystal Cavern is always dark; matches are played in daylight.', time, ['menuTime'], settings.s.menuTime === 'day'),
+      lookRow('Moving camera', settings.s.reducedMotion ? 'Stands still while Reduce motion is on (Accessibility).' : 'The camera behind the menus circles the arena, or stands in the middle and turns.', seg('menuCam', 'Moving camera', MENU_CAMS), ['menuCam'], settings.s.menuCam === 'fly'),
+      lookRow('Time of day', 'Of the arena behind the menus. Crystal Cavern is always dark; matches are played in daylight.', seg('menuTime', 'Time of day', MENU_TIMES), ['menuTime'], settings.s.menuTime === 'day'),
       h('p', { class: 'small muted' }, 'Pick the arena behind the menus. It changes behind this screen as you pick.'),
       maps);
   };
   const unsub = settings.on((_, ch) => {
     if (!box.isConnected) return unsub();
-    if (ch.includes('menuMap') || ch.includes('menuTime')) draw();
+    if (ch.some((k) => k === 'menuMap' || k === 'menuTime' || k === 'menuCam' || k === 'reducedMotion')) draw();
   });
   draw();
   return box;

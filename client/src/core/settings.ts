@@ -11,8 +11,8 @@ import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
 import { ARENAS, DUEL_MAPS, mapsFor, HOME_MAP } from '../../../shared/src/world/maps.ts';
 import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
-  BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
-  cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuTime,
+  BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_CAMS, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
+  cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuCam, type MenuTime,
 } from './custom.ts';
 import { HUD_STYLE_DEFAULT, POINTERS, cleanHudStyle, type HudStyle } from './hud-style.ts';
 import { cleanModPrefs, modPrefs, type ModPrefs } from '../game/mod-list.ts';
@@ -247,6 +247,8 @@ export interface Settings {
   /** Menu background: the arena behind the menus and its time of day. */
   menuMap: string;
   menuTime: MenuTime;
+  /** How the camera behind the menus moves. */
+  menuCam: MenuCam;
   // friends and chat (sections 27, 29, 31); the server reads the pv ones
   pvRequests: Privacy['requests'];
   pvMessages: Privacy['messages'];
@@ -289,7 +291,7 @@ export function defaults(): Settings {
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
     hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, hudStyle: { ...HUD_STYLE_DEFAULT }, itemSize: 1, itemX: 0, itemY: 0, shieldLow: 0, pointer: 'system', pointerC: '', cross: { ...CROSS_DEFAULT }, slotOrder: {},
-    banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: HOME_MAP, menuTime: 'day',
+    banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: HOME_MAP, menuTime: 'day', menuCam: 'fly',
     pvRequests: 'all', pvMessages: 'all', pvInvites: 'all', pvWatch: 'all', pvHidden: false,
     dnd: false, ntOnline: true, ntRequests: true, ntInvites: true, ntChat: true, ntEvents: true, ntItems: true, duelChat: true, duelReact: true,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
@@ -482,7 +484,7 @@ class SettingsStore {
   newPerson(): void {
     const next = defaults() as unknown as Record<string, unknown>, now = this.s as unknown as Record<string, unknown>;
     for (const d of DEFS) if (d.tab !== 'hud' && d.tab !== 'social') next[d.key] = now[d.key];
-    for (const k of ['keys', 'accent', 'menuMap', 'menuTime', 'pointer', 'pointerC']) next[k] = now[k];
+    for (const k of ['keys', 'accent', 'menuMap', 'menuTime', 'menuCam', 'pointer', 'pointerC']) next[k] = now[k];
     this.s = next as unknown as Settings;
     this.mark('');
     this.saveLocal();
@@ -637,6 +639,7 @@ function merge(p: Partial<Settings>): Settings {
   out['showcase'] = Array.isArray(p.showcase) ? pickList(p.showcase, (id) => SHOWCASE.some((x) => x.id === id), SHOWCASE_MAX) : [...SHOWCASE_DEFAULT];
   if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = HOME_MAP;
   if (!MENU_TIMES.some((t) => t.id === out['menuTime'])) out['menuTime'] = 'day';
+  if (!MENU_CAMS.some((t) => t.id === out['menuCam'])) out['menuCam'] = 'fly';
   for (const k of ['queueKits', 'favMaps', 'tipsSeen', 'emotes', 'hiddenSkins'] as const) {
     const v = out[k];
     out[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 64) : d[k];

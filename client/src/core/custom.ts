@@ -328,6 +328,9 @@ export const ACCENTS = ['4c8dff', '2bb3a3', '5aa83c', 'a6e05a', 'f2c230', 'f07a2
 // ------------------------------------------------------------------ menu background
 
 export type MenuTime = 'day' | 'sunset' | 'night';
+/** What the camera behind the menus does. */
+export type MenuCam = 'fly' | 'spin' | 'still';
+export const MENU_CAMS: { id: MenuCam; label: string }[] = [{ id: 'fly', label: 'Fly round' }, { id: 'spin', label: 'Spin' }, { id: 'still', label: 'Still' }];
 export const MENU_TIMES: { id: MenuTime; label: string }[] = [{ id: 'day', label: 'Day' }, { id: 'sunset', label: 'Sunset' }, { id: 'night', label: 'Night' }];
 
 // ------------------------------------------------------------------ settings code (section 22: export and import)

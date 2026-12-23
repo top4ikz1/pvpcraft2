@@ -4,14 +4,14 @@
  *
  * - Start-up: the page opens on the logo and a bar (index.html). The bar follows the menu world being built, and the
  *   screen fades away once the menus have their world behind them (bootProgress, bootDone).
- * - A match: the arena's picture, its name and climate, the mode and kit, a tip for the kit, and a bar that follows
+ * - A match: the arena's picture (the small card at once, the sharp full-screen one over it as soon as it is there), its name and climate, the mode and kit, a tip for the kit, and a bar that follows
  *   the real work (building the arena, then joining the duel online). It stays at least a moment so it never flashes,
  *   and fades out.
  * The heavy work itself runs a few milliseconds at a time between frames (world-mesh.ts buildWorldAsync), so the
  * screen and the bar keep moving.
  */
 import { h } from './dom.ts';
-import { mapInfo, SIZE_NAMES } from '../game/map-info.ts';
+import { bigPicture, mapInfo, SIZE_NAMES } from '../game/map-info.ts';
 import { tipText, type TipId } from '../game/tips.ts';
 import { KITS, type KitId } from '../../../shared/src/config/game.ts';
 
@@ -60,8 +60,11 @@ class Loading {
     this.fill = h('i');
     this.label = h('span', null, 'Building the arena');
     this.pct = h('span', { class: 'num' }, '0%');
+    const big = h('img', { class: 'ld-big', alt: '', decoding: 'async' }) as HTMLImageElement;
+    big.addEventListener('load', () => big.classList.add('on'), { once: true });
+    big.src = bigPicture(o.map);
     this.el = h('div', { class: 'ld', role: 'status', 'aria-live': 'polite', 'aria-label': `Loading ${info.name}` },
-      h('div', { class: 'ld-art', style: `background-image:url("${info.img}")` }),
+      h('div', { class: 'ld-art', style: `background-image:url("${info.img}")` }, big),
       h('div', { class: 'ld-shade' }),
       h('div', { class: 'ld-main' },
         h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, `${o.mode}, ${kit.name}`),

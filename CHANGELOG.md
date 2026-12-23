@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-23 (late): a moving Home, sharp loading screens (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release home-2026-12-23)
+
+Your words: "the loading screen ... the picture is insanly low quality fix that", "the backround map for ur main menu or home
+i want it like spinning or the camera moving like in minecraft".
+
+- **The camera behind the menus flies a slow circle round the arena.** Settings, Menus and colors, "Moving camera": Fly
+  round, Spin (stand in the middle and turn, like Minecraft's title screen) or Still. In Crystal Cavern it always spins: a
+  closed cave has no way round.
+- **Loading screens are drawn for the whole screen** (2560 x 1440 instead of 640 x 360). The pictures on the arena cards are
+  sharper too. The game file grew from 5 to about 10 MB for them; its start-up picture now shows before the rest has loaded.
+
 ## 2026-12-23 (stage 6): Team Fight and Last One Standing (live 2026-12-23: server 29202d15, site 6f4d53d8, game file, GitHub page, pvpcraft2.pages.dev, release stage6-2026-12-23)
 
 Started after your "Yes, go on". docs/stage6/PLAN.md has every rule of the prompt for it as a ticked line.

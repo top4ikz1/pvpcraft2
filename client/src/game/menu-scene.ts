@@ -1,11 +1,12 @@
 /**
  * The animated 3D scenes behind and inside the menus (section 22: "an animated 3D scene with my character"):
- * the chosen arena (section 22: menu background, Petal Garden by default) at the chosen time of day, seen from the
- * menu camera with a slow drift, and the player's own character on a stone block,
+ * the chosen arena (section 22: menu background, Petal Garden by default) at the chosen time of day, with the camera
+ * moving slowly round it (menu-cam.ts), and the player's own character on a stone block,
  * breathing, looking around and now and then swinging the sword. Drag the character to turn it.
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
+import { camAt, camPath, type CamPath } from './menu-cam.ts';
 import { PlayerModel } from './player-model.ts';
 import { buildWorld } from './world-mesh.ts';
 import { loadAtlas } from './textures.ts';
@@ -22,6 +23,8 @@ import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { account } from '../core/account.ts';
 
 let drift: (() => void) | null = null;
+/** Seconds the camera has been going round; it goes on from there when the menus come back after a match. */
+let turn = 0;
 let watching = false;
 /** Bumped by stopMenuWorld: a menu world still loading when a match starts must not take the camera afterwards. */
 let menuGen = 0;
@@ -80,18 +83,29 @@ export async function showMenuWorld(): Promise<void> {
     });
   }
   if (drift) return;
-  let t = 0;
+  let path: CamPath | null = null, key = '';
   drift = engine.on((dt) => {
-    t += dt;
     aimAtWindow();
-    const v = engine.map?.view;
-    if (!v) return;
-    const still = settings.s.reducedMotion;
-    const a = still ? 0 : Math.sin(t * 0.05) * 6;
-    const yaw = ((v.yaw + a) * Math.PI) / 180;
-    engine.camera.position.set(v.x + (still ? 0 : Math.sin(t * 0.04) * 1.2), v.y + (still ? 0 : Math.sin(t * 0.07) * 0.25), v.z);
-    engine.camera.rotation.order = 'YXZ';
-    engine.camera.rotation.set((-v.pitch * Math.PI) / 180, Math.PI - yaw, 0);
+    const map = engine.map;
+    if (!map) return;
+    const v = map.view, how = settings.s.reducedMotion ? 'still' : settings.s.menuCam, c = engine.camera;
+    c.rotation.order = 'YXZ';
+    // Another arena or another way to move; the scenery round it comes a moment after the arena.
+    const now = `${map.id} ${how} ${engine.sceneryUp}`;
+    if (now !== key) {
+      if (!key.startsWith(`${map.id} ${how} `)) turn = 0;
+      key = now;
+      path = how === 'still' ? null : camPath(map, (x, y, z) => engine.solidAt(x, y, z), how);
+    }
+    turn += Math.min(0.1, dt);
+    if (!path) {
+      c.position.set(v.x, v.y, v.z);
+      c.rotation.set((-v.pitch * Math.PI) / 180, Math.PI - (v.yaw * Math.PI) / 180, 0);
+      return;
+    }
+    const at = camAt(path, turn);
+    c.position.set(at.x, at.y, at.z);
+    c.rotation.set(at.pitch, at.yaw, 0);
   });
 }
 

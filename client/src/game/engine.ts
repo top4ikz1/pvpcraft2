@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { settings, type Quality } from '../core/settings.ts';
 import type { MenuTime } from '../core/custom.ts';
 import { mapOf } from '../../../shared/src/world/maps.ts';
-import type { MapDef } from '../../../shared/src/world/world.ts';
+import type { Backdrop, MapDef } from '../../../shared/src/world/world.ts';
 import { buildWorldAsync, type WorldMeshes } from './world-mesh.ts';
 import { loadAtlas, loadImage, type Atlas } from './textures.ts';
 import { Post, SmoothViews, fancyClouds, fxUniforms, patchSea, sunHalo, worldFxOpts } from './gfx.ts';
@@ -69,7 +69,7 @@ class Engine {
   private running = false;
   private world: { id: string; mesh: WorldMeshes; map: MapDef; own: boolean } | null = null;
   /** The shown map's far scenery and endless surface (lava sea, jungle canopy): kept while that map is shown. */
-  private scenery: { id: string; far: THREE.Group; dispose(): void } | null = null;
+  private scenery: { id: string; far: THREE.Group; back?: Backdrop; dispose(): void } | null = null;
   private worldGroup = new THREE.Group();
   readonly dynamic = new THREE.Group();
   private sky: THREE.Mesh | null = null;
@@ -516,6 +516,12 @@ class Engine {
     return map;
   }
 
+  /** Is there a block here, of the arena or of the scenery round it (for the camera behind the menus)? */
+  solidAt(x: number, y: number, z: number): boolean {
+    const w = this.world?.map.world, b = this.scenery?.back;
+    return !!w?.solid(Math.floor(x), Math.floor(y), Math.floor(z)) || !!b?.world.solid(Math.floor(x) - b.at[0], Math.floor(y) - b.at[1], Math.floor(z) - b.at[2]);
+  }
+
   /** Scenery has no collision and never changes, so it is built once per map shown, not per match. */
   private async showScenery(map: MapDef, atlas: Atlas): Promise<void> {
     if (this.scenery?.id === map.id) return;
@@ -525,7 +531,7 @@ class Engine {
     far.visible = this.quality.scenery;
     group.add(far);
     const undo: (() => void)[] = [];
-    const entry = {
+    const entry: { id: string; far: THREE.Group; back?: Backdrop; dispose(): void } = {
       id: map.id,
       far,
       dispose: () => {
@@ -536,7 +542,7 @@ class Engine {
     this.scenery = entry;
     this.worldGroup.add(group);
     if (map.backdrop) {
-      const bd = map.backdrop();
+      const bd = entry.back = map.backdrop();
       // Far scenery never takes shadows (it is outside the shadow map) and never sways; built between frames too.
       const mesh = await buildWorldAsync(bd.world, atlas, minDrawY(map) - bd.at[1], map.night ? 'night-sky' : 'day', { ...worldFxOpts(), shadows: false, waving: false });
       if (this.scenery !== entry) return mesh.dispose();
@@ -671,6 +677,10 @@ class Engine {
     if (this.building) this.building.cells.push(...cells);
   }
 
+  /** The scenery round the shown arena is known (or it has none). */
+  get sceneryUp(): boolean {
+    return !!this.scenery?.back || !this.world?.map.backdrop;
+  }
   get map(): MapDef | null {
     return this.world?.map ?? null;
   }
