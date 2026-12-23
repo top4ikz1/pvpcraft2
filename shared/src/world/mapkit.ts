@@ -635,10 +635,10 @@ export function mountain(g: Grid, cx: number, cz: number, R: number, peak: numbe
 }
 
 /** The scenery world for an arena S wide, written in arena coordinates; nothing lands inside the arena's own world. */
-export function scenery(S: number, margin: number, height: number): { g: Grid; done: () => Backdrop } {
+export function scenery(S: number, margin: number, height: number, four = false): { g: Grid; done: () => Backdrop } {
   const world = new World(S + 2 * margin, height, S + 2 * margin);
   const g: Grid = {
-    S,
+    S, four,
     get: (x, y, z) => world.get(x + margin, y, z + margin),
     set: (x, y, z, b) => {
       if (x >= -1 && x <= S && z >= -1 && z <= S) return;

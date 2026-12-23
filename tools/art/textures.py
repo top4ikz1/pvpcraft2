@@ -6,6 +6,7 @@ structure, in 4 to 6 steps, so blocks read sharp like Minecraft's own instead of
 grass blades, pebbles, cracks, bark grooves, plank grain, brick bevels and leaf clusters with see-through gaps.
 Nothing is copied from Mojang's files.
 """
+import math
 import numpy as np
 
 S = 16
@@ -355,7 +356,7 @@ def all_textures():
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
         **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(), **map_v2_textures(), **city_textures(), **ship_textures(),
-        **fun_textures(),
+        **fun_textures(), **goal_textures(),
     }
 
 
@@ -1286,3 +1287,67 @@ def fun_textures():
         'autumn_leaves': leaves('d9782a', seed=991, holes=0.22), 'gold_leaves': leaves('d8a92c', seed=996, holes=0.24),
         'net': see_through('net'), 'clear_glass': see_through('glass'), 'page': paper(925, True),
     }
+
+
+# ---------------------------------------------------------------- stage 7 (2026-12-23): what throws you
+
+def pad(kind, top):
+    """A jump pad (amber, an arrow pointing out from the middle on every side) or a wind spot (sky blue, a swirl) set in a
+    dark steel frame. Bright and round, so it can never be taken for floor."""
+    out = np.zeros((S, S, 3))
+    frame = ramp('1d2230', '2c3447', '414c63', '5b6883')
+    hot = ramp('8a4300', 'd97a08', 'ffae1f', 'ffd76a', 'fff3c0') if kind == 'jump' else ramp('1b5f8f', '2f95cf', '66c8f2', 'a9e6ff', 'eefaff')
+    v = white(1201 if kind == 'jump' else 1211)
+    for y in range(S):
+        for x in range(S):
+            if not top:
+                k = 2 if y in (0, 1) else 1 if y < 8 else 0
+                c = frame[min(3, k + (v[y, x] > 0.8))]
+                if 3 <= y <= 5 and x % 8 not in (0, 7):
+                    c = hot[2 if y == 3 else 1]
+                out[y, x] = c
+                continue
+            dx, dy = x - 7.5, y - 7.5
+            d = math.hypot(dx, dy)
+            if max(abs(dx), abs(dy)) > 6.6:
+                out[y, x] = frame[3 if (x == 0 or y == 0) else 1]
+            elif d > 6.6:
+                out[y, x] = frame[1 if v[y, x] > 0.3 else 0]
+            elif kind == 'jump':
+                a, b = max(abs(dx), abs(dy)), min(abs(dx), abs(dy))
+                ring = (a + b) % 4.4                                 # chevrons on all four sides
+                out[y, x] = hot[4 if d < 1.6 else 3 if ring < 1.6 else 1 if ring < 3 else 2]
+            else:
+                band = math.sin(2 * math.atan2(dy, dx) - d * 1.05)
+                out[y, x] = hot[4 if d < 1.4 or band > 0.6 else 3 if band > 0.1 else 2 if band > -0.6 else 1]
+    return rgba(out)
+
+
+def rubber(seed=1221):
+    """Shiny bath-toy rubber: bright even yellow with a soft sheen and a few glints."""
+    v = 0.75 * tnoise(8, 8, seed) + 0.25 * white(seed + 1)
+    out = paint(quant(v, [14, 34, 34, 18]), ramp('f2bf1d', 'fbcf2e', 'ffdb45', 'ffe76c'))
+    for (x, y) in ((3, 3), (4, 3), (3, 4), (11, 9), (12, 9)):
+        out[y, x] = hx('fff6bd')
+    return rgba(out)
+
+
+def foam(seed=1231):
+    """Bath foam: white, full of small round bubbles with pale blue rims."""
+    out = paint(quant(0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1), [20, 45, 35]), ramp('e4f0f7', 'f1f8fc', 'ffffff'))
+    r = np.random.default_rng(seed)
+    for _ in range(9):
+        cx, cy, rad = r.integers(0, 16), r.integers(0, 16), 1.2 + r.random() * 1.5
+        for y in range(S):
+            for x in range(S):
+                dx, dy = (x - cx + 8) % 16 - 8, (y - cy + 8) % 16 - 8      # it repeats from block to block
+                d = math.hypot(dx, dy)
+                if abs(d - rad) < 0.55:
+                    out[y, x] = hx('bfdcec' if dx + dy > 0 else 'd6eaf5')
+                elif d < rad and dx + dy < -0.6:
+                    out[y, x] = hx('ffffff')
+    return rgba(out)
+
+
+def goal_textures():
+    return {'rubber': rubber(), 'foam': foam(), **{f'{k}_{f}': pad(k.split('_')[0], f == 'top') for k in ('jump_pad', 'wind_spot') for f in ('top', 'side')}}

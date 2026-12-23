@@ -1,6 +1,6 @@
 {
  "cols": 8,
- "rows": 14,
+ "rows": 15,
  "tiles": [
   "grass_top",
   "grass_side",
@@ -108,6 +108,12 @@
   "gold_leaves",
   "net",
   "clear_glass",
-  "page"
+  "page",
+  "rubber",
+  "foam",
+  "jump_pad_top",
+  "jump_pad_side",
+  "wind_spot_top",
+  "wind_spot_side"
  ]
 }

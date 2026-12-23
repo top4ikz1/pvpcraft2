@@ -104,7 +104,12 @@ export const FACES: Record<number, [string, string, string]> = {
   [Block.Net]: ['net', 'net', 'net'],
   [Block.ClearGlass]: ['clear_glass', 'clear_glass', 'clear_glass'],
   [Block.Page]: ['page', 'page', 'page'],
+  [Block.JumpPad]: ['jump_pad_top', 'jump_pad_side', 'jump_pad_side'],
+  [Block.Rubber]: ['rubber', 'rubber', 'rubber'],
+  [Block.Foam]: ['foam', 'foam', 'foam'],
+  [Block.WindSpot]: ['wind_spot_top', 'wind_spot_side', 'wind_spot_side'],
 };
+// A bed has no faces here: it is drawn as one piece in its team's color (goal-extras.ts), so the blocks round it show theirs.
 
 interface FaceDef { n: [number, number, number]; c: [number, number, number][]; shade: number; tile: 0 | 1 | 2 }
 // Corners counter-clockwise as seen from outside: bottom-left, bottom-right, top-right, top-left.
@@ -140,12 +145,12 @@ const isLiquid = (b: number) => b === Block.Water || b === Block.Lava;
 
 /** Blocks that darken the corners next to them (smooth lighting). Liquids, plants and vines do not; lava glows. */
 function occludes(b: number): boolean {
-  return b !== Block.Air && !isLiquid(b) && !isPlant(b) && b !== Block.Vines;
+  return b !== Block.Air && !isLiquid(b) && !isPlant(b) && b !== Block.Vines && b !== Block.Bed;
 }
 
 /** Faces of block b are hidden by neighbour nb. Leaves hide each other (fast leaves) but nothing else. */
 function hides(b: number, nb: number): boolean {
-  if (nb === Block.Air || isPlant(nb) || nb === Block.Vines) return false;
+  if (nb === Block.Air || isPlant(nb) || nb === Block.Vines || nb === Block.Bed) return false;
   if (isLiquid(nb)) return b === nb;
   if (isCutout(nb)) return isCutout(b);
   return true;

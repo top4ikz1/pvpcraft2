@@ -35,7 +35,11 @@ import { pinball } from './maps/pinball.ts';
 import { krakensCove } from './maps/krakenscove.ts';
 import { sinkingTemple } from './maps/sinkingtemple.ts';
 import { thinIce } from './maps/thinice.ts';
-import type { ModeId } from '../config/modes.ts';
+import { twinCastles } from './maps/twincastles.ts';
+import { bigTop } from './maps/bigtop.ts';
+import { skyArchipelago } from './maps/skyarchipelago.ts';
+import { bathTime } from './maps/bathtime.ts';
+import { MODES, type ModeId } from '../config/modes.ts';
 
 export { skyDojo, colosseum, sunkenOasis, crystalCavern, stonewatch };
 export { clockface, greatStump, giantsTable, grandChess, broadside, dragonsRest };
@@ -79,8 +83,11 @@ export function mostVotes(votes: readonly (string | null)[], options: readonly s
 }
 /** Arenas only for Last One Standing: their ground sinks behind the ring. */
 export const SINKING_MAPS: string[] = ['sinking_temple', 'thin_ice'];
+/** Capture the Flag and BedWars need bases: each has arenas of its own (stage 7). */
+export const FLAG_MAPS: string[] = ['twin_castles', 'big_top'];
+export const BED_MAPS: string[] = ['sky_archipelago', 'bath_time'];
 /** Every arena this mode can be played on. */
-export const mapsFor = (mode: ModeId): string[] => (mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : ARENAS);
+export const mapsFor = (mode: ModeId): string[] => (mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : MODES[mode].goal === 'flag' ? FLAG_MAPS : MODES[mode].goal === 'bed' ? BED_MAPS : ARENAS);
 /** Three arenas to vote on, none that anybody here just played; in Last One Standing one that sinks is always among them. */
 export function groupMaps(mode: ModeId, last: readonly string[], random: () => number): string[] {
   const draw = (from: readonly string[], n: number) => {
@@ -88,6 +95,8 @@ export function groupMaps(mode: ModeId, last: readonly string[], random: () => n
     while (out.length < n && list.length) out.push(...list.splice(Math.floor(random() * list.length), 1));
     return out;
   };
+  // Few arenas for flags and beds: all of them are on the vote, also the one just played.
+  if (MODES[mode].goal) return [...mapsFor(mode)].slice(0, 3);
   const special = mode === 'last' && SINKING_MAPS.length ? draw(SINKING_MAPS, 1) : [];
   return [...special, ...draw(ARENAS, 3 - special.length)];
 }
@@ -98,6 +107,7 @@ export const MAPS: Record<string, () => MapDef> = {
   sky_dojo: skyDojo, colosseum, sunken_oasis: sunkenOasis, crystal_cavern: crystalCavern, stonewatch, clockface, great_stump: greatStump,
   giants_table: giantsTable, grand_chess: grandChess, broadside, dragons_rest: dragonsRest,
   sinking_temple: sinkingTemple, thin_ice: thinIce,
+  twin_castles: twinCastles, big_top: bigTop, sky_archipelago: skyArchipelago, bath_time: bathTime,
 };
 /** A map by id, or the garden when there is none by that name. */
 export const mapOf = (id: string): MapDef => (MAPS[id] ?? petalGarden)();

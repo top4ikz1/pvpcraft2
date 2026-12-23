@@ -94,6 +94,8 @@ MATERIALS = {
     'diamond': dict(o='0d3d38', W='a8fff0', L='4fe6cf', M='2bc4ad', D='1a9a87', E='106f62'),
     'netherite': dict(o='141113', W='a39aa0', L='7a7177', M='5d555a', D='443d41', E='312c2f'),
     'iron': dict(o='2c3037', W='ffffff', L='d8dde3', M='a7afba', D='747d8a', E='596270'),
+    'stone': dict(o='26282b', W='c3c5c8', L='a2a5a9', M='82858a', D='63666b', E='4d5055'),
+    'wood': dict(o='2e1c0c', W='dcb377', L='c0905a', M='a07442', D='7c5630', E='5f4023'),
 }
 FIXED = {
     'h': 'a87a45',
@@ -416,7 +418,83 @@ def _planks_icon():
     return iso_block(p, p)
 
 
-SPRITES.update({'bucket': bucket, 'planks': _planks_icon, 'crystal': crystal})
+# ------------------------------------------------------------------ stage 7: what BedWars sells
+def cube(tones, seam, outline, mark=None):
+    """A block for the hotbar: a small cube seen from above with a lit top, a middle and a dark side. `mark(face, u, v)`
+    may give a pixel its own color (face 0 top, 1 left, 2 right; u and v 0..1 across it)."""
+    g = Sprite()
+    for row in range(16):
+        for col in range(16):
+            x, y = col + 0.5, row + 0.5
+            u, v = (x - 8) / 7.0, (y - 4.5) / 4.0
+            if abs(u) + abs(v) <= 1.0:
+                c = mark(0, (u + v + 1) / 2, (v - u + 1) / 2) if mark else None
+                g.px(col, row, c or (tones[0] if (col + row) % 3 else tones[1]), outline)
+                continue
+            if not (1 <= x <= 15):
+                continue
+            left = x < 8
+            t = (x - 1) / 7.0 if left else (x - 8) / 7.0
+            y0 = 4.5 + 4.0 * t if left else 8.5 - 4.0 * t
+            if y0 <= y <= y0 + 7.0:
+                c = mark(1 if left else 2, t, (y - y0) / 7.0) if mark else None
+                k = 2 if left else 3
+                g.px(col, row, c or (tones[k] if (col + 2 * row) % 4 else (tones[k - 1] if left else seam)), outline)
+    return g.outline()
+
+
+WOOLS = {'blue': ['7ea2f2', '6a90e6', '4168c8', '2b4a9c', '14214a'], 'red': ['f28a86', 'e4706c', 'c43c3c', '8f2426', '3a0d0f'],
+         'green': ['93d67c', '7cc566', '4f9c3e', '35742a', '132e0e'], 'yellow': ['ffe58a', 'f9d565', 'dcae2c', 'a87d18', '3f2d06']}
+
+
+def wool_icon(color):
+    p = WOOLS[color]
+    return cube(p[:4], p[3], p[4])
+
+
+def tough():
+    """Stone bricks: grey, with the joints drawn in."""
+    def mark(face, u, v):
+        if face == 0:
+            return '6d7075' if abs(v - 0.5) < 0.08 or (abs(u - 0.5) < 0.08 and v > 0.5) else None
+        return ('5a5d62' if face == 1 else '45484c') if abs(v - 0.5) < 0.1 or abs(u - (0.3 if v < 0.5 else 0.72)) < 0.09 else None
+    return cube(['c0c3c7', 'aeb1b5', '8d9095', '686b70'], '5c5f64', '24262a', mark)
+
+
+def tnt():
+    """TNT: red sticks tied with a pale band, a short fuse with a spark on top."""
+    def mark(face, u, v):
+        if face == 0:
+            return '5b5f66' if abs(u - 0.5) < 0.12 and abs(v - 0.5) < 0.12 else None
+        if 0.4 < v < 0.7:
+            return 'fbf3dc' if face == 1 else 'd2c7a8'
+        return ('8f1d17' if face == 1 else '6d1410') if int(u * 7) % 2 else None
+    g = cube(['f0725a', 'e35a44', 'd23a2a', 'a02a1e'], '8a2118', '38100b', mark)
+    for (col, row, c) in ((8, 3, '3a3f47'), (8, 2, '3a3f47'), (9, 1, 'ffb23d'), (9, 0, 'fff1a0'), (10, 1, 'ff7a2a')):
+        g.px(col, row, c, '2a1408')
+    return g
+
+
+def pearl():
+    """An ender pearl of our own: a deep green ball with a bright ring of light turning round it."""
+    g = Sprite()
+    ball(g, 8, 8, 6.0, ['b8fff0', '3fcfb2', '17907c', '0c5f55', '073c38'], '03211f')
+    for row in range(16):
+        for col in range(16):
+            if not g.a[row, col]:
+                continue
+            dx, dy = col + 0.5 - 8, row + 0.5 - 8
+            if abs(math.hypot(dx * 1.0, dy * 2.1) - 4.6) < 0.75:
+                g.c[row, col] = hx('d9fff5' if dy > 0 else '1a7a6c')
+    g.px(5, 5, 'ffffff', '03211f'); g.px(6, 4, 'e6fffa', '03211f')
+    return g.outline()
+
+
+SPRITES.update({
+    'bucket': bucket, 'planks': _planks_icon, 'crystal': crystal, 'tough': tough, 'tnt': tnt, 'pearl': pearl,
+    'sword-wood': lambda: grid_sprite('sword', 'wood'), 'sword-stone': lambda: grid_sprite('sword', 'stone'), 'sword-iron': lambda: grid_sprite('sword', 'iron'),
+    'wool': lambda: wool_icon('blue'), **{f'wool-{c}': (lambda c=c: wool_icon(c)) for c in WOOLS},
+})
 
 
 def all_sprites():

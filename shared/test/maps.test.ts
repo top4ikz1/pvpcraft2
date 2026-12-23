@@ -1,7 +1,9 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, DUEL_MAPS, HOME_MAP, MAPS, OPEN_MAPS, SINKING_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
+import { ARENAS, BED_MAPS, DUEL_MAPS, FLAG_MAPS, HOME_MAP, MAPS, OPEN_MAPS, SINKING_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
+import { moveSelf } from '../src/sim/control.ts';
+import { IDLE, spawnPlayer } from '../src/sim/state.ts';
 
 /** Cells a player can stand in: solid below, two free cells, no lava. */
 function standable(w: World, x: number, y: number, z: number): boolean {
@@ -178,5 +180,93 @@ describe('Quick Duel map vote (owner 2026-12-17: "instead of banning maps u vote
   });
   it('a vote for something that is no arena counts as any map', () => {
     expect(voteMap(['nope', 'colosseum'], [], r(0.9))).toEqual({ map: 'colosseum', how: 'one' });
+  });
+});
+
+describe('arenas for Capture the Flag and BedWars (stage 7)', () => {
+  const near = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+  /** Team cloth and toy bricks come in four colors: the same block for this. */
+  const plain = (b: number) => (([Block.WoolRed, Block.WoolGreen, Block.WoolYellow] as number[]).includes(b) ? Block.WoolBlue : ([Block.BrickRed, Block.BrickGreen, Block.BrickYellow] as number[]).includes(b) ? Block.BrickBlue : b);
+  it('there are two for each, none shared with the duels', () => {
+    expect([...FLAG_MAPS, ...BED_MAPS]).toHaveLength(4);
+    for (const id of [...FLAG_MAPS, ...BED_MAPS]) {
+      expect(ARENAS).not.toContain(id);
+      expect(MAPS[id]!().id).toBe(id);
+    }
+  });
+  for (const id of [...FLAG_MAPS, ...BED_MAPS]) describe(id, () => {
+    const m = MAPS[id]!(), w = m.world, four = BED_MAPS.includes(id), B = m.bases!;
+    it('is the same for every team, but for the colors', () => {
+      let diff = 0;
+      for (let y = 0; y < w.sy; y++) for (let z = 0; z < w.sz; z++) for (let x = 0; x < w.sx; x++) {
+        const b = plain(w.get(x, y, z));
+        if (b !== plain(w.get(w.sx - 1 - x, y, w.sz - 1 - z)) || (four && b !== plain(w.get(w.sz - 1 - z, y, x)))) diff++;
+      }
+      expect(diff).toBe(0);
+      expect(B).toHaveLength(four ? 4 : 2);
+      const c = { x: w.sx / 2, z: w.sz / 2 };
+      for (const b of B) b.spawns.forEach((s, k) => expect(near(s, c)).toBeCloseTo(near(B[0]!.spawns[k]!, c), 5));
+    });
+    it('everybody starts and comes back on dry ground, looking into the arena, not on top of each other', () => {
+      for (const b of B) {
+        expect(b.spawns.length).toBeGreaterThanOrEqual(four ? 3 : 6);
+        for (const s of b.spawns) {
+          expect(standable(w, Math.floor(s.x), s.y, Math.floor(s.z)), `${s.x},${s.y},${s.z}`).toBe(true);
+          expect(Block.JumpPad === w.get(Math.floor(s.x), s.y - 1, Math.floor(s.z))).toBe(false);
+        }
+        for (let i = 0; i < b.spawns.length; i++) for (let j = 0; j < i; j++) expect(near(b.spawns[i]!, b.spawns[j]!)).toBeGreaterThan(1.9);
+      }
+    });
+    it('each team has its color', () => {
+      const wool = [Block.WoolBlue, Block.WoolRed, Block.WoolGreen, Block.WoolYellow];
+      B.forEach((b, i) => {
+        const s = b.spawns[0]!;
+        let mine = 0;
+        for (let x = -14; x <= 14; x++) for (let z = -14; z <= 14; z++) for (let y = 0; y < 26; y++) if (w.get(Math.floor(s.x) + x, s.y + y - 1, Math.floor(s.z) + z) === wool[i]) mine++;
+        expect(mine).toBeGreaterThan(30);
+      });
+    });
+    if (!four) {
+      it('you can walk from every start to both flags', () => {
+        const s = B[0]!.spawns[0]!, all = walkable(w, [Math.floor(s.x), s.y, Math.floor(s.z)]), has = (p: { x: number; y: number; z: number }) => all.some(([x, y, z]) => x === Math.floor(p.x) && z === Math.floor(p.z) && Math.abs(y - p.y) <= 0.01);
+        for (const b of B) {
+          expect(has(b.flag!), 'flag').toBe(true);
+          for (const p of b.spawns) expect(has(p), 'start').toBe(true);
+        }
+        expect(near(B[0]!.flag!, B[1]!.flag!)).toBeGreaterThan(60);
+      });
+    } else {
+      it('islands lie apart, near enough to bridge; the bed stands on the ground; gems lie on the ground', () => {
+        const s = B[0]!.spawns[0]!, home = walkable(w, [Math.floor(s.x), s.y, Math.floor(s.z)]), at = new Set(home.map(([x, , z]) => x * 1000 + z));
+        for (const o of B.slice(1)) expect(at.has(Math.floor(o.spawns[0]!.x) * 1000 + Math.floor(o.spawns[0]!.z))).toBe(false);
+        for (const b of B) {
+          const d = b.bed!;
+          for (const [x, z] of [[d.x, d.z], [d.x + d.dx, d.z + d.dz]] as const) expect(standable(w, x, d.y, z)).toBe(true);
+          for (const p of b.spawns) expect(near(p, { x: d.x, z: d.z })).toBeGreaterThan(2.2);
+        }
+        for (const p of m.gems!) expect(standable(w, Math.floor(p.x), p.y, Math.floor(p.z)), `gem ${p.x},${p.z}`).toBe(true);
+        expect(m.gems!.length).toBe(4);
+      });
+    }
+    it('pads throw you somewhere safe, and the way they are meant to', () => {
+      expect(w.pads.size).toBe({ twin_castles: 4, big_top: 6 }[id] ?? 0);
+      for (const cell of w.pads.keys()) {
+        const [x, y, z] = w.coords(cell), p = spawnPlayer('sword', { x: x + 0.5, y: y + 1, z: z + 0.5, yaw: 0 });
+        let hurt = 0, top = 0, flown = 0;
+        for (let t = 0; t < 90; t++) {
+          const r = moveSelf(w, p, { ...IDLE, yaw: 0 }, false);
+          hurt = Math.max(hurt, r.fallDamage);
+          top = Math.max(top, p.y - y);
+          // Straight up: it catches you again and again until you steer away.
+          if (r.launched && ++flown === 2) break;
+          if (flown && p.onGround && t > 8) break;
+        }
+        const straight = w.pads.get(cell)![0] === 0 && w.pads.get(cell)![2] === 0;
+        expect(straight ? flown === 2 : p.onGround, `pad ${x},${z} lands`).toBe(true);
+        expect(hurt).toBe(0);
+        expect(top, `pad ${x},${z} throws up`).toBeGreaterThan(6);
+        if (!straight) expect(Math.abs(p.z - z), `pad ${x},${z} throws far`).toBeGreaterThan(11);
+      }
+    });
   });
 });

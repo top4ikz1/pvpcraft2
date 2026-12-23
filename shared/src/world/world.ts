@@ -101,6 +101,8 @@ export const Block = {
   Bed: 91,
   JumpPad: 92,
   WindSpot: 93,
+  Rubber: 94,
+  Foam: 95,
 } as const;
 export type BlockId = number;
 
@@ -116,7 +118,7 @@ export const BLOCK_NAMES = [
   'wool_yellow', 'wool_green', 'wool_pink', 'wool_orange', 'wool_purple', 'wool_black', 'wool_sky', 'brick_red', 'brick_yellow', 'brick_blue', 'brick_green',
   'pumpkin', 'hay', 'wheat', 'candy', 'chocolate', 'cookie', 'icing', 'paper', 'moon_dust', 'turf', 'turf_dark', 'light_planks',
   'autumn_leaves', 'gold_leaves', 'net', 'clear_glass', 'page',
-  'bed', 'jump_pad', 'wind_spot',
+  'bed', 'jump_pad', 'wind_spot', 'rubber', 'foam',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
@@ -270,7 +272,7 @@ export interface MapDef {
   /** What is below the arena: the void (sky islands) or a lava sea. */
   below: 'void' | 'lava';
   /** Top-down notes for the layout sheet (section 18). */
-  notes: { size: string; hazards: string; features: string };
+  notes: { size: string; hazards: string; features: string; pads?: string };
   /**
    * Scenery around the arena (far islands, mountains, giant trees), built only by the browser. It has no collision
    * and sits out of reach of any jump or wind charge (maps.test.ts checks the distance), so it can never be a place

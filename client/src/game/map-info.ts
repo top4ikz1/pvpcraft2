@@ -36,6 +36,10 @@ export const MAP_INFO: Record<string, MapInfo> = {
   dragons_rest: { id: 'dragons_rest', name: "Dragon's Rest", theme: 'Highlands', size: 'large', blurb: 'Open. A green valley with two giant dragon skeletons to run under and their gold in the middle.', img: '/assets/map-dragons_rest.jpg' },
   sinking_temple: { id: 'sinking_temple', name: 'Sinking Temple', theme: 'Drowned temple', size: 'medium', blurb: 'Only for Last One Standing. A round temple in the sea: the floor goes under behind the ring, down to the golden sun.', img: '/assets/map-sinking_temple.jpg' },
   thin_ice: { id: 'thin_ice', name: 'Thin Ice', theme: 'Frozen lake', size: 'medium', blurb: 'Only for Last One Standing. A frozen lake with two mammoths in it: the ice breaks away behind the ring.', img: '/assets/map-thin_ice.jpg' },
+  twin_castles: { id: 'twin_castles', name: 'Twin Castles', theme: 'Castles', size: 'huge', blurb: 'Capture the Flag. Two castles face each other over a river: a gate, two side doors, or a pad that throws you over the wall.', img: '/assets/map-twin_castles.jpg' },
+  big_top: { id: 'big_top', name: 'Big Top', theme: 'A circus', size: 'large', blurb: 'Capture the Flag. A great striped tent at each end, a carousel between, a cannon that fires you over the lawn and a high wire.', img: '/assets/map-big_top.jpg' },
+  sky_archipelago: { id: 'sky_archipelago', name: 'Sky Archipelago', theme: 'Sky islands', size: 'huge', blurb: 'BedWars. Four islands, each with a lighthouse in its team color, a giant tree in the middle, and nothing but sky between.', img: '/assets/map-sky_archipelago.jpg' },
+  bath_time: { id: 'bath_time', name: 'Bath Time', theme: "A giant's bathtub", size: 'huge', blurb: 'BedWars. Every team lives on a sponge with a rubber duck as big as a house. Soap, paper boats and a hill of foam between.', img: '/assets/map-bath_time.jpg' },
 };
 
 /** Arenas that are gone, by name: old duels in the history still say where they were. */
