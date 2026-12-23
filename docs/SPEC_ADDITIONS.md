@@ -230,3 +230,13 @@ Where the prompt gives no number or no rule for Team Fight and Last One Standing
 - Someone who leaves is replaced by a tagged bot; for the one who left it counts as a loss.
 - Thin Ice stands in place of section 18's Molten Ring, because you had the lava maps deleted.
 - Bigger matches are counted apart from duels: your duel record, streak and win rate do not change.
+
+## Stage 7 choices (2026-12-23)
+
+Where the prompt gives no number or no rule for Capture the Flag and BedWars (docs/stage7/PLAN.md has the table):
+- Every team has the color of its base (blue, red, green, yellow) on every screen, with its name beside it. In Team Fight
+  your side stays blue and theirs red.
+- Everybody picks their own kit in Capture the Flag instead of voting on one, as section 13 says ("pick a kit").
+- Beds go in sudden death after 6 minutes in Quick and 12 in Full; then a ring closes until 8 and 15 minutes.
+- Leaving when you are out for good in BedWars costs nothing: the match counts as you played it.
+- The shop key is E and the bridging key C; both can be changed in Settings, Controls.

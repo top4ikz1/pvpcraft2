@@ -1,6 +1,7 @@
 """Top-down layouts of the duel arenas (spec section 18): size, spawns, hazards, void edges, jump pads and wind spots.
 
-Reads tools/maps/maps.json (from dump.ts) and the block atlas, writes docs/stage3/maps/<id>-layout.png.
+Reads tools/maps/maps.json (from dump.ts) and the block atlas, writes docs/stage3/maps/<id>-layout.png (arenas for flags
+and beds: docs/stage7/maps, with every team's starts, stand or bed, the gems and where each pad throws you).
 Each column shows its top block in the block's own colour, darker the lower it is. Columns whose top is below the
 line where a player is out (the jungle under Vine Court, the sea round Broadside) are drawn faded: they are out. Spawns
 are marked A and B; lava and the void edge are outlined; a scale bar and the notes sit beside the map.
@@ -120,8 +121,33 @@ for mid, m in data['maps'].items():
                 if dx == -1: d.line([(x0, y0), (x0, y0 + S)], fill=col, width=2)
                 if dz == 1: d.line([(x0, y0 + S - 1), (x0 + S, y0 + S - 1)], fill=col, width=2)
                 if dz == -1: d.line([(x0, y0), (x0 + S, y0)], fill=col, width=2)
+    bases = m.get('bases')
+    if bases:
+        TEAM = [(76, 134, 245), (240, 82, 77), (70, 185, 92), (238, 194, 54)]
+        for p in m['pads']:
+            px, _, pz = p['at']
+            vx, _, vz = p['v']
+            cx, cz = (px + 0.5) * S, (pz + 0.5) * S
+            if vx == 0 and vz == 0:
+                d.ellipse([cx - 9, cz - 9, cx + 9, cz + 9], fill=(120, 220, 255), outline=(10, 20, 40), width=2)
+            else:
+                k = 5.5 * S / max(0.01, (vx * vx + vz * vz) ** 0.5)
+                d.line([(cx, cz), (cx + vx * k, cz + vz * k)], fill=(10, 20, 40), width=7)
+                d.line([(cx, cz), (cx + vx * k, cz + vz * k)], fill=(255, 176, 60), width=4)
+                d.rectangle([cx - 8, cz - 8, cx + 8, cz + 8], fill=(255, 176, 60), outline=(10, 20, 40), width=2)
+        for g in m['gems']:
+            cx, cz = g['x'] * S, g['z'] * S
+            d.polygon([(cx, cz - 13), (cx + 11, cz), (cx, cz + 13), (cx - 11, cz)], fill=(63, 217, 192), outline=(10, 20, 40), width=2)
+        for i, b in enumerate(bases):
+            for s in b['spawns']:
+                cx, cz = s['x'] * S, s['z'] * S
+                d.ellipse([cx - 7, cz - 7, cx + 7, cz + 7], fill=TEAM[i], outline=(255, 255, 255), width=2)
+            f = b.get('flag') or {'x': b['bed']['x'] + 0.5 + b['bed']['dx'] / 2, 'z': b['bed']['z'] + 0.5 + b['bed']['dz'] / 2}
+            cx, cz = f['x'] * S, f['z'] * S
+            d.rectangle([cx - 14, cz - 14, cx + 14, cz + 14], fill=TEAM[i], outline=(255, 255, 255), width=3)
+            d.text((cx, cz), 'F' if b.get('flag') else 'B', fill=(255, 255, 255), font=font(20, True), anchor='mm')
     # Spawns.
-    for i, s in enumerate(m['spawns']):
+    for i, s in enumerate([] if bases else m['spawns']):
         cx, cz = s['x'] * S, s['z'] * S
         d.ellipse([cx - 13, cz - 13, cx + 13, cz + 13], fill=(76, 141, 255) if i == 0 else (232, 72, 72), outline=(255, 255, 255), width=3)
         d.text((cx, cz), 'AB'[i], fill=(255, 255, 255), font=font(18, True), anchor='mm')
@@ -136,11 +162,12 @@ for mid, m in data['maps'].items():
     y = 76
     rows = [
         ('Size', m['notes']['size']),
+        ('Teams', f"{len(bases)}, with {len(bases[0]['spawns'])} places to start each; the arena is the same for all of them") if bases else
         ('Spawns', f"A and B, {abs(m['spawns'][1]['z'] - m['spawns'][0]['z']):.0f} blocks apart, same height; the map is the same after a half turn"),
         ('Below', 'the void' if m['below'] == 'void' else 'a lava sea'),
         ('Hazards', m['notes']['hazards']),
         ('Features', m['notes']['features']),
-        ('Jump pads and wind spots', 'none (section 9: ranked maps use them sparingly)'),
+        ('Jump pads and wind spots', m['notes'].get('pads') or 'none (section 9: ranked maps use them sparingly)'),
     ]
     for k, v in rows:
         sd.text((x, y), k, fill=(150, 160, 178), font=font(15, True))
@@ -155,11 +182,18 @@ for mid, m in data['maps'].items():
         sd.line([(x, y + 9), (x + 26, y + 9)], fill=col, width=3)
         sd.text((x + 36, y), label, fill=(232, 236, 242), font=font(15))
         y += 24
+    if bases:
+        for col, label in (((255, 255, 255), 'F the flag, B the bed, dots: where a team starts'), ((255, 176, 60), 'jump pad and the way it throws you'), ((120, 220, 255), 'wind spot, straight up')) + ((((63, 217, 192), 'gems'),) if m['gems'] else ()):
+            sd.rectangle([x, y + 3, x + 26, y + 15], fill=col)
+            sd.text((x + 36, y), label, fill=(232, 236, 242), font=font(15))
+            y += 24
     sd.text((x, y), 'Brighter = higher. Grid lines every 4 blocks.', fill=(150, 160, 178), font=font(15))
     # Scale bar: 8 blocks.
     by = 70 + pic.height + 18
     sd.rectangle([30, by, 30 + 8 * S, by + 6], fill=(232, 236, 242))
     sd.text((30 + 8 * S + 10, by - 6), '8 blocks', fill=(232, 236, 242), font=font(15))
-    out = os.path.join(OUT, f'{mid}-layout.png')
+    OUT2 = os.path.join(ROOT, 'docs', 'stage7', 'maps') if bases else OUT
+    os.makedirs(OUT2, exist_ok=True)
+    out = os.path.join(OUT2, f'{mid}-layout.png')
     sheet.save(out, optimize=True)
     print(out)

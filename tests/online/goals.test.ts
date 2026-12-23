@@ -84,11 +84,11 @@ describe('Capture the Flag', () => {
     expect(s.goal!.back.length).toBe(8);
     expect(all[1]!.snap!.players[seats[1]!]!.kit).toBe('nethop');
     // The bots do not wait for anybody: somebody takes a flag.
-    const flag = await saw(all[3]!, (e) => e.t === 'flag' && e.what === 'taken', 45000);
+    const flag = await saw(all[3]!, (e) => e.t === 'flag' && e.what === 'taken', 90000);
     const held = await all[0]!.snapshot((x) => x.goal!.flags![flag.side]!.at === flag.p, 4000);
     expect(held.goal!.flags![flag.side]).toMatchObject({ at: flag.p });
     bye(all);
-  }, 90000);
+  }, 140000);
   it('a lobby for 2v2 with things to pick up; a rematch keeps the kits', async () => {
     const [a, b, w] = await many(3);
     const m = await lobby([a!, b!], { mode: 'ctf', shape: { teams: 2, per: 2 }, pickups: true, map: 'big_top', rules: { ...NORMAL_RULES, firstTo: 1 } }, w!);

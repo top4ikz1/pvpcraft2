@@ -6,6 +6,7 @@
  *     A custom lobby shows its arena picture: every picture comes out of the file (owner 2026-12-23: it was black).
  *  3. Two copies of the file queue for Quick Duel, meet in the map vote and start the match online.
  *  4. With the server unreachable, the log in screen offers play on this computer, and a bot duel starts.
+ *  5. BedWars with bots runs in the file: the arena, the shop, and every picture in it is there.
  * Needs the dev API (8790). Builds release/PvPCraft2-localtest.html and deletes it after.
  * Run: node tests/screens/html-file.mjs   Screenshots: tests/screens/out/htmlfile-*.png
  */
@@ -107,6 +108,22 @@ check(offer, 'server unreachable: the log in screen offers play on this computer
 await C.locator('.offline .btn', { hasText: 'Bot duel' }).click();
 check(await C.waitForSelector('.gover.on .resume', { timeout: 30000 }).then(() => true, () => false), 'a bot duel starts with no server');
 await C.context().close();
+
+// ---- 5: BedWars.
+const E = await player(users[0].token);
+await E.waitForSelector('.mode.m-bed', { timeout: 30000 });
+await E.click('.mode.m-bed');
+await E.locator('.optbtn', { hasText: 'Only bots' }).click();
+check(await E.waitForSelector('.gover.on .resume', { timeout: 40000 }).then(() => true, () => false), 'BedWars with bots starts in the file');
+await E.waitForTimeout(800);
+await E.click('.gover.on .resume');
+await E.waitForSelector('.gshopk.on', { timeout: 15000 });
+await E.keyboard.press('e');
+await E.waitForTimeout(700);
+const lost = await E.evaluate(() => [...document.images].filter((i) => i.getAttribute('src') && i.complete && !i.naturalWidth).map((i) => i.getAttribute('src').slice(0, 60)));
+check((await E.locator('.gshop .wtile').count()) === 14 && !lost.length, `the shop with all its pictures (${lost.length} lost${lost.length ? `: ${lost.slice(0, 3).join(', ')}` : ''})`);
+await E.screenshot({ path: 'tests/screens/out/html-file-bedwars.png' });
+await E.context().close();
 
 check([...hosts].every((h) => h === '127.0.0.1:8790'), `the only address asked was the game's server (${[...hosts].join(', ')})`);
 for (const u of users) await fetch(`${API}/api/account/delete`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${u.token}` }, body: JSON.stringify({ password: PASS }) });

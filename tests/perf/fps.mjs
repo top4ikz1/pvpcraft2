@@ -9,14 +9,15 @@
  * Needs the dev API (8790) and dev client (5190). Run: node tests/perf/fps.mjs [rates, default 1,4,6] [seconds]
  * Optional: MAP=stonewatch (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
  * draw the scenery around the arena), PACK=heavy (effect pack, default clean), CROWD=team3 or CROWD=last with SIZE=12
- * (a match of more than two: every bot thinks and is drawn here, and nobody dies, so all of them stay to the end).
+ * or SHAPE=2x6 (teams x players, for CROWD=ctf, bedquick, bedfull) (a match of more than two: every bot thinks and is drawn here, and nobody dies, so all of them stay to the end).
  */
 import { chromium } from '../screens/browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const RATES = (process.argv[2] ?? '1,4,6').split(',').map(Number);
 const SECONDS = Number(process.argv[3] ?? 25);
 const MAP = process.env.MAP ?? '', QUALITY = process.env.QUALITY ?? 'low', PACK = process.env.PACK ?? 'clean', CROWD = process.env.CROWD ?? '', SIZE = Number(process.env.SIZE ?? 0);
-console.log(`map: ${MAP || 'default'}, quality: ${QUALITY}, effects: ${PACK}${CROWD ? `, ${CROWD} with ${SIZE || 'its usual number of'} players` : ''}`);
+const SHAPE = process.env.SHAPE ? { teams: Number(process.env.SHAPE.split('x')[0]), per: Number(process.env.SHAPE.split('x')[1]) } : null;
+console.log(`map: ${MAP || 'default'}, quality: ${QUALITY}, effects: ${PACK}${CROWD ? `, ${CROWD} with ${SHAPE ? `${SHAPE.teams} x ${SHAPE.per}` : SIZE || 'its usual number of'} players` : ''}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 const j = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'perf' + Date.now().toString(36).slice(-6), password: 'perf-test-pass' }) })).json();
 const gpu = await (async () => {
@@ -55,12 +56,12 @@ for (const rate of RATES) {
   }, j.token);
   await page.goto(APP);
   await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-  await page.evaluate(([map, q, pack, crowd, size]) => {
+  await page.evaluate(([map, q, pack, crowd, size, shape]) => {
     const s = window.__pvp.settings;
     s.set('setupDone', true); s.set('quality', q); s.set('renderScale', 1); s.set('fxPack', pack);
     window.__pvp.nav.reset('home');
-    window.__pvp.nav.go('game', { mode: 'bot', level: 1, ...(map ? { map } : {}), ...(crowd ? { crowd, ...(size ? { size } : {}) } : {}) });
-  }, [MAP, QUALITY, PACK, CROWD, SIZE]);
+    window.__pvp.nav.go('game', { mode: 'bot', level: 1, ...(map ? { map } : {}), ...(crowd ? { crowd, ...(size ? { size } : {}), ...(shape ? { shape } : {}) } : {}) });
+  }, [MAP, QUALITY, PACK, CROWD, SIZE, SHAPE]);
   await page.waitForSelector('.gover.on .resume');
   await page.click('.gover.on .resume');
   await page.waitForTimeout(300);

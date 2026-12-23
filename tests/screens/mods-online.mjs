@@ -79,11 +79,11 @@ try {
       await her.wait(() => document.querySelector('.gcard.pause'));
       check(!/mod menu/i.test(await her.text('.gcard.pause')), 'and their pause menu has no button for it');
       // An edited game: it sends the owner's commands itself.
-      const before = await me.where(hers);
-      for (const c of [{ do: 'set', key: 'fly', who: 2, v: true }, { do: 'set', key: 'god', who: 2, v: true }, { do: 'set', key: 'speed', who: 2, v: 8 }, { do: 'score', score: [1, 1] }, { do: 'kill', who: 2 }, { do: 'tp', who: 2, x: 3, y: 60, z: 3 }, { do: 'item', who: 2, item: 'mace' }]) await her.page.evaluate((x) => window.__game.host.mod(x), c);
+      const before = await me.where(hers), clean = await me.duel((d) => JSON.stringify(d.mods));
+      for (const c of [{ do: 'set', key: 'pads', v: false }, { do: 'set', key: 'fly', who: 2, v: true }, { do: 'set', key: 'god', who: 2, v: true }, { do: 'set', key: 'speed', who: 2, v: 8 }, { do: 'score', score: [1, 1] }, { do: 'kill', who: 2 }, { do: 'tp', who: 2, x: 3, y: 60, z: 3 }, { do: 'item', who: 2, item: 'mace' }]) await her.page.evaluate((x) => window.__game.host.mod(x), c);
       await sleep(700);
       const w = await me.where(hers), s = await me.duel((d, g) => ({ mods: JSON.stringify(d.mods), used: g.host.modded, score: d.score.join('-') }));
-      check(!/true|8/.test(s.mods) && !s.used && s.score === '0-0' && w.alive && far(before, w) < 0.5, 'an edited game that asks for the tools gets nothing');
+      check(s.mods === clean && !s.used && s.score === '0-0' && w.alive && far(before, w) < 0.5, 'an edited game that asks for the tools gets nothing');
       check(await her.duel((d, g) => g.host.state === 'playing'), 'and their duel goes on');
       await her.page.locator('.btn.resume').click();
     }

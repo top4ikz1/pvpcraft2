@@ -8,7 +8,7 @@
 | 4 | Full customization, effect packs, UI animation | Live 2026-12-22, new menu look live 2026-12-23. You wrote "after u are done with everything, dont stop for anything", so stage 5 started right after. Try docs/stage4/CHECKLIST.md |
 | 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Live 2026-12-23. Try docs/stage5/CHECKLIST.md |
 | 6 | Team Fight and Last One Standing | Live 2026-12-23. Try docs/stage6/CHECKLIST.md |
-| 7 | Capture the Flag, then BedWars Lite | Not started |
+| 7 | Capture the Flag, then BedWars Lite | Live 2026-12-23. Try docs/stage7/CHECKLIST.md |
 | 8 | Tiers, leaderboards, quests, achievements, seasons | Not started |
 | 9 | Replays, tournaments, clans | Not started |
 | 10 | Polish, load test, final bug pass | Not started |

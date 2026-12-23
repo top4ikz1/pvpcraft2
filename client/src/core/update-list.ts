@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-23e', date: 'Dec 23', title: 'Flags and beds', hc: 'red', icon: 'bed', items: [
+      ['flag', 'Capture the Flag: steal it, bring it home'],
+      ['bed', 'BedWars: shop, bridge, break their beds'],
+      ['bridge', 'Hold C and your bridge builds itself'],
+      ['pad', 'Get shot out of a cannon at the circus'],
+    ],
+  },
+  {
     id: '2026-12-23d', date: 'Dec 23', title: 'Home is alive', hc: 'gold', icon: 'picture', items: [
       ['picture', 'The camera flies round your Home arena'],
       ['gear', 'Or make it spin, or stand still, in Settings'],

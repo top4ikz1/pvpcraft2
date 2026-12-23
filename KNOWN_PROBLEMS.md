@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 6, 2026-12-23).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 7, 2026-12-23).
 
 ## Not measured or not tested
 
@@ -20,6 +20,9 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   server, not by waiting 30 days.
 - Many players at once (load test) is stage 10. One match with twelve connections was tested, all from this PC.
 - Bigger matches were tested with pretend players and bots, not with twelve people. How the ring's speed feels is a guess.
+- BedWars prices were tuned with bots only: with bots in every place Quick takes 2 to 8 minutes and Full 4 to 14. Matches
+  between people were not tested; they should last longer, up to the 8 and 15 minutes of the clock.
+- The bridging help was tried with a slow connection only in simulation (tests), not between two far away computers.
 
 ## Limits of the current build
 
@@ -33,8 +36,10 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - Hiding an opponent's custom skin works from the pause menu and the result screen, not from the Ideas board.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
-- Mod menu tools that need modes the game does not have yet are hidden: jump pads and wind spots on and off, resetting flags
-  and beds (stage 7). Giving coins and ranks comes with stage 8.
+- Mod menu tools for coins and ranks come with stage 8.
+- In BedWars only blocks that players placed can be broken; the arena itself stays, and TNT does not hurt beds.
+- Armor bought in BedWars is not drawn on the characters. You see it in the shop and feel it in the hits.
+- With bots on your own computer, leaving after you are out ends the match there: the other teams' places stay open.
 - The Clan part of Friends comes with clans (stage 9).
 - Teams are balanced by everybody's record (wins and duels played), because ratings only come in stage 8. Two new players
   count as equal.

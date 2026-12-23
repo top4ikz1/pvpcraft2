@@ -29,7 +29,8 @@ for (const id of process.argv.length > 2 ? process.argv.slice(2) : ARENAS) {
     top.push(tr);
     height.push(hr);
   }
-  out[id] = { name: m.name, theme: m.theme, size: [w.sx, w.sz], spawns: m.spawns, voidY: m.voidY, below: m.below, notes: m.notes, top, height, floor: m.spawns[0].y - 1 };
+  out[id] = { name: m.name, theme: m.theme, size: [w.sx, w.sz], spawns: m.spawns, voidY: m.voidY, below: m.below, notes: m.notes, top, height, floor: m.spawns[0].y - 1,
+    ...(m.bases ? { bases: m.bases, gems: m.gems ?? [], pads: [...w.pads].map(([i, v]) => ({ at: w.coords(i), v })) } : {}) };
 }
 writeFileSync(new URL('./maps.json', import.meta.url), JSON.stringify({ blocks: BLOCK_NAMES, maps: out }));
 console.log('wrote', Object.keys(out).join(', '));

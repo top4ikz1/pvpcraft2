@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-23 (stage 7): Capture the Flag and BedWars (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release stage7-2026-12-23)
+
+Started after your "Yes, go on". docs/stage7/PLAN.md has every rule of the prompt for it as a ticked line, and
+docs/stage7/MAPS.md shows the arenas.
+
+- **Capture the Flag, 2v2 to 6v6.** One long match: first to 3 flags or 8 minutes, then overtime. Knocked out, you are back
+  after 5 seconds, with another kit if you like. Whoever carries a flag is shown to everybody, walks 10% slower and can not
+  use wind charges. A dropped flag goes home after 15 seconds or when its own team touches it.
+- **BedWars, 2 to 4 teams.** While your bed stands you come back. Money comes by itself, gems lie in the middle. **Quick** is
+  about 8 minutes with a shop of 8 things, **Full** about 15 with 17: traps, base upgrades, stone bricks, potions and ender
+  pearls whose path you see before you throw.
+- **The shop is one key (E)**: large buttons, one click buys, prices in the color of the money, your starred things first and
+  on the keys 1 to 6. You can still walk while it is open.
+- **One key bridges (C)**: hold it and walk, your blocks go under your feet and you can not fall off. The same for everybody.
+- **Four new arenas**: **Twin Castles** and **Big Top** (a circus with a cannon and trampolines) for flags, **Sky
+  Archipelago** and **Bath Time** (sponges and rubber ducks in a giant's bathtub) for beds. The first jump pads and wind spots.
+- **Bots play both**: they take, carry and guard flags, they shop, bridge, cover their bed and go for yours. In Full they get
+  ready before they set out.
+- **Home has eight ways to play**, custom lobbies pick teams, players in each and things to pick up, watching works for both,
+  the result counts flags, beds and last knockouts, and your history says which place you came in.
+- **People are shared out over the teams**: four people and four bots are never people against bots.
+- **Owner tools** that waited for this: flags and beds back, money, jump pads off, sudden death and more time.
+- New online version (protocol 12): an old downloaded game file has to be downloaded again to play online.
+
 ## 2026-12-23 (late): a moving Home, sharp loading screens (live 2026-12-23: site ea6f6c4f, game file, GitHub page, pvpcraft2.pages.dev, release home-2026-12-23)
 
 Your words: "the loading screen ... the picture is insanly low quality fix that", "the backround map for ur main menu or home
