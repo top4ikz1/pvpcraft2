@@ -149,31 +149,32 @@ function render(ctx: Ctx): void {
       b.addEventListener('click', () => { if (r.open !== on) { settings.set('lobbyOpen', on); act('open', { on }); } });
       seg.append(b);
     }
-    codeCard.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('key')), h('h3', null, 'Lobby code')),
-      h('div', { class: 'fcode six' }, ...[...r.code].map((c) => h('span', { class: 'num' }, c))),
-      h('div', { class: 'row between', style: 'margin-top:10px;gap:8px' }, btn('Copy', { cls: 'sm', icon: 'copy', onClick: async () => { toast(await copyText(r.code) ? 'Lobby code copied. Send it to your friends.' : 'Could not copy the code.', 'good'); } }), seg));
+    const copy = btn('Copy', { cls: 'sm', icon: 'copy', onClick: async () => { toast(await copyText(r.code) ? 'Lobby code copied. Send it to your friends.' : 'Could not copy the code.', 'good'); } });
+    codeCard.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('key')), h('h3', null, 'Code'), h('span', { class: 'meta' }, seg)),
+      h('div', { class: 'fcode six' }, ...[...r.code].map((c) => h('span', { class: 'num' }, c)), copy));
   };
 
   // ---------------------------------------------------------------- everybody in the lobby
   const drawPeople = (r: RoomView) => {
     const host = r.host === me();
     clear(people);
-    people.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'In the lobby'), h('span', { class: 'meta' }, `${r.members.length} of ${SOCIAL.roomSize}`)));
+    people.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, `${r.members.length} of ${SOCIAL.roomSize} here`), h('span', { class: 'meta' }, btn('Invite', { cls: 'sm', icon: 'addfriend', onClick: invite }))));
     const list = h('ul', { class: 'flist' });
     for (const m of r.members) list.append(memberRow(r, m, host));
-    people.append(list, h('div', { class: 'row', style: 'gap:8px;margin-top:9px' }, btn('Invite', { cls: 'sm', icon: 'addfriend', onClick: invite }), seated(r) >= 0 && !r.playing ? btn('Watch instead', { cls: 'sm ghost', icon: 'eye', onClick: () => act('seat', { i: -1 }) }) : null));
+    people.append(list);
   };
   const memberRow = (r: RoomView, m: RoomMember, host: boolean) => {
     const at = r.seats.indexOf(m.username), mine = m.username === me();
     const name = h('button', { class: 'who', type: 'button' }, nameEl(m), h('span', { class: 'stt' }, !m.online ? 'Away' : at >= 0 ? (r.playing ? 'In the duel' : `Seat ${at + 1}`) : 'Watching'));
     name.addEventListener('click', () => !mine && openPerson(m));
     const tools = h('div', { class: 'pbtns' });
+    const tool = (ico: string, title: string, run: () => void) => {
+      const b = h('button', { class: 'icobtn', type: 'button', title, 'aria-label': title }, icon(ico));
+      b.addEventListener('click', run);
+      tools.append(b);
+    };
+    if (!host && mine && at >= 0 && !r.playing) tool('eye', 'Watch instead', () => act('seat', { i: -1 }));
     if (host && !r.playing) {
-      const tool = (ico: string, title: string, run: () => void) => {
-        const b = h('button', { class: 'icobtn', type: 'button', title, 'aria-label': title }, icon(ico));
-        b.addEventListener('click', run);
-        tools.append(b);
-      };
       if (at >= 0) tool('eye', mine ? 'Watch instead' : `${m.nick} watches`, () => act('sit', { who: m.username }));
       else if (r.seats.includes(null)) tool('swords', mine ? 'Take a seat' : `Give ${m.nick} a seat`, () => act('sit', { who: m.username }));
       if (!mine) {
@@ -349,15 +350,17 @@ export function customPanel(panel: HTMLElement): () => void {
       top.append(errorBox(lobby.problem || "Can't reach the game server. Bot duels still work.", () => lobby.refresh()));
       return;
     }
-    if (r) top.append(h('div', { class: 'qstate' }, h('div', { class: 'row between', style: 'gap:8px' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, r.host === me() ? 'Your lobby is open' : `You are in ${r.members.find((m) => m.username === r.host)?.nick ?? 'a'}'s lobby`)), h('b', { class: 'num' }, r.code)),
-      h('div', { class: 'row', style: 'gap:8px' }, btn('Leave', { cls: 'sm ghost', icon: 'door', onClick: () => void social.roomDo('leave') }))));
+    if (r) top.append(h('div', { class: 'row joinrow' }, h('span', { class: 'itile sm hc-purple' }, icon('door')),
+      h('span', { class: 'who' }, h('b', null, r.host === me() ? 'Your lobby is open' : `You are in ${r.members.find((m) => m.username === r.host)?.nick ?? 'a'}'s lobby`), h('span', { class: 'stt' }, `${r.members.length} of ${SOCIAL.roomSize} here, code `, h('b', { class: 'num' }, r.code))),
+      btn('Leave', { cls: 'sm', onClick: () => void social.roomDo('leave') })));
     else top.append(joinBox());
-    list.append(h('h3', { class: 'kh hc-purple' }, 'Open lobbies', h('span', { class: 'khm num' }, String(lobby.rooms.length))));
-    if (lobby.rooms.length) list.append(h('ul', { class: 'flist' }, ...lobby.rooms.map(roomRow)));
-    else list.append(h('div', { class: 'lnone' }, icon('door'), h('span', null, h('b', null, 'No open lobbies right now'), 'Create one: it shows here for everybody until you make it private.')));
+    const others = lobby.rooms.filter((x) => x.code !== r?.code);
+    list.append(h('h3', { class: 'kh hc-purple' }, r ? 'Other open lobbies' : 'Open lobbies', h('span', { class: 'khm num' }, String(others.length))));
+    if (others.length) list.append(h('ul', { class: 'flist' }, ...others.map(roomRow)));
+    else list.append(h('div', { class: 'lnone' }, icon('door'), h('span', null, h('b', null, 'No open lobbies right now'), r ? 'Yours is the only one.' : 'Create one: it shows here for everybody until you make it private.')));
     list.append(h('h3', { class: 'kh hc-red' }, 'Duels right now', h('span', { class: 'khm num' }, String(lobby.live.length))));
     if (lobby.live.length) list.append(h('ul', { class: 'flist' }, ...lobby.live.map(liveRow)));
-    else list.append(h('div', { class: 'lnone' }, icon('eye'), h('span', null, h('b', null, 'Nobody is dueling right now'), 'Duels show here while they run, so you can watch.')));
+    else list.append(h('p', { class: 'lline' }, icon('eye', 's'), 'Nobody is dueling. Duels show here while they run.'));
   };
   draw();
   return draw;

@@ -433,6 +433,9 @@ export function toast(text: string, kind: 'info' | 'good' | 'bad' = 'info', ms =
     document.body.append(wrap);
   }
   const t = h('div', { class: `toast ${kind}` }, h('span', { class: `dot ${kind === 'bad' ? 'bad' : kind === 'good' ? '' : 'info'}` }), h('span', null, text));
+  // Two at a time: a new one takes the place of the oldest.
+  const old = [...wrap.querySelectorAll<HTMLElement>('.toast:not(.out)')];
+  if (old.length > 1) old[0]!.remove();
   wrap.append(t);
   if (kind === 'bad') sound.ui('error');
   setTimeout(() => {

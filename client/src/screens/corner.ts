@@ -3,7 +3,7 @@
  * challenge while it waits, friends coming online, friend requests, private messages, something the owner wrote to
  * everybody, an event that starts, an item I was given. When a custom lobby opens around me, its screen opens too.
  */
-import { clearNotes, dropNote, holdNotes, notesHeld, notify } from '../core/notify.ts';
+import { clearNotes, dropKinds, dropNote, holdNotes, notesHeld, notify } from '../core/notify.ts';
 import { settings } from '../core/settings.ts';
 import { nav, popup } from '../core/ui.ts';
 import { account } from '../core/account.ts';
@@ -138,7 +138,10 @@ social.when((e) => {
 });
 
 // Menus never hold cards back; a duel does that itself while a round runs (screens/game.ts).
-nav.watch((id) => { if (id !== 'game') holdNotes(false); });
+nav.watch((id) => {
+  if (id !== 'game') holdNotes(false);
+  if (id === 'friends') dropKinds('request', 'chat', 'online');
+});
 account.on((u) => {
   if (u) return;
   clearNotes();

@@ -62,6 +62,12 @@ export function dropNote(id: string, quiet = false): void {
   if (c) remove(c, quiet);
 }
 
+/** Take away every card of these kinds (the screen that shows the same things was opened). */
+export function dropKinds(...kinds: NoteKind[]): void {
+  waiting = waiting.filter((n) => !kinds.includes(n.kind));
+  for (const c of [...cards]) if (kinds.includes(c.n.kind)) remove(c);
+}
+
 /** A fight is on: cards wait. Off again (the round ended, a menu): they come in. */
 export function holdNotes(on: boolean): void {
   if (held === on) return;

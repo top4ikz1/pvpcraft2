@@ -173,21 +173,22 @@ function render(ctx: Ctx): void {
     cards.dataset['on'] = mode;
     const tut = settings.s.tutorialDone;
     const lessonsMet = LESSONS.filter((l) => { const b = best(l.id); return b !== null && b >= l.goal; }).length;
-    const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; pill?: Node }[] = [
+    // The line under the name says what is going on right now, or what the mode is.
+    const now = (text: string) => h('span', { class: 'mlive' }, h('i'), text);
+    const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; now?: Node }[] = [
       { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
-        pill: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mpill2 off' }, 'Offline')
-          : waitingHere().length ? h('span', { class: 'mpill2' }, h('i'), `${waitingHere().length} waiting`) : undefined },
+        now: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mlive off' }, h('i'), 'Offline')
+          : waitingHere().length ? now(`${waitingHere().length} waiting`) : undefined },
       { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: '12 bots' },
       { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
       { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-blossom_shrine.jpg', sub: 'Your own rules',
-        pill: social.room ? h('span', { class: 'mpill2' }, h('i'), 'Yours') : lobby.connected && lobby.rooms.length ? h('span', { class: 'mpill2' }, h('i'), `${lobby.rooms.length} open`) : undefined },
+        now: social.room ? now('You are in one') : lobby.connected && lobby.rooms.length ? now(`${lobby.rooms.length} open`) : undefined },
     ];
     defs.forEach((d, i) => {
       const on = d.id === mode;
       const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
         h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)),
-        d.pill ?? null,
-        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), h('span', null, d.sub)));
+        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), d.now ?? h('span', null, d.sub)));
       c.addEventListener('click', () => pick(d.id));
       cards.append(c);
     });
