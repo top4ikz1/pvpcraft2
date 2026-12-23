@@ -228,11 +228,15 @@ void main() {
 }`,
 };
 
-/** Soften: three's FXAA mixed with the untouched picture, by the Soften slider. */
+/**
+ * Soften: three's FXAA mixed with the untouched picture, by the Soften slider. It reads the picture inside a loop, where
+ * Windows graphics drivers warn that a plain texture() may pick a wrong detail level; the picture has only one, so ask
+ * for exactly that.
+ */
 const SoftenShader = {
   uniforms: { ...FXAAShader.uniforms, uAmount: { value: 1 } },
   vertexShader: FXAAShader.vertexShader,
-  fragmentShader: FXAAShader.fragmentShader.replace('uniform vec2 resolution;', 'uniform vec2 resolution;\nuniform float uAmount;')
+  fragmentShader: FXAAShader.fragmentShader.replace('uniform vec2 resolution;', 'uniform vec2 resolution;\nuniform float uAmount;').replace('texture( tex2D, uv )', 'textureLod( tex2D, uv, 0.0 )')
     .replace(/gl_FragColor = ApplyFXAA\([^;]*;/, 'gl_FragColor = mix( texture2D( tDiffuse, vUv ), ApplyFXAA( tDiffuse, resolution.xy, vUv ), uAmount );'),
 };
 

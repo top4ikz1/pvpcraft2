@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23: stage 4, make everything yours (LIVEVERSIONS)
+## 2026-12-22 (stage 4): make everything yours (LIVEVERSIONS)
 
 Built after your "ok continue if u did everything i asked u" (2026-12-22), which I read as the go-ahead to move on from
 stage 3. The full list with counts is docs/stage4/CUSTOMIZE.md.
@@ -16,8 +16,12 @@ stage 3. The full list with counts is docs/stage4/CUSTOMIZE.md.
   your hands, and a raised shield that covers less of your view.
 - **First-time setup** (section 27): 14 short steps with a live preview, any step from the bar, Back, Randomize look,
   Skip. Straight through takes seconds. "Guided setup" in Settings opens it again.
+- **Report or hide a skin** (section 22): when an opponent wears a skin they drew or uploaded, the pause menu and the
+  result screen offer "Report or hide skin". Hidden skins show as normal clothes, at once and only for you; Settings,
+  HUD shows them again. The owner's list of reported skins (Settings, Account) waits for the owner code (stage 5).
 - **Sliders stay put**: the number beside a slider got wider or narrower while you dragged ("4 up", "26 down") and pushed
   the slider away under the pointer. Every slider in the game now keeps its place.
+- Smoother edges read the picture the way Windows graphics drivers want (they warned about it before).
 - Menu sounds play the set you just picked, not the one before. Someone else logging in on the same computer starts
   clean: your look and progress no longer show up on their account.
 

@@ -5,7 +5,7 @@
 | 1 | Study the original; short design, bug list, screen mockups | Done and approved 2026-12-04 |
 | 2 | First playable: accounts, main menu and design system, online Sword duels with rounds, training bot, hit effects and sound, Chromebook performance | Done and live; approved 2026-12-05 |
 | 3 | Combat accuracy pass, all kits, balance report | Built and live. 2026-12-22 you wrote "ok continue if u did everything i asked u"; I read that as the go-ahead. The questions in BALANCE.md and HARD_MODES.md are still open |
-| 4 | Full customization, effect packs, UI animation | Built 2026-12-23; waits for your OK. Try docs/stage4/CHECKLIST.md |
+| 4 | Full customization, effect packs, UI animation | Built 2026-12-22; waits for your OK. Try docs/stage4/CHECKLIST.md |
 | 5 | Friends, chat, parties, custom lobbies, spectating, owner panel and mod menu | Not started |
 | 6 | Team Fight and Last One Standing | Not started |
 | 7 | Capture the Flag, then BedWars Lite | Not started |
@@ -64,3 +64,13 @@
 - Tests:
   - `npm test`: 99 unit tests (one per combat value in COMBAT.md, the 14 HP rule, kits, maps, bots and named bots, the dummy).
   - `tests/screens/`: tutorial, lessons, tips, kits, hands, opponent, maps, bots, offline, online and every screen.
+
+## Stage 4 deliverables
+
+- **Play it:** https://pvpcraft2-final.trybanme.workers.dev or https://pvpcraft2.pages.dev, or the game file.
+- `docs/stage4/PLAN.md`: every stage 4 rule, ticked after it was run and checked, with the speed numbers.
+- `docs/stage4/CUSTOMIZE.md`: everything you can customize, with counts.
+- `docs/stage4/CHECKLIST.md`: what to try, step by step.
+- Tests: `npm test` runs 343 unit tests; `tests/online/` has 11 server tests; `tests/screens/` has about 55 screen tests
+  (new: `setup`, `unlocks`, `hud-style`, `skin-report`, `frames`). They draw with the graphics card now (`browser.mjs`),
+  which made them several times faster.

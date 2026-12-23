@@ -3,6 +3,10 @@
  * take the computer's real mouse. The game locks the mouse when a duel starts, and on Windows even a hidden Chrome then
  * holds the real pointer in its window (owner 2026-12-22: "my mouse is getting locked when u are doing ur tests"). So the
  * pages get a pretend mouse lock: the game sees the same events and answers, and the real one is never asked for.
+ *
+ * Pages draw with the computer's graphics card. Drawing in software (what the tests ask for in their launch options)
+ * filled all 12 processor cores with two tests, and clicks then took so long that good tests failed. SOFTWARE=1 brings
+ * it back, for a computer without a graphics card.
  */
 import { chromium as real } from 'playwright-core';
 
@@ -23,7 +27,8 @@ function pretendMouseLock() {
 
 export const chromium = {
   async launch(options) {
-    const browser = await real.launch(options);
+    const args = (options?.args ?? []).filter((a) => process.env.SOFTWARE || !/swiftshader/.test(a));
+    const browser = await real.launch({ ...options, args });
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (o) => {
       const context = await newContext(o);

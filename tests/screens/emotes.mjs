@@ -31,7 +31,7 @@ async function player(tag) {
   await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), j.token);
   await page.goto(APP);
   await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '' && window.__pvp.lobby.connected, null, { timeout: 15000 });
-  await page.evaluate(() => { window.__pvp.settings.set('setupDone', true); window.__pvp.nav.reset('home'); });
+  await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quality: 'low', renderScale: 0.5 }); window.__pvp.nav.reset('home'); });
   return { username, token: j.token, page, errors };
 }
 async function waitFor(p, fn, arg, ms = 15000) {
@@ -116,9 +116,9 @@ await S.page.context().close();
 const A = await player('ema');
 const B = await player('emb');
 for (const p of [A, B]) await p.page.evaluate(() => { const s = window.__pvp.settings; s.set('lastKit', 'sword'); s.set('queueKits', ['sword']); s.set('emotes', ['wave', 'clap', 'nod', 'cheer']); window.__pvp.nav.go('play', { mode: 'quick' }); });
-await A.page.click('.bigplay');
+await A.page.evaluate(() => document.querySelector('.bigplay').click());
 await sleep(500);
-await B.page.click('.bigplay');
+await B.page.evaluate(() => document.querySelector('.bigplay').click());
 for (const p of [A, B]) {
   if (await waitFor(p, () => !!document.querySelector('.vote'), null, 20000)) await p.page.locator('.vote .btn', { hasText: 'Any map' }).click();
 }

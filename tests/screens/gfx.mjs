@@ -19,8 +19,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C
 const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'gfx' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) })).json();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
+/** Windows graphics drivers comment on shaders that work (three's own FXAA too); only their errors count. */
+const onlyWarnings = (t) => /Program Info Log:/.test(t) && !/\berror\b/i.test(t);
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error' || /THREE\.WebGLProgram|shader/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
+page.on('console', (m) => { if (m.type() === 'error' || (/THREE\.WebGLProgram|shader/i.test(m.text()) && !onlyWarnings(m.text()))) errors.push(m.text().slice(0, 300)); });
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');

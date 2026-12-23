@@ -21,7 +21,7 @@ const user = await (await fetch(`${API}/api/register`, { method: 'POST', headers
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error' || /THREE\.|GL_INVALID|shader/i.test(m.text())) errors.push(m.text().slice(0, 400)); });
+page.on('console', (m) => { if (m.type() === 'error' || (/THREE\.|GL_INVALID|shader/i.test(m.text()) && !(/Program Info Log:/.test(m.text()) && !/\berror\b/i.test(m.text())))) errors.push(m.text().slice(0, 400)); });
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');

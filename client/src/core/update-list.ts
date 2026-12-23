@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-22d', date: 'Dec 22', title: 'Make it all yours', hc: 'orange', icon: 'tunic', items: [
+      ['chest', '443 items, and you unlock the rare ones'],
+      ['heart', 'Restyle your hearts, hotbar and hit numbers'],
+      ['target', 'Draw your own crosshair'],
+      ['swords', 'A different look for every weapon'],
+    ],
+  },
+  {
     id: '2026-12-22c', date: 'Dec 22', title: 'Shields up!', hc: 'teal', icon: 'swords', items: [
       ['signal', 'Shields go up on both screens at once'],
       ['lock', 'No more hits straight through a shield'],

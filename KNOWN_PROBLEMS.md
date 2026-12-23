@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 3, 2026-12-14).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 4, 2026-12-22).
 
 ## Not measured or not tested
 
@@ -14,6 +14,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The free-plan play-hours figure (about 27 match-hours a day) comes from a few minutes of test matches. It gets more
   accurate as people play; the current figure is `hoursLeft` at https://pvpcraft2-api.trybanme.workers.dev/api/status.
 - The Trackpad control preset exists but was not tried on a real trackpad.
+- The owner's list of reported skins (Settings, Account) was checked with made-up answers only: no account is the owner
+  before the owner code is built in stage 5.
 - Many players at once (load test) is stage 10.
 
 ## Limits of the current build
@@ -22,6 +24,11 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - The tier badge on the HUD is hidden until tiers exist (stage 8).
 - The scenery around the arenas (far islands, mountains, giant trees) is drawn on Medium and High only; Low, the
   Chromebook preset, leaves it out to keep frames fast. The arenas themselves look the same on every preset.
+- Coins, tier and quest rewards do not exist yet (stage 8): the 12 items that wait for them say so and can be tried on.
+- Chat options are not in the first-time setup: chat is stage 5, and a setting that does nothing yet stays hidden.
+- The "Show Everything" switch of section 25 is not built, and no stage in section 46 names it. Settings has "Show
+  advanced", which is not the same thing.
+- Hiding an opponent's custom skin works from the pause menu and the result screen, not from the Ideas board.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
 - The owner panel, the owner-issued temporary password and the mod menu tools are stage 5.

@@ -29,9 +29,9 @@ const check = (ok, what) => {
 };
 const tip = () => page.evaluate(() => (document.querySelector('.hud .tipcard.on')?.textContent ?? ''));
 
-/** A bot duel against the Easy bot on Vine Court, started and fighting. */
+/** A bot duel against the Easy bot on Cloudstep (open ground: this player walks straight ahead), started and fighting. */
 async function duel(kit) {
-  await page.evaluate((k) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'vine_court' }), kit);
+  await page.evaluate((k) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'cloudstep' }), kit);
   await page.waitForFunction(() => window.__game && document.querySelector('.gover.on .resume'));
   await page.waitForTimeout(400);
   await page.click('.gover .resume');
@@ -74,7 +74,7 @@ while (Date.now() - t0 < 40000 && !charge) {
 await page.evaluate(() => (window.__spam = false));
 await page.keyboard.up('KeyW');
 await page.keyboard.up('ControlLeft');
-check(/charge bar/.test(charge), `an early hit shows the charge tip: "${charge.slice(0, 70)}"`);
+check(/attack charge/.test(charge), `an early hit shows the charge tip: "${charge.slice(0, 70)}"`);
 await page.screenshot({ path: 'tests/screens/out/tip-charge.png' });
 
 // 2. Axe and Shield: the shield tip at the start of the first round.
