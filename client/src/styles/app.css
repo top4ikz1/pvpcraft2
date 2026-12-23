@@ -372,11 +372,12 @@ select.field option { background: #12131c; color: var(--text); }
 .updh { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .updh .itile { --hc: inherit; width: 36px; height: 36px; }
 .updh .itile img.ico { width: 24px; height: 24px; }
-.updh h3 { font-size: 14px; line-height: 1.15; }
+.updh h3 { font-size: 16px; line-height: 1.15; }
 .upddate { font: 10px/1 var(--pix); color: color-mix(in srgb, var(--hc) 55%, #fff); text-shadow: 2px 2px 0 #000; }
-.updl { display: flex; flex-direction: column; gap: 5px; padding-left: 2px; }
-.updl li { position: relative; padding-left: 16px; font-size: 13.5px; line-height: 1.45; color: #e3e6f0; }
-.updl li::before { content: ''; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; background: var(--hc); box-shadow: 0 0 0 1px var(--ink); }
+.updl { display: flex; flex-direction: column; gap: 6px; }
+.updl li { display: flex; align-items: center; gap: 10px; font: 600 14.5px/1.3 var(--body); color: #f0f2f9; }
+.updl li img.ico { flex: none; width: 24px; height: 24px; padding: 3px; background: color-mix(in srgb, var(--hc) 34%, #10111a); box-shadow: var(--ol-s); }
+.upd.latest .updh h3 { font-size: 20px; } .upd.latest .updl li { font-size: 15.5px; }
 .updpop { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow-y: auto; padding: 4px; }
 .ideaform { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
 .ideaform textarea.field { min-height: 84px; }
