@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (late): a moving Home, sharp loading screens (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release home-2026-12-23)
+## 2026-12-23 (late): a moving Home, sharp loading screens (live 2026-12-23: site ea6f6c4f, game file, GitHub page, pvpcraft2.pages.dev, release home-2026-12-23)
 
 Your words: "the loading screen ... the picture is insanly low quality fix that", "the backround map for ur main menu or home
 i want it like spinning or the camera moving like in minecraft".
