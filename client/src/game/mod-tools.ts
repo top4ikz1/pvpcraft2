@@ -12,7 +12,7 @@ import { settings, keyName } from '../core/settings.ts';
 import { IDLE, type DuelInput } from '../../../shared/src/sim/state.ts';
 import { lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayCell, type BlockHit } from '../../../shared/src/sim/ray.ts';
-import { FILL_MAX, type ModCmd } from '../../../shared/src/sim/mods.ts';
+import { FILL_MAX, type ModCmd, type ModWho } from '../../../shared/src/sim/mods.ts';
 import { Block } from '../../../shared/src/world/world.ts';
 import type { BotStyle } from '../../../shared/src/bot/bot.ts';
 import { ITEMS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
@@ -23,7 +23,8 @@ import { MOD_TOOLS, SETS_MAX, SPOTS_MAX, toolInfo, toolValue, type ModPrefs, typ
 import { ModView, type Shown } from './mod-view.ts';
 
 type Value = number | string | boolean;
-type Who = 0 | 1 | 2;
+type Who = ModWho;
+/** Whom a tool works on: me (watching: the first player), one other player (ModTools.other), or everybody. */
 export type Target = 'me' | 'them' | 'both';
 type Cell = [number, number, number];
 
@@ -81,7 +82,8 @@ export class ModTools {
 
   // ------------------------------------------------------------------ what there is here
   available(t: ToolInfo): boolean {
-    const { host, watching } = this.p;
+    const { host, watching } = this.p, d = host.duel;
+    if (t.needs && !(t.needs === 'ring' ? d.ring : t.needs === 'teams' ? host.team : d.pickups.length)) return false;
     if (t.where === 'play') return !watching;
     if (t.where === 'online') return host instanceof OnlineHost;
     if (t.where === 'local') return host instanceof LocalHost && (t.cat !== 'bots' || !host.opponent);
@@ -100,9 +102,17 @@ export class ModTools {
   }
 
   // ------------------------------------------------------------------ values
-  private sides(t: Target = this.target): Who {
+  /** Which other player "them" is: in a duel there is one, in a bigger match the one picked at the top of the menu. */
+  private picked = -1;
+  get other(): number {
     const { host, watching } = this.p, me = watching ? 0 : host.me;
-    return t === 'both' ? 2 : ((t === 'me' ? me : 1 - me) as 0 | 1);
+    return this.picked >= 0 && this.picked < host.who.length && this.picked !== me ? this.picked : host.crowd && !watching ? host.opp : me === 0 ? 1 : 0;
+  }
+  set other(i: number) {
+    this.picked = i;
+  }
+  private sides(t: Target = this.target): Who {
+    return t === 'both' ? 'all' : t === 'me' ? (this.p.watching ? 0 : this.p.host.me) : this.other;
   }
   normal(t: ToolInfo): Value {
     if (t.id === 'botlevel') return this.bot0.level;
@@ -111,7 +121,7 @@ export class ModTools {
   }
   /** The value now, for the player picked (with both: the first of them). */
   get(t: ToolInfo, at: Target = this.target): Value {
-    const m = this.p.host.duel.mods, w = this.sides(at), one = m.who[w === 2 ? 0 : w]!;
+    const m = this.p.host.duel.mods, w = this.sides(at), one = m.who[w === 'all' ? 0 : w]!;
     if (t.sided) return one[t.id as keyof typeof one] ?? false;
     if (t.id === 'damage' || t.id === 'knockback' || t.id === 'gravity') return m[t.id];
     if (t.id === 'paused') return m.paused;
@@ -163,18 +173,30 @@ export class ModTools {
   }
 
   /** Everything that is on, for the strip at the top of the menu. */
-  active(): { t: ToolInfo; at: Target; text: string }[] {
+  active(): { t: ToolInfo; at: ModWho; text: string }[] {
+    const seats = this.p.host.who.map((_, i) => i);
     return this.list.flatMap((t) => {
-      if (!t.sided) return this.isOn(t) ? [{ t, at: 'both' as Target, text: t.kind === 'switch' ? t.name : `${t.name} ${toolValue(t, this.get(t))}` }] : [];
-      const me = this.isOn(t, 'me'), them = this.isOn(t, 'them'), a = this.get(t, 'me'), b = this.get(t, 'them');
-      const line = (at: Target, v: Value) => ({ t, at, text: `${t.kind === 'switch' ? t.name : `${t.name} ${toolValue(t, v)}`}, ${at === 'both' ? 'both' : this.nameOf(at)}` });
-      if (me && them && a === b) return [line('both', a)];
-      return [...(me ? [line('me', a)] : []), ...(them ? [line('them', b)] : [])];
+      if (!t.sided) return this.isOn(t) ? [{ t, at: 'all' as ModWho, text: t.kind === 'switch' ? t.name : `${t.name} ${toolValue(t, this.get(t))}` }] : [];
+      const vals = seats.map((i) => this.valueOf(t, i)), line = (at: ModWho, v: Value) => ({ t, at, text: `${t.kind === 'switch' ? t.name : `${t.name} ${toolValue(t, v)}`}, ${this.seatName(at)}` });
+      if (vals.every((v) => v === vals[0])) return vals[0] !== this.normal(t) ? [line('all', vals[0]!)] : [];
+      return seats.flatMap((i) => (vals[i] !== this.normal(t) ? [line(i, vals[i]!)] : []));
     });
   }
+  private valueOf(t: ToolInfo, i: number): Value {
+    const one = this.p.host.duel.mods.who[i]!;
+    return one[t.id as keyof typeof one] ?? false;
+  }
+  /** Off again for whoever a line of `active` is about. */
+  stop(t: ToolInfo, at: ModWho): void {
+    if (t.sided) this.p.host.mod({ do: 'set', key: t.id, who: at, v: this.normal(t) } as ModCmd);
+    else this.set(t, this.normal(t));
+  }
   nameOf(at: Target): string {
-    const { host, watching } = this.p, w = this.sides(at);
-    return w === 2 ? 'both' : !watching && w === host.me ? 'you' : host.who[w]!.nick;
+    return this.seatName(this.sides(at));
+  }
+  private seatName(w: ModWho): string {
+    const { host, watching } = this.p;
+    return w === 'all' ? (host.crowd ? 'everybody' : 'both') : !watching && w === host.me ? 'you' : host.who[w]!.nick;
   }
   /** One click back to normal, for everything. */
   allOff(): void {
@@ -185,11 +207,12 @@ export class ModTools {
 
   // ------------------------------------------------------------------ things that happen once
   run(id: string): void {
-    const { host } = this.p, who = this.sides(), me = host.me, opp = host.opp;
-    const to = (i: number, p: { x: number; y: number; z: number }) => host.mod({ do: 'tp', who: i as 0 | 1, x: p.x, y: p.y, z: p.z });
+    const { host } = this.p, who = this.sides(), me = host.me, opp = this.other;
+    const to = (i: number, p: { x: number; y: number; z: number }) => host.mod({ do: 'tp', who: i, x: p.x, y: p.y, z: p.z });
     switch (id) {
       case 'heal': case 'refill': case 'kill': return host.mod({ do: id, who });
-      case 'swap': case 'restart': case 'clear': case 'map': return host.mod({ do: id } as ModCmd);
+      case 'swap': case 'restart': case 'clear': case 'map': case 'shrink': case 'sudden': case 'teams': case 'pickups': return host.mod({ do: id } as ModCmd);
+      case 'addtime': return host.mod({ do: 'time', n: 30 });
       case 'tpthem': return to(me, host.duel.players[opp]!);
       case 'tphere': return to(opp, host.duel.players[me]!);
       case 'tplook': {
@@ -218,10 +241,11 @@ export class ModTools {
     this.p.host.mod({ do: 'item', who: this.sides(), item });
     this.say(`${ITEMS[item].name} for ${this.nameOf(this.target)}`, 'gift');
   }
-  round(winner: -1 | 0 | 1): void {
+  /** `winner`: a side, or -1. */
+  round(winner: number): void {
     this.p.host.mod({ do: 'round', winner });
   }
-  score(score: [number, number]): void {
+  score(score: number[]): void {
     this.p.host.mod({ do: 'score', score });
   }
   next(map: string): void {

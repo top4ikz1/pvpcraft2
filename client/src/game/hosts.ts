@@ -204,7 +204,7 @@ export class LocalHost extends Host {
    * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
    * training) the bot is the level's plain one, called "<Level> bot". `crowd`: a match of more than two with these bots.
    */
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[] }) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean }) {
     if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
@@ -212,7 +212,7 @@ export class LocalHost extends Host {
       ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
       : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
     const seated = crowd ? seat(crowd.mode, crowd.bots) : [];
-    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, kit, seed, undefined, crowd ? { mode: crowd.mode, sides: isTeam(crowd.mode) ? [me, ...seated].map((_, i) => (i < MODES[crowd.mode].perSide ? 0 : 1)) : [me, ...seated].map((_, i) => i) } : undefined);
+    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, kit, seed, undefined, crowd ? { mode: crowd.mode, sides: isTeam(crowd.mode) ? [me, ...seated].map((_, i) => (i < MODES[crowd.mode].perSide ? 0 : 1)) : [me, ...seated].map((_, i) => (crowd.versus ? Math.min(1, i) : i)) } : undefined);
     this.kind = kind;
     this.level = level;
     this.botLevel = level;
@@ -873,7 +873,7 @@ export function heldMatch(): OnlineHost | null {
 
 /** Remember a running match so a page refresh can rejoin it within the 30 s window (section 41). */
 const RESUME = 'pvp2.match';
-export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string; table?: Table }
+export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string; table?: Table; players?: Who[]; you?: number }
 export function rememberMatch(m: Resume | null): void {
   try {
     if (m) sessionStorage.setItem(RESUME, JSON.stringify({ ...m, at: Date.now() }));

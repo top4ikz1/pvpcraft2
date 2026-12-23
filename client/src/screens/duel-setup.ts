@@ -10,7 +10,8 @@ import { sound } from '../core/sound.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { SIZE_NAMES, isFav, mapInfo, mapsInOrder } from '../game/map-info.ts';
 import { KITS, KIT_ORDER } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
+import { DUEL_MAPS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { NORMAL_RULES, RULE_STEPS, countsFor, type DuelRules, type DuelSetup } from '../../../shared/src/social/social.ts';
 
 type Rule = keyof DuelRules;
@@ -22,16 +23,16 @@ export const RULES: { id: Rule; name: string; icon: string; hc: string; say: (v:
   { id: 'speed', name: 'Speed', icon: 'bolt', hc: 'teal', say: (v) => (v < 1 ? 'Slow' : v > 1 ? 'Fast' : 'Normal') },
 ];
 
-export const mapPickName = (m: string): string => (m === 'vote' ? 'Both vote' : m === 'random' ? 'Random map' : mapInfo(m).name);
+export const mapPickName = (m: string, mode: ModeId = 'duel'): string => (m === 'vote' ? (mode === 'duel' ? 'Both vote' : 'Everybody votes') : m === 'random' ? 'Random map' : mapInfo(m).name);
 
-/** The rules that are not normal, in words: "First to 5", "Low gravity". Empty for a normal duel. */
-export function ruleWords(r: DuelRules): string[] {
-  return RULES.filter((x) => r[x.id] !== NORMAL_RULES[x.id]).map((x) => (x.id === 'firstTo' ? x.say(r.firstTo) : `${x.say(r[x.id])} ${x.name.toLowerCase()}`));
+/** The rules that are not normal for this mode, in words: "First to 5", "Low gravity". Empty for a normal match. */
+export function ruleWords(r: DuelRules, mode: ModeId = 'duel'): string[] {
+  return RULES.filter((x) => r[x.id] !== (x.id === 'firstTo' ? MODES[mode].firstTo : NORMAL_RULES[x.id])).map((x) => (x.id === 'firstTo' ? x.say(r.firstTo) : `${x.say(r[x.id])} ${x.name.toLowerCase()}`));
 }
 /** "Sword, both vote, first to 3". */
 export function setupLine(s: DuelSetup): string {
-  const w = ruleWords(s.rules);
-  return [KITS[s.kit].name, mapPickName(s.map).replace(/^Both/, 'both').replace(/^Random/, 'random'), ...(w.length ? w.map((x) => x.toLowerCase()) : ['first to 3'])].join(', ');
+  const mode = s.mode ?? 'duel', w = ruleWords(s.rules, mode);
+  return [...(mode === 'duel' ? [] : [MODES[mode].short]), KITS[s.kit].name, mapPickName(s.map, mode).replace(/^(Both|Random|Everybody)/, (x) => x.toLowerCase()), ...(w.length ? w.map((x) => x.toLowerCase()) : [`first to ${MODES[mode].firstTo}`])].join(', ');
 }
 
 /** The kit row used here and in a custom lobby. */
@@ -74,7 +75,7 @@ export function ruleRows(now: () => DuelRules, set: (r: DuelRules) => void, lock
 }
 
 /** Vote, random, or one arena as pictures. */
-export function mapTiles(now: () => string, pick: (m: string) => void, locked = false): HTMLElement {
+export function mapTiles(now: () => string, pick: (m: string) => void, locked = false, mode: ModeId = 'duel'): HTMLElement {
   const grid = h('div', { class: 'mapgrid msetup' });
   const special = (id: string, ico: string, name: string, sub: string) => {
     const b = h('button', { class: `mapcard rnd${now() === id ? ' on' : ''}`, type: 'button', 'aria-pressed': String(now() === id) }, icon(ico), h('b', null, name), h('span', { class: 'tiny' }, sub));
@@ -82,9 +83,9 @@ export function mapTiles(now: () => string, pick: (m: string) => void, locked = 
     b.addEventListener('click', () => { sound.ui('toggle'); pick(id); });
     grid.append(b);
   };
-  special('vote', 'people', 'Both vote', '10 seconds');
+  special('vote', 'people', mapPickName('vote', mode), mode === 'duel' ? '10 seconds' : 'One of three');
   special('random', 'dice', 'Random', 'Never the last one');
-  for (const id of mapsInOrder([...DUEL_MAPS])) {
+  for (const id of mapsInOrder([...(mode === 'duel' ? DUEL_MAPS : mapsFor(mode))])) {
     const m = mapInfo(id), on = now() === id;
     const b = h('button', { class: `mapcard${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), style: `background-image:url(${m.img})`, title: m.blurb },
       h('span', { class: `sz sz-${m.size}` }, SIZE_NAMES[m.size]), h('span', { class: 't' }, h('b', null, isFav(id) ? `★ ${m.name}` : m.name)));
@@ -96,26 +97,28 @@ export function mapTiles(now: () => string, pick: (m: string) => void, locked = 
 }
 
 /** The map picker on its own (a custom lobby's host). */
-export function mapBox(now: string, pick: (m: string) => void): void {
+export function mapBox(now: string, pick: (m: string) => void, mode: ModeId = 'duel'): void {
   let cur = now;
   const box = h('div', null);
   const draw = () => {
     clear(box);
-    box.append(mapTiles(() => cur, (m) => { cur = m; draw(); }));
+    box.append(mapTiles(() => cur, (m) => { cur = m; draw(); }, false, mode));
   };
   draw();
   popup.show({ title: 'Map', icon: 'picture', wide: true, body: box, actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Use this map', cls: 'primary', run: () => pick(cur) }] });
 }
 
 /** The line under the rules: does this duel count? */
-export function countsNote(r: DuelRules): HTMLElement {
-  const yes = countsFor(r);
-  return h('div', { class: `countnote ${yes ? 'yes' : 'no'}` }, icon(yes ? 'check' : 'moon', 's'), yes ? 'Counts for your record, like any duel.' : 'Just for fun: it changes nobody\'s record.');
+export function countsNote(r: DuelRules, mode: ModeId = 'duel'): HTMLElement {
+  const yes = countsFor(r, mode);
+  return h('div', { class: `countnote ${yes ? 'yes' : 'no'}` }, icon(yes ? 'check' : 'moon', 's'), yes ? mode === 'duel' ? 'Counts for your record, like any duel.' : 'Counts for your record.' : 'Just for fun: it changes nobody\'s record.');
 }
 
 /** One popup with all of it. What was picked is kept for next time. */
 export function duelSetupBox(o: { title: string; yes: string; run: (s: DuelSetup) => void }): void {
-  let s: DuelSetup = structuredClone(settings.s.duelSetup);
+  // A challenge is always one against one, whatever the last lobby was.
+  const last = structuredClone(settings.s.duelSetup), { mode: was, ...rest } = last;
+  let s: DuelSetup = was ? { ...rest, map: DUEL_MAPS.includes(last.map) ? last.map : 'vote', rules: { ...last.rules, firstTo: 3 } } : last;
   const body = h('div', { class: 'col dsetup', style: 'gap:10px' });
   const kh = (t: string, more = '') => h('h3', { class: 'kh' }, t, more ? h('span', { class: 'khm' }, more) : null);
   const draw = () => {

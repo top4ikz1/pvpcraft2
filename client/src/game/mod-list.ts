@@ -28,6 +28,8 @@ export interface ToolInfo {
   sided?: boolean;
   /** local: only where this computer runs the duel (bots, training). online: only against people. play: not while watching. */
   where?: 'local' | 'online' | 'play';
+  /** Only in a match that has this: a shrinking ring, two teams, things to pick up. */
+  needs?: 'ring' | 'teams' | 'pickups';
   min?: number;
   max?: number;
   step?: number;
@@ -74,11 +76,12 @@ export const MOD_TOOLS: ToolInfo[] = [
   T('botlevel', 'bots', 'choice', 'bars', 'Level', 'How good the bot is from now on.', { where: 'local', choices: [{ v: '0', label: 'Easy' }, { v: '1', label: 'Medium' }, { v: '2', label: 'Hard' }, { v: '3', label: 'Pro' }] }),
   T('botstyle', 'bots', 'choice', 'head', 'Personality', 'How it likes to fight.', { where: 'local', choices: [{ v: 'plain', label: 'Plain' }, { v: 'rusher', label: 'Rusher' }, { v: 'defender', label: 'Defender' }, { v: 'trickster', label: 'Trickster' }, { v: 'coach', label: 'Coach' }] }),
   T('botkit', 'bots', 'panel', 'tunic', 'The bot\'s kit', 'It can fight with another kit than you.', { where: 'local' }),
-  T('freeze', 'bots', 'switch', 'pause', 'Freeze the bot', 'It stands still where it is.', { where: 'local' }),
+  T('freeze', 'bots', 'switch', 'pause', 'Freeze the bots', 'They stand still where they are.', { where: 'local' }),
   T('copy', 'bots', 'switch', 'mirror', 'Copy my moves', 'It does what you do, facing you.', { where: 'local' }),
   T('blockbot', 'bots', 'switch', 'i:shield', 'Only block', 'It holds its shield up and never hits.', { where: 'local' }),
   T('strafebot', 'bots', 'switch', 'dice', 'Only strafe', 'It steps from side to side and never hits.', { where: 'local' }),
   T('plan', 'bots', 'switch', 'chat', 'Show its plan', 'Over its head: what it is doing and about to do.', { where: 'local' }),
+  T('many', 'bots', 'panel', 'people', 'Fight many bots', 'A new match against up to 11 at once.', { where: 'local' }),
   // ---- match
   T('paused', 'match', 'switch', 'pause', 'Pause the duel', 'Nobody can move. Everybody sees that you paused it.'),
   T('rate', 'match', 'number', 'clock', 'Slow motion', 'How fast time runs. At 0% it stands still.', { where: 'local', min: 0, max: 2, step: 0.05, normal: 1, quick: 0.25, unit: '%' }),
@@ -86,6 +89,11 @@ export const MOD_TOOLS: ToolInfo[] = [
   T('round', 'match', 'panel', 'trophy', 'End the round', 'Give it to one of them, or to nobody.'),
   T('score', 'match', 'panel', 'bars', 'Set the score', 'Up to one round before the win.'),
   T('restart', 'match', 'do', 'redo', 'Restart the round', 'Both go back to their start with a full kit.', { label: 'Restart' }),
+  T('shrink', 'match', 'do', 'target', 'Shrink the arena now', 'The ring starts to move at once.', { needs: 'ring', label: 'Shrink' }),
+  T('sudden', 'match', 'do', 'fire', 'Sudden death', 'The ring closes completely. Nobody can hide.', { needs: 'ring', label: 'Start it' }),
+  T('addtime', 'match', 'do', 'clock', 'Add time', 'The ring waits 30 seconds longer.', { needs: 'ring', label: '+30 s' }),
+  T('teams', 'match', 'do', 'people', 'Swap the teams', 'Blue and red trade players and rounds.', { needs: 'teams', label: 'Swap' }),
+  T('pickups', 'match', 'do', 'i:golden-apple', 'Put pickups back', 'Everything to pick up lies there again.', { needs: 'pickups', label: 'Reset' }),
   T('clear', 'match', 'do', 'eraser', 'Clear arrows and crystals', 'Everything thrown or placed that can still hurt.', { label: 'Clear' }),
   T('next', 'match', 'panel', 'picture', 'Next map', 'Where the rematch is played.', { where: 'play' }),
   // ---- world

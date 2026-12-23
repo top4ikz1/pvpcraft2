@@ -176,7 +176,7 @@ export class Coach {
   begin(): void {
     const host = this.host, d = host.duel;
     if (this.order) {
-      host.who[1] = { ...host.who[1], nick: 'Training dummy', username: 'dummy', skin: 's6', bot: true };
+      host.who[1] = { ...host.who[1]!, nick: 'Training dummy', username: 'dummy', skin: 's6', bot: true };
       this.placeDummy(this.lesson?.at ?? [7, 0]);
       d.players[0]!.protectedTicks = 0;
       d.phase = 'fight';
@@ -316,7 +316,7 @@ export class Coach {
     if (st.id === 'round') {
       // A normal round from the spawns, with a short countdown; the bot takes over from the dummy.
       for (let i = 0; i < 2; i++) Object.assign(d.players[i]!, spawnPlayer(d.kits[i]!, d.map.spawns[i]!));
-      this.host.who[1] = { ...this.host.who[1], nick: 'Easy bot', username: 'bot', skin: 's3' };
+      this.host.who[1] = { ...this.host.who[1]!, nick: 'Easy bot', username: 'bot', skin: 's3' };
       this.onWho();
       d.phase = 'countdown';
       d.phaseTicks = 60;

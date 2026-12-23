@@ -469,17 +469,24 @@ class Engine {
    * Show a map. With only an id the engine makes and keeps its own copy (the menus). A duel passes its own map so
    * the blocks players place and break, and the water they pour, show up (see worldChanged).
    */
+  /** The arena drawn now is out of date: the next setMap builds it again (it stays on screen until then). */
+  dropMap(): void {
+    this.stale = true;
+  }
+  private stale = false;
   async setMap(id: string, given?: MapDef, onProgress?: (f: number) => void): Promise<MapDef> {
-    if (given ? this.world?.map === given : this.world?.id === id && this.world.own) {
+    if (!this.stale && (given ? this.world?.map === given : this.world?.id === id && this.world.own)) {
       onProgress?.(1);
       return this.world!.map;
     }
+    const again = this.stale;
+    this.stale = false;
     const req = ++this.mapReq;
     const map = given ?? mapOf(id);
     const atlas = await loadAtlas();
     // Another call may have finished while the atlas loaded, or a newer one was made (the newest wins: a menu map
     // still loading must not replace the duel's world).
-    if (given ? this.world?.map === given : this.world?.id === id && this.world.own) return this.world!.map;
+    if (!again && (given ? this.world?.map === given : this.world?.id === id && this.world.own)) return this.world!.map;
     if (req !== this.mapReq) return map;
     // Built a few milliseconds at a time (no freeze); the old world stays on screen until the new one is ready.
     const building = { map, cells: [] as [number, number, number][] };

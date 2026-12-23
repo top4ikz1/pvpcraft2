@@ -7,14 +7,22 @@ import { socketUrl } from '../core/api.ts';
 import { setStatus } from '../core/ui.ts';
 import { note } from '../core/errors.ts';
 import { settings } from '../core/settings.ts';
+import { MODE_ORDER } from '../../../shared/src/config/modes.ts';
 import { KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
 import type { VoteHow } from '../../../shared/src/world/maps.ts';
 import type { DuelRules, LiveMatch, RoomLine } from '../../../shared/src/social/social.ts';
+import type { ModeId } from '../../../shared/src/config/modes.ts';
 
-export interface OnlineEntry { username: string; nick: string; skin: string; nc?: string; state: string; kit: string; since: number }
-export interface FeedItem { at: number; kind: 'duel'; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
+export interface OnlineEntry { username: string; nick: string; skin: string; nc?: string; state: string; kit: string; since: number; mode?: ModeId; modes?: ModeId[] }
+/** `mode`: a match of more than two; the names are then the sides'. */
+export interface FeedItem { at: number; kind: 'duel'; mode?: ModeId; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
 /** `rules` and `code`: a challenge or a duel in a custom lobby. `how` then also says 'picked' or 'random' (no vote). */
-export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string } }
+export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string };
+  /** A match of more than two: everybody in seat order, and which one is you. */
+  mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string }
+export interface Seat { username: string; nick: string; skin: string; gear?: string; bot?: boolean }
+/** The vote before a match of more than two (sections 14 and 16): one of three arenas and one of three kits. */
+export interface GroupVote { id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string }
 export interface Offer { nick: string; username: string; skin: string }
 /** Two players found each other: each votes for a map (section 16, a vote since 2026-12-21). */
 export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string }; rules?: DuelRules }
@@ -24,6 +32,12 @@ export function queueKits(): KitId[] {
   const ticked = KIT_ORDER.filter((k) => settings.s.queueKits.includes(k));
   return ticked.length ? ticked : [settings.s.lastKit];
 }
+/** The ways to play this player looks for: the one picked on Home and the others ticked there (section 19). */
+export function queueModes(): ModeId[] {
+  const { homeMode, teamSizes, alsoModes } = settings.s, own = (m: string): ModeId[] => (m === 'team' ? teamSizes : m === 'last' ? ['last'] : ['duel']);
+  const pick = homeMode === 'team' || homeMode === 'last' ? homeMode : 'quick', all = new Set([...own(pick), ...alsoModes.flatMap(own)]);
+  return MODE_ORDER.filter((m) => all.has(m));
+}
 
 /** What everybody sees at this moment: who is online, who waits, the public custom lobbies and the duels going on. */
 interface Now { online: OnlineEntry[]; waiting: Record<string, number>; est: number | null; rooms: RoomLine[]; live: LiveMatch[] }
@@ -31,7 +45,13 @@ type Msg =
   | { t: 'hello'; region: string; regionName: string; feed: FeedItem[] } & Now
   | { t: 'presence' } & Now
   | { t: 'kicked'; reason: string; ban: boolean }
-  | { t: 'unqueued' }
+  | { t: 'unqueued'; why?: string }
+  /** Your party's leader started looking, and you go along. */
+  | { t: 'pulled'; modes: ModeId[]; by: string }
+  /** "Fill with bots" with nobody else waiting: the match runs on this computer. */
+  | { t: 'solo'; mode: ModeId }
+  | { t: 'gvote' } & GroupVote
+  | { t: 'gvoted'; id: string; i: number; map: string | null; kit: KitId | null }
   | { t: 'voteover'; reason: string }
   | { t: 'feed'; item: FeedItem }
   | { t: 'matched' } & Matched
@@ -76,7 +96,11 @@ class Lobby {
   onVoted: ((id: string, map: string | null) => void) | null = null;
   onRequeue: ((reason: string) => void) | null = null;
   /** Taken out of the queue by the server (you went into a custom lobby). */
-  onUnqueued: (() => void) | null = null;
+  onUnqueued: ((why: string) => void) | null = null;
+  onPulled: ((modes: ModeId[], by: string) => void) | null = null;
+  onSolo: ((mode: ModeId) => void) | null = null;
+  onGroupVote: ((v: GroupVote) => void) | null = null;
+  onGroupVoted: ((id: string, i: number, map: string | null, kit: KitId | null) => void) | null = null;
   /** A challenge's map vote ended without a duel. */
   onVoteOver: ((reason: string) => void) | null = null;
   /** The owner disconnected this player, or banned them. */
@@ -238,7 +262,20 @@ class Lobby {
         break;
       case 'unqueued':
         this.queued = false;
-        this.onUnqueued?.();
+        this.onUnqueued?.(m.why ?? '');
+        break;
+      case 'pulled':
+        this.pulled = m.modes;
+        this.onPulled?.(m.modes, m.by);
+        break;
+      case 'solo':
+        this.onSolo?.(m.mode);
+        break;
+      case 'gvote':
+        this.onGroupVote?.(m);
+        break;
+      case 'gvoted':
+        this.onGroupVoted?.(m.id, m.i, m.map, m.kit);
         break;
       case 'voteover':
         this.queued = false;
@@ -279,10 +316,13 @@ class Lobby {
   }
 
   private sendQueue(): boolean {
-    return this.send({ t: 'queue', kits: queueKits(), last: settings.s.lastMap });
+    return this.send({ t: 'queue', kits: queueKits(), modes: queueModes(), last: settings.s.lastMap });
   }
 
+  /** What the party's leader looks for while I go along with them; empty when I look myself. */
+  pulled: ModeId[] = [];
   queue(): boolean {
+    this.pulled = [];
     this.queued = this.sendQueue();
     return this.queued;
   }
@@ -292,6 +332,15 @@ class Lobby {
     this.send({ t: 'vote', id, map });
   }
 
+  /** Everybody waiting for this mode starts now, with bots in the free places. */
+  fill(mode: ModeId, level: number): void {
+    this.send({ t: 'fill', mode, level });
+  }
+  /** My vote for an arena and a kit (null: any). */
+  castGroup(id: string, map: string | null, kit: KitId | null): void {
+    this.send({ t: 'gcast', id, map, kit });
+  }
+
   cancel(): void {
     this.queued = false;
     this.send({ t: 'cancel' });
@@ -299,8 +348,8 @@ class Lobby {
 
   /** What this player is doing, for the others. `id`: the duel being watched. `keep`: the duel is over, and its chat
    *  stays open on the result screen. */
-  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training' | 'watch', id?: string, keep = false): void {
-    this.send({ t: 'state', s, ...(id ? { id } : {}), ...(keep ? { keep } : {}) });
+  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training' | 'watch', id?: string, keep = false, mode?: ModeId): void {
+    this.send({ t: 'state', s, ...(id ? { id } : {}), ...(keep ? { keep } : {}), ...(mode ? { mode } : {}) });
   }
 
   /** The duel this player is in, if others may see it. */

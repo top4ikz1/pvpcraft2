@@ -375,20 +375,20 @@ const shots = new Map<string, Promise<string>>();
 
 /**
  * Your character in a victory pose or partway through an emote, rendered once into a picture with the 3D model the
- * game uses (so the card matches the preview). Empty when WebGL is off.
+ * game uses (so the card matches the preview). `size`: how many times larger than a card's picture. Empty when WebGL is off.
  */
-export function poseShot(skin: string, gear: string, held: ItemId | null, id: string, kind: 'pose' | 'emote'): Promise<string> {
-  const key = `${skin}|${gear}|${held}|${id}|${kind}`;
+export function poseShot(skin: string, gear: string, held: ItemId | null, id: string, kind: 'pose' | 'emote', size = 1): Promise<string> {
+  const key = `${skin}|${gear}|${held}|${id}|${kind}|${size}`;
   let p = shots.get(key);
   if (!p) {
-    p = render(skin, gear, held, id, kind).catch(() => '');
+    p = render(skin, gear, held, id, kind, size).catch(() => '');
     if (shots.size > 60) shots.clear();
     shots.set(key, p);
   }
   return p;
 }
 
-async function render(skin: string, gear: string, held: ItemId | null, id: string, kind: 'pose' | 'emote'): Promise<string> {
+async function render(skin: string, gear: string, held: ItemId | null, id: string, kind: 'pose' | 'emote', size: number): Promise<string> {
   if (!engine.init()) return '';
   const r = engine.renderer!;
   const g = gearOf(gear);
@@ -404,7 +404,7 @@ async function render(skin: string, gear: string, held: ItemId | null, id: strin
   const key = new THREE.DirectionalLight(0xfff0dc, 1.5);
   key.position.set(-0.5, 1, 1.1);
   scene.add(key, model.root);
-  const W = 72, H = 96;
+  const W = 72 * size, H = 96 * size;
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
   cam.position.set(0, 1.05, 5.2);
   cam.lookAt(0, 0.92, 0);

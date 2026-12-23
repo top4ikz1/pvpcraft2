@@ -3,7 +3,7 @@
  * numbers, the mod menu's setup and the action log. Opening it changes nothing for anybody else: every button here asks
  * the server, which checks the owner rights of the account again for each action and writes it down.
  */
-import { h, append, ago, btn, clear, copyText, disable, icon, item, runBusy, spinner } from '../core/dom.ts';
+import { h, append, ago, botTag, btn, clear, head as headEl, copyText, disable, icon, item, runBusy, spinner } from '../core/dom.ts';
 import { addSearch, addTopButton, confirmBox, errorBox, nav, popup, register, toast, type Ctx } from '../core/ui.ts';
 import { api, API_BASE, ApiError } from '../core/api.ts';
 import { account } from '../core/account.ts';
@@ -13,6 +13,7 @@ import { social } from '../net/social.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { mapInfo } from '../game/map-info.ts';
+import { MODES, isTeam } from '../../../shared/src/config/modes.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
 import { CATALOG, CAT_NAMES, CAT_ONE, cosItem, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { BAN_HOURS, CHAT, EVENT_ICONS, REASON_NAMES, type Board, type LiveMatch, type Person, type ReportReason } from '../../../shared/src/social/social.ts';
@@ -526,8 +527,9 @@ function render(ctx: Ctx): void {
     const face = (p: Person | undefined, cls: string) => h('div', { class: `olp ${cls}` }, p ? headOf(p, 44, null) : null, p ? nameEl(p) : null);
     const card = (l: LiveMatch) => {
       const k = isKit(l.kit) ? KITS[l.kit].name : l.kit;
-      return h('article', { class: 'olc', 'data-match': l.id }, h('header', null, h('span', { class: 'livetag' }, 'LIVE'), isKit(l.kit) ? item(KIT_ART[l.kit], 'px ico s') : null, h('b', null, k), h('span', { class: 'small muted' }, mapInfo(l.map).name), l.custom ? h('span', { class: 'pill' }, 'Custom') : null, h('span', { class: 'grow' }), h('span', { class: 'small muted' }, l.watchers ? `${l.watchers} watching` : 'Nobody watches')),
-        h('div', { class: 'olv' }, face(l.players[0], 'you'), h('b', { class: 'num' }, `${l.score[0]} - ${l.score[1]}`), face(l.players[1], 'them')),
+      return h('article', { class: 'olc', 'data-match': l.id }, h('header', null, h('span', { class: 'livetag' }, 'LIVE'), isKit(l.kit) ? item(KIT_ART[l.kit], 'px ico s') : null, h('b', null, l.mode ? `${MODES[l.mode].name}, ${k}` : k), h('span', { class: 'small muted' }, mapInfo(l.map).name), l.custom ? h('span', { class: 'pill' }, 'Custom') : null, h('span', { class: 'grow' }), h('span', { class: 'small muted' }, l.watchers ? `${l.watchers} watching` : 'Nobody watches')),
+        l.mode && l.sides ? h('div', { class: 'olv crowd' }, ...l.players.map((p, i) => h('span', { class: `olh ${isTeam(l.mode!) ? `s${l.sides![i]}` : ''}`, title: p.nick }, headEl(p.skin, 30), h('b', null, p.nick), p.bot ? botTag() : null)), isTeam(l.mode) ? h('b', { class: 'num' }, `${l.score[0]} - ${l.score[1]}`) : null)
+        : h('div', { class: 'olv' }, face(l.players[0], 'you'), h('b', { class: 'num' }, `${l.score[0]} - ${l.score[1]}`), face(l.players[1], 'them')),
         h('footer', null, h('span', { class: 'small muted' }, `Started ${past(l.since)}`), h('span', { class: 'grow' }), btn('Watch', { cls: 'gold sm', icon: 'eye', onClick: () => watchDuel(l) })));
     };
     const draw = () => {

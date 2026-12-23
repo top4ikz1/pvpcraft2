@@ -51,7 +51,7 @@ export type ModCmd =
   | { do: 'fill'; a: [number, number, number]; z: [number, number, number]; b: number }
   | { do: 'map' | 'clear' | 'swap' }
   /** The ring: start closing now, go straight to its end, or wait `n` seconds longer; the two teams trade places. */
-  | { do: 'shrink' | 'sudden' | 'teams' }
+  | { do: 'shrink' | 'sudden' | 'teams' | 'pickups' }
   | { do: 'time'; n: number }
   /** The map the next duel between these two opens on. */
   | { do: 'next'; map: string }
@@ -196,6 +196,10 @@ export function runMod(d: Duel, raw: unknown): string | null {
       else d.ring.end();
       return c.do === 'shrink' ? 'let the arena shrink now' : 'sudden death';
     }
+    case 'pickups':
+      if (!d.pickups.length) return null;
+      for (const k of d.pickups) if (k.wait > 0) k.wait = 0;
+      return 'put every pickup back';
     case 'teams':
       if (d.score.length !== 2 || n < 4) return null;
       d.sides.forEach((s, i) => { d.sides[i] = 1 - s; });

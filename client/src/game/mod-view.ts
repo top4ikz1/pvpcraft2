@@ -318,7 +318,7 @@ export class ModView {
   frame(dt: number, outside: boolean): void {
     const { host, on, lines } = this, now = performance.now();
     lines.begin();
-    const all = outside || this.watching ? [0, 1] : [host.opp];
+    const all = host.who.map((_, i) => i).filter((i) => outside || this.watching || i !== host.me);
     if (on.hitboxes) {
       for (const i of all) {
         const o = host.pose(i), hgt = o.sneaking ? BODY.sneakHeight : BODY.height, eye = o.y + (o.sneaking ? BODY.eye - 0.35 : BODY.eye);
@@ -333,7 +333,7 @@ export class ModView {
       for (const a of p.projectiles) lines.box({ x0: a.x - 0.25, y0: a.y - 0.25, z0: a.z - 0.25, x1: a.x + 0.25, y1: a.y + 0.25, z1: a.z + 0.25 }, 0xffc94d);
     }
     if (on.ghosts) {
-      for (const i of [0, 1]) {
+      for (let i = 0; i < host.who.length; i++) {
         const s = host.server(i);
         if (s?.alive) lines.box(boxAt(s.x, s.y, s.z, s.sneaking ? BODY.sneakHeight : BODY.height), i === host.me && !this.watching ? 0x5fe08a : 0xff9a3d);
       }

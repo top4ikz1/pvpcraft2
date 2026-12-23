@@ -283,14 +283,14 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** One entry per person (several tabs count once). Bots are never listed: they are not online humans. */
-  private present(owner: boolean): (Person & Pick<LobbyUser, 'state' | 'kit' | 'since' | 'mode'>)[] {
+  private present(owner: boolean): (Person & Pick<LobbyUser, 'state' | 'kit' | 'since' | 'mode' | 'modes'>)[] {
     const seen = new Map<number, LobbyUser>();
     for (const { a } of this.sockets()) {
       if (!owner && this.hall.rel(a.uid).privacy.hidden) continue;
       const prev = seen.get(a.uid);
       if (!prev || (prev.state === 'menu' && a.state !== 'menu')) seen.set(a.uid, a);
     }
-    return [...seen.values()].map((a) => ({ ...this.hall.person(a.uid), state: a.state, kit: a.kit, since: a.since, ...(a.mode && a.mode !== 'duel' && ['match', 'vote', 'watch', 'bot'].includes(a.state) ? { mode: a.mode } : {}) }));
+    return [...seen.values()].map((a) => ({ ...this.hall.person(a.uid), state: a.state, kit: a.kit, since: a.since, ...(a.mode && a.mode !== 'duel' && ['match', 'vote', 'watch', 'bot'].includes(a.state) ? { mode: a.mode } : {}), ...(a.state === 'queue' && a.modes ? { modes: a.modes } : {}) }));
   }
 
   /** Players waiting per kit for a duel, and per mode of more than two (someone who ticked several counts for each). */

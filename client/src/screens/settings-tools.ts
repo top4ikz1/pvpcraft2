@@ -95,10 +95,9 @@ export function sampleHud(parent: HTMLElement, layout?: HudLayout): { hud: Hud; 
   const named = botById('jinx');
   const me: Who = { nick: account.user?.nick ?? 'You', username: account.user?.username ?? '', skin: account.skin, gear: '', bot: false, connected: true };
   const opp: Who = { nick: named?.name ?? 'Jinx', username: 'jinx', skin: named?.skin ?? 's2', gear: named?.gear ?? '', bot: true, connected: true };
-  const hud = new Hud(parent, [me, opp], 0, true);
+  const hud = new Hud(parent, { who: [me, opp], me: 0, opp: 1, crowd: false, team: false, mate: (i) => i === 0 }, true);
   if (layout) hud.editLayout = layout;
   hud.sample(opp);
-  hud.plate(0, 0, false);
   // A UHC Lite duel fills the hotbar, so every slot shows.
   const duel = new Duel(mapOf(HOME_MAP), 'uhc');
   duel.score[0] = 2;
@@ -107,7 +106,7 @@ export function sampleHud(parent: HTMLElement, layout?: HudLayout): { hud: Hud; 
   const fill = (o: { charge?: number; myHealth?: number } = {}) => {
     hud.order = orderOf(settings.s.slotOrder, 'uhc');
     hud.update(duel, {
-      myHealth: o.myHealth ?? 14, myAlive: true, charge: o.charge ?? 0.55, slot: 0, oppHealth: 11, ping: 38, oppPing: 0, hurt: false, myProtected: false, oppProtected: false,
+      myHealth: o.myHealth ?? 14, myAlive: true, charge: o.charge ?? 0.55, slot: 0, oppHealth: 11, ping: 38, oppPing: 0, hurt: false, myProtected: false,
       self: duel.players[0]!, them: duel.players[1]!, bow: null,
     });
   };

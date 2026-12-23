@@ -224,9 +224,9 @@ class Social {
     c.asked = Date.now();
     if (!lobby.send({ t: 'history', ch, with: with_ || undefined, before: c.loaded ? c.rows[0]?.id ?? 0 : 0 })) c.asked = 0;
   }
-  say(ch: Channel, text: string, o: { to?: string; re?: number } = {}): boolean {
+  say(ch: Channel, text: string, o: { to?: string; re?: number; team?: boolean } = {}): boolean {
     if (Date.now() < this.slowUntil) return false;
-    if (lobby.send({ t: 'say', ch, text, to: o.to, re: o.re })) return true;
+    if (lobby.send({ t: 'say', ch, text, to: o.to, re: o.re, ...(o.team ? { team: true } : {}) })) return true;
     toast("You are not connected right now. Your message was not sent.", 'bad');
     return false;
   }

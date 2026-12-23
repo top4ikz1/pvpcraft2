@@ -1,4 +1,5 @@
 /** The logged-in player and the account calls the screens use. */
+import type { ModeId } from '../../../shared/src/config/modes.ts';
 import { api, setToken, getToken } from './api.ts';
 import { settings } from './settings.ts';
 import { cosItem, isUnlocked, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
@@ -22,8 +23,11 @@ export interface User {
   mustChange?: boolean;
 }
 
+/** One match in the history. */
 export interface HistoryRow {
   id: string; ended: number; kit: string; map: string; opponent: string; bot: boolean; won: boolean;
+  /** `mode`: a match of more than two, with `n` players; `score` is then my side's rounds and the best other's. */
+  mode?: ModeId; n?: number; kills?: number; left?: boolean;
   score: [number, number]; forfeit: boolean; counts?: boolean; dealt: number; taken: number; accuracy: number; longestCombo: number; durationS: number;
 }
 

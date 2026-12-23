@@ -25,6 +25,7 @@ import { social } from '../net/social.ts';
 import { chatView } from './chat.ts';
 import { openPerson, reportBox } from './people.ts';
 import { ruleWords } from './duel-setup.ts';
+import { renderCrowdResult } from './crowd-result.ts';
 import { REACTIONS, REACTION_GAP_MS, countsFor, type Person } from '../../../shared/src/social/social.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
@@ -65,6 +66,7 @@ register({
       nav.reset(account.user ? 'home' : 'login');
       return;
     }
+    if (d.table) return renderCrowdResult(ctx, d);
     void showMenuWorld();
     if (engine.renderer) engine.showWorld = true;
     const me = d.me, opp = 1 - me;

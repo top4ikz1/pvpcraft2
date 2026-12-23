@@ -1,5 +1,5 @@
 /**
- * Both players of a duel seen from outside (watching, sections 19, 28 and 34): their characters, footsteps, item and hit
+ * The players of a match seen from outside (watching, sections 19, 28 and 34): their characters, footsteps, item and hit
  * sounds, hit particles, trails, kill effects and emotes. The duel screen draws the same things from one player's eyes;
  * here nobody is "me". While you look through one player's eyes, that player's own character is hidden and hits on
  * them put nothing in front of the camera, as in their own game.
@@ -19,35 +19,35 @@ import type { DuelEvent } from '../../../shared/src/sim/duel.ts';
 
 const D = Math.PI / 180;
 
-interface Side { skin: string; x: number; y: number; z: number; walk: number; next: number; using: UseKind; ticks: number; act: { id: string; at: number } | null }
+interface Seat { skin: string; x: number; y: number; z: number; walk: number; next: number; using: UseKind; ticks: number; act: { id: string; at: number } | null }
 
 export class Outside {
-  readonly models: [PlayerModel, PlayerModel];
+  readonly models: PlayerModel[];
   /** The last seconds as drawn, for the final kill. */
   readonly rec = new Recorder();
   /** Whose eyes the camera is in (their character is not drawn), or -1. */
   inside = -1;
   /** How each player was drawn last. */
-  readonly pose: [Pose, Pose];
-  private side: [Side, Side];
+  readonly pose: Pose[];
+  private side: Seat[];
   private age = 0;
   private right = new THREE.Vector3();
 
   constructor(private host: Host, private fx: Effects, private cam: THREE.PerspectiveCamera) {
-    this.models = [0, 1].map((i) => new PlayerModel(host.who[i]!.skin, null)) as [PlayerModel, PlayerModel];
+    this.models = host.who.map((w) => new PlayerModel(w.skin, null));
     for (const m of this.models) engine.dynamic.add(m.root, m.shadow);
-    this.pose = [host.pose(0), host.pose(1)];
-    this.side = [0, 1].map((i) => ({ skin: host.who[i]!.skin, x: this.pose[i]!.x, y: this.pose[i]!.y, z: this.pose[i]!.z, walk: 0, next: 1, using: 'none' as UseKind, ticks: 0, act: null })) as [Side, Side];
+    this.pose = host.who.map((_, i) => host.pose(i));
+    this.side = host.who.map((w, i) => ({ skin: w.skin, x: this.pose[i]!.x, y: this.pose[i]!.y, z: this.pose[i]!.z, walk: 0, next: 1, using: 'none' as UseKind, ticks: 0, act: null }));
   }
 
   /** Names and skins came from the server, or changed. */
   setWho(): void {
-    for (const i of [0, 1] as const) {
-      const s = this.host.who[i]!.skin;
-      if (s === this.side[i].skin) continue;
-      this.side[i].skin = s;
-      this.models[i].setSkin(s);
-    }
+    this.side.forEach((x, i) => {
+      const s = this.host.who[i]?.skin;
+      if (!s || s === x.skin) return;
+      x.skin = s;
+      this.models[i]!.setSkin(s);
+    });
   }
 
   emote(p: number, id: string): void {
@@ -93,8 +93,8 @@ export class Outside {
   frame(dt: number): void {
     this.age += dt * 20;
     const ticks = Math.max(0.001, dt * 20);
-    for (const i of [0, 1] as const) {
-      const o = this.host.pose(i), s = this.side[i], m = this.models[i];
+    for (let i = 0; i < this.models.length; i++) {
+      const o = this.host.pose(i), s = this.side[i]!, m = this.models[i]!;
       this.pose[i] = o;
       const moved = Math.hypot(o.x - s.x, o.z - s.z);
       m.walk(Math.min(1, moved / ticks), ticks);
@@ -124,11 +124,11 @@ export class Outside {
       }
       this.use(i, o);
     }
-    this.rec.push(performance.now(), this.snap(0), this.snap(1));
+    this.rec.push(performance.now(), this.models.map((_, i) => this.snap(i)));
   }
 
-  private snap(i: 0 | 1): Snap {
-    const p = this.pose[i];
+  private snap(i: number): Snap {
+    const p = this.pose[i]!;
     return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, sneaking: p.sneaking, alive: p.alive, main: p.main, off: p.off, using: p.using, useOff: p.useOff, useTicks: p.useTicks };
   }
 
@@ -155,7 +155,7 @@ export class Outside {
         }
         if (e.ranged && e.weapon !== 'Crystal') this.at('arrow-land', e.x, e.y, e.z, 0.6);
         if (e.v !== this.inside) {
-          this.models[e.v as 0 | 1].struck(v.x - a.x, v.z - a.z);
+          this.models[e.v]!.struck(v.x - a.x, v.z - a.z);
           if (settings.s.hitPunch) fx.punch(e.x, e.y, e.z, v.x - a.x, v.z - a.z, !!strong);
           fx.hitFx(effectLook(gearOf(host.who[e.a]!.gear), 'hitfx'), e.x, e.y, e.z, e.dmg);
           if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
@@ -207,14 +207,20 @@ export class Outside {
         }
         break;
       case 'blocks':
+        if (e.whole) host.onWorld();
         engine.worldChanged(e.list.map(([x, y, z]) => [x, y, z] as [number, number, number]));
+        break;
+      case 'pick':
+        this.at('heal', e.x, e.y + 1, e.z, 0.5);
+        fx.heal(e.x, e.y, e.z);
         break;
       case 'death': {
         const o = host.pose(e.p);
         this.at('death', o.x, o.y + 1, o.z);
         fx.poof(o.x, o.y, o.z);
-        fx.killFx(effectLook(gearOf(host.who[1 - e.p]!.gear), 'kill'), o.x, o.y, o.z);
-        this.rec.mark({ t: performance.now(), kind: 'death', p: e.p, x: o.x, y: o.y, z: o.z });
+        const by = e.by >= 0 && e.by !== e.p ? e.by : host.crowd ? -1 : 1 - e.p;
+        if (by >= 0) fx.killFx(effectLook(gearOf(host.who[by]!.gear), 'kill'), o.x, o.y, o.z);
+        this.rec.mark({ t: performance.now(), kind: 'death', p: e.p, by: e.by, x: o.x, y: o.y, z: o.z });
         break;
       }
     }

@@ -7,6 +7,7 @@ import './styles/ds.css';
 import './styles/app.css';
 import './styles/materials.css';
 import './styles/social.css';
+import './styles/crowd.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
@@ -219,7 +220,7 @@ async function start(): Promise<void> {
   const resume = resumableMatch();
   if (resume) {
     nav.reset('home');
-    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit, ...(resume.rules ? { rules: resume.rules, code: resume.code ?? '' } : {}) });
+    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit, ...(resume.rules ? { rules: resume.rules, code: resume.code ?? '' } : {}), ...(resume.table ? { table: resume.table, players: resume.players, you: resume.you } : {}) });
     return;
   }
   nav.reset(firstScreen());

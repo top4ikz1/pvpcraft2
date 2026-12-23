@@ -108,7 +108,10 @@ export interface Settings {
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
   /** The way to play picked on Home: Quick Duel, Bot duel, Training or a custom lobby (2026-12-17 rework). */
-  homeMode: 'quick' | 'bot' | 'train' | 'custom';
+  homeMode: 'quick' | 'team' | 'last' | 'bot' | 'train' | 'custom';
+  /** Team Fight sizes looked for, and the other ways to play ticked to look for at the same time (section 19). */
+  teamSizes: ('team2' | 'team3')[];
+  alsoModes: ('quick' | 'team' | 'last')[];
   /** Kit, map and rules of your last challenge or custom lobby, and whether that lobby was public. */
   duelSetup: DuelSetup;
   lobbyOpen: boolean;
@@ -277,7 +280,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -608,7 +611,11 @@ function merge(p: Partial<Settings>): Settings {
   out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });
-  if (!['quick', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
+  const some = <T extends string>(v: unknown, of: readonly T[]) => of.filter((x) => Array.isArray(v) && v.includes(x));
+  out['teamSizes'] = some(p.teamSizes ?? d.teamSizes, ['team2', 'team3'] as const);
+  if (!(out['teamSizes'] as string[]).length) out['teamSizes'] = ['team2'];
+  out['alsoModes'] = some(p.alsoModes, ['quick', 'team', 'last'] as const);
+  if (!['quick', 'team', 'last', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
   if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
   if (!['standard', 'soft', 'crisp', 'glass', 'wood', 'pluck'].includes(out['uiSound'] as string)) out['uiSound'] = 'standard';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';

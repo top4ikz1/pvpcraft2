@@ -13,9 +13,10 @@ import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../
 import { settings, keyName } from '../core/settings.ts';
 import { BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
 import { changedFight } from '../../../shared/src/social/social.ts';
+import { MODES } from '../../../shared/src/config/modes.ts';
 import type { Duel, PlayerState, RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { mainItem } from '../../../shared/src/sim/state.ts';
-import type { Who } from './hosts.ts';
+import type { Host, Who } from './hosts.ts';
 import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '../core/custom.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { spritePixels } from './textures.ts';
@@ -46,7 +47,8 @@ export class Hud {
   private targetName = h('span', { class: 'tn' });
   /** The opponent's hearts: in the panel at the top, and over their name (Settings, Opponent health). */
   private targetHearts = h('div', { class: 'ohearts', role: 'img' });
-  private plateHearts = h('div', { class: 'ohearts', role: 'img' });
+  /** Name and hearts over each other player's head, by seat. */
+  private plates = new Map<number, { el: HTMLElement; hearts: HTMLElement; nm: HTMLElement; hp: string; on: boolean; prot: boolean }>();
   private pingEl = h('div', { class: 'ping' });
   private chargeEl = h('div', { class: 'charge' });
   private hitm = h('div', { class: 'hitm' });
@@ -62,7 +64,6 @@ export class Hud {
   private mineFill = h('i');
   private bowEl = h('div', { class: 'bowm' });
   private bowFill = h('i');
-  private plateEl = h('div', { class: 'plate' });
   /** Spawn protection (section 13): shown on my screen and on the opponent's name plate while it lasts. */
   private protEl = h('div', { class: 'prot', role: 'status' }, 'Spawn protection: ends when you attack');
   private bannerEl = h('div', { class: 'hbanner', role: 'status', 'aria-live': 'polite' });
@@ -78,7 +79,7 @@ export class Hud {
   private boardKey = '';
   /** A custom duel's rules in words, under the scoreboard. */
   rulesText = '';
-  /** The two players' heads, drawn once and reused by the scoreboard. */
+  /** The players' heads, drawn once and reused by the scoreboard. */
   private boardHeads: HTMLImageElement[] | null = null;
   private vig = h('div', { class: 'vig' });
   private crossEl = h('div', { class: 'cross' });
@@ -101,12 +102,16 @@ export class Hud {
   roundStartTick = 0;
   private unsub: () => void;
 
-  constructor(parent: HTMLElement, private who: [Who, Who], private me: number, private online: boolean) {
-    const opp = 1 - me;
+  private who: Who[];
+  private me: number;
+  constructor(parent: HTMLElement, private host: Pick<Host, 'who' | 'me' | 'opp' | 'crowd' | 'team' | 'mate'>, private online: boolean) {
+    this.who = host.who;
+    this.me = host.me;
+    const who = host.who, opp = host.opp;
     const score = h('div', { class: 'score' },
-      h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, 'You')),
+      h('div', { class: 'you' }, this.youPts, h('span', { class: 'small' }, host.team ? 'Your team' : 'You')),
       h('div', { class: 'mid' }, this.roundTxt, this.pips),
-      h('div', { class: 'them' }, h('span', { class: 'small nm' }, who[opp]!.nick), this.themPts));
+      h('div', { class: 'them' }, h('span', { class: 'small nm' }, host.team ? 'Their team' : host.crowd ? 'Best other' : who[opp]!.nick), this.themPts));
     const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, this.targetHearts);
     this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
     this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
@@ -116,13 +121,12 @@ export class Hud {
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
       score, target, this.pingEl,
       this.crossEl, this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
-      this.bottomEl, this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.modEl, this.boardEl, chat, this.wheelEl);
+      this.bottomEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.modEl, this.boardEl, this.gainEl, chat, this.wheelEl);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
     // Their hearts and name (owner on the Ideas board 2026-12-17: "minecraft hearts and not numbers ... above the name
     // tag but like the name not like esp"): both go together and both hide behind blocks. Their cooldowns, attack
     // charge and what they are using are not shown; you read those from their hands, as in Minecraft.
-    this.plateEl.append(h('div', { class: 'ptag' }, 'Protected'), this.plateHearts, h('div', { class: 'nm' }, who[opp]!.nick, who[opp]!.bot ? botTag() : null));
     this.setWho(who);
     this.buildHotbar();
     parent.append(this.root);
@@ -133,20 +137,30 @@ export class Hud {
     });
   }
 
-  setWho(who: [Who, Who]): void {
+  setWho(who: Who[]): void {
     this.who = who;
     this.boardHeads = null;
     this.boardKey = '';
-    const opp = 1 - this.me;
+    const opp = this.host.opp;
     clear(this.targetName);
     append(this.targetName, [who[opp]!.nick, who[opp]!.bot ? ' ' : '', who[opp]!.bot ? botTag() : null]);
     const nm = this.root.querySelector('.score .them .nm');
-    if (nm) nm.textContent = who[opp]!.nick;
-    const pn = this.plateEl.querySelector('.nm');
-    if (pn) {
-      clear(pn);
-      pn.append(who[opp]!.nick, who[opp]!.bot ? botTag() : '');
-    }
+    if (nm && !this.host.crowd) nm.textContent = who[opp]!.nick;
+    for (const [i, p] of this.plates) if (i === this.me || !who[i]) { p.el.remove(); this.plates.delete(i); }
+    who.forEach((w, i) => {
+      if (i === this.me) return;
+      let p = this.plates.get(i);
+      if (!p) {
+        const hearts = h('div', { class: 'ohearts', role: 'img' }), name = h('div', { class: 'nm' });
+        const el = h('div', { class: 'plate', 'data-i': i, style: 'display:none' }, h('div', { class: 'ptag' }, 'Protected'), hearts, name);
+        this.plates.set(i, (p = { el, hearts, nm: name, hp: '', on: false, prot: false }));
+        this.root.insertBefore(el, this.vig);
+      }
+      p.hp = '';
+      p.nm.replaceChildren(w.nick, w.bot ? botTag() : '');
+      p.el.classList.toggle('mate', this.host.crowd && this.host.mate(i));
+      p.el.classList.toggle('foe', this.host.crowd && !this.host.mate(i));
+    });
   }
 
   setMe(me: number): void {
@@ -175,6 +189,7 @@ export class Hud {
     if (this.set('style', `${st.hearts}:${st.heartC}:${st.oppC}`)) {
       delete this.last['hearts'];
       delete this.last['oh'];
+      for (const p of this.plates.values()) p.hp = '';
     }
     const svg = crossSvg(cleanCross(s.cross));
     if (this.crossEl.dataset['svg'] !== svg) {
@@ -301,8 +316,8 @@ export class Hud {
   }
 
   /** Per frame; touches the page only when something changed. */
-  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; oppPing: number; hurt: boolean; myProtected: boolean; oppProtected: boolean; self: PlayerState; them: PlayerState; bow: number | null }): void {
-    const me = this.me, opp = 1 - me;
+  update(d: Duel, o: { myHealth: number; myAlive: boolean; charge: number; slot: number; oppHealth: number; ping: number; oppPing: number; hurt: boolean; myProtected: boolean; self: PlayerState; them: PlayerState; bow: number | null }): void {
+    const opp = this.host.opp, [mine, theirs] = this.rounds(d);
     // Hotbar: what each slot holds, counts (arrows on the bow), cooldown sweeps; then the off-hand.
     const p = o.self;
     // Stacks show their count when above 1; the bow shows the arrows left (limited arrows, section 6).
@@ -321,10 +336,10 @@ export class Hud {
       this.last['heldInit'] = true;
     }
     // Breaking a placed block: progress under the crosshair.
-    const mine = Math.round(p.mineProg * 20) / 20;
-    if (this.set('mine', mine)) {
-      this.mineEl.classList.toggle('on', mine > 0);
-      this.mineFill.style.width = `${mine * 100}%`;
+    const dig = Math.round(p.mineProg * 20) / 20;
+    if (this.set('mine', dig)) {
+      this.mineEl.classList.toggle('on', dig > 0);
+      this.mineFill.style.width = `${dig * 100}%`;
     }
     // The bow's draw meter (training only, section 8).
     const bow = o.bow === null ? -1 : Math.round(o.bow * 40) / 40;
@@ -336,32 +351,29 @@ export class Hud {
     // Absorption from golden apples: gold hearts after the red ones.
     const abs = Math.ceil(p.absorption);
     if (this.set('mp', o.myProtected)) this.protEl.classList.toggle('on', o.myProtected);
-    if (this.set('op', o.oppProtected)) this.plateEl.classList.toggle('guarded', o.oppProtected); // not 'prot': that is my own notice, faded out until it is on
-    if (this.set('ys', d.score[me]!)) this.youPts.textContent = String(d.score[me]);
-    if (this.set('ts', d.score[opp]!)) this.themPts.textContent = String(d.score[opp]);
+    if (this.set('ys', mine)) this.youPts.textContent = String(mine);
+    if (this.set('ts', theirs)) this.themPts.textContent = String(theirs);
     const secs = d.phase === 'fight' ? Math.max(0, (d.tick - this.roundStartTick) / 20) : d.phase === 'countdown' ? 0 : -1;
     const rt = `Round ${d.round}${secs >= 0 ? ` · ${fmtTime(secs)}` : ''}`;
     if (this.set('rt', rt)) this.roundTxt.textContent = rt;
-    const pipKey = `${d.score[me]}-${d.score[opp]}-${d.rules.firstTo}`;
+    const pipKey = `${mine}-${theirs}-${d.rules.firstTo}`;
     if (this.set('pips', pipKey)) {
       clear(this.pips);
       const n = d.rules.firstTo;
-      for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < d.score[me]! ? 'b' : '' }));
+      for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < mine ? 'b' : '' }));
       this.pips.append(h('span', { class: 'gap' }));
-      for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < d.score[opp]! ? 'r' : '' }));
+      for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < theirs ? 'r' : '' }));
     }
     const hp = Math.max(0, Math.ceil(o.oppHealth)), oabs = Math.ceil(o.them.absorption);
     if (this.set('oh', `${hp}:${oabs}`)) {
       const st = settings.s.hudStyle, row = heartRow(hp, oabs, st.hearts, st.oppC || st.heartC), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
-      for (const el of [this.targetHearts, this.plateHearts]) {
-        el.innerHTML = row;
-        el.setAttribute('aria-label', label);
-      }
+      this.targetHearts.innerHTML = row;
+      this.targetHearts.setAttribute('aria-label', label);
     }
     if (this.online && [this.set('ping', o.ping), this.set('oping', o.oppPing), this.set('seen', this.watching)].some(Boolean)) {
       clear(this.pingEl);
       this.pingEl.append(h('img', { class: 'ico s', src: '/assets/ui/signal.png', alt: '' }), o.ping ? `${o.ping} ms` : '...',
-        ...(o.oppPing ? [h('span', { class: 'opp', title: `${this.who[1 - this.me]!.nick}'s ping` }, `them ${o.oppPing} ms`)] : []),
+        ...(o.oppPing && !this.host.crowd ? [h('span', { class: 'opp', title: `${this.who[opp]!.nick}'s ping` }, `them ${o.oppPing} ms`)] : []),
         ...(this.watching ? [h('span', { class: 'seen', title: `${this.watching} watching` }, icon('eye', 's'), String(this.watching))] : []));
       this.pingEl.classList.toggle('bad', o.ping > 150);
     }
@@ -388,10 +400,32 @@ export class Hud {
     }
   }
 
-  /** Put the name plate over the opponent's head (screen pixels), or hide it. */
-  plate(x: number, y: number, visible: boolean): void {
-    this.plateEl.style.display = visible ? '' : 'none';
-    if (visible) this.plateEl.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
+  /** Rounds won: mine (my team's), and the other side's; in last one standing the best of the others. */
+  rounds(d: Duel): [number, number] {
+    const s = d.sides[this.me]!;
+    return [d.score[s]!, Math.max(...d.score.filter((_, i) => i !== s))];
+  }
+
+  /** Put the name and hearts over player `i`'s head (screen pixels), or hide them. */
+  plate(i: number, x: number, y: number, visible: boolean, o: { hp: number; abs: number; prot: boolean }): void {
+    const p = this.plates.get(i);
+    if (!p) return;
+    if (p.on !== visible) {
+      p.on = visible;
+      p.el.style.display = visible ? '' : 'none';
+    }
+    if (!visible) return;
+    p.el.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
+    if (p.prot !== o.prot) {
+      p.prot = o.prot;
+      p.el.classList.toggle('guarded', o.prot); // not 'prot': that is my own notice, faded out until it is on
+    }
+    const hp = Math.max(0, Math.ceil(o.hp)), abs = Math.ceil(o.abs), key = `${hp}:${abs}`;
+    if (p.hp === key) return;
+    p.hp = key;
+    const st = settings.s.hudStyle;
+    p.hearts.innerHTML = heartRow(hp, abs, st.hearts, st.oppC || st.heartC);
+    p.hearts.setAttribute('aria-label', `${this.who[i]!.nick}'s health: ${heartLabel(hp, abs)}`);
   }
 
   banner(big: string, sub = '', kind: '' | 'win' | 'lose' | 'count' | 'fight' = '', ms = 1600): void {
@@ -438,7 +472,7 @@ export class Hud {
       this.recapEl.classList.remove('on');
       return;
     }
-    const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava'
+    const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava' : r.cause === 'ring' ? 'Stayed outside the ring'
       : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in a crystal blast you set off' : `${killer} with ${article(r.weapon || 'hit')}`;
     this.recapEl.append(
       h('div', { class: 'h' }, 'You died'),
@@ -491,6 +525,16 @@ export class Hud {
     this.emoTimer = setTimeout(() => this.emoEl.classList.remove('on'), 3000);
   }
 
+  /** A line under the crosshair for a moment: what I picked up, or whom I knocked out. */
+  gain(text: string, item = '', ico = ''): void {
+    this.gainEl.replaceChildren(item ? h('img', { class: 'ico s px', src: `/assets/items/${item}.png`, alt: '' }) : icon(ico || 'star', 's'), h('span', null, text));
+    this.gainEl.classList.add('on');
+    if (this.gainTimer) clearTimeout(this.gainTimer);
+    this.gainTimer = setTimeout(() => this.gainEl.classList.remove('on'), 1900);
+  }
+  private gainEl = h('div', { class: 'gain', role: 'status' });
+  private gainTimer: ReturnType<typeof setTimeout> | null = null;
+
   notice(text: string | null, kind: '' | 'bad' = ''): void {
     if (!text) {
       this.noticeEl.classList.remove('on');
@@ -502,12 +546,11 @@ export class Hud {
     if (this.noticeEl.className !== cls) this.noticeEl.className = cls;
   }
 
-  /** Hold Tab: both players, rounds, hits and damage (section 10). */
   /**
    * The Tab scoreboard. Called every frame while the key is held, so it only rebuilds when a number changes; the heads
    * are drawn once (drawing them every frame made the game stutter while Tab was held).
    */
-  board(show: boolean, d: Duel, ping: number, oppPing = 0): void {
+  board(show: boolean, d: Duel, ping: number, pings: number[] = []): void {
     this.boardEl.classList.toggle('on', show);
     if (!show) {
       this.boardKey = '';
@@ -517,35 +560,39 @@ export class Hud {
       const w = this.who[i]!;
       if (w.bot) return '-';
       if (!w.connected && i !== this.me) return 'away';
-      const v = i === this.me ? ping : oppPing;
+      const v = i === this.me ? ping : pings[i] ?? 0;
       return this.online ? (v ? `${v} ms` : '...') : '-';
     };
-    const vals = [this.me, 1 - this.me].map((i) => {
+    // Me first, then my team, then the others by rounds won.
+    const crowd = this.host.crowd, last = d.mode === 'last', list = this.who.map((_, i) => i);
+    const rank = (i: number) => (i === this.me ? -9 : this.host.mate(i) ? -5 : 0) - (last ? d.score[d.sides[i]!]! / 10 : 0);
+    list.sort((a, b) => rank(a) - rank(b) || a - b);
+    const vals = list.map((i) => {
       const s = d.stats[i]!;
-      return [d.score[i], s.hits, s.swings ? Math.round((s.hits / s.swings) * 100) : 0, s.damageDealt.toFixed(1), pingOf(i)] as const;
+      return [crowd && !last ? s.kills : d.score[d.sides[i]!], s.hits, s.swings ? Math.round((s.hits / s.swings) * 100) : 0, s.damageDealt.toFixed(1), pingOf(i), s.kills, d.players[i]!.alive] as const;
     });
     const key = JSON.stringify(vals) + this.who.map((w) => w.nick + w.skin).join('|');
     if (key === this.boardKey) return;
     this.boardKey = key;
     this.boardHeads ??= this.who.map((w) => headImg(w.skin, 0, 'hh'));
     clear(this.boardEl);
-    const rows = [this.me, 1 - this.me].map((i, k) => {
-      const w = this.who[i]!, [score, hits, acc, dmg, pg] = vals[k]!;
-      return h('tr', { class: i === this.me ? 'you' : '' },
+    const rows = list.map((i, k) => {
+      const w = this.who[i]!, [score, hits, acc, dmg, pg, kos, up] = vals[k]!;
+      return h('tr', { class: `${i === this.me ? 'you' : ''}${crowd ? (this.host.mate(i) ? ' s0' : ' s1') : ''}${up ? '' : ' down'}` },
         h('td', null, h('span', { class: 'row', style: 'gap:8px' }, this.boardHeads![i]!, w.nick, w.bot ? botTag() : null)),
-        h('td', { class: 'num' }, String(score)), h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
+        h('td', { class: 'num' }, String(score)), last ? h('td', { class: 'num' }, String(kos)) : null, h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
         h('td', { class: 'num' }, dmg), h('td', { class: 'num' }, pg));
     });
     this.boardEl.append(h('table', null,
-      h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, 'Rounds'), h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
+      h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, crowd && !last ? 'Knockouts' : 'Rounds'), last ? h('th', null, 'Knockouts') : null, h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
       h('tbody', null, ...rows)),
-      changedFight(d.rules) || d.rules.firstTo !== 3 ? h('div', { class: 'brules' }, icon('gear', 's'), this.rulesText) : '',
+      changedFight(d.rules) || d.rules.firstTo !== MODES[d.mode].firstTo ? h('div', { class: 'brules' }, icon('gear', 's'), this.rulesText) : '',
       h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Release ', kbd(keyName(settings.s.keys.scoreboard)), ' to close'));
   }
 
   dispose(): void {
     this.unsub();
-    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.emoTimer]) if (t) clearTimeout(t);
+    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.emoTimer, this.gainTimer]) if (t) clearTimeout(t);
     this.root.remove();
   }
 }

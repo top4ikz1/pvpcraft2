@@ -4,7 +4,8 @@
  * The header shows what the player chose in Customize (section 22): banner, name color, title, up to three badges
  * and up to four showcased stats.
  */
-import { h, btn, clear, botTag, fmtTime, ago, item } from '../core/dom.ts';
+import { h, btn, clear, botTag, fmtTime, ago, icon, item } from '../core/dom.ts';
+import { MODES, MODE_ORDER } from '../../../shared/src/config/modes.ts';
 import { register, nav, errorBox } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
@@ -77,6 +78,11 @@ register({
       h('div', { class: 'kv' }, kv('check', String(st.botWins), 'wins'), kv('swords', String(st.botPlayed), 'played')),
       h('div', { class: 'tiny dim', style: 'margin-top:8px' }, 'Bot duels never change ranked tiers or your record against people.'));
 
+    // Team fights and last one standing (stage 6), with bots or without.
+    const teams = h('div', { class: 'card hc-teal' },
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Bigger matches'), h('span', { class: 'meta' }, 'Won and played')),
+      h('div', { class: 'kv' }, ...MODE_ORDER.filter((m) => m !== 'duel').map((m) => { const [played, wins] = st.modes?.[m] ?? [0, 0]; return kv(MODES[m].icon, `${wins} of ${played}`, MODES[m].short); })));
+
     const list = h('div', { class: 'hist' }, h('span', { class: 'muted small' }, 'Loading your matches'));
     let filter: 'all' | 'people' | 'bots' = 'all';
     let rows: HistoryRow[] = [];
@@ -105,9 +111,9 @@ register({
         list.append(h('div', { class: 'match' },
           h('span', { class: `r ${r.won ? 'w' : 'l'}` }, r.won ? 'W' : 'L'),
           item(isKit(r.kit) ? KIT_ART[r.kit] : 'sword', 'k'),
-          h('span', { class: 'who' }, h('b', null, r.opponent), r.bot ? botTag() : null, r.forfeit ? h('span', { class: 'tiny muted' }, ' left early') : null),
+          h('span', { class: 'who' }, r.mode ? h('span', { class: 'mpill' }, icon(MODES[r.mode].icon, 's'), MODES[r.mode].short) : null, h('b', { title: r.opponent }, r.opponent), r.bot ? botTag() : null, r.forfeit ? h('span', { class: 'tiny muted' }, ' left early') : null),
           h('span', { class: 'num sc' }, `${r.score[0]}-${r.score[1]}`),
-          h('span', { class: 'tiny muted' }, `${r.accuracy}% acc · ${r.dealt.toFixed(0)} dmg · ${fmtTime(r.durationS)}`),
+          h('span', { class: 'tiny muted' }, `${r.mode ? `${r.kills ?? 0} knockout${r.kills === 1 ? '' : 's'}` : `${r.accuracy}% acc`} · ${r.dealt.toFixed(0)} dmg · ${fmtTime(r.durationS)}`),
           h('span', { class: 'd' }, ago(r.ended))));
       }
     };
@@ -129,7 +135,7 @@ register({
 
     ctx.root.append(h('div', { class: 'profile' },
       headCard,
-      h('div', { class: 'pgrid' }, people, combat, bots),
+      h('div', { class: 'pgrid four' }, people, teams, combat, bots),
       h('div', { class: 'card hc-gold', style: 'margin-top:14px' },
         h('div', { class: 'ph' }, h('span', { class: 'itile' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', null, 'Match history'), h('span', { class: 'meta' }, segs)),
         list)));

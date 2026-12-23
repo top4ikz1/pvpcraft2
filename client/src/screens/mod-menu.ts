@@ -5,12 +5,12 @@
  */
 import { h, btn, clear, copyText, disable, headImg, icon, item, kbd, slider, spinner, toggle } from '../core/dom.ts';
 import { sound } from '../core/sound.ts';
-import { toast } from '../core/ui.ts';
+import { nav, toast } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { logLines, report } from '../core/errors.ts';
 import { keyName } from '../core/settings.ts';
 import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { mapsFor } from '../../../shared/src/world/maps.ts';
 import { BLOCK_NAMES } from '../../../shared/src/world/world.ts';
 import { FILL_MAX } from '../../../shared/src/sim/mods.ts';
 import { mapInfo, mapsInOrder } from '../game/map-info.ts';
@@ -18,7 +18,8 @@ import { loadAtlas, loadImage } from '../game/textures.ts';
 import { FACES } from '../game/world-mesh.ts';
 import { MOD_CATS, MOD_TOOLS, SETS_MAX, SPOTS_MAX, modPrefs, toolInfo, toolValue, type ModCat, type ModSet, type ToolInfo } from '../game/mod-list.ts';
 import { ModTools, prefs, savePrefs, type Target } from '../game/mod-tools.ts';
-import { OnlineHost } from '../game/hosts.ts';
+import { LocalHost, OnlineHost } from '../game/hosts.ts';
+import { TEAM_NAMES } from '../../../shared/src/config/modes.ts';
 import { kitRow } from './duel-setup.ts';
 import { kick, punish } from './owner.ts';
 
@@ -198,7 +199,7 @@ export class ModMenu {
       const b = h('button', { class: `mchip hc-${hcOf(x.t)}`, type: 'button', title: `Turn off: ${x.text}` }, pic(x.t.icon, 's'), h('span', null, x.text), h('i', { 'aria-hidden': 'true' }, '×'));
       b.addEventListener('click', () => {
         sound.ui('toggle');
-        this.m.set(x.t, this.m.normal(x.t), x.at);
+        this.m.stop(x.t, x.at);
       });
       this.strip.append(b);
     }
@@ -210,13 +211,17 @@ export class ModMenu {
     clear(this.who);
     this.people = this.m.p.host.who.map((w) => w.nick + w.skin).join();
     const { host, watching } = this.m.p, face = (i: number) => headImg(host.who[i]!.skin, 18);
-    const opts: [Target, string, HTMLElement[]][] = [
-      ['me', watching ? host.who[0]!.nick : 'You', [face(watching ? 0 : host.me)]], ['them', host.who[watching ? 1 : host.opp]!.nick, [face(watching ? 1 : host.opp)]], ['both', 'Both', [face(0), face(1)]],
+    const mine = watching ? 0 : host.me, big = host.crowd;
+    const opts: [Target, string, HTMLElement[], number][] = [
+      ['me', watching ? host.who[0]!.nick : 'You', [face(mine)], mine], ...host.who.flatMap((w, i): [Target, string, HTMLElement[], number][] => (i === mine ? [] : [['them', big ? '' : w.nick, [face(i)], i]])),
+      ['both', big ? 'Everybody' : 'Both', big ? [] : [face(0), face(1)], -1],
     ];
-    for (const [id, name, pics] of opts) {
-      const on = this.m.target === id, b = h('button', { type: 'button', class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), 'data-who': id }, ...pics, name);
+    this.who.classList.toggle('many', big);
+    for (const [id, name, pics, i] of opts) {
+      const on = this.m.target === id && (id !== 'them' || this.m.other === i), b = h('button', { type: 'button', class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), 'data-who': id, 'data-i': i, title: i >= 0 ? host.who[i]!.nick : 'Everybody' }, ...pics, name);
       b.addEventListener('click', () => {
         this.m.target = id;
+        if (id === 'them') this.m.other = i;
         sound.ui('toggle');
         this.draw();
       });
@@ -339,7 +344,8 @@ export class ModMenu {
   // ---------------------------------------------------------------- tools with controls of their own; returns their refresh
   private panel(t: ToolInfo, box: HTMLElement): (() => void) | void {
     const { m } = this, { host } = m.p, redraw = () => this.drawRows();
-    const name = (i: number) => (!m.p.watching && i === host.me ? 'You' : host.who[i]!.nick);
+    /** A side by name: the player, or in a team fight the team. */
+    const sideName = (s: number) => (host.team ? (!m.p.watching && s === host.duel.sides[host.me] ? 'Your team' : m.p.watching ? `${TEAM_NAMES[s === 1 ? 1 : 0]} team` : 'Their team') : !m.p.watching && s === host.duel.sides[host.me] ? 'You' : host.who[host.duel.sides.indexOf(s)]!.nick);
     switch (t.id) {
       case 'spots': {
         const inp = h('input', { class: 'field', type: 'text', maxlength: '20', placeholder: 'Name this spot', 'aria-label': 'Name of the spot' });
@@ -351,11 +357,11 @@ export class ModMenu {
         return () => { if (m.spots.length !== n) { n = m.spots.length; redraw(); } };
       }
       case 'kit': case 'botkit': {
-        const at: Target = t.id === 'botkit' ? 'them' : m.target, i = at === 'them' || (at === 'both' && !m.p.watching) ? host.opp : m.p.watching ? 0 : host.me, slot = h('div');
+        const at: Target = t.id === 'botkit' ? 'them' : m.target, i = at === 'them' || (at === 'both' && !m.p.watching) ? m.other : m.p.watching ? 0 : host.me, slot = h('div');
         let shown = '';
         box.append(slot);
         const draw = () => {
-          const k = at === 'both' && host.duel.kits[0] !== host.duel.kits[1] ? '' : host.duel.players[i]!.kit;
+          const k = at === 'both' && new Set(host.duel.players.map((x) => x.kit)).size > 1 ? '' : host.duel.players[i]!.kit;
           if (k === shown && slot.childElementCount) return;
           shown = k;
           slot.replaceChildren(kitRow(() => k, (kit) => { m.kit(kit, at); setTimeout(draw, 250); }));
@@ -371,13 +377,13 @@ export class ModMenu {
         })));
         return;
       case 'round':
-        box.append(h('div', { class: 'mline' }, h('span', null, 'Who wins it?'), btn(name(0), { cls: 'sm', onClick: () => m.round(0) }), btn(name(1), { cls: 'sm', onClick: () => m.round(1) }), btn('Nobody, a draw', { cls: 'sm ghost', onClick: () => m.round(-1) })));
+        box.append(h('div', { class: 'mline' }, h('span', null, 'Who wins it?'), ...host.duel.score.map((_, s) => btn(sideName(s), { cls: 'sm', onClick: () => m.round(s) })), btn('Nobody, a draw', { cls: 'sm ghost', onClick: () => m.round(-1) })));
         return;
       case 'score': {
-        const max = host.duel.rules.firstTo - 1, cells = [0, 1].map((i) => {
-          const n = h('b', { class: 'num mscore' }), step = (d: number) => () => { const s: [number, number] = [...host.duel.score]; s[i] = Math.max(0, Math.min(max, s[i]! + d)); m.score(s); };
+        const max = host.duel.rules.firstTo - 1, cells = host.duel.score.map((_, i) => {
+          const n = h('b', { class: 'num mscore' }), step = (d: number) => () => { const s: number[] = [...host.duel.score]; s[i] = Math.max(0, Math.min(max, s[i]! + d)); m.score(s); };
           const less = btn('-', { cls: 'sm', title: 'One less', onClick: step(-1) }), more = btn('+', { cls: 'sm', title: 'One more', onClick: step(1) });
-          return { el: h('div', { class: 'mline' }, headImg(host.who[i]!.skin, 22), h('b', null, name(i)), h('span', { class: 'sp' }), less, n, more), n, less, more };
+          return { el: h('div', { class: 'mline' }, headImg(host.who[host.duel.sides.indexOf(i)]!.skin, 22), h('b', null, sideName(i)), h('span', { class: 'sp' }), less, n, more), n, less, more };
         });
         box.append(h('div', { class: 'mtwo' }, ...cells.map((c) => c.el)));
         const draw = () => cells.forEach((c, i) => { const s = host.duel.score[i]!; c.n.textContent = String(s); c.less.disabled = s <= 0; c.more.disabled = s >= max; });
@@ -386,8 +392,27 @@ export class ModMenu {
         draw();
         return draw;
       }
+      case 'many': {
+        // Several bots at once (section 42): a new match on this computer, everybody against you or everybody for themselves.
+        let n = 5, versus = true;
+        const line = h('div', { class: 'mline' }), go = btn('Start', { cls: 'sm primary', icon: 'swords', onClick: () => nav.replace('game', { mode: 'bot', crowd: 'last', versus, size: n + 1, level: Number(host instanceof LocalHost ? host.botLevel : 1), kit: host.duel.kit, map: host.duel.map.id, tools: true }) });
+        const draw = () => {
+          const less = btn('-', { cls: 'sm', title: 'One less', onClick: () => { n--; draw(); } }), more = btn('+', { cls: 'sm', title: 'One more', onClick: () => { n++; draw(); } });
+          less.disabled = n <= 2;
+          more.disabled = n >= 11;
+          const seg = h('div', { class: 'seg', role: 'radiogroup' }, ...([[true, 'All against you'], [false, 'All for themselves']] as const).map(([v, label]) => {
+            const b = h('button', { type: 'button', class: v === versus ? 'on' : '', role: 'radio', 'aria-checked': String(v === versus) }, label);
+            b.addEventListener('click', () => { versus = v; draw(); });
+            return b;
+          }));
+          line.replaceChildren(less, h('b', { class: 'num mscore' }, String(n)), more, h('span', null, 'bots'), h('span', { class: 'sp' }), seg, go);
+        };
+        draw();
+        box.append(line);
+        return;
+      }
       case 'next': {
-        const cards = mapsInOrder([...DUEL_MAPS]).map((id) => {
+        const cards = mapsInOrder([...mapsFor(host.duel.mode)]).map((id) => {
           const i = mapInfo(id), b = h('button', { class: 'mapcard', type: 'button', style: `background-image:url(${i.img})`, title: i.blurb }, h('span', { class: 't' }, h('b', null, i.name)));
           b.addEventListener('click', () => { sound.ui('toggle'); m.next(id); });
           return [b, id] as const;
@@ -442,13 +467,13 @@ export class ModMenu {
       }
       case 'people': {
         if (!(host instanceof OnlineHost)) return;
-        const pings = [0, 1].map(() => h('span', { class: 'num dim' }));
-        box.append(...[0, 1].map((i) => {
+        const pings = host.who.map(() => h('span', { class: 'num dim' }));
+        box.append(...host.who.flatMap((x, i) => (x.bot ? [] : [i])).map((i) => {
           const w = host.who[i]!, p = { username: w.username, nick: w.nick, skin: w.skin }, mine = !m.p.watching && i === host.me;
           return h('div', { class: 'mline' }, headImg(w.skin, 26), h('b', null, w.nick), h('span', { class: 'dim' }, `@${w.username}`), pings[i]!, h('span', { class: 'sp' }),
             ...(mine ? [h('span', { class: 'dim small' }, 'This is you')] : [btn('Mute', { cls: 'sm', icon: 'mute', onClick: () => punish('mute', p, () => {}) }), btn('Kick', { cls: 'sm danger', icon: 'door', onClick: () => kick(p) })]));
-        }), h('p', { class: 'muted small', style: 'margin:0' }, `${host.watchers} watching. The server only lets the newest version of the game in, so both play the same one.`));
-        const draw = () => pings.forEach((e, i) => { const v = m.p.watching ? 0 : i === host.me ? host.ping : host.oppPing; e.textContent = v ? `${v} ms` : m.p.watching ? '' : '...'; });
+        }), h('p', { class: 'muted small', style: 'margin:0' }, `${host.watchers} watching. The server only lets the newest version of the game in, so everybody plays the same one.`));
+        const draw = () => pings.forEach((e, i) => { const v = m.p.watching ? 0 : i === host.me ? host.ping : host.pings[i] ?? 0; e.textContent = v ? `${v} ms` : m.p.watching ? '' : '...'; });
         const timer = setInterval(() => (box.isConnected ? draw() : clearInterval(timer)), 1000);
         draw();
         return;

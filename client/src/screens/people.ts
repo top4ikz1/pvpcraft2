@@ -18,6 +18,7 @@ import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { REASON_NAMES, REPORT_REASONS, type ChatMsg, type LiveMatch, type Person, type PlayerCard, type ReportReason } from '../../../shared/src/social/social.ts';
 import { duelSetupBox } from './duel-setup.ts';
+import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
 import { openChat } from './chat.ts';
 
 /** What someone does right now, as every list says it. */
@@ -30,13 +31,21 @@ export function doing(username: string): Doing {
   const live = lobby.duelOf(username);
   switch (e.state) {
     case 'match': {
+      if (live?.mode && live.sides) {
+        const s = live.sides[live.players.findIndex((p) => p.username === username)] ?? 0, m = MODES[live.mode];
+        return { on: true, busy: true, cls: 'game', kit, live, text: live.mode === 'last' ? `In ${m.name}, ${live.players.length} players` : `${live.score[s]}-${live.score[1 - s]} in ${m.name}` };
+      }
+      if (e.mode && e.mode !== 'duel') return { on: true, busy: true, cls: 'game', kit, text: `In ${MODES[e.mode].name}` };
       const i = live ? live.players.findIndex((p) => p.username === username) : -1;
       const vs = live && i >= 0 ? live.players[1 - i] : undefined;
       return { on: true, busy: true, cls: 'game', kit, live, text: vs && live ? `${live.score[i]}-${live.score[1 - i]} against ${vs.nick}` : `In a ${name} duel` };
     }
-    case 'vote': return { on: true, busy: true, cls: 'game', text: 'Starting a duel', kit };
-    case 'queue': return { on: true, busy: false, cls: 'wait', text: `Looking for a ${name} duel`, kit };
-    case 'bot': return { on: true, busy: false, cls: 'game', text: 'Fighting a bot', kit: null };
+    case 'vote': return { on: true, busy: true, cls: 'game', text: e.mode ? `Starting ${MODES[e.mode].name}` : 'Starting a duel', kit };
+    case 'queue': {
+      const big = (e.modes ?? []).filter((m) => m !== 'duel');
+      return { on: true, busy: false, cls: 'wait', text: big.length ? `Looking for ${big.map((m) => MODES[m].name).join(' or ')}` : `Looking for a ${name} duel`, kit };
+    }
+    case 'bot': return { on: true, busy: false, cls: 'game', text: e.mode ? `${MODES[e.mode].name} with bots` : 'Fighting a bot', kit: null };
     case 'warmup': return { on: true, busy: false, cls: 'wait', text: 'Warming up', kit: null };
     case 'training': return { on: true, busy: false, cls: 'game', text: 'Training', kit: null };
     case 'watch': return { on: true, busy: false, cls: 'game', text: 'Watching a duel', kit: null };
@@ -56,22 +65,22 @@ export function headOf(p: Person, size: number, d: Doing | null = doing(p.userna
 }
 
 /** A player's picture for a card: standing, or in the pose they picked themselves. */
-export function portrait(p: Person): Promise<string> {
+export function portrait(p: Person, size = 1): Promise<string> {
   const g = gearOf(p.gear ?? '');
-  return poseShot(p.skin || 's1', p.gear ?? '', 'diamond_sword', g.pose === 'salute' ? 'stand' : g.pose, 'pose');
+  return poseShot(p.skin || 's1', p.gear ?? '', 'diamond_sword', g.pose === 'salute' ? 'stand' : g.pose, 'pose', size);
 }
 
 /** May I watch this duel? Only what the server also allows. */
 export function mayWatch(l: LiveMatch | undefined): boolean {
   if (!l) return false;
   if (account.user?.owner || (social.room && social.room.playing === l.id)) return true;
-  return l.watch === 'all' || (l.watch === 'friends' && l.players.every((p) => !!social.friend(p.username)));
+  return l.watch === 'all' || (l.watch === 'friends' && l.players.every((p) => p.bot || !!social.friend(p.username)));
 }
 export function watchDuel(l: LiveMatch): void {
   if (l.players.some((p) => p.username === account.user?.username)) return;
   popup.closeAll();
   queue.cancel();
-  nav.go('watch', { matchId: l.id, kit: l.kit, map: l.map, players: l.players, region: lobby.region, code: social.room?.playing === l.id ? social.room.code : '' });
+  nav.go('watch', { ...(l.sides && l.mode ? { table: { mode: l.mode, sides: l.sides } } : {}), matchId: l.id, kit: l.kit, map: l.map, players: l.players, region: lobby.region, code: social.room?.playing === l.id ? social.room.code : '' });
 }
 
 /** One click: the kit, map and rules of your last challenge (section 19). "Own rules" changes them first. */
@@ -82,12 +91,13 @@ export function challenge(p: Person): void {
 export function challengeWith(p: Person): void {
   duelSetupBox({ title: `Challenge ${p.nick}`, yes: 'Send challenge', run: (s) => void social.invite('challenge', p.username, s) });
 }
-/** Someone waits in the queue: wait for the same kit, and you meet. */
-export function joinQueue(kit: KitId): void {
-  settings.patch({ queueKits: [kit], lastKit: kit, homeMode: 'quick' });
+/** Someone waits in the queue: wait for the same, and you meet. */
+export function joinQueue(kit: KitId, modes: ModeId[] = []): void {
+  const team = modes.filter((m) => m === 'team2' || m === 'team3'), to = team.length ? 'team' : modes.includes('last') ? 'last' : 'quick';
+  settings.patch({ queueKits: [kit], lastKit: kit, homeMode: to, alsoModes: [], ...(team.length ? { teamSizes: team } : {}) });
   if (queue.state === 'queued') lobby.queue();
   else queue.start();
-  if (nav.id !== 'home') nav.reset('home', { mode: 'quick' });
+  if (nav.id !== 'home') nav.reset('home', { mode: to });
 }
 
 export interface Act { id: string; label: string; icon: string; cls?: string; run: () => void }
@@ -96,7 +106,7 @@ export function actsFor(p: Person): Act[] {
   if (p.username === account.user?.username) return [];
   const d = doing(p.username), out: Act[] = [];
   if (d.live && mayWatch(d.live)) out.push({ id: 'watch', label: 'Watch', icon: 'eye', cls: 'watch', run: () => watchDuel(d.live!) });
-  if (d.cls === 'wait' && d.kit && social.entry(p.username)?.state === 'queue') out.push({ id: 'join', label: 'Join', icon: 'play', cls: 'primary', run: () => joinQueue(d.kit!) });
+  if (d.cls === 'wait' && d.kit && social.entry(p.username)?.state === 'queue') out.push({ id: 'join', label: 'Join', icon: 'play', cls: 'primary', run: () => joinQueue(d.kit!, social.entry(p.username)?.modes) });
   if (d.on && !d.busy) out.push({ id: 'challenge', label: 'Challenge', icon: 'swords', cls: out.length ? '' : 'primary', run: () => challenge(p) });
   if (d.on && social.room && !social.room.members.some((m) => m.username === p.username)) out.push({ id: 'room', label: 'Invite to the lobby', icon: 'door', run: () => void social.invite('room', p.username) });
   else if (d.on && !social.party?.members.some((m) => m.username === p.username)) out.push({ id: 'party', label: 'Invite to a party', icon: 'people', run: () => void social.invite('party', p.username) });

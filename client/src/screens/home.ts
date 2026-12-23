@@ -1,9 +1,10 @@
 /**
  * Home and Play in one screen (2026-12-17 rework; the owner: "something just feels weird in the game when u like
  * choose the gamemodes", and picked the mix of docs/aaa/rework/direction-ab-*.png). My character large on the left
- * with my numbers, who is online and the latest duels; the three ways to play as big coloured cards on the right
- * (Quick Duel blue, Bot duel red, Training green; keys 1 2 3), the options of the one picked under them, and a PLAY
- * button in its colour (Enter).
+ * with my numbers, who is online and the latest duels; the ways to play as coloured cards on the right (against people
+ * large: Quick Duel, Team Fight, Last One Standing; below them Bot duel, Training, Custom lobby; keys 1 to 6), the options
+ * of the one picked under them, and a PLAY button in its colour (Enter). A tick in the corner of another large card looks
+ * for that at the same time, and the first that fills wins (section 19).
  *
  * Everything the old Play page had is here (sections 7 to 9, 12, 16, 19, 20, 26, 28, 34, 35): every kit with its
  * queue tick (the first match found wins), the maps with favourites, who is waiting, the wait, Cancel, warm-up and
@@ -15,7 +16,7 @@ import { register, nav, errorBox, toast, popup, addSearch, type Ctx } from '../c
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
-import { lobby, queueKits, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
+import { lobby, queueKits, queueModes, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
 import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
@@ -34,12 +35,17 @@ import { sound } from '../core/sound.ts';
 import { newsButton } from '../core/updates.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { LAST_FILL, MODES, type ModeId } from '../../../shared/src/config/modes.ts';
 import { badgePicture } from '../game/cos-art.ts';
 import { accentHex } from '../core/theme.ts';
 
 export { KIT_ART };
 
-type Mode = 'quick' | 'custom' | 'bot' | 'train';
+type Mode = 'quick' | 'team' | 'last' | 'custom' | 'bot' | 'train';
+/** The ways to play against people: they can be looked for at the same time. */
+const PEOPLE = ['quick', 'team', 'last'] as const;
+type PeopleMode = (typeof PEOPLE)[number];
+const isPeople = (m: Mode): m is PeopleMode => (PEOPLE as readonly string[]).includes(m);
 
 
 const LEVEL_COLOR = ['#43b84f', '#d8b32a', '#f07a1e', '#e0313d'];
@@ -73,8 +79,8 @@ export function playLast(): void {
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
   return h('li', null, item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
-    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
-    h('span', { class: 'sc num' }, `${f.score[0]}-${f.score[1]}`),
+    f.mode === 'last' ? h('span', { class: 't' }, name(f.winner), ` won against ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
+    h('span', { class: 'sc num' }, f.mode === 'last' ? icon('crown', 's') : `${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
@@ -89,6 +95,7 @@ function onlineRow(o: OnlineEntry): HTMLElement {
 function liveLine(l: LiveMatch): HTMLElement {
   const w = h('button', { class: 'icobtn', type: 'button', title: 'Watch this duel', 'aria-label': `Watch ${l.players.map((p) => p.nick).join(' against ')}` }, icon('eye'));
   w.addEventListener('click', () => { sound.ui('click'); watchDuel(l); });
+  if (l.mode) return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, MODES[l.mode].name), l.mode === 'last' ? `, ${l.players.length} players` : ` ${l.score[0]}-${l.score[1]}`), mayWatch(l) ? w : null);
   return h('li', { class: 'liveline' }, h('span', { class: 'livetag' }, 'LIVE'), h('span', { class: 't' }, h('b', null, l.players[0]?.nick), ` ${l.score[0]}-${l.score[1]} `, h('b', null, l.players[1]?.nick)), mayWatch(l) ? w : null);
 }
 
@@ -99,7 +106,7 @@ function render(ctx: Ctx): void {
   const st = u.stats;
   const p = ctx.params;
   if (p['training']) settings.set('homeMode', 'train');
-  else if (p['mode'] === 'quick' || p['mode'] === 'custom' || p['mode'] === 'bot' || p['mode'] === 'train') settings.set('homeMode', p['mode']);
+  else if (['quick', 'team', 'last', 'custom', 'bot', 'train'].includes(p['mode'] as string)) settings.set('homeMode', p['mode'] as Mode);
   let mode: Mode = settings.s.homeMode;
   let kit: KitId = settings.s.lastKit;
   let level = Math.max(0, Math.min(3, settings.s.botLevel));
@@ -180,11 +187,14 @@ function render(ctx: Ctx): void {
   const lobbySize = new ResizeObserver(fitLobby);
   ctx.cleanup(() => lobbySize.disconnect());
 
-  // ------------------------------------------------------------------ right: the three ways to play
+  // ------------------------------------------------------------------ right: the ways to play
   const cards: HTMLElement = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Way to play' });
   const panel = h('section', { class: 'card mpanel' });
   const playBtn = h('button', { class: 'bigplay', type: 'button' });
   const waitingHere = () => lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
+  /** The modes of the way picked, and how many people wait for them. */
+  const modesOf = (m: Mode): ModeId[] => (m === 'team' ? settings.s.teamSizes : m === 'last' ? ['last'] : ['duel']);
+  const waitFor = (m: PeopleMode) => (m === 'quick' ? waitingHere().filter((o) => !o.modes || o.modes.includes('duel')) : waitingHere().filter((o) => modesOf(m).some((x) => o.modes?.includes(x)))).length;
 
   const drawCards = () => {
     clear(cards);
@@ -193,22 +203,39 @@ function render(ctx: Ctx): void {
     const lessonsMet = LESSONS.filter((l) => { const b = best(l.id); return b !== null && b >= l.goal; }).length;
     // The line under the name says what is going on right now, or what the mode is.
     const now = (text: string) => h('span', { class: 'mlive' }, h('i'), text);
+    const wait = (m: PeopleMode) => (lobby.connected && waitFor(m) ? now(`${waitFor(m)} waiting`) : undefined);
     const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; now?: Node }[] = [
       { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-petal_garden.jpg', sub: '1v1 vs a player',
-        now: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mlive off' }, h('i'), 'Offline')
-          : waitingHere().length ? now(`${waitingHere().length} waiting`) : undefined },
+        now: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mlive off' }, h('i'), 'Offline') : wait('quick') },
+      { id: 'team', title: ['Team', 'Fight'], ico: 'people', map: '/assets/map-kickoff.jpg', sub: '2v2 and 3v3', now: wait('team') },
+      { id: 'last', title: ['Last One', 'Standing'], ico: 'crown', map: '/assets/map-krakens_cove.jpg', sub: 'Up to 12, it shrinks', now: wait('last') },
       { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: '12 bots' },
-      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-kickoff.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
+      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-stonewatch.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
       { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-sugar_rush.jpg', sub: 'Your own rules',
         now: social.room ? now('You are in one') : lobby.connected && lobby.rooms.length ? now(`${lobby.rooms.length} open`) : undefined },
     ];
     defs.forEach((d, i) => {
       const on = d.id === mode;
-      const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
+      const big = isPeople(d.id);
+      const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}${big ? '' : ' low'}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
         h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)),
         h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), d.now ?? h('span', null, d.sub)));
       c.addEventListener('click', () => pick(d.id));
-      cards.append(c);
+      const cell = h('div', { class: `mcell${big ? '' : ' low'}` }, c);
+      // Look for this one too while looking for the one picked.
+      if (big && isPeople(mode)) {
+        const id = d.id as PeopleMode, tick = on || settings.s.alsoModes.includes(id), name = d.title.join(' ');
+        const t = h('button', { class: `ktick mtick${tick ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(tick), 'aria-label': `Look for ${name}`, title: on ? `Looking for ${name}` : tick ? `Also looking for ${name}. Click to stop.` : `Also look for ${name}: the first that fills starts` });
+        t.addEventListener('click', () => {
+          if (on) return;
+          settings.set('alsoModes', tick ? settings.s.alsoModes.filter((x) => x !== id) : [...settings.s.alsoModes, id]);
+          requeue();
+          sound.ui('toggle');
+          drawAll();
+        });
+        cell.append(t);
+      }
+      cards.append(cell);
     });
   };
 
@@ -216,6 +243,8 @@ function render(ctx: Ctx): void {
     if (m === mode) return;
     mode = m;
     settings.set('homeMode', m);
+    // Picking another way to play while looking: that is what is looked for now.
+    if (isPeople(m)) requeue();
     sound.ui('toggle');
     drawAll();
   };
@@ -287,7 +316,7 @@ function render(ctx: Ctx): void {
     const cur = settings.s.botMap;
     const ids = [...(forBot && ARENAS.includes(cur) ? [cur] : []), ...mapsInOrder().filter((m) => !forBot || m !== cur)].slice(0, 6);
     return h('div', { class: 'mstrip' }, h('div', { class: 'msin' },
-      h('div', { class: 'sublbl' }, forBot ? 'Arena' : 'Arenas you vote on'),
+      h('div', { class: 'sublbl' }, forBot ? 'Arena' : mode === 'quick' ? 'Arenas you vote on' : 'Arenas: three of them to vote on'),
       h('div', { class: 'msgrid' }, ...ids.map((id) => {
         const m = mapInfo(id), on = forBot && cur === id;
         const c = h('button', { class: `mapcard${on ? ' on' : ''}`, type: 'button', style: `background-image:url(${m.img})`, title: m.blurb }, h('span', { class: 't' }, h('b', null, m.name)));
@@ -326,7 +355,7 @@ function render(ctx: Ctx): void {
     popup.show({
       title: forBot ? 'Bot duel map' : 'Maps', wide: true,
       body: h('div', { class: 'col', style: 'gap:10px' },
-        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favorites.' : 'In Quick Duel you both vote for a map. Different votes: one of the two, at random. Star your favorites: they are listed first.'),
+        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favorites.' : mode === 'quick' ? 'In Quick Duel you both vote for a map. Different votes: one of the two, at random. Star your favorites: they are listed first.' : 'Before the match everybody votes for one of three arenas. Most votes win, a tie is settled at random.'),
         grid),
       actions: [{ label: 'Done', cls: 'primary' }],
     });
@@ -350,18 +379,57 @@ function render(ctx: Ctx): void {
       qline, mapStrip(false));
     drawQline();
   };
+  /** The level of the bots that fill up a match, as four small buttons. */
+  const fillLevels = () => h('div', { class: 'levels slim', role: 'radiogroup', 'aria-label': 'Level of the bots' }, ...BOT_LEVELS.map((l, i) => {
+    const b = h('button', { class: `lvl${i === level ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(i === level), style: `--l:${LEVEL_COLOR[i]}`, title: BOT_TEXT[i] ?? '' }, h('span', { class: 'lp', 'aria-hidden': 'true' }, ...[0, 1, 2, 3].map((n) => h('i', { class: n <= i ? 'f' : '' }))), h('b', null, l.name));
+    b.addEventListener('click', () => {
+      if (level === i) return;
+      level = i;
+      settings.set('botLevel', i);
+      sound.ui('toggle');
+      drawAll();
+    });
+    return b;
+  }));
+  /** Team Fight and Last One Standing: the size, the kits to vote on, who comes along, and the bots that fill up. */
+  const drawCrowd = () => {
+    const team = mode === 'team', party = social.party, sizes = settings.s.teamSizes;
+    const size = (id: 'team2' | 'team3') => {
+      const on = sizes.includes(id), m = MODES[id];
+      const b = h('button', { class: `szb${on ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(on), title: on ? `Looking for ${m.short}` : `Also look for ${m.short}` }, h('b', null, m.short), h('span', { class: 'szh', 'aria-hidden': 'true' }, ...Array.from({ length: m.perSide }, () => h('i')), h('em'), ...Array.from({ length: m.perSide }, () => h('i', { class: 'r' }))));
+      b.addEventListener('click', () => {
+        if (on && sizes.length === 1) return void toast('Keep at least one size.', 'info');
+        settings.set('teamSizes', on ? sizes.filter((x) => x !== id) : [...sizes, id]);
+        requeue();
+        sound.ui('toggle');
+        drawAll();
+      });
+      return b;
+    };
+    const lead = party && party.members.length > 1 ? party.members.find((x) => x.username === party.leader) : undefined, leads = lead?.username === u.username;
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(team ? 'people' : 'crown')), h('h3', null, team ? 'Team Fight' : 'Last One Standing'), h('span', { class: 'meta' }, team ? 'First to 3 rounds' : 'First to 2 rounds')),
+      h('div', { class: 'crow' }, team ? h('div', { class: 'szs', role: 'group', 'aria-label': 'Team size' }, size('team2'), size('team3')) : null,
+        h('span', { class: 'crule' }, team ? 'No coming back within a round, and you can not hurt your own team. After 3 minutes the arena shrinks.' : `Everybody for themselves. The arena shrinks, things to pick up lie on it. 4 people start it, bots fill it to ${LAST_FILL}.`)),
+      ...(lead ? [h('div', { class: 'cparty' }, h('span', { class: 'heads' }, ...party!.members.map((x) => headImg(x.skin, 0))), leads ? `Your party of ${party!.members.length} comes along${team ? ', on your side' : ''}` : `${lead.nick} leads your party and starts it`)] : []),
+      h('div', { class: 'sublbl' }, 'Kits you want in the vote'), kitSlots(true), kitInfo(),
+      h('div', { class: 'prow' }, h('span', { class: 'sublbl', style: 'margin:0' }, 'Bots'), fillLevels(),
+        h('button', { class: 'optbtn', type: 'button', style: 'margin-left:auto', title: 'Starts at once on this computer', onclick: () => { sound.ui('click'); queue.cancel(); queue.solo(modesOf(mode)[0]!); } }, icon('bot', 's'), 'Only bots, now')),
+      qline, mapStrip(false));
+    drawQline();
+  };
   let qKey = '';
   // The wait counts in place. Until 2026-12-21 every second made the whole box again, and the bot offer in it popped
   // in anew each time (owner 2026-12-17: "the menu thats offers u a bot when u click play is like flickering").
   const waitEl = h('b', { class: 'num' });
   const drawQline = () => {
-    if (mode !== 'quick') return;
+    if (!isPeople(mode)) return;
     const time = fmtTime(queue.waitedS);
     if (waitEl.textContent !== time) waitEl.textContent = time;
-    const waiting = waitingHere();
+    const waiting = waitingHere(), big = queue.big, counts = big.map((m) => lobby.waiting[m] ?? 0).join();
     // While looking, only the state and the offer change the box; who else is waiting and the estimate show when idle.
     const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.connecting} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit).join()}`
-      : `${queue.state} ${queue.offerBot} ${kit} ${settings.s.botLevel}`;
+      : `${queue.state} ${queue.offerBot} ${kit} ${settings.s.botLevel} ${queue.modes.join()} ${counts}`;
     if (key === qKey) return;
     qKey = key;
     clear(qline);
@@ -372,11 +440,17 @@ function render(ctx: Ctx): void {
     }
     if (queue.state === 'queued') {
       const box = h('div', { class: 'qstate' },
-        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Looking for a player')), waitEl),
+        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, big.length ? 'Looking for players' : 'Looking for a player')), waitEl),
+        big.length ? h('div', { class: 'qcounts' }, ...queue.modes.map((m) => { const n = Math.max(1, m === 'duel' ? 1 : lobby.waiting[m] ?? 1); return h('span', { class: 'qcount' }, h('b', null, MODES[m].short), h('span', { class: 'qdots' }, ...Array.from({ length: MODES[m].min }, (_, i) => h('i', { class: i < n ? 'f' : '' }))), h('span', { class: 'num' }, `${Math.min(n, MODES[m].min)} of ${MODES[m].min}`)); })) : null,
         h('div', { class: 'row wrap', style: 'gap:8px' },
           btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
           btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
-      if (queue.offerBot) {
+      if (queue.offerBot && big.length) {
+        box.append(h('div', { class: 'botoffer' },
+          h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'Not enough people yet. Fill up with bots?')),
+          h('div', { class: 'tiny muted' }, 'Everybody who waits for it comes along. Matches with bots never change ranked tiers.'),
+          h('div', { class: 'row wrap', style: 'gap:8px' }, ...big.map((m) => btn(`Start ${MODES[m].name}`, { cls: 'primary sm', onClick: () => queue.fill(m) })), ...(queue.modes.includes('duel') ? [btn('Bot duel', { cls: 'sm', onClick: () => startBotFromQueue(kit) })] : []))));
+      } else if (queue.offerBot) {
         box.append(h('div', { class: 'botoffer' },
           h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'No one yet. Play a bot while you wait?')),
           h('div', { class: 'tiny muted' }, 'If a person queues before round 1 ends, you can switch to them.'),
@@ -386,13 +460,13 @@ function render(ctx: Ctx): void {
       return;
     }
     if (queue.state === 'vote') {
-      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Player found: vote for a map'))));
+      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Found: vote for the arena'))));
       return;
     }
     const e = lobby.est;
     qline.append(h('div', { class: 'qidle' },
-      icon('clock', 's'), h('b', null, e === null ? 'No one else online' : `Wait: about ${e} s`),
-      h('span', { class: 'muted' }, e === null ? 'You get a bot duel offer at once.' : 'No player after 15 s? You get a bot offer.'),
+      icon('clock', 's'), h('b', null, e === null ? 'No one else online' : mode === 'quick' ? `Wait: about ${e} s` : `${waitFor(mode as PeopleMode)} waiting for this`),
+      h('span', { class: 'muted' }, mode !== 'quick' ? (e === null ? 'You can fill up with bots at once.' : 'Not full after 15 s? You can fill up with bots.') : e === null ? 'You get a bot duel offer at once.' : 'No player after 15 s? You get a bot offer.'),
       waiting.length ? h('span', { class: 'heads', title: waiting.map((w) => w.nick).join(', ') }, ...waiting.slice(0, 4).map((w) => headImg(w.skin, 0))) : null));
   };
 
@@ -491,9 +565,10 @@ function render(ctx: Ctx): void {
   const drawPlay = () => {
     let busy = false;
     let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
-    if (mode === 'quick') {
-      const ticked = queueKits();
-      sub = `Quick Duel: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}`;
+    if (isPeople(mode)) {
+      const ticked = queueKits(), looks = queue.state === 'idle' ? queueModes() : queue.modes, party = social.party;
+      ico = mode === 'team' ? 'people' : mode === 'last' ? 'crown' : 'swords';
+      sub = looks.length === 1 && looks[0] === 'duel' ? `Quick Duel: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}` : looks.map((m) => MODES[m].short).join(' + ');
       if (queue.state === 'queued') {
         label = 'SEARCHING';
         sub = `${fmtTime(queue.waitedS)}, click to cancel`;
@@ -503,7 +578,9 @@ function render(ctx: Ctx): void {
         sub = 'Vote for a map';
         busy = true;
       } else if (lobby.connecting) sub = 'Connecting...';
+      else if (!lobby.connected && mode !== 'quick') sub = `${MODES[modesOf(mode)[0]!].short} with bots`;
       else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
+      else if (mode !== 'quick' && party && party.members.length > 1 && party.leader !== u.username) off = 'Only the leader of your party can start this.';
     } else if (mode === 'bot') {
       ico = 'target';
       const picked = botById(settings.s.botPick);
@@ -532,7 +609,7 @@ function render(ctx: Ctx): void {
   };
 
   const start = () => {
-    if (mode === 'quick') {
+    if (isPeople(mode)) {
       if (queue.state === 'queued') {
         queue.cancel();
         sound.ui('back');
@@ -540,7 +617,9 @@ function render(ctx: Ctx): void {
       }
       if (queue.state !== 'idle') return;
       sound.ui('click');
-      settings.set('lastMode', 'quickduel');
+      if (mode === 'quick') settings.set('lastMode', 'quickduel');
+      // Without the server: with bots on this computer.
+      if (mode !== 'quick' && !lobby.connected && !lobby.connecting) return queue.solo(modesOf(mode)[0]!);
       // Clicked while the first connection is on its way: it starts as soon as that is up.
       startWhenUp = lobby.connecting;
       if (startWhenUp) return;
@@ -572,6 +651,7 @@ function render(ctx: Ctx): void {
     qKey = '';
     drawCustom = null;
     if (mode === 'quick') drawQuick();
+    else if (mode === 'team' || mode === 'last') drawCrowd();
     else if (mode === 'custom') drawCustom = customPanel(panel);
     else if (mode === 'bot') drawBot();
     else drawTrain();
@@ -580,27 +660,32 @@ function render(ctx: Ctx): void {
   drawAll();
 
   // Live parts: the queue, who is waiting and online, without redrawing the panel (no flicker).
-  let cardKey = '';
+  let cardKey = '', partyKey = JSON.stringify([social.party?.leader, social.party?.members.map((x) => [x.username, x.online])]);
   const live = () => {
     if (startWhenUp && !lobby.connecting) {
       startWhenUp = false;
-      if (mode === 'quick' && queue.state === 'idle') start();
+      if (isPeople(mode) && queue.state === 'idle') start();
     }
     drawLobby();
     drawQline();
     drawCustom?.();
     drawPlay();
-    const k = `${lobby.connected} ${lobby.connecting} ${waitingHere().length} ${lobby.rooms.length} ${social.room?.code}`;
+    const k = `${lobby.connected} ${lobby.connecting} ${PEOPLE.map(waitFor).join()} ${lobby.rooms.length} ${social.room?.code}`;
     if (k !== cardKey) {
       cardKey = k;
       drawCards();
+    }
+    const pk = JSON.stringify([social.party?.leader, social.party?.members.map((x) => [x.username, x.online])]);
+    if (pk !== partyKey) {
+      partyKey = pk;
+      if (mode === 'team' || mode === 'last') drawAll();
     }
   };
   ctx.cleanup(lobby.on(live));
   ctx.cleanup(queue.on(live));
   ctx.cleanup(social.on(live));
   live();
-  if (p['autoQueue'] && queue.state === 'idle' && mode === 'quick') start();
+  if (p['autoQueue'] && queue.state === 'idle' && isPeople(mode)) start();
 
   // Free daily limit (section 41): say so before anyone queues.
   api<{ hoursLeft: number; resetAt: number }>('GET', '/api/status').then((s) => {
@@ -653,7 +738,7 @@ function onKey(e: KeyboardEvent): boolean {
     startFn?.();
     return true;
   }
-  const m = ({ '1': 'quick', '2': 'bot', '3': 'train', '4': 'custom' } as const)[e.key as '1' | '2' | '3' | '4'];
+  const m = ({ '1': 'quick', '2': 'team', '3': 'last', '4': 'bot', '5': 'train', '6': 'custom' } as const)[e.key as '1'];
   if (m && pickFn) {
     pickFn(m);
     return true;
@@ -661,7 +746,7 @@ function onKey(e: KeyboardEvent): boolean {
   return false;
 }
 
-const HINTS: [string, string][] = [['Enter', 'Play'], ['1 2 3 4', 'Mode']];
+const HINTS: [string, string][] = [['Enter', 'Play'], ['1 to 6', 'Mode']];
 // Home is the Play tab; "play" is the same screen (other screens and links open it by that name).
 register({ id: 'home', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
 register({ id: 'play', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
@@ -669,6 +754,8 @@ register({ id: 'play', title: 'Play', layout: 'menu', nav: 'play', root: true, a
 addSearch(() => account.user ? [
   { label: 'Home', hint: 'Pick a way to play', icon: 'swords', run: () => nav.reset('home') },
   { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => nav.reset('home', { mode: 'quick', autoQueue: true }) },
+  { label: 'Team Fight', hint: '2v2 or 3v3, first to 3 rounds', icon: 'people', keywords: 'team 2v2 3v3 squad friends party match pvp', run: () => nav.reset('home', { mode: 'team' }) },
+  { label: 'Last One Standing', hint: 'Up to 12, everybody for themselves', icon: 'crown', keywords: 'ffa free for all battle royale shrinking last', run: () => nav.reset('home', { mode: 'last' }) },
   ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
   { label: 'Tutorial', hint: 'The basics in under 3 minutes', icon: 'star', keywords: 'learn help how to play training lesson', run: () => nav.go('game', { mode: 'tutorial' }) },
   { label: 'Lessons', hint: 'One skill per kit, with a goal', icon: 'star', keywords: 'learn training practice lesson drill', run: () => nav.reset('home', { mode: 'train' }) },

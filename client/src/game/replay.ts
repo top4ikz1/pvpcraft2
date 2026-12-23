@@ -1,7 +1,7 @@
 /**
  * Final kill (section 21: "about 3 seconds of slow-motion replay, then a short victory pose scene. Both skippable;
  * total under 6 seconds"; section 24: "Slow motion never changes the live simulation"). Drawing only: the match
- * records where both players were drawn, and the replay plays those positions back slowly from a film camera. The
+ * records where every player was drawn, and the replay plays those positions back slowly from a film camera. The
  * simulation and the server never see any of it.
  */
 import * as THREE from 'three';
@@ -22,17 +22,18 @@ export interface Snap {
 export type Mark =
   | { t: number; kind: 'swing'; p: number }
   | { t: number; kind: 'hit'; a: number; v: number; x: number; y: number; z: number; dmg: number; crit: boolean; strong: boolean }
-  | { t: number; kind: 'death'; p: number; x: number; y: number; z: number };
+  /** `by`: who knocked them out, -1 for nobody. */
+  | { t: number; kind: 'death'; p: number; by: number; x: number; y: number; z: number };
 
 const KEEP_MS = 6000;
 
 /** The last few seconds of the match as drawn (positions every frame, swings, hits and deaths). */
 export class Recorder {
-  private frames: { t: number; p: [Snap, Snap] }[] = [];
+  private frames: { t: number; p: Snap[] }[] = [];
   marks: Mark[] = [];
 
-  push(t: number, a: Snap, b: Snap): void {
-    this.frames.push({ t, p: [a, b] });
+  push(t: number, all: Snap[]): void {
+    this.frames.push({ t, p: all });
     while (this.frames.length > 2 && this.frames[0]!.t < t - KEEP_MS) this.frames.shift();
   }
 
@@ -71,14 +72,16 @@ export class Recorder {
 
 export interface FinalKillOpts {
   rec: Recorder;
-  /** Skin and gear of both players. */
-  who: [{ skin: string; gear: string }, { skin: string; gear: string }];
+  /** Skin and gear of every player. */
+  who: { skin: string; gear: string }[];
   me: number;
+  /** The player who won, or in a team the one who strikes the pose. */
   winner: number;
   fx: Effects;
   camera: THREE.PerspectiveCamera;
-  /** The opponent's model, already in the world (the replay drives it, then hands it back). */
-  oppModel: PlayerModel;
+  /** The players' models by seat, already in the world: the replay drives them, then hands them back. Where there is none
+   *  (me, seen from my own eyes until now) one is made for the scene. */
+  models: (PlayerModel | null)[];
   /** 0..1 from the Final-kill slow motion slider; 0 skips the replay and goes straight to the pose. */
   slow: number;
   /** Reduce motion: the camera holds still. */
@@ -100,10 +103,18 @@ export const REPLAY_SECONDS = 3;
 /** Play the replay, then the winner's pose. Returns skip(). */
 export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
   const death = o.rec.lastDeath();
-  const mine = new PlayerModel(o.who[o.me]!.skin, null, true);
-  mine.setGear(o.who[o.me]!.gear);
-  engine.dynamic.add(mine.root, mine.shadow);
-  const models: [PlayerModel, PlayerModel] = o.me === 0 ? [mine, o.oppModel] : [o.oppModel, mine];
+  const made: PlayerModel[] = [];
+  const models = o.who.map((w, i) => {
+    const given = o.models[i];
+    if (given) return given;
+    const m = new PlayerModel(w.skin, null, i === o.me);
+    m.setGear(w.gear);
+    engine.dynamic.add(m.root, m.shadow);
+    made.push(m);
+    return m;
+  });
+  /** The two it is about: who fell last, and who did it (or who won). */
+  const fell = death?.p ?? -1, did = death && death.by >= 0 && death.by !== fell ? death.by : o.winner;
   // Slow motion: at the slider's top the replay runs at 0.35 of real speed (3 s show about 1 s of the fight).
   const speed = 1 - 0.65 * Math.max(0, Math.min(1, o.slow));
   const cover = REPLAY_SECONDS * speed * 1000;
@@ -114,7 +125,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
   let tRec = t0;
   const fired = new Set<Mark>();
   let age = 0;
-  const last: { x: number; z: number }[] = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+  const last: { x: number; z: number }[] = o.who.map(() => ({ x: 0, z: 0 }));
   const D = Math.PI / 180;
   // The film camera circles the middle of the two players (smoothed), far enough out to keep both in the picture.
   const centre = new THREE.Vector3();
@@ -123,7 +134,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
   let spread = 2;
   let orbit0 = 0;
   const middle = (t: number) => {
-    const p = o.rec.at(t, 0), q = o.rec.at(t, 1);
+    const p = o.rec.at(t, fell), q = o.rec.at(t, did);
     if (!p || !q) return;
     aim.set((p.x + q.x) / 2, Math.min(p.y, q.y), (p.z + q.z) / 2);
     spread = Math.hypot(p.x - q.x, p.z - q.z);
@@ -131,7 +142,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
   if (death) {
     middle(t0);
     centre.copy(aim);
-    const w = o.rec.at(death.t, o.winner);
+    const w = o.rec.at(death.t, did);
     // Start side-on to the line between the two players, so both are in the picture.
     orbit0 = w ? Math.atan2(w.x - death.x, w.z - death.z) + Math.PI / 2 : 0;
   }
@@ -180,7 +191,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
     if (phase === 'replay') {
       const dRec = dt * speed * 1000;
       tRec += dRec;
-      for (let i = 0; i < 2; i++) drive(i, tRec, dt * speed);
+      for (let i = 0; i < models.length; i++) drive(i, tRec, dt * speed);
       // Hits and the fall happen again, slowed: particles at the replay's pace, sounds pitched down.
       for (const k of o.rec.marks) {
         if (k.t <= t0 || k.t > tRec || fired.has(k)) continue;
@@ -198,7 +209,8 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
           o.onMark(k, 0.55 + 0.45 * speed);
         } else if (k.kind === 'death') {
           o.fx.poof(k.x, k.y, k.z);
-          o.fx.killFx(effectLook(gearOf(o.who[1 - k.p]!.gear), 'kill'), k.x, k.y, k.z);
+          const by = k.by >= 0 && k.by !== k.p ? k.by : models.length === 2 ? 1 - k.p : -1;
+          if (by >= 0) o.fx.killFx(effectLook(gearOf(o.who[by]!.gear), 'kill'), k.x, k.y, k.z);
           o.onMark(k, 0.55 + 0.45 * speed);
         }
       }
@@ -217,8 +229,7 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
       const w = o.winner;
       const s = (death && o.rec.at(death.t, w)) || o.rec.at(Number.MAX_SAFE_INTEGER, w);
       const m = models[w]!;
-      const loser = models[1 - w]!;
-      loser.root.visible = loser.shadow.visible = false;
+      models.forEach((x, i) => { if (i !== w) x.root.visible = x.shadow.visible = false; });
       if (s) {
         const yaw = s.yaw;
         m.setItems(s.main, s.off);
@@ -241,9 +252,11 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
     if (phase === 'done') return;
     phase = 'done';
     off();
-    engine.dynamic.remove(mine.root, mine.shadow);
-    mine.dispose();
-    o.oppModel.root.visible = o.oppModel.shadow.visible = true;
+    for (const m of made) {
+      engine.dynamic.remove(m.root, m.shadow);
+      m.dispose();
+    }
+    for (const m of o.models) if (m) m.root.visible = m.shadow.visible = true;
     o.onEnd();
   };
 

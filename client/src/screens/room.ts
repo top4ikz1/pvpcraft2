@@ -1,9 +1,10 @@
 /**
- * Custom lobbies (spec sections 16, 19, 28, 30): the lobby itself with its two seats, the bench for people who watch,
+ * Custom lobbies (spec sections 16, 19, 28, 30): the lobby itself with its seats (two for a duel, four or six for a team
+ * fight, up to twelve for last one standing; bots can sit in free ones), the bench for people who watch,
  * the kit, map and rules, ready and start, the host's controls, the code and the chat. Also what Home shows of them:
  * join with a code, the open lobbies with one-click Join, and the duels going on right now with Watch.
  */
-import { h, btn, clear, copyText, disable, head as headEl, icon, item, runBusy } from '../core/dom.ts';
+import { h, botTag, btn, clear, copyText, disable, head as headEl, icon, item, runBusy } from '../core/dom.ts';
 import { addSearch, addTopButton, confirmBox, errorBox, nav, popup, register, toast, type Ctx } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
@@ -14,7 +15,11 @@ import { characterView, showMenuWorld, type CharacterView } from '../game/menu-s
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
-import { SOCIAL, type DuelSetup, type LiveMatch, type RoomLine, type RoomMember, type RoomView } from '../../../shared/src/social/social.ts';
+import { MODES, MODE_ORDER, isTeam, type ModeId } from '../../../shared/src/config/modes.ts';
+import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
+import { BOT_SKINS } from '../game/hosts.ts';
+import { portrait } from './people.ts';
+import { SOCIAL, botSeat, type DuelSetup, type LiveMatch, type Person, type RoomLine, type RoomMember, type RoomView } from '../../../shared/src/social/social.ts';
 import { chatView, type ChatView } from './chat.ts';
 import { countsNote, kitRow, mapBox, mapPickName, ruleRows, ruleWords, setupLine } from './duel-setup.ts';
 import { pickPerson } from './friends.ts';
@@ -50,8 +55,8 @@ function render(ctx: Ctx): void {
     return;
   }
 
-  const stage = h('div', { class: 'rstage' }), back = h('div', { class: 'rback' }), sides = h('div', { class: 'rsides' }), mid = h('div', { class: 'rmid' });
-  stage.append(back, sides, mid);
+  const stage = h('div', { class: 'rstage' }), back = h('div', { class: 'rback' }), sides = h('div', { class: 'rsides' }), mid = h('div', { class: 'rmid' }), grid = h('div', { class: 'rgrid', hidden: true });
+  stage.append(back, sides, mid, grid);
   const setup = h('div', { class: 'card rsetup hc-purple' }), go = h('button', { class: 'bigplay m-custom', type: 'button' });
   const codeCard = h('div', { class: 'card hc-purple rcode' }), people = h('div', { class: 'card hc-green rpeople' });
   const chat: ChatView = chatView('room');
@@ -67,11 +72,61 @@ function render(ctx: Ctx): void {
   const seated = (r: RoomView) => r.seats.indexOf(me());
   const act = (what: string, more: Record<string, unknown> = {}) => { sound.ui('click'); social.roomDo(what, more); };
 
-  // ---------------------------------------------------------------- the two seats
+  // ---------------------------------------------------------------- the seats
+  const modeOf = (r: RoomView): ModeId => r.setup.mode ?? 'duel';
+  /** Host: the bot's level goes up with each click, and out after the last one. */
+  const botTools = (i: number, lv: number) => {
+    const up = h('button', { class: 'icobtn', type: 'button', title: `Level: ${BOT_LEVELS[lv]!.name}. Click for the next.`, 'aria-label': 'Next level' }, icon('bars')), out = h('button', { class: 'icobtn', type: 'button', title: 'Take the bot out', 'aria-label': 'Take the bot out' }, icon('trash'));
+    up.addEventListener('click', () => act('bot', { i, level: (lv + 1) % 4 }));
+    out.addEventListener('click', () => act('bot', { i, level: -1 }));
+    return h('span', { class: 'btools' }, up, out);
+  };
+  /** More than two: every seat is a card with a picture; the teams stand left and right. */
+  const drawGrid = (r: RoomView) => {
+    const mode = modeOf(r), host = r.host === me(), mine = seated(r), team = isTeam(mode), half = r.seats.length / 2;
+    const seat = (u: string | null, i: number) => {
+      const lv = botSeat(u), m = lv < 0 && u ? r.members.find((x) => x.username === u) : undefined, col = team ? (i < half ? 's0' : 's1') : '';
+      if (m) {
+        const pic = h('img', { class: 'gpic', alt: '' }), up = m.username === r.host || m.ready;
+        void portrait(m, 4).then((src) => { if (src) pic.setAttribute('src', src); });
+        const n = h('button', { class: 'sname', type: 'button' }, m.username === r.host ? icon('crown', 's') : null, nameEl(m));
+        n.addEventListener('click', () => m.username !== me() && openPerson(m));
+        return h('div', { class: `gseat ${col}${up ? ' ready' : ''}${m.online ? '' : ' away'}${m.username === me() ? ' me' : ''}`, 'data-seat': i }, pic, h('span', { class: 'gt' }, n, h('span', { class: 'sready' }, !m.online ? 'Away' : m.username === r.host ? 'Host' : m.ready ? 'Ready' : 'Not ready')));
+      }
+      if (lv >= 0) {
+        const pic = h('img', { class: 'gpic', alt: '' });
+        void portrait({ username: '', nick: '', skin: BOT_SKINS[lv]! }, 4).then((src) => { if (src) pic.setAttribute('src', src); });
+        return h('div', { class: `gseat isbot ready ${col}`, 'data-seat': i }, pic, h('span', { class: 'gt' }, h('b', { class: 'sname' }, botTag()), h('span', { class: 'sready' }, BOT_LEVELS[lv]!.name)), host && !r.playing ? botTools(i, lv) : null);
+      }
+      const free = h('div', { class: `gseat empty ${col}`, 'data-seat': i }, h('span', { class: 'itile' }, icon('plus')));
+      if (!r.playing) free.append(h('span', { class: 'gacts' }, mine < 0 ? btn('Sit', { cls: 'sm primary', onClick: () => act('seat', { i }) }) : btn('Move here', { cls: 'sm', onClick: () => act('seat', { i }) }), host ? btn('Bot', { cls: 'sm', icon: 'bot', onClick: () => act('bot', { i, level: settings.s.botLevel }) }) : null));
+      return free;
+    };
+    const all = r.seats.map(seat);
+    clear(grid);
+    grid.className = `rgrid m-${mode}`;
+    const mids = h('div', { class: 'gmid' }, team ? h('span', { class: 'vs' }, 'VS') : h('span', { class: 'gsum' }, `${r.seats.filter(Boolean).length} of ${MODES[mode].min} to ${MODES[mode].max}`));
+    if (host && !r.playing) {
+      if (r.seats.includes(null)) mids.append(btn('Fill with bots', { cls: 'sm', icon: 'bot', onClick: () => act('fill', { level: settings.s.botLevel }) }));
+      if (team && r.seats.some(Boolean)) mids.append(btn('Swap sides', { cls: 'sm', icon: 'redo', onClick: () => act('swap') }));
+    }
+    if (r.members.length < SOCIAL.roomSize && !r.playing) mids.append(btn('Invite', { cls: 'sm', icon: 'addfriend', onClick: () => invite() }));
+    if (team) grid.append(h('div', { class: 'gside' }, ...all.slice(0, half)), mids, h('div', { class: 'gside' }, ...all.slice(half)));
+    else grid.append(h('div', { class: 'gall' }, ...all), mids);
+  };
   const drawSeats = (r: RoomView) => {
-    const host = r.host === me(), mine = seated(r);
+    const host = r.host === me(), mine = seated(r), two = r.seats.length === 2;
+    sides.hidden = mid.hidden = !two;
+    grid.hidden = two;
+    // As an attribute: only then does the one-file game put its built-in picture here (tools/singlefile.mjs).
+    back.setAttribute('style', `background-image:url(${mapArt(r.setup.map)})`);
+    if (!two) {
+      seatEls.forEach((s, i) => { s.who = undefined; views[i]?.dispose(); views[i] = null; });
+      return drawGrid(r);
+    }
     r.seats.forEach((u, i) => {
-      const s = seatEls[i]!, m = r.members.find((x) => x.username === u) ?? null;
+      const lv = botSeat(u), bot = lv >= 0 ? { username: '', nick: `${BOT_LEVELS[lv]!.name} bot`, skin: BOT_SKINS[lv]!, gear: '', ready: true, online: true } : null;
+      const s = seatEls[i]!, m = bot ?? r.members.find((x) => x.username === u) ?? null;
       const look = m ? `${m.skin}|${m.gear}|${r.setup.kit}` : null;
       if (s.who !== look) {
         s.who = look;
@@ -87,7 +142,8 @@ function render(ctx: Ctx): void {
       s.el.className = `rseat s${i}${m ? '' : ' empty'}${m && (m.ready || m.username === r.host) ? ' ready' : ''}${m && !m.online ? ' away' : ''}`;
       s.pic.setAttribute('aria-label', m ? `${m.nick}'s character` : 'Free seat');
       clear(s.foot);
-      if (m) {
+      if (bot) s.foot.append(h('b', { class: 'sname' }, bot.nick), botTag(), ...(host && !r.playing ? [botTools(i, lv)] : []));
+      else if (m) {
         const n = h('button', { class: 'sname', type: 'button', title: m.username === me() ? 'You' : `Open ${m.nick}'s card` }, m.username === r.host ? icon('crown', 's') : null, nameEl(m));
         n.addEventListener('click', () => m.username !== me() && openPerson(m));
         s.foot.append(n, h('span', { class: 'sready' }, !m.online ? 'Away' : m.username === r.host ? 'Host' : m.ready ? 'Ready' : 'Not ready'));
@@ -96,6 +152,7 @@ function render(ctx: Ctx): void {
         if (!r.playing) {
           if (mine < 0) s.foot.append(btn('Sit here', { cls: 'sm primary', onClick: () => act('seat', { i }) }));
           s.foot.append(btn('Invite', { cls: 'sm', icon: 'addfriend', onClick: () => invite() }));
+          if (host) s.foot.append(btn('Bot', { cls: 'sm', icon: 'bot', onClick: () => act('bot', { i, level: settings.s.botLevel }) }));
         }
       }
     });
@@ -106,8 +163,6 @@ function render(ctx: Ctx): void {
       sw.addEventListener('click', () => act('swap'));
       mid.append(sw);
     }
-    // As an attribute: only then does the one-file game put its built-in picture here (tools/singlefile.mjs).
-    back.setAttribute('style', `background-image:url(${mapArt(r.setup.map)})`);
   };
   const invite = () => pickPerson('Invite to your lobby', (p) => void social.invite('room', p.username), (p) => !social.room?.members.some((m) => m.username === p.username));
 
@@ -120,22 +175,30 @@ function render(ctx: Ctx): void {
     social.roomDo('setup', { setup: next });
   };
   const rulesBox = () => {
+    const mode = modeOf(social.room!);
     let cur = structuredClone(social.room!.setup.rules);
     const box = h('div', { class: 'col', style: 'gap:10px' });
-    const draw = () => { clear(box); box.append(ruleRows(() => cur, (x) => { cur = x; draw(); }), countsNote(cur)); };
+    const draw = () => { clear(box); box.append(ruleRows(() => cur, (x) => { cur = x; draw(); }), countsNote(cur, mode)); };
     draw();
     popup.show({ title: 'Rules', icon: 'gear', body: box, wide: true, actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Use these rules', cls: 'primary', run: () => change({ rules: cur }) }] });
   };
   const drawSetup = (r: RoomView) => {
-    const host = r.host === me(), locked = !host || !!r.playing, words = ruleWords(r.setup.rules);
+    const host = r.host === me(), locked = !host || !!r.playing, mode = modeOf(r), words = ruleWords(r.setup.rules, mode);
     clear(setup);
-    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup.map)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map)), h('span', null, r.setup.map === 'vote' ? '10 seconds to vote' : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
+    // Which way to play: the seats follow.
+    const modes = h('div', { class: 'seg rmodes', role: 'radiogroup', 'aria-label': 'Way to play' }, ...MODE_ORDER.map((id) => {
+      const b = h('button', { type: 'button', class: id === mode ? 'on' : '', role: 'radio', 'aria-checked': String(id === mode), title: `${MODES[id].name}: ${MODES[id].rule}`, 'data-mode': id }, icon(MODES[id].icon, 's'), MODES[id].short);
+      b.disabled = locked;
+      b.addEventListener('click', () => { if (id !== mode) { sound.ui('toggle'); change({ mode: id, rules: { ...r.setup.rules, firstTo: MODES[id].firstTo as DuelSetup['rules']['firstTo'] } }); } });
+      return b;
+    }));
+    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup.map)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
     map.disabled = locked;
-    map.addEventListener('click', () => mapBox(r.setup.map, (m) => change({ map: m })));
-    const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : 'First to 3'), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
+    map.addEventListener('click', () => mapBox(r.setup.map, (m) => change({ map: m }), mode));
+    const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
     rules.disabled = locked;
     rules.addEventListener('click', rulesBox);
-    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, KITS[r.setup.kit].name), h('span', { class: 'meta' }, host ? 'You pick, everybody sees it' : `${r.members.find((m) => m.username === r.host)?.nick ?? 'The host'} picks`)),
+    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
       h('div', { class: 'rpick' }, kitRow(() => r.setup.kit, (kit) => change({ kit }), locked), map, rules));
   };
 
@@ -166,7 +229,7 @@ function render(ctx: Ctx): void {
   };
   const memberRow = (r: RoomView, m: RoomMember, host: boolean) => {
     const at = r.seats.indexOf(m.username), mine = m.username === me();
-    const name = h('button', { class: 'who', type: 'button' }, nameEl(m), h('span', { class: 'stt' }, !m.online ? 'Away' : at >= 0 ? (r.playing ? 'In the duel' : `Seat ${at + 1}`) : 'Watching'));
+    const name = h('button', { class: 'who', type: 'button' }, nameEl(m), h('span', { class: 'stt' }, !m.online ? 'Away' : at >= 0 ? (r.playing ? (modeOf(r) === 'duel' ? 'In the duel' : 'Playing') : `Seat ${at + 1}`) : 'Watching'));
     name.addEventListener('click', () => !mine && openPerson(m));
     const tools = h('div', { class: 'pbtns' });
     const tool = (ico: string, title: string, run: () => void) => {
@@ -189,25 +252,26 @@ function render(ctx: Ctx): void {
   // ---------------------------------------------------------------- the big button
   let goKey = '';
   const drawGo = (r: RoomView) => {
-    const mine = seated(r), host = r.host === me(), other = r.members.find((m) => m.username === r.seats[1 - Math.max(0, mine)] && m.username !== me());
+    const mine = seated(r), host = r.host === me(), mode = modeOf(r), taken = r.seats.filter(Boolean).length, word = mode === 'duel' ? 'duel' : 'match';
+    const other = r.members.find((m) => r.seats.includes(m.username) && m.username !== me());
     const ready = r.members.find((m) => m.username === me())?.ready ?? false, live = lobby.live.find((l) => l.id === r.playing);
     const missing = r.members.filter((m) => r.seats.includes(m.username) && m.username !== r.host && !m.ready);
     let label = 'READY', sub = setupLine(r.setup), ico = 'check', run: () => void = () => act('ready', { on: !ready }), off: string | null = null, busy = false;
     if (r.playing) {
       label = 'WATCH'; ico = 'eye';
-      sub = live ? `${live.players[0]?.nick} ${live.score[0]}-${live.score[1]} ${live.players[1]?.nick}` : 'The duel is on';
+      sub = live ? (live.mode ? (live.mode === 'last' ? `${MODES.last.name}, ${live.players.length} players` : `${MODES[live.mode].name}, ${live.score[0]}-${live.score[1]}`) : `${live.players[0]?.nick} ${live.score[0]}-${live.score[1]} ${live.players[1]?.nick}`) : `The ${word} is on`;
       run = () => watch(r);
-      if (mine >= 0) { label = 'DUEL ON'; off = 'Your duel is running.'; }
+      if (mine >= 0) { label = mode === 'duel' ? 'DUEL ON' : 'MATCH ON'; off = `Your ${word} is running.`; }
     } else if (host) {
       label = 'START'; ico = 'swords';
       run = () => act('start');
-      if (r.seats.includes(null)) off = 'Both seats must be taken.';
+      if (mode === 'last' ? taken < MODES.last.min : r.seats.includes(null)) off = mode === 'duel' ? 'Both seats must be taken.' : mode === 'last' ? `At least ${MODES.last.min} have to play. Bots count.` : 'Every seat must be taken. Bots count.';
       else if (missing.length) off = `${missing.map((m) => m.nick).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not ready yet.`;
       if (off) sub = off;
     } else if (mine < 0) {
       label = r.seats.includes(null) ? 'SIT DOWN' : 'WATCHING'; ico = r.seats.includes(null) ? 'swords' : 'eye';
       run = () => act('seat', { i: r.seats.indexOf(null) });
-      if (!r.seats.includes(null)) { off = 'Both seats are taken. You watch the duel when it starts.'; sub = 'You watch when it starts'; }
+      if (!r.seats.includes(null)) { off = `Every seat is taken. You watch the ${word} when it starts.`; sub = 'You watch when it starts'; }
     } else if (ready) {
       label = 'READY!'; busy = true;
       sub = `Waiting for ${r.members.find((m) => m.username === r.host)?.nick ?? 'the host'}`;
@@ -229,8 +293,9 @@ function render(ctx: Ctx): void {
   /** Watch this lobby's duel: the live list may still be on its way when it has just started. */
   const watch = (r: RoomView) => {
     const l = lobby.live.find((x) => x.id === r.playing);
-    const p = r.seats.map((u) => r.members.find((m) => m.username === u)).filter((x): x is RoomMember => !!x);
-    if (r.playing) watchDuel(l ?? { id: r.playing, kit: r.setup.kit, map: '', players: p, score: [0, 0], since: Date.now(), watchers: 0, custom: true, watch: 'all' });
+    const mode = modeOf(r), p = r.seats.flatMap((u): (Person & { bot?: boolean })[] => { const m = r.members.find((x) => x.username === u); return m ? [m] : u ? [{ username: '', nick: 'Bot', skin: 's3', bot: true }] : []; });
+    const table = mode === 'duel' ? {} : { mode, sides: p.map((_, i) => (isTeam(mode) ? (i < MODES[mode].perSide ? 0 : 1) : i)) };
+    if (r.playing) watchDuel(l ?? { ...table, id: r.playing, kit: r.setup.kit, map: '', players: p, score: [0, 0], since: Date.now(), watchers: 0, custom: true, watch: 'all' });
   };
 
   // ---------------------------------------------------------------- live
@@ -313,9 +378,9 @@ function joinBox(): HTMLElement {
 }
 
 function roomRow(r: RoomLine): HTMLElement {
-  const kit = isKit(r.kit) ? r.kit : 'sword', words = ruleWords(r.rules);
+  const kit = isKit(r.kit) ? r.kit : 'sword', mode = r.mode ?? 'duel', words = ruleWords(r.rules, mode);
   const el = h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-code': r.code }, h('span', { class: 'kpic' }, item(KIT_ART[kit])),
-    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [KITS[kit].name, mapPickName(r.map), ...(words.length ? words : ['First to 3'])].join(', '))),
+    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [...(mode === 'duel' ? [] : [MODES[mode].short]), KITS[kit].name, mapPickName(r.map, mode), ...(words.length ? words : [`First to ${MODES[mode].firstTo}`])].join(', '))),
     h('span', { class: 'vsrec num', title: 'Players in the lobby' }, icon('people', 's'), `${r.players}/${SOCIAL.roomSize}`));
   const full = r.players >= SOCIAL.roomSize;
   const b = btn(full ? 'Full' : r.seatsFree && !r.playing ? 'Join' : 'Watch', { cls: `sm ${full ? '' : 'primary'}`, icon: r.seatsFree && !r.playing ? 'swords' : 'eye', onClick: () => void social.roomDo('join', { code: r.code }) });
@@ -327,17 +392,23 @@ function roomRow(r: RoomLine): HTMLElement {
 /** A duel going on: both players, the score, and Watch when both allow it. */
 export function liveRow(l: LiveMatch): HTMLElement {
   const kit = isKit(l.kit) ? l.kit : 'sword', [a, b] = l.players, ok = mayWatch(l);
+  const where = `${KITS[kit].name} on ${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`;
   const w = btn('Watch', { cls: 'sm', icon: 'eye', onClick: () => watchDuel(l) });
   disable(w, ok ? null : 'These players do not let everybody watch.');
+  if (l.mode && l.sides) {
+    const side = (s: number) => l.players.filter((_, i) => l.sides![i] === s).map((p) => headEl(p.skin, 20));
+    return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, icon(MODES[l.mode].icon)), h('span', { class: 'who' },
+      h('span', { class: 'lvs' }, h('b', { class: 'nm' }, MODES[l.mode].name), ...(isTeam(l.mode) ? [...side(0), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), ...side(1)] : [h('span', { class: 'num sc' }, `${l.players.length} players`)])), h('span', { class: 'stt' }, where)), w);
+  }
   return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, item(KIT_ART[kit])),
     h('span', { class: 'who' }, h('span', { class: 'lvs' }, a ? headEl(a.skin, 22) : null, h('b', { class: 'nm' }, a?.nick ?? ''), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), h('b', { class: 'nm' }, b?.nick ?? ''), b ? headEl(b.skin, 22) : null),
-      h('span', { class: 'stt' }, `${KITS[kit].name} on ${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`)), w);
+      h('span', { class: 'stt' }, where)), w);
 }
 
 /** The Custom panel on Home. Returns what to call when something changed. */
 export function customPanel(panel: HTMLElement): () => void {
   const list = h('div', { class: 'col lists' }), top = h('div');
-  panel.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('door')), h('h3', null, 'Custom lobbies'), h('span', { class: 'meta' }, `Two duel, up to ${SOCIAL.roomSize} in a lobby`)), top, list);
+  panel.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('door')), h('h3', null, 'Custom lobbies'), h('span', { class: 'meta' }, `Duels, teams or everybody, up to ${SOCIAL.roomSize}`)), top, list);
   let key = '';
   const draw = () => {
     const r = social.room;
@@ -359,9 +430,9 @@ export function customPanel(panel: HTMLElement): () => void {
     list.append(h('h3', { class: 'kh hc-purple' }, r ? 'Other open lobbies' : 'Open lobbies', h('span', { class: 'khm num' }, String(others.length))));
     if (others.length) list.append(h('ul', { class: 'flist' }, ...others.map(roomRow)));
     else list.append(h('div', { class: 'lnone' }, icon('door'), h('span', null, h('b', null, 'No open lobbies right now'), r ? 'Yours is the only one.' : 'Create one: it shows here for everybody until you make it private.')));
-    list.append(h('h3', { class: 'kh hc-red' }, 'Duels right now', h('span', { class: 'khm num' }, String(lobby.live.length))));
+    list.append(h('h3', { class: 'kh hc-red' }, 'Matches right now', h('span', { class: 'khm num' }, String(lobby.live.length))));
     if (lobby.live.length) list.append(h('ul', { class: 'flist' }, ...lobby.live.map(liveRow)));
-    else list.append(h('p', { class: 'lline' }, icon('eye', 's'), 'Nobody is dueling. Duels show here while they run.'));
+    else list.append(h('p', { class: 'lline' }, icon('eye', 's'), 'Nobody is playing right now. Matches show here while they run.'));
   };
   draw();
   return draw;
@@ -377,6 +448,6 @@ export function createRoom(): void {
 }
 
 addSearch(() => account.user ? [
-  { label: 'Custom lobby', hint: social.room ? 'Back to your lobby' : 'Your own duel with a code, rules and people watching', icon: 'door', keywords: 'private public room create join code host rules', run: () => (social.room ? nav.go('room') : nav.reset('home', { mode: 'custom' })) },
+  { label: 'Custom lobby', hint: social.room ? 'Back to your lobby' : 'Your own match with a code, rules and people watching', icon: 'door', keywords: 'private public room create join code host rules', run: () => (social.room ? nav.go('room') : nav.reset('home', { mode: 'custom' })) },
   { label: 'Watch a duel', hint: 'The duels going on right now', icon: 'eye', keywords: 'spectate live stream', run: () => nav.reset('home', { mode: 'custom' }) },
 ] : []);
