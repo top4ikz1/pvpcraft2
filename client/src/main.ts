@@ -14,6 +14,7 @@ import { account } from './core/account.ts';
 import { settings } from './core/settings.ts';
 import { sound } from './core/sound.ts';
 import { nav, popup, searchOpen, closeSearch, openSearch, switchTab } from './core/ui.ts';
+import { h } from './core/dom.ts';
 import { lobby } from './net/lobby.ts';
 import { social } from './net/social.ts';
 import { resumableMatch } from './game/hosts.ts';
@@ -94,6 +95,22 @@ account.on((u) => {
   if (u && !u.mustChange) lobby.connect();
   else lobby.disconnect();
 });
+
+// The owner disconnected or banned this account (section 42): say so with their reason.
+lobby.onKicked = (reason, ban) => {
+  lobby.disconnect();
+  if (ban) {
+    account.drop();
+    nav.reset('login', { msg: reason });
+    return;
+  }
+  popup.closeAll();
+  nav.reset('home');
+  popup.show({
+    title: 'You were disconnected', icon: 'door', body: h('p', null, reason || 'The owner disconnected you from the game server.'),
+    actions: [{ label: 'Connect again', cls: 'primary', key: 'Enter', run: () => lobby.connect() }],
+  });
+};
 
 // ---------------------------------------------------------------- keys: Esc always works, / searches
 addEventListener('keydown', (e) => {
@@ -200,7 +217,7 @@ async function start(): Promise<void> {
   const resume = resumableMatch();
   if (resume) {
     nav.reset('home');
-    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit });
+    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit, ...(resume.rules ? { rules: resume.rules, code: resume.code ?? '' } : {}) });
     return;
   }
   nav.reset(firstScreen());

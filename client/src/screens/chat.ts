@@ -143,7 +143,7 @@ export function chatView(ch: Channel, with_ = ''): ChatView {
   let slowTimer: ReturnType<typeof setTimeout> | null = null;
   const tick = () => {
     const wait = Math.ceil((social.slowUntil - Date.now()) / 1000), up = lobby.connected, n = [...input.value].length;
-    const to = ch === 'dm' ? `Message to ${social.known(with_).nick}` : ch === 'party' ? 'Message to your party' : ch === 'room' ? 'Message to this lobby' : 'Message to everybody';
+    const to = ch === 'dm' ? `Message to ${social.known(with_).nick}` : ch === 'party' ? 'Message to your party' : ch === 'room' ? 'Message to this lobby' : ch === 'match' ? 'Message to your opponent' : 'Message to everybody';
     input.placeholder = !up ? 'Not connected' : wait > 0 ? `That was fast. Wait ${wait} s` : to;
     form.classList.toggle('slow', wait > 0);
     send.disabled = !up || wait > 0 || !input.value.trim();

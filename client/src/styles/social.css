@@ -292,3 +292,35 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 .rchat { flex: 1 1 0; min-height: 178px; display: flex; flex-direction: column; } .rchat .ph { flex: none; }
 .roomchip { gap: 8px; padding: 0 12px 0 9px; background: linear-gradient(180deg, color-mix(in srgb, var(--cu) 60%, #2b3048), color-mix(in srgb, var(--cu-lo) 80%, #1b1f30)); } .roomchip img.ico { width: 24px; height: 24px; }
 @media (max-width: 1100px) { .room { grid-template-columns: minmax(0, 1fr); } .rstage { flex: none; height: 320px; } .rpick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rpick .kslots { grid-column: 1 / -1; } .rchat { min-height: 320px; } }
+
+/* ------------------------------------------------------------------ in a duel: chat, reactions, watchers, owner tools */
+.dchat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 380px; max-width: 100%; pointer-events: none; }
+.dlist { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
+.dmsg { display: flex; align-items: flex-start; gap: 7px; max-width: 100%; padding: 5px 10px 6px 7px; background: rgba(12, 13, 22, 0.78); box-shadow: inset 3px 0 0 var(--them, var(--c-red)), inset 0 0 0 1px rgba(255, 255, 255, 0.07); font: 500 14px/1.35 var(--body); color: #fff; }
+.dmsg.byme { box-shadow: inset 3px 0 0 var(--you, var(--qd)), inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.dmsg .hh { flex: none; width: 20px; height: 20px; image-rendering: pixelated; } .dtx { min-width: 0; overflow-wrap: anywhere; } .dtx .nm { margin-right: 7px; font: 600 14px/1.35 var(--head); }
+.dmsg.old { opacity: 0; transition: opacity .6s; } .dchat:not(.open) .dmsg.old { max-height: 40px; animation: dgone .1s .6s both; } @keyframes dgone { to { display: none; max-height: 0; padding: 0; margin: -4px 0 0; } }
+.dchat.open .dlist { max-height: 230px; overflow-y: auto; pointer-events: auto; scrollbar-width: thin; } .dchat.open .dmsg.old { opacity: 1; animation: none; }
+.dform { width: 100%; display: flex; flex-direction: column; gap: 4px; } .dform[hidden] { display: none; }
+.dwrap { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 11px; clip-path: var(--cut); background: #10121c; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--qd); }
+.dline { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; font: 500 15px var(--body); color: #fff; } .dline::placeholder { color: var(--text-3); }
+.dhint { font-size: 12px; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 2px #000; }
+.hud .botsay.re { background: linear-gradient(90deg, rgba(246, 197, 68, 0.34), rgba(12, 13, 22, 0.82) 70%); font: 700 16px var(--head); } .hud .botsay img.ico.s { width: 18px; height: 18px; }
+.hud .ewheel.eight { width: 340px; height: 340px; margin: -170px 0 0 -170px; }
+.hud .ewheel.eight .eo { width: 92px; } .hud .ewheel.eight .eo.n { left: 124px; top: 12px; } .hud .ewheel.eight .eo.s { left: 124px; bottom: 12px; } .hud .ewheel.eight .eo.e { right: 6px; top: 144px; } .hud .ewheel.eight .eo.w { left: 6px; top: 144px; }
+.hud .ewheel .eo.re { color: #ffe08a; font-size: 14px; } .hud .ewheel .eo.re img.ico { width: 22px; height: 22px; }
+.hud .ewheel .eo.r-ne { right: 40px; top: 58px; } .hud .ewheel .eo.r-se { right: 40px; bottom: 58px; } .hud .ewheel .eo.r-sw { left: 40px; bottom: 58px; } .hud .ewheel .eo.r-nw { left: 40px; top: 58px; }
+.hud .ping .seen { display: inline-flex; align-items: center; gap: 4px; padding-left: 7px; margin-left: 2px; border-left: 1px solid rgba(255, 255, 255, 0.14); color: #fff; } .hud .ping .seen img { width: 16px; height: 16px; }
+.modtag { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; max-width: min(620px, calc(100% - 40px)); padding: 6px 13px 7px; clip-path: var(--cut); background: linear-gradient(90deg, #6a2fc4, #3b2370); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(255, 255, 255, 0.25); font: 500 13px var(--body); color: #fff; } .modtag.on { display: flex; } .modtag b { font: 700 13.5px var(--head); white-space: nowrap; }
+.brules, .grules { display: flex; align-items: center; gap: 8px; font: 600 13px var(--head); color: var(--gold-hi); } .brules { margin-top: 10px; } .grules { padding: 7px 11px; clip-path: var(--cut); background: #11131e; box-shadow: var(--well); }
+
+/* ------------------------------------------------------------------ after a duel: reactions, chat, the player */
+.rpal { display: flex; gap: 8px; margin-top: 2px; } .rpal .btn { flex: 1; }
+.rbelow { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rbelow > .rewards { grid-column: auto; } .rbelow > .rewards > .card, .rbelow > .rewards > .unlbox { flex: 1 1 100%; } .rbelow:has(> .rewards:empty), .rbelow:not(:has(> .rewards)) { grid-template-columns: minmax(0, 1fr); }
+.rtalk { display: flex; flex-direction: column; height: 236px; } .rtalk .ph { flex: none; } .rtalk .meta.gone { color: #ffb3ab; } .rtalk .cvempty { padding: 4px; } .rtalk .cvempty .itile { display: none; }
+.rquick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; flex: none; } .rquick .chipbtn { display: flex; flex-direction: row; align-items: center; justify-content: center; height: 34px; min-height: 0; padding: 0 6px 1px; gap: 6px; white-space: nowrap; min-width: 0; font-size: 13px; } .rquick .chipbtn img.ico { width: 18px; height: 18px; flex: none; } .rquick.wait .chipbtn { opacity: .5; }
+.rbelow:has(> .rewards:not(:empty)) .rquick { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rbelow:has(> .rewards:not(:empty)) .rtalk { height: 284px; }
+.rscore { position: relative; } .rnote .small { line-height: 1.35; }
+.rbub { position: absolute; z-index: 5; bottom: calc(100% - 9px); display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 1px; clip-path: var(--cut); background: #fff; color: #14161f; font: 700 14px var(--head); white-space: nowrap; animation: popin .16s var(--ease); } .rbub.s0 { left: 6px; } .rbub.s1 { right: 6px; } .rbub img.ico { width: 18px; height: 18px; }
+@media (max-width: 900px) { .rbelow { grid-template-columns: minmax(0, 1fr); } .rquick { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

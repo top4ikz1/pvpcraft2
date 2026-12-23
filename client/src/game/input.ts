@@ -33,6 +33,19 @@ export class Input {
   /** open: the key went down; release: it came up (pick where the mouse points); pick: a number key chose one;
    *  cancel: the wheel closed without an emote (focus or pointer lock lost). */
   onWheel: ((e: 'open' | 'release' | 'pick' | 'cancel', i?: number) => void) | null = null;
+  /** The chat key (Enter) was pressed. */
+  onChat: (() => void) | null = null;
+  private typed = false;
+  /** Writing in the chat: the keys and the mouse belong to the chat line, and the player stands still. */
+  get typing(): boolean {
+    return this.typed;
+  }
+  set typing(on: boolean) {
+    if (on === this.typed) return;
+    this.typed = on;
+    this.releaseAll();
+    this.clearAttacks();
+  }
   /** Mouse moved this frame (for the arm sway). */
   turnX = 0;
   turnY = 0;
@@ -54,6 +67,7 @@ export class Input {
     on('wheel', (e) => {
       if (!this.locked) return;
       e.preventDefault();
+      if (this.typed) return;
       this.slot = (this.slot + (e.deltaY > 0 ? 1 : 5)) % 6;
     }, { passive: false });
     on('pointerlockchange', () => {
@@ -111,7 +125,7 @@ export class Input {
   }
 
   private key(e: KeyboardEvent, down: boolean): void {
-    if (!this.locked || !this.enabled) return;
+    if (!this.locked || !this.enabled || this.typed) return;
     if (e.code === 'Escape') {
       // Normally the browser takes Esc to leave pointer lock and this never runs. If the key does reach the page,
       // leave the lock here so the pause menu still opens.
@@ -127,6 +141,11 @@ export class Input {
 
   private mouse(e: MouseEvent, down: boolean): void {
     if (!this.locked || !this.enabled) return;
+    if (this.typed) {
+      // A click must not take the keyboard away from the chat line.
+      e.preventDefault();
+      return;
+    }
     const code = `Mouse${e.button}`;
     const a = this.bound(code);
     if (a) {
@@ -163,6 +182,7 @@ export class Input {
     else if (a === 'sprint' && settings.s.toggleSprint) this.sprintOn = !this.sprintOn;
     else if (a === 'sneak' && settings.s.toggleSneak) this.sneakOn = !this.sneakOn;
     else if (a === 'scoreboard') this.onScoreboard?.(true);
+    else if (a === 'chat') this.onChat?.();
     else if (a === 'emote' && this.onWheel) {
       this.wheel = { x: 0, y: 0 };
       this.onWheel('open');
@@ -180,7 +200,7 @@ export class Input {
 
   /** Minecraft's mouse curve: f = s x 0.6 + 0.2, turn = dx x f^3 x 8 x 0.15 degrees. Our 100% is Minecraft's 50%. */
   private move(e: MouseEvent): void {
-    if (!this.locked || !this.enabled) return;
+    if (!this.locked || !this.enabled || this.typed) return;
     const s = settings.s.sens * 0.5;
     const f = s * 0.6 + 0.2;
     const k = f * f * f * 8 * 0.15;

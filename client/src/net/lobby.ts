@@ -297,9 +297,10 @@ class Lobby {
     this.send({ t: 'cancel' });
   }
 
-  /** What this player is doing, for the others. `id`: the duel being watched. */
-  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training' | 'watch', id?: string): void {
-    this.send({ t: 'state', s, ...(id ? { id } : {}) });
+  /** What this player is doing, for the others. `id`: the duel being watched. `keep`: the duel is over, and its chat
+   *  stays open on the result screen. */
+  state(s: 'menu' | 'bot' | 'match' | 'warmup' | 'training' | 'watch', id?: string, keep = false): void {
+    this.send({ t: 'state', s, ...(id ? { id } : {}), ...(keep ? { keep } : {}) });
   }
 
   /** The duel this player is in, if others may see it. */

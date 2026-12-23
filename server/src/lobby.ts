@@ -304,7 +304,7 @@ export class Lobby extends DurableObject<Env> {
       if (f.n > 60) ws.close(4008, 'Too many messages');
       return;
     }
-    let m: { t?: string; kit?: string; kits?: unknown; last?: string; s?: string; on?: boolean; accept?: boolean; id?: string; map?: string | null };
+    let m: { t?: string; kit?: string; kits?: unknown; last?: string; s?: string; on?: boolean; accept?: boolean; keep?: boolean; id?: string; map?: string | null };
     try {
       m = JSON.parse(raw) as typeof m;
     } catch {
@@ -344,7 +344,8 @@ export class Lobby extends DurableObject<Env> {
       case 'state': {
         const s = m.s as LobbyUser['state'];
         if (['menu', 'bot', 'match', 'warmup', 'training', 'watch'].includes(s)) {
-          a.match = s === 'match' ? (this.hall.liveOf(a.uid)?.id ?? '') : '';
+          // On the result screen (keep) the duel's chat stays open, until one of the two leaves it.
+          a.match = s === 'match' ? (this.hall.liveOf(a.uid)?.id ?? '') : s === 'menu' && m.keep === true ? a.match : '';
           a.watch = s === 'watch' && this.hall.live(String(m.id ?? '')) ? String(m.id) : '';
           // Warm-up keeps your place in the queue (section 20).
           if (!(s === 'warmup' && a.state === 'queue')) {

@@ -17,8 +17,10 @@ import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
   C2S, S2C, Reader, Writer, jsonMsg, readJson, readSnap, writeInputs,
-  type EmoteMsg, type InfoMsg, type MatchResult, type SeqInput, type Snapshot, type Welcome,
+  type EmoteMsg, type InfoMsg, type MatchResult, type ModsMsg, type SeqInput, type Snapshot, type Welcome,
 } from '../../../shared/src/net/protocol.ts';
+import { modsOn, type ModCmd } from '../../../shared/src/sim/mods.ts';
+import { NORMAL_RULES, REACTIONS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
 import { socketUrl, ApiError } from '../core/api.ts';
 import { note } from '../core/errors.ts';
 
@@ -49,14 +51,15 @@ export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
-function makeDuel(map: string, kits: [KitId, KitId], seed = 1): Duel {
-  return new Duel((MAPS[map] ?? cloudstep)(), kits, seed);
+function makeDuel(map: string, kits: [KitId, KitId], seed = 1, rules: DuelRules = NORMAL_RULES): Duel {
+  return new Duel((MAPS[map] ?? cloudstep)(), kits, seed, rules);
 }
 
-/** The same controls and movement the server applies to one player in Duel.step. */
-function predict(d: Duel, p: PlayerState, inp: DuelInput, locked: boolean): Intents {
-  const it = control(d.world, p, inp, locked, d.tick, (pp) => d.swingReachesCrystal(pp));
-  if (p.alive) moveSelf(d.world, p, inp, locked);
+/** The same controls and movement the server applies to player `i` in Duel.step, with the duel's rules and tools. */
+function predict(d: Duel, i: number, p: PlayerState, inp: DuelInput, locked: boolean): Intents {
+  const tw = d.tweak(i);
+  const it = control(d.world, p, inp, locked, d.tick, (pp) => d.swingReachesCrystal(pp), tw);
+  if (p.alive) moveSelf(d.world, p, inp, locked, tw);
   return it;
 }
 
@@ -85,11 +88,26 @@ export abstract class Host {
   onChange: () => void = () => {};
   /** The duel (and so the world) was replaced or rebuilt: draw the world again. */
   onWorld: () => void = () => {};
+  /** The owner's tools changed (section 42): the badge everybody sees, and the owner's own menu. */
+  onMods: () => void = () => {};
+  /** Who used a tool in this duel ('' while nobody did). It then counts for nobody's record. */
+  modBy = '';
   protected prevMe = { x: 0, y: 0, z: 0 };
 
-  constructor(who: [Who, Who], map: string, kit: KitId, seed = 1) {
+  constructor(who: [Who, Who], map: string, kit: KitId, seed = 1, rules: DuelRules = NORMAL_RULES) {
     this.who = who;
-    this.duel = makeDuel(map, [kit, kit], seed);
+    this.duel = makeDuel(map, [kit, kit], seed, rules);
+  }
+
+  /** One command of the owner's mod menu. Here it runs in this duel; online the server checks who asks. */
+  mod(cmd: ModCmd): void {
+    if (!this.duel.mod(cmd)) return;
+    this.modBy = this.who[this.me]!.nick;
+    this.onMods();
+  }
+  /** A tool is switched on right now, or one was used in this duel. */
+  get modded(): boolean {
+    return this.duel.modded || modsOn(this.duel.mods);
   }
 
   /** Arrows, wind charges and crystals to draw. */
@@ -245,6 +263,14 @@ export class OnlineHost extends Host {
   onInfo: (m: InfoMsg) => void = () => {};
   /** The other player played an emote (section 21). */
   onEmote: (p: number, id: string) => void = () => {};
+  /** A quick reaction from the other player, or from either one while watching. */
+  onReact: (p: number, id: string) => void = () => {};
+  /** How many people are watching this duel (section 34). */
+  watchers = 0;
+  /** The custom lobby it was started from. */
+  code: string;
+  /** Watching: both players come from the server, and nothing is sent into the duel. */
+  readonly watching: boolean;
   private ws: WebSocket | null = null;
   private pred: PlayerState;
   private pending: SeqInput[] = [];
@@ -263,9 +289,11 @@ export class OnlineHost extends Host {
   private welcomed = false;
   private tries = 0;
 
-  constructor(readonly matchId: string, region: string, who: [Who, Who], map: string, kit: KitId) {
-    super(who, map, kit);
+  constructor(readonly matchId: string, region: string, who: [Who, Who], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean } = {}) {
+    super(who, map, kit, 1, o.rules ?? NORMAL_RULES);
     this.region = region;
+    this.code = o.code ?? '';
+    this.watching = o.watch === true;
     this.pred = clonePlayer(this.duel.players[0]);
     void this.connect();
   }
@@ -296,7 +324,7 @@ export class OnlineHost extends Host {
         this.onChange();
         return;
       }
-      if ([4000, 4001, 4404, 4008].includes(ev.code) || (ev.code === 1000 && this.welcomed)) {
+      if ([4000, 4001, 4403, 4404, 4008].includes(ev.code) || (ev.code === 1000 && this.welcomed)) {
         const why = ev.code === 4000 ? 'This match was opened in another tab.' : ev.reason || 'The match ended.';
         return this.fail(why);
       }
@@ -338,7 +366,7 @@ export class OnlineHost extends Host {
     switch (t) {
       case S2C.Welcome: {
         const w = readJson<Welcome>(r);
-        this.me = w.you;
+        this.me = Math.max(0, w.you);
         this.who = [0, 1].map((i) => {
           const p = w.players[i]!;
           return { nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected };
@@ -347,7 +375,13 @@ export class OnlineHost extends Host {
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
         // changed since the round began.
         const kits: [KitId, KitId] = [isKit(w.kits?.[0]) ? w.kits[0] : this.duel.kits[0], isKit(w.kits?.[1]) ? w.kits[1] : this.duel.kits[1]];
-        if (w.map !== this.duel.map.id || kits[0] !== this.duel.kits[0] || kits[1] !== this.duel.kits[1]) this.duel = makeDuel(MAPS[w.map] ? w.map : this.duel.map.id, kits);
+        const rules = cleanRules(w.rules);
+        if (w.map !== this.duel.map.id || kits[0] !== this.duel.kits[0] || kits[1] !== this.duel.kits[1]) this.duel = makeDuel(MAPS[w.map] ? w.map : this.duel.map.id, kits, 1, rules);
+        this.duel.rules = rules;
+        this.code = w.code ?? '';
+        this.watchers = w.watchers ?? 0;
+        if (w.mods) this.takeMods(w.mods);
+        if (w.score) this.duel.score = [...w.score];
         this.duel.world.restore();
         for (const [x, y, z, b, lvl] of w.world ?? []) this.duel.world.apply(x, y, z, b, lvl);
         this.onWorld();
@@ -366,6 +400,7 @@ export class OnlineHost extends Host {
         this.pingTimer = setInterval(() => this.sendPing(), NET.pingEveryMs);
         this.sendPing();
         note(`match welcome ${w.matchId.slice(0, 8)} as ${w.you}`);
+        this.onMods();
         this.onChange();
         break;
       }
@@ -377,7 +412,7 @@ export class OnlineHost extends Host {
       case S2C.Events: {
         const list = readJson<DuelEvent[]>(r);
         for (const e of list) {
-          if (e.t === 'swing' && e.p === this.me) continue; // already shown when it was pressed
+          if (e.t === 'swing' && e.p === this.me && !this.watching) continue; // already shown when it was pressed
           if (e.t === 'blocks') for (const [x, y, z, b, lvl] of e.list) this.duel.world.apply(x, y, z, b, lvl);
           this.onEvent(e);
         }
@@ -398,10 +433,12 @@ export class OnlineHost extends Host {
         const m = readJson<InfoMsg>(r);
         if (m.kind === 'opponentLeft') {
           this.opponentAway = Date.now() + (m.graceS ?? 30) * 1000;
-          this.who[this.opp]!.connected = false;
+          this.who[m.p ?? this.opp]!.connected = false;
         } else if (m.kind === 'opponentBack') {
           this.opponentAway = null;
-          this.who[this.opp]!.connected = true;
+          this.who[m.p ?? this.opp]!.connected = true;
+        } else if (m.kind === 'watchers') {
+          this.watchers = m.n ?? 0;
         } else if (m.kind === 'result' && m.result) {
           this.result = m.result;
           if (m.votes) this.votes = m.votes;
@@ -421,12 +458,27 @@ export class OnlineHost extends Host {
         if (typeof m.id === 'string' && (m.p === 0 || m.p === 1)) this.onEmote(m.p, m.id);
         break;
       }
+      case S2C.React: {
+        const m = readJson<EmoteMsg>(r);
+        if (REACTIONS.some((x) => x.id === m.id) && (m.p === 0 || m.p === 1)) this.onReact(m.p, m.id);
+        break;
+      }
+      case S2C.Mods:
+        this.takeMods(readJson<ModsMsg>(r));
+        this.onMods();
+        break;
       case S2C.Error: {
         const m = readJson<{ error: string }>(r);
         note(`match error ${m.error}`);
         break;
       }
     }
+  }
+
+  private takeMods(m: ModsMsg): void {
+    this.duel.mods = m.mods;
+    this.duel.modded = m.used;
+    this.modBy = m.by;
   }
 
   private sendPing(): void {
@@ -445,6 +497,7 @@ export class OnlineHost extends Host {
     this.snaps.push(s);
     if (this.snaps.length > 40) this.snaps.shift();
     this.duel.applySnapshot(s);
+    if (this.watching) return;
     // The server stood in for some of my late inputs and may still undo those steps (net/feed.ts): keep predicting
     // instead of jumping there and back.
     if (s.provisional) return;
@@ -453,7 +506,7 @@ export class OnlineHost extends Host {
     const was = { x: this.pred.x, y: this.pred.y, z: this.pred.z };
     const p = clonePlayer(s.players[this.me]!);
     const locked = s.phase !== 'fight';
-    for (const inp of this.pending) predict(this.duel, p, inp, locked);
+    for (const inp of this.pending) predict(this.duel, this.me, p, inp, locked);
     this.pred = p;
     const ex = was.x - p.x, ey = was.y - p.y, ez = was.z - p.z;
     const err = Math.hypot(ex, ey, ez);
@@ -488,7 +541,8 @@ export class OnlineHost extends Host {
     this.acc += Math.min(dtMs, 250);
     while (this.acc >= TICK_MS) {
       this.acc -= TICK_MS;
-      this.step();
+      if (this.watching) this.onTick({ swung: false });
+      else this.step();
     }
     this.alpha = this.acc / TICK_MS;
   }
@@ -501,7 +555,7 @@ export class OnlineHost extends Host {
     Object.assign(this.prevMe, { x: this.pred.x, y: this.pred.y, z: this.pred.z });
     const inp: SeqInput = { ...this.sample(), seq: ++this.seq };
     const locked = this.phase !== 'fight';
-    const swung = predict(this.duel, this.pred, inp, locked).swing;
+    const swung = predict(this.duel, this.me, this.pred, inp, locked).swing;
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.pending.push(inp);
       if (this.pending.length > 60) this.pending.shift();
@@ -564,7 +618,7 @@ export class OnlineHost extends Host {
   }
 
   pose(i: number): Pose {
-    if (i === this.me) {
+    if (i === this.me && !this.watching) {
       const p = this.pred, m = this.myPos();
       return {
         x: m.x, y: m.y, z: m.z, yaw: p.yaw, pitch: p.pitch, vx: p.vx, vz: p.vz, sneaking: p.sneaking, alive: this.duel.players[this.me]!.alive,
@@ -620,6 +674,16 @@ export class OnlineHost extends Host {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Emote, { id }));
   }
 
+  /** A quick reaction (GG...), by its place in the list: the words never travel. */
+  react(id: string): void {
+    const i = REACTIONS.findIndex((x) => x.id === id);
+    if (i >= 0 && this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(4).u8(C2S.React).u8(i).done());
+  }
+
+  override mod(cmd: ModCmd): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Mod, cmd));
+  }
+
   /** Vote for a rematch (both players must). */
   rematch(): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(4).u8(C2S.Rematch).done());
@@ -631,7 +695,7 @@ export class OnlineHost extends Host {
 
   /** Forfeit and close (section 41: leavers lose the match). */
   leave(): void {
-    if (this.ws?.readyState === WebSocket.OPEN && this.state !== 'ended') this.ws.send(new Writer(4).u8(C2S.Leave).done());
+    if (this.ws?.readyState === WebSocket.OPEN && this.state !== 'ended' && !this.watching) this.ws.send(new Writer(4).u8(C2S.Leave).done());
   }
 
   dispose(): void {
@@ -659,7 +723,7 @@ export function heldMatch(): OnlineHost | null {
 
 /** Remember a running match so a page refresh can rejoin it within the 30 s window (section 41). */
 const RESUME = 'pvp2.match';
-export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string }
+export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string }
 export function rememberMatch(m: Resume | null): void {
   try {
     if (m) sessionStorage.setItem(RESUME, JSON.stringify({ ...m, at: Date.now() }));

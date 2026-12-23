@@ -37,6 +37,10 @@ import { Tips } from '../game/tips.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { lobby } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
+import { social } from '../net/social.ts';
+import { holdNotes, noteKey } from '../core/notify.ts';
+import { DuelChat } from './duel-chat.ts';
+import { ruleWords } from './duel-setup.ts';
 import { settingsPanel } from './settings.ts';
 import { skinButton } from './skin-report.ts';
 import { charge, weaponOf, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
@@ -44,10 +48,11 @@ import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
-import { BODY, BOT_LEVELS, BOW, DUEL, ITEMS, KITS, SHIELD, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
+import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, SHIELD, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import { ARENAS, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
+import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
 import { LinePicker, botById, botsAtLevel, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
@@ -73,6 +78,11 @@ export interface ResultData {
   region?: string;
   kit: KitId;
   map: string;
+  /** A challenge or a custom lobby's duel: its rules, and the lobby's code. */
+  rules?: DuelRules;
+  code?: string;
+  /** The owner's tools were used: it counts for nobody's record. */
+  modded?: boolean;
   /** Your record when the duel started: the result shows how far each goal moved. */
   before?: Progress;
 }
@@ -98,10 +108,16 @@ export function localMap(want: unknown): string {
 
 const D = Math.PI / 180;
 
+/** The quick reactions on the wheel, between the emotes: top right, bottom right, bottom left, top left. */
+const QUICK = ['gg', 'nice', 'close', 'glhf'].map((id) => REACTIONS.find((r) => r.id === id)!);
+
 /** The mode's name on the loading screen. */
 const MODE_NAMES: Record<GameMode, string> = {
   online: 'Online duel', bot: 'Bot duel', warmup: 'Warm-up', training: 'Training', tutorial: 'Tutorial', lesson: 'Lesson',
 };
+
+/** Keys may answer a corner card right now (the game has the mouse, and nothing is being written). */
+let noteOk = (): boolean => false;
 
 register({
   id: 'game', title: 'Duel', layout: 'full',
@@ -147,8 +163,9 @@ register({
       const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string } | undefined;
       const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', gear: opp?.gear ?? '', bot: false, connected: true }];
       const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : 'cloudstep';
-      host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit);
-      rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit });
+      const custom = p['rules'] ? { rules: cleanRules(p['rules']), code: String(p['code'] ?? '') } : {};
+      host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit, custom);
+      rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit, ...custom });
     } else if (learning) {
       const local = new LocalHost('training', lesson ? lesson.level : 0, me, kit, COACH_MAP);
       host = local;
@@ -160,11 +177,14 @@ register({
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
+    /** "First to 3 rounds", and what else is different in a custom duel. */
+    const firstTo = () => `First to ${host.duel.rules.firstTo} round${host.duel.rules.firstTo > 1 ? 's' : ''}`;
+    const extraRules = () => ruleWords({ ...host.duel.rules, firstTo: 3 }).map((w) => w.toLowerCase());
     // Training shows the bow's draw meter and arc (section 8); the tutorial and lessons are training too.
     const training = mode === 'training' || learning;
     // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
     // the first picture of the match is ready, instead of a black screen or a freeze.
-    loading.show({ map: host.duel.map.id, mode: lesson ? lesson.title : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd' });
+    loading.show({ map: host.duel.map.id, mode: lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd' });
     engine.covered = true;
     let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
@@ -236,6 +256,14 @@ register({
     const catcher = h('div', { class: 'catcher', 'aria-hidden': 'true' });
     root.prepend(catcher);
     input.attach(catcher);
+
+    // Chat with the other player (section 10: Enter). Bot duels and lessons have nobody to read it.
+    const chat = online ? new DuelChat(() => host.who[host.opp]!.nick) : null;
+    if (chat) {
+      hud.partEl('chat').prepend(chat.el);
+      input.onChat = () => finalState === 'none' && chat.show();
+      chat.onOpen = (on) => { input.typing = on; };
+    }
 
     const cam = engine.camera;
     const baseFov = cam.fov;
@@ -623,9 +651,12 @@ register({
         }
         case 'phase':
           if (e.phase === 'countdown') {
+            // Corner cards wait until this round is over (section 31).
+            holdNotes(true);
             lastCount = -1;
             hud.recap(null, '');
           } else if (e.phase === 'fight') {
+            holdNotes(true);
             roundStartTick = host.duel.tick;
             hud.roundStartTick = roundStartTick;
             hud.banner('FIGHT', '', 'fight', 900);
@@ -639,7 +670,8 @@ register({
         case 'round': {
           const won = e.winner === meI;
           // The round that wins the match goes straight to the final kill, whose pose scene says VICTORY or DEFEAT.
-          const matchPoint = e.winner >= 0 && Math.max(e.score[0], e.score[1]) >= DUEL.roundsToWin;
+          const matchPoint = e.winner >= 0 && Math.max(e.score[0], e.score[1]) >= host.duel.rules.firstTo;
+          if (!matchPoint) holdNotes(false);
           if (matchPoint && !learning) startFinal(e.winner, e.score);
           else hud.banner(e.winner === -1 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST', `${e.score[meI]} - ${e.score[oppI]}`, won ? 'win' : 'lose', 2600);
           sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
@@ -647,7 +679,7 @@ register({
           if (mine.cause) hud.recap(mine, mine.killedBy >= 0 ? host.who[mine.killedBy]!.nick : 'Your opponent');
           rounds.push({ winner: e.winner, secs: Math.max(0, (host.duel.tick - roundStartTick) / 20), hpLeft: Math.max(0, host.duel.players[meI]!.health) });
           saidLow = false;
-          if (named && e.winner >= 0 && Math.max(e.score[0], e.score[1]) < DUEL.roundsToWin) botSay(e.winner === oppI ? 'roundWon' : 'roundLost', 0.6);
+          if (named && e.winner >= 0 && Math.max(e.score[0], e.score[1]) < host.duel.rules.firstTo) botSay(e.winner === oppI ? 'roundWon' : 'roundLost', 0.6);
           if (switchOpen) {
             switchOpen = false;
             lobby.switchable(false);
@@ -780,7 +812,8 @@ register({
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
-        kit: host.duel.kit, map: host.duel.map.id, before: startProgress,
+        kit: host.duel.kit, map: host.duel.map.id, before: startProgress, modded: host.modded,
+        ...(online && (online.code || p['rules']) ? { rules: host.duel.rules, code: online.code } : {}),
       };
     }
 
@@ -885,7 +918,8 @@ register({
 
       // HUD.
       hud.order = orderOf(settings.s.slotOrder, host.duel.kit);
-      if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y);
+      if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y, online ? QUICK : []);
+      if (online) hud.watching = online.watchers;
       const w = weaponOf(s);
       hud.update(host.duel, {
         myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w.cooldownTicks), slot: input.slot,
@@ -903,7 +937,7 @@ register({
           if (n <= 3 && n > 0) {
             hud.banner(String(n), `Round ${d.round}`, 'count', 900);
             sound.play('count', 'combat', { vol: 0.7 });
-          } else if (n > 3) hud.banner(`Round ${d.round}`, d.round === 1 ? 'First to 3 rounds' : `${d.score[host.me]} - ${d.score[host.opp]}`, 'count', 0);
+          } else if (n > 3) hud.banner(`Round ${d.round}`, d.round === 1 ? [firstTo(), ...extraRules()].join(', ') : `${d.score[host.me]} - ${d.score[host.opp]}`, 'count', 0);
         }
       }
       drawNotice();
@@ -990,13 +1024,25 @@ register({
         return e && account.has('emote', id) ? [e] : [];
       }).slice(0, 4);
     }
-    /** Which emote the mouse points at: 0 top, 1 right, 2 bottom, 3 left, or -1 near the middle. */
+    /** What the mouse points at: emotes 0 top, 1 right, 2 bottom, 3 left; online the reactions between them, 4 to 7
+     *  clockwise from the top right; -1 near the middle. */
     function wheelPick(): number {
       const w = input.wheel;
       if (!w || Math.hypot(w.x, w.y) < 28) return -1;
-      return Math.abs(w.x) > Math.abs(w.y) ? (w.x > 0 ? 1 : 3) : w.y > 0 ? 2 : 0;
+      if (!online) return Math.abs(w.x) > Math.abs(w.y) ? (w.x > 0 ? 1 : 3) : w.y > 0 ? 2 : 0;
+      const part = Math.round((Math.atan2(w.x, -w.y) / Math.PI) * 4 + 8) % 8;
+      return part % 2 ? 4 + (part - 1) / 2 : part / 2;
+    }
+    let lastReact = 0;
+    function react(id: string): void {
+      const r = REACTIONS.find((x) => x.id === id), now = performance.now();
+      if (!r || !online || now - lastReact < REACTION_GAP_MS) return;
+      lastReact = now;
+      hud.emoteLine(host.who[host.me]!, r.text, r.icon);
+      online.react(id);
     }
     function playEmote(i: number): void {
+      if (i >= 4) return react(QUICK[i - 4]!.id);
       const e = emoteList()[i];
       const now = performance.now();
       if (!e || now - lastEmote < EMOTE_GAP_MS) return;
@@ -1007,7 +1053,7 @@ register({
     input.onWheel = (ev, i) => {
       if (ev === 'open') {
         if (ended || learning || finalState !== 'none' || !emoteList().length) input.wheel = null;
-        else hud.emoteWheel(emoteList().map((e) => e.name));
+        else hud.emoteWheel(emoteList().map((e) => e.name), -1, 0, 0, online ? QUICK : []);
         return;
       }
       const pick = ev === 'pick' ? (i ?? -1) : ev === 'release' ? wheelPick() : -1;
@@ -1016,6 +1062,7 @@ register({
     };
 
     input.onLock = (st) => {
+      chat?.close();
       if (st === 'locked') {
         started = true;
         view = 'none';
@@ -1049,7 +1096,8 @@ register({
         kd.offhand ? row('Swap with off-hand', keyName(k.swap)) : null,
         has('healing_potion') ? row('Throw a potion at your feet', keyName(k.potion)) : null,
         row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot6)}`),
-        row('Scoreboard', keyName(k.scoreboard)), learning ? null : row('Emote wheel', keyName(k.emote)), row('Menu', 'Esc'));
+        row('Scoreboard', keyName(k.scoreboard)), learning ? null : row(online ? 'Emotes, reactions' : 'Emote wheel', keyName(k.emote)),
+        online ? row('Chat', keyName(k.chat)) : null, row('Menu', 'Esc'));
     }
 
     /** Every card in a match wears its mode's colour in the header, like the mode cards on Home: Quick Duel blue,
@@ -1099,9 +1147,10 @@ register({
         overlay.append(h('div', { class: `gcard card start ${modeHc}` },
           gHead(h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
           h('div', { class: 'small muted' }, kd.rule),
+          extraRules().length ? h('div', { class: 'grules' }, icon('gear', 's'), `Rules: ${extraRules().join(', ')}`) : null,
           controlsList(),
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
-          h('div', { class: 'tiny dim' }, mode === 'online' ? 'The countdown runs already. First to 3 rounds.' : 'First to 3 rounds. Bot duels never change ranked tiers.')));
+          h('div', { class: 'tiny dim' }, mode === 'online' ? `The countdown runs already. ${firstTo()}.` : `${firstTo()}. Bot duels never change ranked tiers.`)));
         return;
       }
       // Pause menu.
@@ -1224,11 +1273,12 @@ register({
     let offerOpen = false;
     // The lobby must hear "bot duel" before "can switch": it only accepts the switch during a bot duel.
     lobby.state(mode === 'online' ? 'match' : mode === 'warmup' ? 'warmup' : mode === 'bot' ? 'bot' : 'training');
-    if (mode === 'warmup' || switchOpen) {
+    if (!online) {
+      // A match from the queue, a challenge answered with Y, or a custom lobby that starts: it takes over at once.
       queue.onMatch = (m) => {
         note('matched during a bot duel');
         host.dispose();
-        nav.replace('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map });
+        nav.replace('game', { mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map, ...(m.rules ? { rules: m.rules, code: m.code ?? '' } : {}) });
       };
       // A player was found: stop here while both vote for a map.
       queue.onVote = () => {
@@ -1263,6 +1313,12 @@ register({
         oppAct = { id, at: performance.now() };
         hud.emoteLine(online.who[p]!, emoteVerb(id));
       };
+      online.onReact = (p, id) => {
+        const r = REACTIONS.find((x) => x.id === id);
+        if (!r || p !== online.opp || !settings.s.duelReact || social.muted(online.who[p]!.username)) return;
+        hud.emoteLine(online.who[p]!, r.text, r.icon);
+        sound.ui('toggle');
+      };
       online.onChange = () => {
         hud.setMe(online.me);
         hud.setWho(online.who);
@@ -1277,8 +1333,16 @@ register({
     }
     // Keep the rejoin note fresh so a refresh can come back (section 41).
     const keep = setInterval(() => {
-      if (online && !ended && online.state !== 'failed') rememberMatch({ matchId: online.matchId, region: online.region, opponent: online.who[online.opp], map: online.duel.map.id, kit: online.duel.kit });
+      if (online && !ended && online.state !== 'failed') rememberMatch({ matchId: online.matchId, region: online.region, opponent: online.who[online.opp], map: online.duel.map.id, kit: online.duel.kit, ...(online.code || p['rules'] ? { rules: online.duel.rules, code: online.code } : {}) });
     }, 4000);
+
+    // Everybody in the duel sees it when the owner's tools are used (section 42).
+    host.onMods = () => {
+      hud.rulesText = [firstTo(), ...extraRules()].join(', ');
+      hud.mods(host.modded && online ? `${host.modBy || 'The owner'} uses them here. This duel counts for nobody's record.` : null);
+    };
+    host.onMods();
+    noteOk = () => input.locked && !input.typing;
 
     drawOverlay();
     // Development builds let the automated duel test read the match (never in the released game).
@@ -1291,6 +1355,9 @@ register({
       afterFinal = null;
       finalScene?.skip();
       clearInterval(keep);
+      noteOk = () => false;
+      holdNotes(false);
+      chat?.dispose();
       coach?.dispose();
       tips.dispose();
       removeView();
@@ -1312,10 +1379,12 @@ register({
       lobby.onOffer = null;
       if (switchOpen) lobby.switchable(false);
       // Warm-up keeps the queue place on the server (and the map vote its pairing); anything else is back in the menus.
-      if (queue.state === 'idle') lobby.state('menu');
+      if (queue.state === 'idle') lobby.state('menu', undefined, handedOff);
     });
   },
   onKey(e) {
+    // Y and N answer a corner card between rounds: the mouse is in the game then.
+    if (noteOk() && noteKey(e)) return true;
     // Esc inside the duel is handled by the pause menu (pointer lock); never step back out of a match by accident.
     if (e.key === 'Escape') return true;
     return false;

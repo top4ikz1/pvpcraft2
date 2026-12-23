@@ -11,7 +11,8 @@
  */
 import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
-import { DUEL, BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import { BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import { changedFight } from '../../../shared/src/social/social.ts';
 import type { Duel, PlayerState, RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { mainItem } from '../../../shared/src/sim/state.ts';
 import type { Who } from './hosts.ts';
@@ -77,6 +78,8 @@ export class Hud {
   private boardEl = h('div', { class: 'board' });
   /** What the open scoreboard shows: it is rebuilt only when this changes (not every frame). */
   private boardKey = '';
+  /** A custom duel's rules in words, under the scoreboard. */
+  rulesText = '';
   /** The two players' heads, drawn once and reused by the scoreboard. */
   private boardHeads: HTMLImageElement[] | null = null;
   private vig = h('div', { class: 'vig' });
@@ -89,6 +92,10 @@ export class Hud {
   order = [0, 1, 2, 3, 4, 5];
   /** A layout being edited (the HUD editor); null uses the saved one. */
   editLayout: HudLayout | null = null;
+  /** How many people are watching this duel (section 34). */
+  watching = 0;
+  /** The badge everybody sees while the owner's tools are used here (section 42). */
+  private modEl = h('div', { class: 'modtag', role: 'status' });
   private last: Record<string, string | number | boolean> = {};
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private hitmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,7 +118,7 @@ export class Hud {
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
       score, target, this.pingEl,
       this.crossEl, this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
-      this.bottomEl, this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl, chat, this.wheelEl);
+      this.bottomEl, this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.modEl, this.boardEl, chat, this.wheelEl);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
     // Their hearts and name (owner on the Ideas board 2026-12-17: "minecraft hearts and not numbers ... above the name
@@ -338,10 +345,10 @@ export class Hud {
     const secs = d.phase === 'fight' ? Math.max(0, (d.tick - this.roundStartTick) / 20) : d.phase === 'countdown' ? 0 : -1;
     const rt = `Round ${d.round}${secs >= 0 ? ` · ${fmtTime(secs)}` : ''}`;
     if (this.set('rt', rt)) this.roundTxt.textContent = rt;
-    const pipKey = `${d.score[me]}-${d.score[opp]}`;
+    const pipKey = `${d.score[me]}-${d.score[opp]}-${d.rules.firstTo}`;
     if (this.set('pips', pipKey)) {
       clear(this.pips);
-      const n = DUEL.roundsToWin;
+      const n = d.rules.firstTo;
       for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < d.score[me]! ? 'b' : '' }));
       this.pips.append(h('span', { class: 'gap' }));
       for (let i = 0; i < n; i++) this.pips.append(h('i', { class: i < d.score[opp]! ? 'r' : '' }));
@@ -354,10 +361,11 @@ export class Hud {
         el.setAttribute('aria-label', label);
       }
     }
-    if (this.online && (this.set('ping', o.ping) || this.set('oping', o.oppPing))) {
+    if (this.online && [this.set('ping', o.ping), this.set('oping', o.oppPing), this.set('seen', this.watching)].some(Boolean)) {
       clear(this.pingEl);
       this.pingEl.append(h('img', { class: 'ico s', src: '/assets/ui/signal.png', alt: '' }), o.ping ? `${o.ping} ms` : '...',
-        ...(o.oppPing ? [h('span', { class: 'opp', title: `${this.who[1 - this.me]!.nick}'s ping` }, `them ${o.oppPing} ms`)] : []));
+        ...(o.oppPing ? [h('span', { class: 'opp', title: `${this.who[1 - this.me]!.nick}'s ping` }, `them ${o.oppPing} ms`)] : []),
+        ...(this.watching ? [h('span', { class: 'seen', title: `${this.watching} watching` }, icon('eye', 's'), String(this.watching))] : []));
       this.pingEl.classList.toggle('bad', o.ping > 150);
     }
     // Charge: hidden when full, gold when nearly there (crit and sprint hits need 90%).
@@ -455,16 +463,22 @@ export class Hud {
     this.sayTimer = setTimeout(() => this.sayEl.classList.remove('on'), 4500);
   }
 
-  /** The emote wheel: four emotes at the top, right, bottom and left (1 to 4), the one pointed at lit; null hides it. */
-  emoteWheel(names: string[] | null, sel = -1, x = 0, y = 0): void {
+  /**
+   * The wheel: four emotes at the top, right, bottom and left (1 to 4), and online four quick reactions between them.
+   * The one pointed at is lit; null hides it.
+   */
+  emoteWheel(names: string[] | null, sel = -1, x = 0, y = 0, quick: { text: string; icon: string }[] = []): void {
     if (!names) {
       this.wheelEl.classList.remove('on');
       return;
     }
-    if (this.wheelEl.dataset['names'] !== names.join()) {
-      this.wheelEl.dataset['names'] = names.join();
+    const key = [...names, ...quick.map((q) => q.text)].join();
+    if (this.wheelEl.dataset['names'] !== key) {
+      this.wheelEl.dataset['names'] = key;
+      this.wheelEl.classList.toggle('eight', quick.length > 0);
       clear(this.wheelEl);
       ['n', 'e', 's', 'w'].forEach((d, i) => this.wheelEl.append(h('div', { class: `eo ${d}` }, h('i', null, String(i + 1)), names[i] ?? '')));
+      quick.forEach((q, i) => this.wheelEl.append(h('div', { class: `eo re r-${['ne', 'se', 'sw', 'nw'][i]}` }, icon(q.icon, 's'), q.text)));
       this.wheelEl.append(h('b', { class: 'ptr' }));
     }
     this.wheelEl.classList.add('on');
@@ -472,10 +486,19 @@ export class Hud {
     (this.wheelEl.querySelector('.ptr') as HTMLElement).style.transform = `translate(${x * 0.28}px, ${y * 0.28}px)`;
   }
 
-  /** A short line when a player emotes, like "Jinx waves" (never muted: it is not chat). */
-  emoteLine(who: Who, text: string): void {
+  /** Owner tools in this duel: what it says to everybody, or null when there are none. */
+  mods(text: string | null): void {
+    if (!this.set('mods', text ?? '')) return;
+    clear(this.modEl);
+    if (text) this.modEl.append(icon('hammer', 's'), h('b', null, 'Owner tools'), h('span', null, text));
+    this.modEl.classList.toggle('on', !!text);
+  }
+
+  /** A short line when a player emotes, like "Jinx waves", or reacts, like "Jinx: GG" with its icon. */
+  emoteLine(who: Who, text: string, ico = ''): void {
     clear(this.emoEl);
-    this.emoEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), ...(who.bot ? [botTag()] : []), h('span', null, text));
+    this.emoEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), ...(who.bot ? [botTag()] : []), ...(ico ? [icon(ico, 's')] : []), h('span', null, text));
+    this.emoEl.classList.toggle('re', !!ico);
     this.emoEl.classList.add('on');
     if (this.emoTimer) clearTimeout(this.emoTimer);
     this.emoTimer = setTimeout(() => this.emoEl.classList.remove('on'), 3000);
@@ -529,6 +552,7 @@ export class Hud {
     this.boardEl.append(h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, 'Rounds'), h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
       h('tbody', null, ...rows)),
+      changedFight(d.rules) || d.rules.firstTo !== 3 ? h('div', { class: 'brules' }, icon('gear', 's'), this.rulesText) : '',
       h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Release ', kbd(keyName(settings.s.keys.scoreboard)), ' to close'));
   }
 

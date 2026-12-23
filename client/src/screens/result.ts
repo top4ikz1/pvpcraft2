@@ -3,7 +3,7 @@
  * longest combo, critical and sprint hits, one useful tip, then a large Rematch button (R), Queue again and Main
  * menu. An online rematch needs both players; the next fight starts within seconds of the second vote.
  */
-import { h, btn, clear, botTag, head, kbd, fmtTime, disable, item } from '../core/dom.ts';
+import { h, btn, clear, botTag, head, icon, kbd, fmtTime, disable, item } from '../core/dom.ts';
 import { register, nav } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { sound } from '../core/sound.ts';
@@ -21,6 +21,11 @@ import { settings } from '../core/settings.ts';
 import { countUp, menusMove } from '../core/count.ts';
 import { rewardsPanel } from './unlock-show.ts';
 import { skinButton } from './skin-report.ts';
+import { social } from '../net/social.ts';
+import { chatView } from './chat.ts';
+import { openPerson, reportBox } from './people.ts';
+import { ruleWords } from './duel-setup.ts';
+import { REACTIONS, REACTION_GAP_MS, countsFor, type Person } from '../../../shared/src/social/social.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
 function tipFor(d: ResultData): string {
@@ -44,6 +49,14 @@ function tipFor(d: ResultData): string {
   return `Keep your crosshair on their chest while you strafe: the ${w ? w.name.toLowerCase() : 'weapon'} reaches ${w ? w.reach : 3} blocks.`;
 }
 
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+const disabledBtn = (label: string, ico: string, why: string): HTMLButtonElement => {
+  const b = btn(label, { cls: 'sm', icon: ico });
+  disable(b, why);
+  return b;
+};
+
 register({
   id: 'result', title: 'Result', layout: 'full',
   render(ctx) {
@@ -60,16 +73,19 @@ register({
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
     const bot = d.kind !== 'online' ? botById(d.botId) : null;
-    const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`;
+    const modeText = d.rules ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
       h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
       h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${KITS[d.kit].name} on ${mapInfo(d.map).name}, ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
         d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
-      h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
-        h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44)),
-      d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers')) : null);
+      h('div', { class: 'rscore' }, h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
+        h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44))),
+      d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers'))
+        : d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
+          : d.rules && ruleWords(d.rules).length ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, cap(ruleWords(d.rules).map((w) => w.toLowerCase()).join(', ')), h('br'),
+            h('span', { class: 'dim' }, countsFor(d.rules) ? 'Counts for your record' : "Counts for nobody's record"))) : null);
 
     const rounds = h('div', { class: 'rounds' });
     d.rounds.forEach((r, i) => {
@@ -77,6 +93,58 @@ register({
       rounds.append(h('div', { class: `rd ${w ? 'w' : 'l'}` }, h('span', { class: 'wl' }, w ? 'W' : 'L'), h('span', null, `Round ${i + 1}`),
         h('span', { class: 'hp' }, h('img', { src: '/assets/ui/heart.png', alt: '' }), w ? `${Math.ceil(r.hpLeft)} left` : '0'), h('span', { class: 'tm' }, fmtTime(r.secs))));
     });
+    const them: Person = { username: d.who[opp]!.username, nick: d.who[opp]!.nick, skin: d.who[opp]!.skin };
+    const person = d.kind === 'online' && !!them.username && !!account.user;
+    /** Add friend, and what else you may want to do about this player. */
+    const pal = h('div', { class: 'rpal' });
+    const drawPal = () => {
+      clear(pal);
+      if (!person || social.blocked(them.username)) return;
+      const f = social.friend(them.username), asked = social.list?.outgoing.some((x) => x.username === them.username), asks = social.list?.incoming.some((x) => x.username === them.username);
+      pal.append(f ? btn('Player card', { cls: 'sm', icon: 'head', onClick: () => openPerson(them) })
+        : asks ? btn('Accept friend', { cls: 'sm good', icon: 'check', onClick: () => void social.act('accept', { username: them.username }) })
+          : asked ? disabledBtn('Asked', 'clock', 'You sent a friend request.') : btn('Add friend', { cls: 'sm', icon: 'addfriend', onClick: () => void social.act('request', { username: them.username }) }),
+      btn('Report', { cls: 'sm ghost', icon: 'flag', onClick: () => reportBox(them) }));
+    };
+    drawPal();
+    if (person) ctx.cleanup(social.on(() => !ctx.gone && drawPal()));
+    // Quick reactions and the duel's chat stay open here until one of the two leaves (sections 21 and 29).
+    const spot = banner.querySelector<HTMLElement>('.rscore')!;
+    const bubble = (side: 0 | 1, r: (typeof REACTIONS)[number]) => {
+      spot.querySelector(`.rbub.s${side}`)?.remove();
+      const b = h('span', { class: `rbub s${side}`, role: 'status' }, icon(r.icon, 's'), r.text);
+      spot.append(b);
+      sound.ui('toggle');
+      setTimeout(() => b.remove(), 4000);
+    };
+    const here = h('span', { class: 'meta' });
+    const drawHere = () => {
+      const on = online?.who[opp]!.connected !== false;
+      here.textContent = on ? `${d.who[opp]!.nick} is here` : `${d.who[opp]!.nick} has left`;
+      here.classList.toggle('gone', !on);
+    };
+    let talk: HTMLElement | null = null;
+    if (online && person && !d.forfeit) {
+      const view = chatView('match');
+      ctx.cleanup(() => view.stop());
+      const quick = h('div', { class: 'rquick', role: 'group', 'aria-label': 'Quick reactions' });
+      let last = 0;
+      for (const r of REACTIONS) {
+        const b = h('button', { class: 'chipbtn', type: 'button', 'data-react': r.id }, icon(r.icon, 's'), h('span', null, r.text));
+        b.addEventListener('click', () => {
+          if (performance.now() - last < REACTION_GAP_MS) return;
+          last = performance.now();
+          online.react(r.id);
+          bubble(0, r);
+          quick.classList.add('wait');
+          setTimeout(() => quick.classList.remove('wait'), REACTION_GAP_MS);
+        });
+        quick.append(b);
+      }
+      drawHere();
+      talk = h('div', { class: 'card hc-teal rtalk' }, h('div', { class: 'ph' }, h('span', { class: 'itile sm' }, icon('chat')), h('h3', { style: 'font-size:15px' }, 'Chat'), here), quick, view.el);
+    }
+
     if (!d.rounds.length) rounds.append(h('div', { class: 'muted small' }, 'No rounds were finished.'));
 
     const left = h('div', { class: `card col ${d.who[opp]!.bot ? 'hc-red' : 'hc-blue'}`, style: 'gap:10px' },
@@ -85,6 +153,7 @@ register({
       h('div', { class: 'ph hc-gold' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
       rounds,
       record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null,
+      person ? pal : null,
       d.kind === 'online' ? skinButton(d.who[opp]!.skin, d.who[opp]!.nick) : null);
 
     const stat = (hc: string, ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: `card stat hc-${hc}` },
@@ -140,15 +209,24 @@ register({
         if (ctx.gone) return;
         if (m.kind === 'rematch' && m.next) {
           // Both agreed: straight into the new match (C8: next fight within seconds).
-          const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin };
+          const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin, gear: d.who[opp]!.gear };
           leftForGame = true;
           holdMatch(null);
-          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent, kit: d.kit, map: d.map });
+          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent, kit: d.kit, map: d.map, ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
           return;
         }
         drawRem();
+        drawHere();
       };
-      online.onChange = () => !ctx.gone && drawRem();
+      online.onChange = () => {
+        if (ctx.gone) return;
+        drawRem();
+        drawHere();
+      };
+      online.onReact = (p, id) => {
+        const r = REACTIONS.find((x) => x.id === id);
+        if (r && p === opp && settings.s.duelReact && !social.muted(them.username)) bubble(1, r);
+      };
     }
     let leftForGame = false;
 
@@ -159,6 +237,8 @@ register({
         nav.go('play');
       },
     });
+    // From a custom lobby you go back to it, with the same people.
+    const lob = d.code && social.room?.code === d.code ? btn('Back to the lobby', { cls: 'primary', icon: 'door', key: 'Enter', onClick: () => nav.reset('room') }) : null;
     if (!account.user) disable(again, 'Log in to play people online.');
     else if (!lobby.connected) disable(again, "Can't reach the game server right now.");
     const menu = btn('Main menu', { onClick: () => nav.reset(account.user ? 'home' : 'login') });
@@ -185,18 +265,27 @@ register({
     ctx.root.append(h('div', { class: `rwrap${menusMove() && settings.s.screenFx ? ' reveal' : ''}` }, h('div', { class: 'res' },
       banner, left,
       h('div', { class: 'col', style: 'gap:12px' }, stats, tip),
-      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), again, menu), rewards?.el ?? null)));
+      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), lob ?? again, menu),
+      talk ? h('div', { class: 'rbelow' }, talk, rewards?.el ?? null) : rewards?.el ?? null)));
     [...stats.children, ...rounds.children].forEach((el, i) => (el as HTMLElement).style.setProperty('--i', String(i % 6)));
     countUp(stats);
 
     ctx.cleanup(() => {
       if (!leftForGame) holdMatch(null);
+      // The duel's chat ends when this screen does.
+      if (d.kind === 'online' && !leftForGame && queue.state === 'idle') lobby.state('menu');
       if (d.kind === 'warmup' && queue.state === 'queued') return;
     });
     ctx.root.dataset['rem'] = '1';
     (ctx.root as HTMLElement & { _rem?: () => void })._rem = doRematch;
   },
   onKey(e) {
+    if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement)) {
+      const b = [...document.querySelectorAll<HTMLButtonElement>('.actions .btn')].find((x) => x.textContent?.startsWith('Back to the lobby'));
+      if (!b) return false;
+      b.click();
+      return true;
+    }
     if ((e.key === 'r' || e.key === 'R') && !(e.target instanceof HTMLInputElement)) {
       const el = document.querySelector<HTMLElement & { _rem?: () => void }>('.screen.full[data-rem]');
       const b = document.querySelector<HTMLButtonElement>('.btn.rem');

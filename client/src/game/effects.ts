@@ -64,8 +64,9 @@ export class Effects implements Emitter {
     this.geo.setAttribute('shape', new THREE.BufferAttribute(this.shape, 1));
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: this.tex }, scale: { value: innerHeight / 2 } },
+      // Right in front of the eyes a square would cover the view (your own death puff): those shrink away.
       vertexShader: `attribute float size; attribute float shape; attribute vec3 color; varying vec3 vC; varying float vS; uniform float scale;
-        void main() { vC = color; vS = shape; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+        void main() { vC = color; vS = shape; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(size, 0.16 * -mv.z) * scale / -mv.z * smoothstep(0.3, 0.8, -mv.z); gl_Position = projectionMatrix * mv; }`,
       // The shape's 8x8 cell in the texture (gl_PointCoord runs top to bottom, the texture bottom to top).
       fragmentShader: `uniform sampler2D map; varying vec3 vC; varying float vS;
         void main() { vec2 c = clamp(gl_PointCoord, 0.01, 0.99); vec4 t = texture2D(map, vec2((floor(vS + 0.5) + c.x) / ${SHAPE_PIXELS.length}.0, 1.0 - c.y)); if (t.a < 0.5) discard; gl_FragColor = vec4(vC, 1.0); }`,

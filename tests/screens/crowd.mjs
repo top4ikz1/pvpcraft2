@@ -3,6 +3,8 @@
  * can have friends online, get messages, invites and challenges. Only for the test server on this computer.
  */
 import { PROTOCOL_VERSION } from '../../shared/src/config/game.ts';
+import { IDLE } from '../../shared/src/sim/state.ts';
+import { C2S, Reader, S2C, Writer, jsonMsg, readJson, readSnap, writeInputs } from '../../shared/src/net/protocol.ts';
 
 export const API = process.env.API ?? 'http://127.0.0.1:8790', APP = process.env.APP ?? 'http://127.0.0.1:5190';
 if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(API)) throw new Error('These tests make accounts: only on the test server of this computer.');
@@ -50,7 +52,56 @@ export class Person {
     await this.social('request', { username: o.username });
     await o.social('accept', { username: this.username });
   }
-  close() { this.ws?.close(); }
+  /**
+   * Into a duel. `fight`: walk up to the other player and swing; otherwise stand still. What arrives: `welcome`, `snap`
+   * (the newest), and `game` (everything else, as { type, j }).
+   */
+  async duel(matchId, { fight = false } = {}) {
+    const { ticket } = await call('POST', '/api/ticket', this.token, {});
+    this.leaveDuel();
+    const ws = new WebSocket(`${API.replace(/^http/, 'ws')}/ws/match/${matchId}?ticket=${encodeURIComponent(ticket)}&v=${PROTOCOL_VERSION}`);
+    ws.binaryType = 'arraybuffer';
+    Object.assign(this, { game: [], snap: null, welcome: null, fighting: fight, gws: ws });
+    let seq = 0, wait = 0, stuck = 0, last = { x: 0, z: 0 };
+    ws.addEventListener('message', (e) => {
+      const r = new Reader(e.data), type = r.u8();
+      if (type === S2C.Snap) this.snap = readSnap(r);
+      else if (type !== S2C.Pong) {
+        const j = readJson(r);
+        if (type === S2C.Welcome) this.welcome = j;
+        else this.game.push({ type, j });
+      }
+    });
+    this.timer = setInterval(() => {
+      if (ws.readyState !== 1 || !this.snap || this.welcome?.you < 0) return;
+      const me = this.snap.players[this.welcome.you], them = this.snap.players[1 - this.welcome.you];
+      const dx = them.x - me.x, dz = them.z - me.z, d = Math.hypot(dx, dz), yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
+      const swing = this.fighting && this.snap.phase === 'fight' && d < 2.8 && --wait <= 0;
+      if (swing) wait = 14;
+      const pitch = (-Math.atan2(them.y - me.y, Math.max(0.1, d)) * 180) / Math.PI + 8;
+      // A block in the way: jump, and walk around it when that does not help.
+      stuck = this.fighting && d > 2 && Math.hypot(me.x - last.x, me.z - last.z) < 0.03 ? stuck + 1 : Math.max(0, stuck - 0.25);
+      last = { x: me.x, z: me.z };
+      ws.send(writeInputs([{ ...IDLE, seq: ++seq, yaw, pitch, forward: this.fighting && d > 2 ? 1 : 0, strafe: stuck > 12 ? 1 : 0, sprintKey: this.fighting, jump: stuck > 1, attack: swing, target: swing ? 1 - this.welcome.you : -1, viewTick: this.snap.tick }]));
+    }, 50);
+    await this.until(() => this.welcome);
+    return this;
+  }
+  async until(f, ms = 8000) {
+    for (const end = Date.now() + ms; !f(); await sleep(25)) if (Date.now() > end) throw new Error(`${this.nick}: ${f} did not happen`);
+  }
+  react(i) { this.gws.send(new Writer(4).u8(C2S.React).u8(i).done()); }
+  rematch() { this.gws.send(new Writer(4).u8(C2S.Rematch).done()); }
+  mod(cmd) { this.gws.send(jsonMsg(C2S.Mod, cmd)); }
+  leaveDuel() {
+    clearInterval(this.timer);
+    this.gws?.close();
+    this.gws = null;
+  }
+  close() {
+    this.leaveDuel();
+    this.ws?.close();
+  }
 }
 
 /** A page of the game with this player logged in, on Home. */

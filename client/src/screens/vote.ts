@@ -14,6 +14,7 @@ import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-
 import { settings } from '../core/settings.ts';
 import { account } from '../core/account.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
+import { ruleWords } from './duel-setup.ts';
 
 let open: {
   el: HTMLElement;
@@ -46,7 +47,7 @@ export function showVote(v: VoteStart): void {
     h('div', { class: 'ph' },
       h('span', { class: 'itile' }, head(v.opponent.skin || 's1', 30)),
       h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', { class: 'nick' }, `Vote for a map against ${v.opponent.nick}`),
-        h('span', { class: 'phsub' }, `@${v.opponent.username}, ${kit.name} duel, first to 3`)),
+        h('span', { class: 'phsub' }, [`@${v.opponent.username}, ${kit.name} duel`, ...(v.rules ? ruleWords(v.rules).map((w) => w.toLowerCase()) : []), ...(!v.rules || v.rules.firstTo === 3 ? ['first to 3'] : [])].join(', '))),
       h('span', { class: 'meta voteclock' }, icon('clock', 's'), secs)),
     grid,
     h('div', { class: 'row between wrap', style: 'gap:10px' }, note, any));
