@@ -49,7 +49,7 @@ register({
       clear(kindRow);
       for (const k of KINDS) {
         const b = h('button', { class: `kindbtn hc-${k.hc}${k.id === kind ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(k.id === kind), title: k.hint },
-          h('span', { class: 'itile sm' }, icon(k.icon)), k.label.toUpperCase());
+          h('span', { class: 'itile sm' }, icon(k.icon)), k.label);
         b.addEventListener('click', () => {
           kind = k.id;
           lastKind = k.id;
@@ -151,8 +151,8 @@ register({
     const filterRow = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Show' });
     const list = h('div', { class: 'ideas' });
     const board = h('section', { class: 'card ideaboard hc-purple' },
-      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'IDEAS BOARD'), h('span', { class: 'meta' }, 'Everybody can see it')),
-      form, h('div', { class: 'row between wrap', style: 'gap:10px;margin-top:4px' }, h('h3', { class: 'kh', style: 'margin:0' }, 'WHAT PLAYERS SENT'), filterRow), list);
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Ideas board'), h('span', { class: 'meta' }, 'Everybody can see it')),
+      form, h('div', { class: 'row between wrap', style: 'gap:10px;margin-top:4px' }, h('h3', { class: 'kh', style: 'margin:0' }, 'What players sent'), filterRow), list);
 
     let posts: Post[] = [];
     const drawFilter = () => {
@@ -231,7 +231,7 @@ register({
         h('div', { class: 'col', style: 'gap:5px;min-width:0;flex:1' },
           h('div', { class: 'row wrap', style: 'gap:8px' },
             h('b', { class: 'pnick' }, p.nick), h('span', { class: 'tiny dim' }, `@${p.username}`),
-            h('span', { class: 'kchip' }, icon(k.icon, 's'), k.label.toUpperCase()),
+            h('span', { class: 'kchip' }, icon(k.icon, 's'), k.label),
             p.mine ? h('span', { class: 'kchip you' }, 'YOU') : null,
             p.reports ? h('span', { class: 'kchip rep', title: 'Reports from players (only you see this)' }, icon('bolt', 's'), `${p.reports} REPORT${p.reports === 1 ? '' : 'S'}`) : null,
             h('span', { class: 'tiny dim', style: 'margin-left:auto' }, ago(p.at))),

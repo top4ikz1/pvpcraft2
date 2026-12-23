@@ -30,13 +30,13 @@ type AnyTab = Tab | 'style' | 'account';
  */
 const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string }[] = [
   { id: 'controls', label: 'Controls', icon: 'target', hc: 'blue', about: 'Mouse or trackpad, sensitivity and every key.' },
-  { id: 'video', label: 'Graphics', icon: 'star', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and colour, the camera, and frame rate.' },
-  { id: 'menus', label: 'Menus and colours', icon: 'crown', hc: 'purple', about: 'How the menus look: the accent color on every button, the size, motion, your mouse pointer, and the arena behind them.' },
+  { id: 'video', label: 'Graphics', icon: 'star', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and color, the camera, and frame rate.' },
+  { id: 'menus', label: 'Menus and colors', icon: 'crown', hc: 'purple', about: 'How the menus look: the accent color on every button, the size, motion, your mouse pointer, and the arena behind them.' },
   { id: 'hud', label: 'HUD', icon: 'heart', hc: 'red', about: 'What shows on your screen during a match, where it sits, and the items in your hands.' },
   { id: 'style', label: 'HUD style', icon: 'pencil', hc: 'gold', about: 'What it all looks like: hearts, hotbar, attack charge, crosshair, hit marker, damage numbers, combo and score.' },
   { id: 'effects', label: 'Effects', icon: 'bolt', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
   { id: 'audio', label: 'Audio', icon: 'bell', hc: 'teal', about: 'Volume of everything, combat, menus and footsteps.' },
-  { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and colour vision.' },
+  { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and color vision.' },
   { id: 'account', label: 'Account', icon: 'lock', hc: 'pink', about: 'Your name, password, recovery codes, devices and data.' },
 ];
 
@@ -239,7 +239,7 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
       if (o.inGame && t.id === 'controls' && start !== 'controls') continue;
       if (o.inGame && start === 'controls' && t.id !== 'controls') continue;
       const b = h('button', { class: `stab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
-        h('span', { class: 'itile' }, icon(t.icon)), h('span', null, t.label.toUpperCase()));
+        h('span', { class: 'itile' }, icon(t.icon)), h('span', null, t.label));
       b.addEventListener('click', () => {
         tab = t.id;
         sound.ui('toggle');
@@ -275,7 +275,7 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
       btn('HUD style', { cls: 'sm', icon: 'pencil', onClick: () => { tab = 'style'; drawTabs(); drawBody(); } })));
     if (tab === 'style') body.append(hudStyleTools());
     if (tab === 'menus') {
-      body.append(h('h3', { class: 'kh' }, 'Colours'), accentTools());
+      body.append(h('h3', { class: 'kh' }, 'Colors'), accentTools());
       body.append(h('h3', { class: 'kh' }, 'Mouse pointer'), pointerTools());
       if (!o.inGame) body.append(h('h3', { class: 'kh' }, 'Menu background'), menuBackgroundTools());
     }
@@ -372,7 +372,7 @@ function accountPanel(): HTMLElement {
   const wrap = h('div', { class: 'acctp' });
 
   // Nickname.
-  const nick = field('Display name', { id: 'set-nick', value: u.nick, max: 20, rule: `${NICK_RULE}. Your username @${u.username} never changes.` });
+  const nick = field('Display name', { id: 'set-nick', value: u.nick, max: 20, rule: `${NICK_RULE}.` });
   const nickErr = h('div', { class: 'formerr', role: 'alert' });
   const nickBtn = btn('Save name', {
     cls: 'sm', onClick: async () => {
@@ -466,7 +466,7 @@ function accountPanel(): HTMLElement {
   wrap.append(
     sect('Look', 'Your character, clothes, name color and banner.', h('div', { class: 'row wrap', style: 'gap:10px' }, btn('Customize', { cls: 'sm', icon: 'tunic', onClick: () => nav.go('customize', { tab: 'character' }) }),
       btn('Guided setup', { cls: 'sm ghost', icon: 'pencil', onClick: () => nav.go('setup', { again: true }) }))),
-    sect('Display name', 'What others see. Your username stays the same.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, nick.wrap, nickErr, h('div', null, nickBtn))),
+    sect('Display name', `What others see. Your username @${u.username} stays the same.`, h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, nick.wrap, nickErr, h('div', null, nickBtn))),
     sect('Password', 'Changing it logs out your other devices.', h('div', { class: 'col', style: 'gap:8px;max-width:420px' }, oldPw.wrap, newPw.wrap, pwErr, h('div', null, pwBtn))),
     sect('Devices', 'Where you are logged in.', h('div', { class: 'col', style: 'gap:8px' }, devBox, h('div', null, othersBtn))),
     sect('Getting back in', 'Recovery codes and security questions let you set a new password if you forget it.', h('div', { class: 'col', style: 'gap:10px' },
@@ -480,7 +480,7 @@ function accountPanel(): HTMLElement {
 }
 
 function sect(title: string, sub: string, ...content: Node[]): HTMLElement {
-  return h('section', { class: 'asect' }, h('div', { class: 'ah' }, h('h3', null, title), h('span', { class: 'tiny muted' }, sub)), ...content);
+  return h('section', { class: 'asect' }, h('div', { class: 'ah' }, h('h3', { class: 'sh' }, title), h('span', { class: 'tiny muted' }, sub)), ...content);
 }
 
 function askPassword(title: string, text: string, run: (pw: string) => Promise<void>, yes = 'Continue'): void {
@@ -590,12 +590,12 @@ addSearch(() => account.user ? [
     }
     nav.go('settings', { tab: d.tab, focus: d.key });
   } })),
-  { label: 'Accent colour', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'accent color colour theme buttons red blue', run: () => nav.go('settings', { tab: 'menus' }) },
-  { label: 'Menu background', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'menu background arena map time of day night sunset', run: () => nav.go('settings', { tab: 'menus' }) },
-  ...[['Hearts', 'heart health shape color colour star gem'], ['Hotbar look', 'hotbar slots frame gold wood glass'], ['Attack charge look', 'attack indicator cooldown ring sword bar'], ['Crosshair', 'crosshair cross dot circle draw aim'],
+  { label: 'Accent color', hint: 'Settings · Menus and colors', icon: 'gear', keywords: 'accent color theme buttons red blue', run: () => nav.go('settings', { tab: 'menus' }) },
+  { label: 'Menu background', hint: 'Settings · Menus and colors', icon: 'gear', keywords: 'menu background arena map time of day night sunset', run: () => nav.go('settings', { tab: 'menus' }) },
+  ...[['Hearts', 'heart health shape color star gem'], ['Hotbar look', 'hotbar slots frame gold wood glass'], ['Attack charge look', 'attack indicator cooldown ring sword bar'], ['Crosshair', 'crosshair cross dot circle draw aim'],
     ['Hit marker look', 'hitmarker hit marker'], ['Damage number look', 'damage numbers size color'], ['Combo counter look', 'combo'], ['Score look', 'score rounds panel']]
     .map(([label, keywords]) => ({ label: label!, hint: 'Settings · HUD style', icon: 'pencil', keywords: keywords!, run: () => nav.go('settings', { tab: 'style' }) })),
-  { label: 'Mouse pointer', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'mouse pointer cursor arrow', run: () => nav.go('settings', { tab: 'menus' }) },
+  { label: 'Mouse pointer', hint: 'Settings · Menus and colors', icon: 'gear', keywords: 'mouse pointer cursor arrow', run: () => nav.go('settings', { tab: 'menus' }) },
   { label: 'Key bindings', hint: 'Settings · Controls', icon: 'gear', keywords: 'keys rebind controls keyboard mouse', run: () => nav.go('settings', { tab: 'controls' }) },
   { label: 'Change password', hint: 'Settings · Account', icon: 'lock', keywords: 'password security', run: () => nav.go('settings', { tab: 'account' }) },
   { label: 'Display name', hint: 'Settings · Account', icon: 'head', keywords: 'nickname name', run: () => nav.go('settings', { tab: 'account' }) },

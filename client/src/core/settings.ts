@@ -304,7 +304,7 @@ export const DEFS: Def[] = [
     choices: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }] },
   { key: 'shadows', tab: 'video', group: 'World and lighting', label: 'Sun shadows', help: 'Blocks and players cast shadows from the sun. Sharp costs the most.', type: 'choice',
     choices: [{ v: 'off', label: 'Off' }, { v: 'soft', label: 'Soft' }, { v: 'sharp', label: 'Sharp' }] },
-  { key: 'glow', tab: 'video', group: 'World and lighting', label: 'Glow', help: 'Lava, glowstone, crystals, lamps and the sun glow softly. 0% is off.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'glow', tab: 'video', group: 'World and lighting', label: 'Glow', help: 'Glowstone, crystals, lamps and the sun glow softly. 0% is off.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'water', tab: 'video', group: 'World and lighting', label: 'Water', help: 'Fancy water ripples, reflects the sky and catches the sun.', type: 'choice',
     choices: [{ v: 'simple', label: 'Simple' }, { v: 'fancy', label: 'Fancy' }] },
   { key: 'clouds', tab: 'video', group: 'World and lighting', label: 'Clouds', help: '3D clouds are thick and blocky; flat clouds are one thin layer.', type: 'choice',
@@ -312,7 +312,7 @@ export const DEFS: Def[] = [
   { key: 'sunGlow', tab: 'video', group: 'World and lighting', label: 'Sun halo', help: 'A soft glow round the sun and the moon.', type: 'toggle' },
   { key: 'waving', tab: 'video', group: 'World and lighting', label: 'Moving plants', help: 'Grass, flowers and ferns sway in the wind.', type: 'toggle' },
   { key: 'smoothLight', tab: 'video', group: 'World and lighting', label: 'Smooth lighting', help: 'Corners where blocks meet are a little darker, so shapes read better.', type: 'toggle' },
-  { key: 'colour', tab: 'video', group: 'World and lighting', label: 'Colour', help: 'The colour style of the picture.', type: 'choice',
+  { key: 'colour', tab: 'video', group: 'World and lighting', label: 'Color', help: 'The color style of the picture.', type: 'choice',
     choices: [{ v: 'natural', label: 'Natural' }, { v: 'vivid', label: 'Vivid' }, { v: 'warm', label: 'Warm' }, { v: 'cool', label: 'Cool' }] },
   { key: 'antiAlias', tab: 'video', group: 'Smooth edges', label: 'Smooth outlines', help: 'Takes the jagged steps off the outlines of blocks and players. A higher number is smoother and slower.', type: 'choice',
     choices: [{ v: 'off', label: 'Off' }, { v: '2x', label: '2x' }, { v: '4x', label: '4x' }, { v: '8x', label: '8x' }] },
@@ -348,7 +348,7 @@ export const DEFS: Def[] = [
   { key: 'itemSway', tab: 'effects', group: 'Characters and weapons', label: 'Held item weight', help: 'The items in your hands sway a little as you move and jump, then settle. Off with Reduce motion.', type: 'toggle' },
   { key: 'itemLight', tab: 'effects', group: 'Characters and weapons', label: 'Held items in world light', help: 'The items in your hands get darker at night and under a roof, like the world around you.', type: 'toggle' },
   { key: 'hitPunch', tab: 'effects', group: 'Characters and weapons', label: 'Stronger hits', help: 'A quick white flash on the player hit, and sparks thrown the way the hit went. No flashes turns the flash off.', type: 'toggle' },
-  { key: 'killShatter', tab: 'effects', group: 'Characters and weapons', label: 'Kill shatter', help: 'A defeated player breaks into little blocks in the colours of their skin as they fall.', type: 'toggle' },
+  { key: 'killShatter', tab: 'effects', group: 'Characters and weapons', label: 'Kill shatter', help: 'A defeated player breaks into little blocks in the colors of their skin as they fall.', type: 'toggle' },
 
   { key: 'volMaster', tab: 'audio', label: 'Master volume', help: 'All game sound.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { key: 'volCombat', tab: 'audio', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
@@ -375,7 +375,7 @@ export const DEFS: Def[] = [
 
   { key: 'reducedMotion', tab: 'access', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
   { key: 'noFlash', tab: 'access', label: 'No flashes', help: 'Removes the white flashes on hits and banners.', type: 'toggle' },
-  { key: 'colorblind', tab: 'access', label: 'Colour vision', help: 'Changes you-versus-them colours so they stay easy to tell apart.', type: 'choice',
+  { key: 'colorblind', tab: 'access', label: 'Color vision', help: 'Changes you-versus-them colors so they stay easy to tell apart.', type: 'choice',
     choices: [{ v: 'none', label: 'Default' }, { v: 'protan', label: 'Protanopia' }, { v: 'deutan', label: 'Deuteranopia' }, { v: 'tritan', label: 'Tritanopia' }] },
 ];
 

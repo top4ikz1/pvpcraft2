@@ -103,7 +103,7 @@ register({
     const resetBtn = btn('Reset', { cls: 'ghost sm', onClick: () => void doReset() });
     const randomBtn = btn('Randomize look', { cls: 'ghost sm', onClick: () => (tab === 'combat' ? w.randomizeEffects() : w.randomize()) });
     // How the game itself looks (graphics, colours, menus, HUD) is in Settings: one click from here.
-    const gameLook = btn('Game look', { cls: 'ghost sm', title: 'Graphics, accent colour, menus and the in-game display are in Settings', onClick: () => nav.go('settings', { tab: 'menus' }) });
+    const gameLook = btn('Game look', { cls: 'ghost sm', title: 'Graphics, accent color, menus and the in-game display are in Settings', onClick: () => nav.go('settings', { tab: 'menus' }) });
     const head = h('div', { class: 'cust-head' }, tabsEl, h('div', { class: 'grow' }), gameLook, randomBtn, resetBtn, undoBtn);
     const stage = h('div', { class: 'cust-stage', 'aria-label': 'Your character. Drag to turn.' });
     const nameTag = h('div', { class: 'cust-name' });
@@ -170,7 +170,7 @@ register({
       clear(tabsEl);
       for (const t of TABS) {
         const b = h('button', { class: `tab ctab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
-          h('span', { class: 'itile sm' }, icon(t.icon)), t.label.toUpperCase());
+          h('span', { class: 'itile sm' }, icon(t.icon)), t.label);
         b.addEventListener('click', () => {
           if (tab === t.id) return;
           sound.ui('toggle');

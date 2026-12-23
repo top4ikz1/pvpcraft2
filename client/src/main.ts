@@ -5,6 +5,7 @@
  */
 import './styles/ds.css';
 import './styles/app.css';
+import './styles/materials.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';

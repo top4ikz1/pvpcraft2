@@ -23,7 +23,7 @@ const GENERAL_TIPS = [
   'A sprint hit knocks back further. Let go of W for a moment and sprint again to get the next one.',
   'A hit while falling is a critical hit: jump, wait for the top of the jump, then hit on the way down.',
   'Keep moving sideways while you fight. A player who walks straight at you is easy to hit.',
-  'The void and lava are hazards for both of you: knock them towards the edge, keep your own back to the middle.',
+  'The void counts against both of you: knock them towards the edge, keep your own back to the middle.',
   'Every arena has high ground. Getting there first gives you the better angle.',
 ];
 const KIT_TIPS: Partial<Record<KitId, TipId[]>> = {

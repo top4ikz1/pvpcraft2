@@ -32,7 +32,7 @@ export function markUpdatesSeen(): void {
 export function updateBlock(u: Update, latest = false): HTMLElement {
   return h('article', { class: `upd hc-${u.hc}${latest ? ' latest' : ''}` },
     h('div', { class: 'updh' }, h('span', { class: 'itile' }, icon(u.icon)),
-      h('div', { class: 'col', style: 'gap:4px;min-width:0' }, h('span', { class: 'upddate' }, latest ? `NEW · ${u.date.toUpperCase()}` : u.date.toUpperCase()), h('h3', null, u.title.toUpperCase()))),
+      h('div', { class: 'col', style: 'gap:4px;min-width:0' }, h('span', { class: 'upddate' }, latest ? `New, ${u.date}` : u.date), h('h3', null, u.title.toUpperCase()))),
     h('ul', { class: 'updl' }, ...u.items.map(([ic, t]) => h('li', null, icon(ic), h('span', null, t)))));
 }
 
@@ -44,8 +44,7 @@ export function newsButton(title: string, sub: string, onClick: () => void): HTM
   const fresh = hasUnseenUpdate();
   const b = h('button', { class: `newsbtn${fresh ? ' fresh' : ''}`, type: 'button' },
     h('span', { class: 'ic' }, icon('bell')),
-    h('span', { class: 'tx' }, h('b', null, title), h('span', null, fresh ? `New: ${UPDATES[0]!.title}` : sub)),
-    fresh ? h('span', { class: 'newtag' }, 'NEW') : null);
+    h('span', { class: 'tx' }, h('b', null, title), h('span', { class: 'sub' }, fresh ? h('span', { class: 'newtag' }, 'NEW') : null, h('span', null, fresh ? UPDATES[0]!.title : sub))));
   b.addEventListener('click', onClick);
   return b;
 }

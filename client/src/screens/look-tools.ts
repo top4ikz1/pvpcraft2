@@ -31,17 +31,17 @@ export function accentTools(): HTMLElement {
     box.replaceChildren();
     const cur = settings.s.accent;
     const t = themeColors(cur);
-    const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Accent colour' });
+    const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Accent color' });
     for (const c of ACCENTS) {
       const b = h('button', { class: `sw${c === cur ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(c === cur), 'aria-label': `#${c}`, style: `background:#${c}` });
       b.addEventListener('click', () => set(c));
       sw.append(b);
     }
-    const any = h('input', { type: 'color', class: 'anycolor', value: `#${cur}`, 'aria-label': 'Accent: any colour', title: 'Any colour' });
+    const any = h('input', { type: 'color', class: 'anycolor', value: `#${cur}`, 'aria-label': 'Accent: any color', title: 'Any color' });
     any.addEventListener('change', () => set(any.value.slice(1).toLowerCase()));
-    sw.append(h('label', { class: 'anyw', title: 'Any colour' }, any, h('span', { class: 'tiny' }, 'Any')));
+    sw.append(h('label', { class: 'anyw', title: 'Any color' }, any, h('span', { class: 'tiny' }, 'Any')));
     box.append(
-      lookRow('Accent colour', 'Buttons, tabs, sliders, outlines and highlights all use it. A dark colour is lifted until it reads well.', sw, ['accent'], cur === '4c8dff'),
+      lookRow('Accent color', 'Buttons, tabs, sliders, outlines and highlights all use it. A dark color is lifted until it reads well.', sw, ['accent'], cur === '4c8dff'),
       t.accent !== cur ? h('p', { class: 'small', role: 'status' }, 'Shown as ', h('span', { class: 'acc-chip', style: `background:#${t.accent}` }), ` #${t.accent}, lifted from #${cur} so it stays readable.`) : '',
       h('div', { class: 'acc-prev', 'aria-label': 'Preview' }, btn('Play', { cls: 'primary sm' }), btn('Second', { cls: 'sm' }), h('span', { class: 'pill acc' }, 'Selected'), h('span', { class: 'acc-text' }, 'Highlighted text'),
         h('div', { class: 'grow' })));

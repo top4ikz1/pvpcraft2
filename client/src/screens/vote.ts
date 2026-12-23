@@ -77,8 +77,8 @@ export function showVote(v: VoteStart): void {
       const m = mapInfo(id), fav = isFav(id);
       c.star.textContent = fav ? '★' : '☆';
       c.star.classList.toggle('on', fav);
-      c.star.title = fav ? 'Remove from favourites' : 'Add to favourites';
-      c.star.setAttribute('aria-label', fav ? `Remove ${m.name} from favourites` : `Add ${m.name} to favourites`);
+      c.star.title = fav ? 'Remove from favorites' : 'Add to favorites';
+      c.star.setAttribute('aria-label', fav ? `Remove ${m.name} from favorites` : `Add ${m.name} to favorites`);
       c.star.setAttribute('aria-pressed', String(fav));
       c.card.classList.toggle('mine', mine === id);
       c.card.classList.toggle('theirs', theirs === id);

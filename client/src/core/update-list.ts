@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-22e', date: 'Dec 22', title: 'Menus that shine', hc: 'blue', icon: 'star', items: [
+      ['star', 'Color, light and detail on every screen'],
+      ['picture', 'Pick your arena right from Home'],
+      ['check', 'Clean labels you can read at a glance'],
+      ['bolt', 'Click PLAY right away, it waits for the server'],
+    ],
+  },
+  {
     id: '2026-12-22d', date: 'Dec 22', title: 'Make it all yours', hc: 'orange', icon: 'tunic', items: [
       ['chest', '443 items, and you unlock the rare ones'],
       ['heart', 'Restyle your hearts, hotbar and hit numbers'],

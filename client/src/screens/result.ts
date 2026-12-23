@@ -60,12 +60,12 @@ register({
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
     const bot = d.kind !== 'online' ? botById(d.botId) : null;
-    const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `Bot duel · ${BOT_LEVELS[d.level ?? 1]!.name}`;
+    const modeText = d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
       h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
-      h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${KITS[d.kit].name} duel · ${mapInfo(d.map).name} · ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
+      h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${KITS[d.kit].name} on ${mapInfo(d.map).name}, ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
         d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
       h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
         h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44)),
@@ -82,7 +82,7 @@ register({
     const left = h('div', { class: `card col ${d.who[opp]!.bot ? 'hc-red' : 'hc-blue'}`, style: 'gap:10px' },
       h('div', { class: 'ph', style: 'margin-bottom:0' }, h('span', { class: 'itile' }, head(d.who[opp]!.skin, 26)), h('h3', null, `VS ${d.who[opp]!.nick.toUpperCase()}`),
         h('span', { class: 'meta' }, d.who[opp]!.bot ? botTag() : `@${d.who[opp]!.username}`)),
-      h('div', { class: 'ph hc-gold', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
+      h('div', { class: 'ph hc-gold' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
       rounds,
       record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null,
       d.kind === 'online' ? skinButton(d.who[opp]!.skin, d.who[opp]!.nick) : null);

@@ -135,7 +135,8 @@ class Nav {
       const main = this.frame.querySelector<HTMLElement>('.main')!;
       clear(main);
       main.scrollTop = 0;
-      if (def.nav !== 'play' || !def.root) main.append(topbar(def));
+      // The tab at the top already names its own screen; the screens inside one get a title and Back.
+      main.append(def.root ? h('h1', { class: 'sronly' }, def.title) : topbar(def));
       const body = h('div', { class: 'screen' });
       main.append(body);
       ctx.root = body;
@@ -250,16 +251,16 @@ function menuFrame(): HTMLElement {
     e.preventDefault();
     nav.reset('home');
   });
-  const search = h('button', { class: 'search', type: 'button', 'aria-label': 'Search (key /)' }, icon('search', 's'), h('span', null, 'SEARCH'), h('span', { class: 'key' }, '/'));
+  const search = h('button', { class: 'search', type: 'button', 'aria-label': 'Search (key /)' }, icon('search', 's'), h('span', null, 'Search'));
   search.addEventListener('click', () => openSearch());
   const conn = h('span', { class: 'mpill region', title: 'Your region and the delay to the game server' });
   const fill = () => {
     clear(conn);
     if (!status.online) {
-      conn.append(h('span', { class: 'dot off' }), 'OFFLINE');
+      conn.append(h('span', { class: 'dot off' }), status.connecting ? 'Connecting' : 'Offline');
       conn.title = 'Not connected to the game server. Bot duels and training still work.';
     } else {
-      append(conn, [icon('signal', 's'), h('span', { class: 'rn' }, (status.region || 'Online').toUpperCase()), status.ping ? h('span', { class: 'ms' }, `${status.ping} ms`) : null]);
+      append(conn, [icon('signal', 's'), h('span', { class: 'rn' }, status.region || 'Online'), status.ping ? h('span', { class: 'ms' }, `${status.ping} ms`) : null]);
       conn.title = `Your region${status.region ? ` (${status.region})` : ''} and the delay to the game server`;
     }
   };
@@ -267,7 +268,7 @@ function menuFrame(): HTMLElement {
   statusFill = fill;
   const top = h('header', { class: 'mtop' },
     brand,
-    h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, kbd('Q'), ...TABS.map(navItem), kbd('E')),
+    h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem)),
     h('div', { class: 'grow' }),
     h('div', { class: 'right' }, search, conn, me));
   const bar = h('footer', { class: 'mbar' });
@@ -277,7 +278,7 @@ function menuFrame(): HTMLElement {
 /** The key bar at the bottom: the screen's own keys, then Back, the tab keys and search. */
 function fillHints(bar: HTMLElement, def: ScreenDef): void {
   clear(bar);
-  const hk = (keys: string[], label: string) => h('span', { class: 'hk' }, ...keys.map((k) => kbd(k)), label.toUpperCase());
+  const hk = (keys: string[], label: string) => h('span', { class: 'hk' }, ...keys.map((k) => kbd(k)), label);
   bar.append(h('span', { class: 'legal' }, 'Unofficial fan project. Not made by or linked to Mojang or Microsoft.'));
   for (const [k, label] of def.hints ?? []) bar.append(hk(k.split(' '), label));
   if (!def.root) bar.append(hk(['Esc'], 'Back'));
@@ -286,7 +287,7 @@ function fillHints(bar: HTMLElement, def: ScreenDef): void {
 }
 
 /** Region and ping, set by the lobby connection. */
-export const status = { region: '', ping: 0, online: false };
+export const status = { region: '', ping: 0, online: false, connecting: false };
 let statusFill: (() => void) | null = null;
 const statusWatchers = new Set<() => void>();
 export function setStatus(p: Partial<typeof status>): void {

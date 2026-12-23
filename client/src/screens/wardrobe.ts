@@ -84,7 +84,7 @@ export function goalArt(stat: StatKey): HTMLElement {
   const items: Partial<Record<StatKey, string>> = { blocked: 'shield', broken: 'axe', smashes: 'mace', arrows: 'bow', blasts: 'crystal', flawless: 'golden-apple' };
   const icons: Partial<Record<StatKey, string>> = {
     wins: 'trophy', played: 'swords', duels: 'swords', streak: 'fire', botwins: 'head', bots: 'head', expert: 'head', hits: 'target', crits: 'star', damage: 'heart',
-    combo: 'bolt', combop: 'bolt', sprint: 'bolt', sweeps: 'crown', maps: 'picture', lessons: 'check', tutorial: 'check',
+    combo: 'bolt', combop: 'bolt', sprint: 'bolt', sweeps: 'crown', maps: 'picture', lessons: 'star', tutorial: 'star',
   };
   return items[stat] ? item(items[stat]!) : icon(icons[stat] ?? 'star');
 }

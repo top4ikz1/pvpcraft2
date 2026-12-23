@@ -3,7 +3,8 @@
  * 2026-12-22: the frame around "Capes" had no right edge, because the next button was drawn over it.)
  *
  * Every chosen thing is measured where it is, and then once more with a neighbor in the middle of its group chosen, so
- * a frame that is only whole on the last button is found too. Real pixels are read, not styles.
+ * a frame that is only whole on the last button is found too. Real pixels are read, not styles. The gold may lie outside
+ * the box or, since the detailed look, just inside it; both are read where they should be.
  *
  * Needs the dev API (8790) and the dev client (5190). Run: node tests/screens/frames.mjs [part of a screen name]
  */
@@ -52,7 +53,7 @@ async function run(list) {
 
   /** Every frame in view: its box and how far out the gold starts and ends. */
   const frames = (move) => page.evaluate((move) => {
-    const GOLD = /rgb\(24\d, 19\d, 6\d\) 0px 0px 0px (\d+)px(?! inset)/, RING = /rgba?\([^)]*\) 0px 0px 0px (\d+)px(?! inset)/g;
+    const GOLD = /rgb\(24\d, 19\d, 6\d\) 0px 0px 0px (\d+)px( inset)?/, RING = /rgba?\([^)]*\) 0px 0px 0px (\d+)px(?! inset)/g;
     const ring = (el) => GOLD.test(getComputedStyle(el).boxShadow);
     if (move) {
       // Choose a neighbor in the middle of the group instead (looks only).
@@ -74,7 +75,7 @@ async function run(list) {
       const g = GOLD.exec(sh);
       if (!g) continue;
       const r = el.getBoundingClientRect();
-      const to = Number(g[1]);
+      const inside = !!g[2], to = inside ? 0 : Number(g[1]);
       if (r.width < 8 || r.left < to || r.top < to || r.right > innerWidth - to || r.bottom > innerHeight - to) continue;
       // Under a popup or scrolled out of its box: not on show.
       const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -87,7 +88,7 @@ async function run(list) {
         cut = r.top - to < b.top || r.bottom + to > b.bottom;
       }
       if (cut) continue;
-      const from = Math.max(0, ...[...sh.matchAll(RING)].map((m) => Number(m[1])).filter((n) => n < to));
+      const from = inside ? -Number(g[1]) : Math.max(0, ...[...sh.matchAll(RING)].map((m) => Number(m[1])).filter((n) => n < to));
       out.push({ what: `${el.className} "${(el.textContent || el.title || el.getAttribute('aria-label') || '').trim().slice(0, 24)}"`, l: r.left, t: r.top, w: r.width, h: r.height, from, to });
     }
     return out;

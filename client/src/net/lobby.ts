@@ -45,6 +45,10 @@ class Lobby {
   connected = false;
   /** Why the last connection failed, for the screens to show. */
   problem = '';
+  /** On its way for the first time: no need to say anything is wrong yet. */
+  get connecting(): boolean {
+    return this.wanted && !this.connected && !this.problem;
+  }
   private ws: WebSocket | null = null;
   private wanted = false;
   private retry = 0;
@@ -71,6 +75,7 @@ class Lobby {
 
   connect(): void {
     this.wanted = true;
+    setStatus({ connecting: this.connecting });
     if (this.ws) return;
     void this.open();
   }
@@ -157,7 +162,7 @@ class Lobby {
 
   private setConnected(on: boolean): void {
     this.connected = on;
-    setStatus({ online: on, region: this.region });
+    setStatus({ online: on, connecting: this.connecting, region: this.region });
     this.emit();
   }
 

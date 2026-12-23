@@ -27,6 +27,10 @@ import { ARENAS } from '../../../shared/src/world/maps.ts';
 import { STYLE_NAMES, botById, botsAtLevel } from '../../../shared/src/bot/roster.ts';
 import { sound } from '../core/sound.ts';
 import { newsButton } from '../core/updates.ts';
+import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
+import { badgePicture } from '../game/cos-art.ts';
+import { accentHex } from '../core/theme.ts';
 
 export { KIT_ART };
 
@@ -72,7 +76,8 @@ export function playLast(): void {
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
   return h('li', null, item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
-    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser), ` ${f.score[0]}-${f.score[1]}`),
+    h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
+    h('span', { class: 'sc num' }, `${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
@@ -100,17 +105,29 @@ function render(ctx: Ctx): void {
   // ------------------------------------------------------------------ left: my numbers, my character, the lobby
   const winRate = st.played ? `${Math.round((st.wins / st.played) * 100)}%` : '-';
   const acc = st.swings ? `${Math.round((st.hits / st.swings) * 100)}%` : '-';
-  const badge = (cls: string, ico: string, v: string, k: string) => h('div', { class: `lbadge ${cls}` }, icon(ico), h('b', { class: 'num' }, v), h('span', null, k));
+  /** One of my numbers; a share of 100 also gets a bar. */
+  const num = (hc: string, ico: string, v: string, k: string, share: number | null = null) => h('div', { class: `lnum hc-${hc}` }, h('span', { class: 'itile' }, icon(ico)), h('b', null, v), h('span', null, k),
+    share === null ? null : h('span', { class: 'share' }, h('i', { style: `width:${Math.round(share * 100)}%` })));
   const lastFive = h('div', { class: 'wl' });
   const stats = h('div', { class: 'lstats' },
-    badge('b-gold', 'trophy', String(st.wins), st.wins === 1 ? 'win' : 'wins'),
-    badge('b-blue', 'star', winRate, 'win rate'),
-    badge('b-fire', 'fire', String(st.bestStreak), 'best streak'),
-    badge('b-aim', 'target', acc, 'accuracy'),
-    lastFive,
+    h('div', { class: 'card lnums' },
+      num('gold', 'trophy', String(st.wins), st.wins === 1 ? 'Win' : 'Wins'), num('orange', 'fire', String(st.bestStreak), 'Best streak'),
+      num('blue', 'star', winRate, 'Win rate', st.played ? st.wins / st.played : null), num('red', 'target', acc, 'Accuracy', st.swings ? st.hits / st.swings : null), lastFive),
     newsButton('UPDATES AND IDEAS', "What's new, and send us your ideas", () => { sound.ui('click'); nav.go('news'); }));
   const stage3d = h('div', { class: 'me3d', role: 'img', 'aria-label': 'Your character. Drag to turn.' });
-  const stage = h('div', { class: 'lstage' }, h('span', { class: 'nametag' }, u.nick), stage3d);
+  // My name as others see it: its color, the title under it and my badges (Customize).
+  const plate = h('div', { class: 'myplate' });
+  const drawPlate = () => {
+    clear(plate);
+    const g = gearOf(settings.s.gear);
+    const title = g.title ? cosItem('title', g.title)?.name : null;
+    const badges = settings.s.badges.filter((id) => account.has('badge', id)).slice(0, 3);
+    plate.append(h('b', { style: `color:#${cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8'}` }, u.nick));
+    if (title || badges.length) plate.append(h('span', { class: 'mysub' }, ...badges.map((id) => badgePicture(id, accentHex())), title ? h('span', null, title) : null));
+  };
+  drawPlate();
+  ctx.cleanup(settings.on((_, ch) => (ch.includes('gear') || ch.includes('badges')) && drawPlate()));
+  const stage = h('div', { class: 'lstage' }, plate, stage3d);
 
   const onlineList = h('ul', { class: 'olist' });
   const feedList = h('ul', { class: 'feed' });
@@ -121,45 +138,46 @@ function render(ctx: Ctx): void {
   let lobbyKey = '';
   const drawLobby = () => {
     const others = lobby.online.filter((o) => o.username !== u.username);
-    const key = JSON.stringify([lobby.connected, lobby.problem, others.slice(0, 5).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
+    const key = JSON.stringify([lobby.connected, lobby.connecting, lobby.problem, others.slice(0, 5).map((o) => [o.username, o.nick, o.skin, o.state, o.kit]),
       lobby.feed.slice(0, 3).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
     if (key === lobbyKey) return;
     lobbyKey = key;
     clear(onlineList);
     clear(feedList);
-    onlineMeta.textContent = lobby.connected ? `${others.length} online` : 'Offline';
-    if (!lobby.connected) onlineList.append(h('li', { class: 'empty' }, 'Offline. Bot duels and training still work.'));
-    else if (!others.length) onlineList.append(h('li', { class: 'empty' }, 'Nobody else right now. A bot is always ready.'));
+    onlineMeta.textContent = lobby.connected && others.length ? `${others.length} here` : '';
+    if (lobby.connecting) onlineList.append(h('li', { class: 'empty' }, 'Connecting...'));
+    else if (!lobby.connected) onlineList.append(h('li', { class: 'empty' }, 'Offline. Bot duels and training still work.'));
+    else if (!others.length) onlineList.append(h('li', { class: 'empty' }, 'Nobody else right now.'));
     for (const o of others.slice(0, 4)) onlineList.append(onlineRow(o));
     if (others.length > 4) onlineList.append(h('li', { class: 'more' }, `and ${others.length - 4} more`));
-    if (!lobby.feed.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet. Win one and it shows here.' : 'Shows when you are online.'));
+    if (!lobby.feed.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
     for (const f of lobby.feed.slice(0, 3)) feedList.append(feedRow(f));
   };
 
   // ------------------------------------------------------------------ right: the three ways to play
-  const cards = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Way to play' });
+  const cards: HTMLElement = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Way to play' });
   const panel = h('section', { class: 'card mpanel' });
   const playBtn = h('button', { class: 'bigplay', type: 'button' });
   const waitingHere = () => lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
 
   const drawCards = () => {
     clear(cards);
+    cards.dataset['on'] = mode;
     const tut = settings.s.tutorialDone;
     const lessonsMet = LESSONS.filter((l) => { const b = best(l.id); return b !== null && b >= l.goal; }).length;
     const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; pill?: Node }[] = [
       { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
-        pill: lobby.connected ? h('span', { class: 'mpill2' }, h('i'), String(waitingHere().length)) : h('span', { class: 'mpill2 off' }, 'OFFLINE') },
+        pill: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mpill2 off' }, 'Offline')
+          : waitingHere().length ? h('span', { class: 'mpill2' }, h('i'), `${waitingHere().length} waiting`) : undefined },
       { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: `12 bots, 4 levels` },
       { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons done` : 'Start with the tutorial' },
     ];
     defs.forEach((d, i) => {
       const on = d.id === mode;
       const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
-        h('span', { class: 'ic' }, icon(d.ico)),
+        h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)),
         d.pill ?? null,
-        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [h('br'), t.toUpperCase()] : [t.toUpperCase()])), h('span', null, d.sub)),
-        h('span', { class: 'kn' }, String(i + 1)),
-        on ? h('span', { class: 'chk' }, icon('check')) : null);
+        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), h('span', null, d.sub)));
       c.addEventListener('click', () => pick(d.id));
       cards.append(c);
     });
@@ -189,7 +207,7 @@ function render(ctx: Ctx): void {
       const on = id === kit, tick = ticked.includes(id);
       const s = h('button', { class: `kslot${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `${k.name}: ${k.rule}`, style: `--k:${KIT_COLOR[id]}` },
         h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '', draggable: 'false' }),
-        k.casual ? h('span', { class: 'cas' }, 'CASUAL') : null);
+        k.casual ? h('span', { class: 'cas' }, 'Casual') : null);
       s.addEventListener('click', () => {
         if (kit === id) return;
         kit = id;
@@ -227,7 +245,7 @@ function render(ctx: Ctx): void {
       return h('span', { class: 'hs', title: it.name }, h('img', { class: 'px', src: `/assets/items/${it.sprite}.png`, alt: '' }), x![0] === 'bow' ? h('i', null, String(k.arrows)) : x![1] > 1 ? h('i', null, String(x![1])) : null);
     }), k.offhand ? h('span', { class: 'hs off', title: `Off-hand: ${ITEMS[k.offhand[0] as keyof typeof ITEMS].name}` }, h('img', { class: 'px', src: `/assets/items/${ITEMS[k.offhand[0] as keyof typeof ITEMS].sprite}.png`, alt: '' })) : null);
     return h('div', { class: 'kinfo' },
-      h('div', { class: 'row', style: 'gap:10px' }, h('b', { class: 'kname' }, k.name.toUpperCase()), hot),
+      h('div', { class: 'row', style: 'gap:10px' }, h('b', { class: 'kname' }, k.name), hot),
       h('div', { class: 'chips' },
         h('span', { class: 'ichip' }, icon('heart', 's'), HEALING[k.healing]),
         h('span', { class: 'ichip' }, icon('lock', 's'), `${a.name}, blocks ${Math.round(a.reduction * 100)}%`),
@@ -235,13 +253,31 @@ function render(ctx: Ctx): void {
   };
 
   // ------------------------------------------------------------------ maps
+  /** Room left in the panel shows arenas (none of it on a small screen): a look at them, and for a bot duel the pick. */
+  const mapStrip = (forBot: boolean) => {
+    const cur = settings.s.botMap;
+    const ids = [...(forBot && ARENAS.includes(cur) ? [cur] : []), ...mapsInOrder().filter((m) => !forBot || m !== cur)].slice(0, 6);
+    return h('div', { class: 'mstrip' }, h('div', { class: 'msin' },
+      h('div', { class: 'sublbl' }, forBot ? 'Arena' : 'Arenas you vote on'),
+      h('div', { class: 'msgrid' }, ...ids.map((id) => {
+        const m = mapInfo(id), on = forBot && cur === id;
+        const c = h('button', { class: `mapcard${on ? ' on' : ''}`, type: 'button', style: `background-image:url(${m.img})`, title: m.blurb }, h('span', { class: 't' }, h('b', null, m.name)));
+        c.addEventListener('click', () => {
+          if (!forBot) { openMaps(false); return; }
+          settings.set('botMap', on ? 'random' : id);
+          sound.ui('toggle');
+          drawAll();
+        });
+        return c;
+      }))));
+  };
   const openMaps = (forBot: boolean) => {
     const grid = h('div', { class: 'mapgrid' });
     const draw = () => {
       clear(grid);
       if (forBot) {
         const favs = settings.s.favMaps.filter((m) => ARENAS.includes(m));
-        const r = h('button', { class: `mapcard rnd${settings.s.botMap === 'random' ? ' on' : ''}`, type: 'button' }, icon('search'), h('b', null, favs.length ? 'RANDOM FAVOURITE' : 'RANDOM'));
+        const r = h('button', { class: `mapcard rnd${settings.s.botMap === 'random' ? ' on' : ''}`, type: 'button' }, icon('search'), h('b', null, favs.length ? 'Random favorite' : 'Random'));
         r.addEventListener('click', () => { settings.set('botMap', 'random'); sound.ui('toggle'); draw(); drawAll(); });
         grid.append(r);
       }
@@ -252,7 +288,7 @@ function render(ctx: Ctx): void {
         const c = h(forBot ? 'button' : 'div', { class: `mapcard${on ? ' on' : ''}`, style: `background-image:url(${m.img})`, title: m.blurb },
           h('span', { class: `sz sz-${m.size}` }, SIZE_NAMES[m.size]), h('span', { class: 't' }, h('b', null, m.name), h('span', null, m.theme)));
         if (forBot) c.addEventListener('click', () => { settings.set('botMap', id); sound.ui('toggle'); draw(); drawAll(); });
-        const star = h('button', { class: `star${fav ? ' on' : ''}`, type: 'button', 'aria-pressed': String(fav), title: fav ? 'Favourite: listed first, and random bot duels use favourites' : 'Add to favourites' }, fav ? '★' : '☆');
+        const star = h('button', { class: `star${fav ? ' on' : ''}`, type: 'button', 'aria-pressed': String(fav), title: fav ? 'Favorite: listed first, and random bot duels use favorites' : 'Add to favorites' }, fav ? '★' : '☆');
         star.addEventListener('click', (e) => { e.stopPropagation(); toggleFav(id); sound.ui('toggle'); draw(); });
         grid.append(h('div', { class: 'mapcell' }, c, star));
       }
@@ -261,7 +297,7 @@ function render(ctx: Ctx): void {
     popup.show({
       title: forBot ? 'Bot duel map' : 'Maps', wide: true,
       body: h('div', { class: 'col', style: 'gap:10px' },
-        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favourites.' : 'In Quick Duel you both vote for a map. Different votes: one of the two, at random. Star your favourites: they are listed first.'),
+        h('p', { class: 'small muted' }, forBot ? 'Pick the arena, or a random one. Star your favorites.' : 'In Quick Duel you both vote for a map. Different votes: one of the two, at random. Star your favorites: they are listed first.'),
         grid),
       actions: [{ label: 'Done', cls: 'primary' }],
     });
@@ -277,12 +313,12 @@ function render(ctx: Ctx): void {
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, 'Kit'),
         h('span', { class: 'meta' }, ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)),
       kitSlots(true),
-      h('div', { class: 'tiny dim khelp' }, 'Click a kit to pick it. The green corner queues more kits too: the first match found wins.'),
+      h('div', { class: 'tiny dim khelp' }, 'Tick the corners to queue for more kits at once.'),
       kitInfo(),
       h('div', { class: 'prow' },
-        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps: you both vote'),
-        h('label', { class: 'row tiny', style: 'gap:8px;margin-left:auto' }, h('span', { class: 'muted' }, 'Bot right away'), botNow)),
-      qline);
+        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps'),
+        h('label', { class: 'row small', style: 'gap:10px;margin-left:auto' }, h('span', { class: 'muted' }, 'Offer a bot right away'), botNow)),
+      qline, mapStrip(false));
     drawQline();
   };
   let qKey = '';
@@ -295,18 +331,19 @@ function render(ctx: Ctx): void {
     if (waitEl.textContent !== time) waitEl.textContent = time;
     const waiting = waitingHere();
     // While looking, only the state and the offer change the box; who else is waiting and the estimate show when idle.
-    const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit).join()}`
+    const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.connecting} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit).join()}`
       : `${queue.state} ${queue.offerBot} ${kit} ${settings.s.botLevel}`;
     if (key === qKey) return;
     qKey = key;
     clear(qline);
+    if (lobby.connecting) return;
     if (!lobby.connected) {
       qline.append(errorBox(lobby.problem || "Can't reach the game server. Bot duels still work.", () => lobby.refresh()));
       return;
     }
     if (queue.state === 'queued') {
       const box = h('div', { class: 'qstate' },
-        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'LOOKING FOR A PLAYER')), waitEl),
+        h('div', { class: 'row between' }, h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Looking for a player')), waitEl),
         h('div', { class: 'row wrap', style: 'gap:8px' },
           btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
           btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
@@ -320,13 +357,13 @@ function render(ctx: Ctx): void {
       return;
     }
     if (queue.state === 'vote') {
-      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'PLAYER FOUND: VOTE FOR A MAP'))));
+      qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Player found: vote for a map'))));
       return;
     }
     const e = lobby.est;
     qline.append(h('div', { class: 'qidle' },
-      icon('clock', 's'), h('b', null, e === null ? 'No one else online' : `About ${e} s`),
-      h('span', { class: 'muted' }, e === null ? 'a bot duel is offered at once' : 'no player after 15 s? a bot is offered'),
+      icon('clock', 's'), h('b', null, e === null ? 'No one else online' : `Wait: about ${e} s`),
+      h('span', { class: 'muted' }, e === null ? 'You get a bot duel offer at once.' : 'No player after 15 s? You get a bot offer.'),
       waiting.length ? h('span', { class: 'heads', title: waiting.map((w) => w.nick).join(', ') }, ...waiting.slice(0, 4).map((w) => headImg(w.skin, 0))) : null));
   };
 
@@ -334,7 +371,7 @@ function render(ctx: Ctx): void {
     const levels = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Bot level' });
     BOT_LEVELS.forEach((l, i) => {
       const b = h('button', { class: `lvl${i === level ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(i === level), style: `--l:${LEVEL_COLOR[i]}` },
-        h('b', null, l.name.toUpperCase()), h('small', null, `Reacts in ${l.reactMs} ms`));
+        h('span', { class: 'lp', 'aria-hidden': 'true' }, ...[0, 1, 2, 3].map((n) => h('i', { class: n <= i ? 'f' : '' }))), h('b', null, l.name), h('small', null, `Reacts in ${l.reactMs} ms`));
       b.addEventListener('click', () => {
         if (level === i) return;
         level = i;
@@ -350,7 +387,7 @@ function render(ctx: Ctx): void {
     const opps = h('div', { class: 'opps', role: 'radiogroup', 'aria-label': 'Opponent' });
     const opp = (id: string, face: Node, label: string, title: string) => {
       const on = (picked?.id ?? '') === id;
-      const b = h('button', { class: `opp${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title }, face, label.toUpperCase());
+      const b = h('button', { class: `opp${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title }, face, label);
       b.addEventListener('click', () => {
         settings.set('botPick', id);
         sound.ui('toggle');
@@ -366,10 +403,10 @@ function render(ctx: Ctx): void {
       const rec = settings.s.botRecord[picked.id];
       prof.append(
         h('div', { class: 'col', style: 'gap:3px;min-width:0;flex:1' },
-          h('div', { class: 'row wrap', style: 'gap:8px' }, h('b', { class: 'kname' }, picked.name.toUpperCase()), h('span', { class: 'ichip' }, icon('shield' in ITEMS ? 'lock' : 'lock', 's'), STYLE_NAMES[picked.style]),
+          h('div', { class: 'row wrap', style: 'gap:8px' }, h('b', { class: 'kname' }, picked.name), h('span', { class: 'ichip' }, STYLE_NAMES[picked.style]),
             h('span', { class: 'ichip' }, item(KIT_ART[picked.kit], 'px ico s'), KITS[picked.kit].name)),
           h('span', { class: 'small' }, picked.blurb),
-          h('span', { class: 'tiny dim' }, `Likes ${mapInfo(picked.map).name}`, ' · ', rec ? `You: ${rec[0]} won, ${rec[1]} lost` : 'Not played yet')),
+          h('span', { class: 'tiny dim' }, `Likes ${mapInfo(picked.map).name}. ${rec ? `You won ${rec[0]}, lost ${rec[1]}.` : 'Not played yet.'}`)),
         btn('Use their kit and map', {
           cls: 'sm', onClick: () => {
             kit = picked.kit;
@@ -384,11 +421,12 @@ function render(ctx: Ctx): void {
     panel.append(
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('target')), h('h3', null, 'Bot level'), h('span', { class: 'meta' }, botTag(), 'Never changes ranked tiers')),
       levels, opps, prof,
-      h('div', { class: 'sublbl' }, icon('chest', 's'), 'KIT'),
+      h('div', { class: 'sublbl' }, 'Kit'),
       kitSlots(false),
       h('div', { class: 'prow' },
-        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(true) }, icon('search', 's'), `Map: ${mapId === 'random' ? (settings.s.favMaps.some((m) => ARENAS.includes(m)) ? 'random favourite' : 'random') : mapInfo(mapId).name}`),
-        h('span', { class: 'tiny dim', style: 'margin-left:auto' }, `${KITS[kit].name} · first to 3`)));
+        h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(true) }, icon('search', 's'), `Map: ${mapId === 'random' ? (settings.s.favMaps.some((m) => ARENAS.includes(m)) ? 'random favorite' : 'random') : mapInfo(mapId).name}`),
+        h('span', { class: 'tiny dim', style: 'margin-left:auto' }, `${KITS[kit].name}, first to 3`)),
+      mapStrip(true));
   };
 
   const drawTrain = () => {
@@ -397,8 +435,8 @@ function render(ctx: Ctx): void {
     const sel = settings.s.homeLesson;
     const tut = h('button', { class: `lesson tut${sel === '' ? ' on' : ''}`, type: 'button' },
       h('span', { class: 'lk' }, icon('star')),
-      h('span', { class: 'lt' }, h('b', null, 'TUTORIAL'), h('span', null, 'Move, sprint hit, charge, crit, shield, axe disable, win a round. Under 3 minutes.')),
-      h('span', { class: `bs${done ? ' met' : ''}` }, done ? (tutBest !== null ? `Done · best ${fmtTime(tutBest)}` : 'Skipped') : 'Not done yet'));
+      h('span', { class: 'lt' }, h('b', null, 'Tutorial'), h('span', null, 'The basics, then you win a round. Under 3 minutes.')),
+      h('span', { class: `bs${done ? ' met' : ''}` }, done ? (tutBest !== null ? `Done, best ${fmtTime(tutBest)}` : 'Skipped') : 'Not done yet'));
     tut.addEventListener('click', () => { settings.set('homeLesson', ''); sound.ui('toggle'); drawAll(); });
     tut.addEventListener('dblclick', () => start());
     const grid = h('div', { class: 'lessons' }, ...LESSONS.map((l) => {
@@ -406,7 +444,7 @@ function render(ctx: Ctx): void {
       const met = b !== null && b >= l.goal;
       const el = h('button', { class: `lesson${sel === l.id ? ' on' : ''}`, type: 'button', title: `${l.title}: ${l.goalText}`, style: `--k:${KIT_COLOR[l.kit]}` },
         h('span', { class: 'lk' }, h('img', { class: 'px', src: `/assets/items/${KIT_ART[l.kit]}.png`, alt: '' })),
-        h('span', { class: 'lt' }, h('b', null, l.title.toUpperCase()), h('span', null, l.goalText)),
+        h('span', { class: 'lt' }, h('b', null, l.title), h('span', null, l.goalText)),
         h('span', { class: `bs${met ? ' met' : ''}` }, b === null ? 'Not tried' : met ? `✓ Best ${b}` : `Best ${b}`));
       el.addEventListener('click', () => { settings.set('homeLesson', l.id); sound.ui('toggle'); drawAll(); });
       el.addEventListener('dblclick', () => start());
@@ -414,36 +452,38 @@ function render(ctx: Ctx): void {
     }));
     panel.append(
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('star')), h('h3', null, 'Training'), h('span', { class: 'meta' }, 'On this computer, never ranked')),
-      tut, h('div', { class: 'sublbl' }, icon('target', 's'), 'LESSONS: ONE SKILL PER KIT'), grid);
+      tut, h('div', { class: 'sublbl' }, 'Lessons: one skill per kit'), grid);
   };
 
   // ------------------------------------------------------------------ PLAY
   let playKey = '';
+  let startWhenUp = false;
   const playSub = h('span', null);
   const drawPlay = () => {
     let busy = false;
     let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
     if (mode === 'quick') {
       const ticked = queueKits();
-      sub = `QUICK DUEL · ${ticked.length === 1 ? KITS[ticked[0]!].short.toUpperCase() : `${ticked.length} KITS`}`;
+      sub = `Quick Duel: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}`;
       if (queue.state === 'queued') {
         label = 'SEARCHING';
-        sub = `${fmtTime(queue.waitedS)} · CLICK TO CANCEL`;
+        sub = `${fmtTime(queue.waitedS)}, click to cancel`;
         busy = true;
       } else if (queue.state === 'vote') {
         label = 'FOUND!';
-        sub = 'VOTE FOR A MAP';
+        sub = 'Vote for a map';
         busy = true;
-      } else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
+      } else if (lobby.connecting) sub = 'Connecting...';
+      else if (!lobby.connected) off = 'Not connected to the game server. Bot duels and training still work.';
     } else if (mode === 'bot') {
       ico = 'target';
       const picked = botById(settings.s.botPick);
-      sub = `BOT DUEL · ${BOT_LEVELS[level]!.name.toUpperCase()}${picked && picked.level === level ? ` · ${picked.name.toUpperCase()}` : ''}`;
+      sub = `Bot duel: ${picked && picked.level === level ? `${picked.name}, ` : ''}${BOT_LEVELS[level]!.name}`;
     } else {
       ico = 'star';
       const l = LESSONS.find((x) => x.id === settings.s.homeLesson);
       label = 'START';
-      sub = l ? `LESSON · ${l.title.toUpperCase()}` : 'TUTORIAL';
+      sub = l ? `Lesson: ${l.title}` : 'Tutorial';
     }
     // The line that counts changes in place; the button itself is only made again for another mode or state.
     if (playSub.textContent !== sub) playSub.textContent = sub;
@@ -466,6 +506,9 @@ function render(ctx: Ctx): void {
       if (queue.state !== 'idle') return;
       sound.ui('click');
       settings.set('lastMode', 'quickduel');
+      // Clicked while the first connection is on its way: it starts as soon as that is up.
+      startWhenUp = lobby.connecting;
+      if (startWhenUp) return;
       if (!queue.start()) toast("Can't reach the game server. Try a bot duel.", 'bad');
       return;
     }
@@ -497,10 +540,14 @@ function render(ctx: Ctx): void {
   // Live parts: the queue, who is waiting and online, without redrawing the panel (no flicker).
   let cardKey = '';
   const live = () => {
+    if (startWhenUp && !lobby.connecting) {
+      startWhenUp = false;
+      if (mode === 'quick' && queue.state === 'idle') start();
+    }
     drawLobby();
     drawQline();
     drawPlay();
-    const k = `${lobby.connected} ${waitingHere().length}`;
+    const k = `${lobby.connected} ${lobby.connecting} ${waitingHere().length}`;
     if (k !== cardKey) {
       cardKey = k;
       drawCards();
@@ -522,7 +569,7 @@ function render(ctx: Ctx): void {
     const people = rows.filter((r) => !r.bot).slice(0, 5);
     const any = people.length ? people : rows.slice(0, 5);
     if (!any.length) return;
-    lastFive.append(h('span', null, people.length ? 'LAST DUELS' : 'LAST BOT DUELS'),
+    lastFive.append(h('span', null, people.length ? 'Last duels' : 'Last bot duels'),
       ...any.map((r) => h('i', { class: r.won ? 'w' : 'l', title: `${r.won ? 'Won' : 'Lost'} ${r.score[0]}-${r.score[1]} vs ${r.opponent}` }, r.won ? 'W' : 'L')));
   };
   api<{ rows: HistoryRow[] }>('GET', '/api/history').then((r) => !ctx.gone && drawLast(r.rows), () => {});

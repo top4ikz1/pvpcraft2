@@ -34,11 +34,11 @@ export function contrast(a: string, b: string): number {
 
 export const isHex = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{6}$/.test(v);
 
-export interface ThemeColors { accent: string; hi: string; lo: string; ink: string }
+export interface ThemeColors { accent: string; hi: string; lo: string; ink: string; fill: string; fillInk: string }
 
 /** The accent and its tones for any picked colour, corrected for contrast. */
 export function themeColors(pick: string): ThemeColors {
-  if (!isHex(pick) || pick === DEFAULT_ACCENT) return { accent: DEFAULT_ACCENT, hi: '6ea3ff', lo: '2f6fe0', ink: INK };
+  if (!isHex(pick) || pick === DEFAULT_ACCENT) return { accent: DEFAULT_ACCENT, hi: '6ea3ff', lo: '2f6fe0', ink: INK, ...fillOf(DEFAULT_ACCENT) };
   let a = pick;
   // Lift a dark colour until it stands out on the panels (3:1, the level for buttons and outlines).
   for (let i = 0; i < 20 && contrast(a, PANEL) < 3; i++) a = mix(a, 'ffffff', 0.1);
@@ -46,7 +46,16 @@ export function themeColors(pick: string): ThemeColors {
   for (let i = 0; i < 20 && contrast(hi, BG) < 4.5; i++) hi = mix(hi, 'ffffff', 0.12);
   const lo = mix(a, '000000', 0.18);
   const ink = contrast(a, INK) >= contrast(a, 'ffffff') ? INK : 'ffffff';
-  return { accent: a, hi, lo, ink };
+  return { accent: a, hi, lo, ink, ...fillOf(a) };
+}
+
+/** A button filled with the accent: a little darker so white text reads on it, or as it is with dark text. */
+function fillOf(a: string): { fill: string; fillInk: string } {
+  for (let t = 0; t <= 0.24; t += 0.04) {
+    const f = mix(a, '000000', t);
+    if (contrast(f, 'ffffff') >= 4.3) return { fill: f, fillInk: 'ffffff' };
+  }
+  return { fill: a, fillInk: INK };
 }
 
 /** The accent now (hex without #), for drawing: Pixels hit particles, previews. */
@@ -62,6 +71,8 @@ export function applyTheme(): void {
   st.setProperty('--accent-hi', `#${t.hi}`);
   st.setProperty('--accent-lo', `#${t.lo}`);
   st.setProperty('--accent-ink', `#${t.ink}`);
+  st.setProperty('--fillc', `#${t.fill}`);
+  st.setProperty('--fill-ink', `#${t.fillInk}`);
   st.setProperty('--accent-rgb', toRgb(t.accent).join(' '));
   // Menu motion (section 24: a UI motion slider); Reduce motion turns it off.
   st.setProperty('--motion', String(settings.s.reducedMotion ? 0 : settings.s.uiMotion));

@@ -1,0 +1,296 @@
+/* What things are made of (2026-12-22). The owner, about a flat version: "i asked to make it clean not plain i want it
+   clean, nice looking, and detailed". Sizes and places are in ds.css and app.css; this file gives every part its light,
+   color and frame, so a button, a slot or a header is the same everywhere:
+     frame    2 px of ink with the corner pixel cut away, as in Minecraft, then a thin light edge inside it
+     plate    panels: lit from the top
+     enamel   panel headers, medallions and big cards: a color that breaks up into pixels where it ends (dither-*.png)
+     raised   buttons: a bright top edge and a darker lip at the bottom; pressed, they turn over
+     slot     anything you pick an item from: sunken, with a light in the item's color behind it
+     picked   gold in the frame itself, never outside it, so a neighbor can not cover it */
+:root {
+  --cut: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+  --dx: url(/assets/ui-tiles/dither-x.png);
+  --ds: url(/assets/ui-tiles/dither-s.png);
+  /* A strip that is solid on the left and ends in 80 px of pixels. */
+  --melt: linear-gradient(#000 0 0) 0 0 / calc(100% - 79px) 100% no-repeat, var(--ds) 100% 0 / 80px 16px repeat-y;
+  --dy: url(/assets/ui-tiles/dither-y.png);
+  --plate: linear-gradient(180deg, #262b42 0, #1b1f30 84px, #151826 100%);
+  --frame: inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(255, 255, 255, 0.09), inset 0 4px 0 rgba(255, 255, 255, 0.06);
+  --raise: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.2), inset 0 -5px 0 rgba(0, 0, 0, 0.3), inset 3px 0 0 rgba(255, 255, 255, 0.06), inset -3px 0 0 rgba(255, 255, 255, 0.06);
+  --press: inset 0 0 0 2px var(--ink), inset 0 5px 0 rgba(0, 0, 0, 0.3), inset 0 -3px 0 rgba(255, 255, 255, 0.1);
+  --well: inset 0 0 0 2px var(--ink), inset 4px 4px 0 rgba(0, 0, 0, 0.34), inset -3px -3px 0 rgba(255, 255, 255, 0.09);
+  --pick: inset 0 0 0 2px var(--gold), inset 0 0 0 4px rgba(24, 14, 0, 0.62), inset 0 0 20px rgba(246, 197, 68, 0.26);
+}
+
+/* ------------------------------------------------------------------ plates */
+.card, .stabs, .toast, .setup, .mapcard, .votecard, .phead, .hsprev, .picview, .hepanel { clip-path: var(--cut); }
+.card, .stabs { background: var(--plate); box-shadow: var(--frame); }
+.card.solid { background: linear-gradient(180deg, #2a2f48 0, #1e2234 84px, #171a29 100%); }
+.toast { background: linear-gradient(180deg, #2f3550, #1f2335); box-shadow: var(--frame), inset 6px 0 0 -2px var(--gold); padding-left: 20px; }
+.searchbox { box-shadow: var(--frame); }
+
+/* ------------------------------------------------------------------ enamel: headers and medallions */
+.ph, .pop > .poph, .sutop { position: relative; isolation: isolate; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hc) 24%, #1f2336), color-mix(in srgb, var(--hc) 14%, #171a29));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 var(--ink), inset 0 -4px 0 color-mix(in srgb, var(--hc) 55%, transparent); }
+.pop > .poph { --hc: var(--accent); }
+.ph, .pop > .poph, .sutop { overflow: hidden; }
+/* The colored strip belongs to the title: it runs to where the words on the right begin and breaks up just before
+   them, so no text ever stands on the pixels. */
+.ph > .itile + *, .pop > .poph > h2, .sutop > .sut { position: relative; flex: 1 1 auto; min-width: 0; }
+.ph > .itile + *::before, .pop > .poph > h2::before, .sutop > .sut::before { content: ''; position: absolute; z-index: -1; left: -400px; right: 0; top: -60px; bottom: -60px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hc) 80%, #1b1e2e) 56px, color-mix(in srgb, var(--hc) 46%, #14161f) calc(100% - 56px));
+  -webkit-mask: var(--melt); mask: var(--melt); }
+.ph::after, .pop > .poph::after, .sutop::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), inset 0 -2px 0 var(--ink), inset 0 -4px 0 color-mix(in srgb, var(--hc) 62%, transparent); }
+.ph .meta { padding-left: 4px; }
+.ph h2, .ph h3, .poph h2, .sutop h2 { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+.ph .meta, .ph .phsub, .suhelp { color: rgba(255, 255, 255, 0.84); }
+/* Panel headers sit inside the frame of their panel. */
+.ph { margin: calc(var(--s4) * -1 + 2px) calc(var(--s4) * -1 + 2px) var(--s3); }
+.mpanel .ph { margin: calc(var(--s4) * -1 + 2px) -12px 2px; }
+.pop > .poph { margin: 2px -18px 4px; }
+.authcard > .ph { margin: -18px -22px 4px; }
+.gcard > .ph { margin: -20px -20px 0; }
+.itile { clip-path: var(--cut); background: linear-gradient(180deg, color-mix(in srgb, var(--hc) 62%, #2a2f45), color-mix(in srgb, var(--hc) 30%, #10121b));
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.26), inset 0 -4px 0 rgba(0, 0, 0, 0.25); }
+.itile img.ico { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.42)); }
+.ph .itile { background: linear-gradient(180deg, #1c2032, #0f111a); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px color-mix(in srgb, var(--hc) 60%, transparent), inset 0 0 12px color-mix(in srgb, var(--hc) 45%, transparent); }
+/* Headings inside a panel: a colored pip, the words, then pixels running out to the right. */
+.kh, .sh { position: relative; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.kh { padding: 0 0 9px; box-shadow: none; }
+.kh::before { content: ''; flex: none; width: 10px; height: 10px; background: linear-gradient(135deg, color-mix(in srgb, var(--hc, var(--accent)) 60%, #fff) 50%, var(--hc, var(--accent)) 50%); box-shadow: 0 0 0 2px var(--ink); }
+.kh::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--hc, var(--accent)) 58%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 79px) 2px no-repeat, var(--ds) 100% 0 / 80px 16px no-repeat; mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 79px) 2px no-repeat, var(--ds) 100% 0 / 80px 16px no-repeat; }
+
+/* ------------------------------------------------------------------ the bars at the top and bottom */
+.mtop { background: linear-gradient(180deg, #262b41, #171a29 70%, #131522); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.07), inset 0 -2px 0 var(--ink), inset 0 -4px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.35); }
+.mbar { background: linear-gradient(180deg, #1d2133, #131522); box-shadow: inset 0 2px 0 var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.07); }
+.brand .wordmark, .brand img { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45)); }
+.nav { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55); }
+.nav img.ico { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)); transition: transform .12s var(--ease); }
+.nav:hover img.ico { transform: translateY(-2px); }
+.nav.on { background: linear-gradient(0deg, rgba(246, 197, 68, 0.34), rgba(246, 197, 68, 0.05) 75%, transparent); box-shadow: inset 0 -5px 0 var(--gold), inset 0 -7px 0 rgba(0, 0, 0, 0.4), inset 1px 0 0 rgba(246, 197, 68, 0.22), inset -1px 0 0 rgba(246, 197, 68, 0.22); }
+.mtop .right { gap: 8px; }
+.search, .mpill, .mechip { clip-path: var(--cut); }
+.search, .mpill { height: 36px; background: #10121c; box-shadow: var(--well); }
+.search:hover { background: #1a1d2c; }
+.mechip { padding: 0 14px 0 7px; background: linear-gradient(180deg, #3b4262, #272c42); box-shadow: var(--raise); }
+.mechip:hover { background: linear-gradient(180deg, #48507a, #2f3550); }
+.key, .kbd { min-width: 24px; height: 23px; padding: 0 6px 3px; color: #fff; clip-path: var(--cut); background: linear-gradient(180deg, #59617f, #3b4159);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.26), inset 0 -5px 0 rgba(0, 0, 0, 0.36); }
+
+/* ------------------------------------------------------------------ raised: buttons */
+.btn, .optbtn, .icobtn, .mapcard.rnd { clip-path: var(--cut); background: linear-gradient(180deg, #4b5376, #333a55); box-shadow: var(--raise); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+.btn:hover, .optbtn:hover, .icobtn:hover { background: linear-gradient(180deg, #5a638c, #3e4667); }
+.btn:active, .optbtn:active, .icobtn:active { box-shadow: var(--press); }
+.btn img.ico, .optbtn img.ico { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5)); }
+.btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--fillc) 78%, #fff), var(--fillc) 52%, color-mix(in srgb, var(--fillc) 86%, #000)); box-shadow: var(--raise), inset 0 4px 0 rgba(255, 255, 255, 0.2); text-shadow: 0 1px 0 color-mix(in srgb, var(--fill-ink) 0%, rgba(0, 0, 0, 0.35)); }
+.btn.primary:active { box-shadow: var(--press); }
+.btn.gold { background: linear-gradient(180deg, var(--gold-hi), var(--gold) 55%, #d99a26); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); }
+.btn.danger:not(.ghost) { background: linear-gradient(180deg, #b5403f, #7d2428); }
+.btn.ghost { clip-path: none; background: transparent; box-shadow: none; }
+.btn.ghost:hover { background: rgba(255, 255, 255, 0.09); }
+.btn .kbd, .bigplay .kbd { color: #fff; }
+
+/* ------------------------------------------------------------------ tabs and small choices */
+.tab, .seg button, .chipbtn, .kindbtn, .opp, .sktool, .stab { clip-path: var(--cut); transition: background .12s var(--ease), color .12s; }
+.tab, .kindbtn { background: linear-gradient(180deg, #333955, #232840); box-shadow: var(--frame), inset 0 -4px 0 rgba(0, 0, 0, 0.2); }
+.tab:hover, .kindbtn:hover { background: linear-gradient(180deg, #424a6e, #2d3350); }
+.seg button, .chipbtn, .opp, .sktool { background: linear-gradient(180deg, #2f3550, #22273c); box-shadow: inset 0 0 0 2px var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.1); }
+.seg button:hover, .chipbtn:hover, .opp:hover, .sktool:hover:not(:disabled) { background: linear-gradient(180deg, #414970, #2d3350); }
+.tab.on, .seg button.on, .chipbtn.on, .kindbtn.on, .opp.on, .sktool.on, .stab.on { color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); box-shadow: var(--pick); }
+.seg button.on, .chipbtn.on, .sktool.on, .tab.on { background: linear-gradient(180deg, #55608f, #363e60); }
+.ctab.on, .kindbtn.on, .stab.on, .cust-groups .chipbtn.on { background: linear-gradient(180deg, color-mix(in srgb, var(--hc, var(--accent)) 66%, #2b3048), color-mix(in srgb, var(--hc, var(--accent)) 32%, #181b2a)); }
+.opp.on { background: linear-gradient(180deg, color-mix(in srgb, var(--bt) 60%, #2b3048), color-mix(in srgb, var(--bt) 28%, #181b2a)); }
+
+/* ------------------------------------------------------------------ switches, sliders, boxes, bars */
+.toggle { width: 50px; height: 26px; clip-path: var(--cut); background: #0d0f18; box-shadow: var(--well); }
+.toggle::after { top: 4px; left: 4px; width: 18px; height: 18px; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 2px, transparent 2px 4px) 50% 50% / 10px 8px no-repeat, linear-gradient(180deg, #a9b0c8, #767d98); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
+.toggle.on { background: linear-gradient(180deg, var(--accent-lo), var(--accent)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px 0 rgba(0, 0, 0, 0.22); }
+.toggle.on::after { transform: translateX(24px); background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 4px) 50% 50% / 10px 8px no-repeat, linear-gradient(180deg, #ffffff, #d3daee); }
+.range { --tw: 14px; --th: 24px; --tk: 10px;
+  --trk: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255, 255, 255, 0.13) calc(10% - 1px) 10%) 7px 0 / calc(100% - 14px) 100% no-repeat, #0d0f18;
+  --trk-sh: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(0, 0, 0, 0.3);
+  --fill: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 45%, var(--accent-lo));
+  --knob: linear-gradient(90deg, transparent 5px, rgba(0, 0, 0, 0.32) 5px 6px, transparent 6px 8px, rgba(0, 0, 0, 0.32) 8px 9px, transparent 9px) 0 50% / 100% 10px no-repeat, linear-gradient(180deg, #ffffff, #c6cde0);
+  --knob-sh: 0 0 0 2px var(--ink), inset 0 2px 0 #fff, inset 0 -3px 0 rgba(0, 0, 0, 0.22);
+  --knob-hover: linear-gradient(90deg, transparent 5px, rgba(0, 0, 0, 0.32) 5px 6px, transparent 6px 8px, rgba(0, 0, 0, 0.32) 8px 9px, transparent 9px) 0 50% / 100% 10px no-repeat, linear-gradient(180deg, #ffffff, #e6eaf5);
+  --knob-on: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), inset 0 2px 0 #fff, inset 0 -3px 0 rgba(0, 0, 0, 0.22); }
+.rangew .val { min-width: 58px; padding: 5px 8px 6px; text-align: center; clip-path: var(--cut); background: #10121c; box-shadow: var(--well); }
+.check input { clip-path: var(--cut); background-color: #0d0f18; box-shadow: var(--well); }
+.check input:checked { background: var(--check) center / 14px 10px no-repeat, linear-gradient(180deg, var(--accent-hi), var(--accent-lo)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.25); }
+.field { background-color: #0f111b; box-shadow: var(--well); }
+.field:hover:not(:focus) { background-color: #151826; }
+.field:focus { background-color: #151826; box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px rgba(0, 0, 0, 0.4), inset 0 0 18px rgb(var(--accent-rgb) / 0.22); }
+.bar, .gp, .xpbar, .ld-bar { background: #0d0f18; box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(0, 0, 0, 0.3); }
+.bar, .gp { padding: 2px; }
+.gp i { background: linear-gradient(180deg, color-mix(in srgb, var(--xp) 75%, #fff), var(--xp) 45%, var(--xp-lo)); }
+.bar i { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 50%, var(--accent-lo)); }
+.pill, .kchip, .bot, .sz { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.2); }
+
+/* ------------------------------------------------------------------ slots: anything you pick a thing from */
+.kslot, .khot .hs, .cust-item, .hstile, .urew, .sukit, .lesson, .choice, .bopt, .showopt, .mbg, .skin, .slot, .mslot, .ugoal .gi, .unlg .gi, .cust-preset, .lnum, .xp, .hd, .avatar, .hepart, .ld-tip, .unlc { clip-path: var(--cut); }
+.kslot, .khot .hs, .cust-item, .hstile, .urew, .bopt, .showopt, .mbg, .skin, .hepart { border: 0; box-shadow: var(--well); }
+.kslot, .khot .hs { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k, #7f89ad) 34%, #1a1e2d) 0, #161927 72%); }
+.kslot::before { content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 3px; background: var(--k); opacity: .75; }
+.kslot:hover { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k) 52%, #252a3e) 0, #1c2032 76%); }
+.kslot img.px, .khot .hs img.px, .cust-item .art, .urew .art, .lesson .lk img { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4)); }
+.cust-item, .hstile, .urew, .bopt, .showopt, .mbg, .hepart { background: radial-gradient(ellipse 70% 52% at 50% 40%, color-mix(in srgb, var(--hc, var(--accent)) 20%, #272c41) 0, transparent 100%), linear-gradient(180deg, #232840, #171a28); }
+.cust-item:hover, .hstile:hover, .urew:hover, .bopt:hover, .showopt:hover, .mbg:hover, .hepart:hover { background: radial-gradient(ellipse 80% 62% at 50% 40%, color-mix(in srgb, var(--hc, var(--accent)) 42%, #2f3550) 0, transparent 100%), linear-gradient(180deg, #2b3150, #1c2033); }
+.kslot.on { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--k) 78%, #2b3048) 0, color-mix(in srgb, var(--k) 22%, #161927) 78%); box-shadow: var(--pick); }
+.cust-item.on, .hstile.on, .bopt.on, .showopt.on, .mbg.on, .skin.on, .hepart.on { background: radial-gradient(ellipse 84% 66% at 50% 40%, color-mix(in srgb, var(--hc, var(--accent)) 72%, #2b3048) 0, transparent 100%), linear-gradient(180deg, #2b3150, #191d2e); box-shadow: var(--pick); }
+.cust-item.trying { box-shadow: inset 0 0 0 2px var(--accent-hi), inset 0 0 0 4px rgba(0, 0, 0, 0.5); }
+.cust-item .nm, .urew .nm, .hstile { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7); }
+.slot, .mslot { background: #191c2a; box-shadow: var(--well); }
+.slot.on, .mslot.on { box-shadow: var(--pick); }
+.hd, .avatar, .ugoal .gi, .unlg .gi { background: #10121c; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(255, 255, 255, 0.12); }
+.sukit, .lesson { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 34%, #20243a), #1c2032 72%); box-shadow: var(--frame), inset 5px 0 0 color-mix(in srgb, var(--k) 78%, transparent); }
+.sukit:hover, .lesson:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 52%, #282d46), #252a40 76%); }
+.sukit.on, .lesson.on { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 66%, #2b3048), color-mix(in srgb, var(--k) 22%, #1c2032) 80%); box-shadow: var(--pick); }
+.lesson { padding-left: 11px; }
+.lesson .lk { clip-path: var(--cut); background: radial-gradient(circle, color-mix(in srgb, var(--k) 45%, #1a1e2d), #11131d); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px color-mix(in srgb, var(--k) 45%, transparent); }
+.choice { background: linear-gradient(180deg, #2f3550, #20243a); box-shadow: var(--frame), inset 0 -4px 0 rgba(0, 0, 0, 0.2); }
+.choice:hover { background: linear-gradient(180deg, #3d4569, #2a304b); }
+.choice.on { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 48%, #2b3048), color-mix(in srgb, var(--accent) 20%, #1a1d2c)); box-shadow: var(--pick); }
+.cust-preset { background: linear-gradient(180deg, #282d45, #1c2032); box-shadow: var(--frame); }
+.unlc { background: radial-gradient(ellipse 90% 60% at 50% 34%, color-mix(in srgb, var(--gold) 46%, #20243a) 0, transparent 100%), linear-gradient(180deg, #2a2f45, #171a28); box-shadow: inset 0 0 0 2px var(--gold-lo), inset 0 0 0 4px rgba(24, 14, 0, 0.6); }
+
+/* ------------------------------------------------------------------ Home */
+.lnum { clip-path: none; }
+.lnum b { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.lnum .itile { --hc: inherit; }
+.share { background: #0d0f18; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.share i { background: linear-gradient(180deg, color-mix(in srgb, var(--hc) 60%, #fff), var(--hc)); }
+.wl i { clip-path: var(--cut); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.25); }
+/* My name: a dark ribbon that breaks up into pixels at both ends, a gold line under it. */
+.myplate::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(16, 18, 30, 0.9) 0 calc(100% - 3px), var(--gold) 0);
+  -webkit-mask: linear-gradient(#000 0 0) 50% 0 / calc(100% - 118px) 100% no-repeat, linear-gradient(90deg, transparent, #000 60px, #000 calc(100% - 60px), transparent);
+  mask: linear-gradient(#000 0 0) 50% 0 / calc(100% - 118px) 100% no-repeat, linear-gradient(90deg, transparent, #000 60px, #000 calc(100% - 60px), transparent); }
+.myplate b { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7); }
+.lobbybox { padding: var(--s4) var(--s4) 12px; }
+.lobbybox .ph, .lobbybox .ph.sub { margin: calc(var(--s4) * -1 + 2px) calc(var(--s4) * -1 + 2px) 8px; min-height: 40px; padding: 0 12px 0 7px; gap: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hc) 24%, #1f2336), color-mix(in srgb, var(--hc) 14%, #171a29)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 var(--ink), inset 0 -4px 0 color-mix(in srgb, var(--hc) 55%, transparent); }
+.lobbybox .ph.sub { margin-top: 12px; }
+.lobbybox .ph h3 { font-size: 14px; }
+.lobbybox .ph .itile { width: 28px; height: 28px; background: linear-gradient(180deg, #1c2032, #0f111a); }
+.friend + .friend, .feed li + li { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.07); }
+
+/* The three ways to play: the arena in its color, a medallion, and gold with a pointer to the options when picked. */
+.modes { position: relative; }
+.mode { height: 160px; clip-path: var(--cut); background-size: auto 112px; background-position: 50% 0; background-repeat: no-repeat; box-shadow: none; }
+.mode::before { background: linear-gradient(0deg, var(--c-lo) 0 76px, transparent 76px), linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, transparent), color-mix(in srgb, var(--c-lo) 30%, transparent) 84px); }
+.mode .fade { position: absolute; z-index: 0; left: 0; right: 0; bottom: 76px; height: 32px; background: var(--c-lo); -webkit-mask: var(--dy) 0 100% / 16px 48px repeat-x; mask: var(--dy) 0 100% / 16px 48px repeat-x; }
+.mode::after { background: rgba(9, 11, 20, 0.36); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px color-mix(in srgb, var(--c) 45%, transparent), inset 0 6px 0 rgba(255, 255, 255, 0.12); pointer-events: none; }
+.mode:hover::after { opacity: 1; background: rgba(9, 11, 20, 0.08); }
+.mode .ic { left: 11px; top: 11px; width: 50px; height: 50px; display: grid; place-items: center; clip-path: var(--cut); background: linear-gradient(180deg, var(--c), var(--c-lo)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px 0 rgba(255, 255, 255, 0.34), inset 0 -5px 0 rgba(0, 0, 0, 0.26); }
+.mode .ic img.ico { width: 34px; height: 34px; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45)); }
+.mode .tx { left: 13px; bottom: 11px; }
+.mode .tx b { font-size: 20px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); }
+.mode .tx span { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+.mode.on::after { opacity: 1; background: none; box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 5px rgba(24, 14, 0, 0.6), inset 0 0 30px color-mix(in srgb, var(--c) 45%, transparent); }
+.modes::after { content: ''; position: absolute; z-index: 3; top: calc(100% - 2px); left: calc((100% - 24px) / 6 - 14px); width: 28px; height: 12px; background: var(--gold); clip-path: polygon(0 0, 100% 0, 100% 2px, 80% 2px, 80% 5px, 60% 5px, 60% 8px, 40% 8px, 40% 5px, 20% 5px, 20% 2px, 0 2px); transition: left .14s var(--ease); }
+.modes[data-on=bot]::after { left: calc(50% - 14px); }
+.modes[data-on=train]::after { left: calc(100% - (100% - 24px) / 6 - 14px); }
+.mpill2 { clip-path: var(--cut); background: #10121c; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px rgba(255, 255, 255, 0.12); padding: 5px 9px 6px; }
+.lvl { clip-path: var(--cut); background: linear-gradient(180deg, color-mix(in srgb, var(--l) 46%, #252a40), color-mix(in srgb, var(--l) 22%, #171a29)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 color-mix(in srgb, var(--l) 60%, transparent), inset 0 -4px 0 rgba(0, 0, 0, 0.22); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.lvl:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--l) 66%, #252a40), color-mix(in srgb, var(--l) 36%, #171a29)); }
+.lvl.on { background: linear-gradient(180deg, color-mix(in srgb, var(--l) 92%, #fff), color-mix(in srgb, var(--l) 62%, #171a29)); box-shadow: var(--pick); }
+.lvl small { color: rgba(255, 255, 255, 0.82); }
+.lvl .lp i { background: rgba(0, 0, 0, 0.4); }
+.lvl .lp i.f { background: #fff; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+.ktick { clip-path: var(--cut); width: 18px; height: 18px; background: #10121c; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #59617f; }
+.ktick.on { background: var(--check) center / 10px 8px no-repeat, linear-gradient(180deg, #5fd06c, #2b8f41); box-shadow: inset 0 0 0 2px var(--ink); }
+.ktick:hover { box-shadow: inset 0 0 0 2px #fff; }
+.qstate { clip-path: var(--cut); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #1f2336), color-mix(in srgb, var(--accent) 14%, #171a29)); box-shadow: var(--frame), inset 6px 0 0 -2px var(--accent); padding: 12px 14px 12px 18px; }
+.botoffer { clip-path: var(--cut); background: linear-gradient(180deg, rgba(255, 91, 77, 0.3), rgba(255, 91, 77, 0.14)); box-shadow: inset 0 0 0 2px var(--ink); padding: 12px; }
+
+/* PLAY: lit from the top, a lighter side that breaks up into pixels, a medallion; a light passes over it on hover. */
+.bigplay { height: 86px; padding: 0 20px 5px 16px; overflow: hidden; clip-path: var(--cut);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 74%, #fff) 0, var(--c) 46%, color-mix(in srgb, var(--c) 84%, #000) 100%);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px 0 rgba(255, 255, 255, 0.36), inset 0 -8px 0 rgba(0, 0, 0, 0.3), inset 4px 0 0 rgba(255, 255, 255, 0.12), inset -4px 0 0 rgba(255, 255, 255, 0.08); }
+.bigplay::before { content: ''; position: absolute; left: 2px; top: 5px; bottom: 8px; width: 66%; background: rgba(255, 255, 255, 0.11); -webkit-mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 159px) 100% no-repeat, var(--dx) 100% 0 / 160px 16px repeat-y; mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 159px) 100% no-repeat, var(--dx) 100% 0 / 160px 16px repeat-y; }
+.bigplay::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 90px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent); transform: translateX(-120px) skewX(-18deg); }
+.bigplay:hover::after { transform: translateX(640px) skewX(-18deg); transition: transform calc(.55s * var(--motion)) ease-out; }
+.bigplay > * { position: relative; z-index: 1; }
+.bigplay:active { padding-bottom: 0; box-shadow: inset 0 0 0 2px var(--ink), inset 0 6px 0 rgba(0, 0, 0, 0.3), inset 0 -3px 0 rgba(255, 255, 255, 0.14); }
+.bigplay .ic { width: 54px; height: 54px; clip-path: var(--cut); background: linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.24)); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45), inset 0 0 0 3px rgba(255, 255, 255, 0.2); }
+.bigplay .ic img.ico { width: 40px; height: 40px; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45)); }
+.bigplay > b { font-size: 42px; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.42); }
+.bigplay .r > span { color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
+.bigplay .r > .kbd { background: linear-gradient(180deg, #59617f, #3b4159); box-shadow: inset 0 0 0 2px var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.26), inset 0 -5px 0 rgba(0, 0, 0, 0.36); }
+
+/* The Updates button: purple enamel, the bell on gold, NEW as a gold flag. */
+.newsbtn { min-height: 68px; padding: 8px 14px 12px 11px; overflow: hidden; clip-path: var(--cut); background: linear-gradient(180deg, #8f5bf0, #6433c4 50%, #4a239a);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px 0 rgba(255, 255, 255, 0.28), inset 0 -7px 0 rgba(0, 0, 0, 0.3); }
+.newsbtn::before { content: ''; position: absolute; left: 2px; top: 5px; bottom: 7px; width: 82%; background: rgba(255, 255, 255, 0.1); -webkit-mask: var(--melt); mask: var(--melt); }
+.newsbtn > * { position: relative; }
+.newsbtn:active { box-shadow: inset 0 0 0 2px var(--ink), inset 0 6px 0 rgba(0, 0, 0, 0.3); }
+.newsbtn .ic { width: 46px; height: 46px; clip-path: var(--cut); background: linear-gradient(180deg, var(--gold-hi), var(--gold) 50%, #cf8f1f); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(120, 70, 0, 0.45); }
+.newsbtn .ic img.ico { width: 32px; height: 32px; filter: drop-shadow(0 2px 0 rgba(90, 50, 0, 0.45)); }
+.newsbtn .tx b { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+.newsbtn .tx .sub { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.newsbtn .tx .sub > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newsbtn .tx .newtag { position: static; flex: none; padding: 2px 6px 3px; font: 700 12px/1.1 var(--head); color: #2b1d05; clip-path: var(--cut); background: linear-gradient(180deg, var(--gold-hi), var(--gold)); }
+
+/* While you wait for a player, the wait and the bot offer get the room. */
+.mpanel:has(.qstate) .khelp, .mpanel:has(.qstate) .kfacts { display: none; }
+
+/* ------------------------------------------------------------------ after a duel */
+.rbanner { isolation: isolate; clip-path: var(--cut); padding: 18px 24px 18px 20px; min-height: 104px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rb) 26%, #1f2336), color-mix(in srgb, var(--rb) 12%, #151826));
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 6px 0 rgba(255, 255, 255, 0.1), inset 0 -5px 0 color-mix(in srgb, var(--rb) 70%, transparent); }
+.rbanner::before { content: ''; position: absolute; z-index: -1; left: 2px; top: 2px; bottom: 5px; width: min(52%, 560px);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rb) 72%, #2a1c08), color-mix(in srgb, var(--rb) 40%, #1a1420)); box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.26);
+  -webkit-mask: var(--melt); mask: var(--melt); }
+.rbanner > img.ico.l { box-sizing: border-box; width: 72px; height: 72px; padding: 10px; clip-path: var(--cut); background: linear-gradient(180deg, #232840, #0f111a); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--rb), inset 0 0 22px color-mix(in srgb, var(--rb) 45%, transparent); }
+.rbanner .big { text-shadow: 0 4px 0 rgba(0, 0, 0, 0.45); }
+.rbanner .sub { color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.rbanner .score { clip-path: var(--cut); background: #10121c; box-shadow: var(--well); }
+.rbanner .score .n { text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5); }
+.res .ph.hc-gold { margin: 6px calc(var(--s4) * -1 + 2px) 0 !important; padding-bottom: 0 !important; }
+
+/* ------------------------------------------------------------------ hotbar order, goals, loading, setup */
+.sorder .slot { border: 0; padding: 0; clip-path: var(--cut); background: linear-gradient(180deg, #1b1f31, #10121c); box-shadow: var(--well); }
+.sorder .slot:hover { background: linear-gradient(180deg, #2a3049, #171a29); }
+.sorder .slot.on { box-shadow: var(--pick); }
+.ugoal .gi, .unlg .gi { clip-path: var(--cut); background: linear-gradient(180deg, #232840, #0f111a); box-shadow: var(--well); }
+.ugoal { grid-template-columns: 40px minmax(180px, 1fr) auto; }
+.ugoal .gr { max-width: 330px; }
+.ld-mode, .ld-tip { clip-path: var(--cut); }
+.ld-mode { box-shadow: var(--raise); padding: 8px 12px 10px; }
+.ld-tip { background: var(--plate); box-shadow: var(--frame), inset 6px 0 0 -2px var(--gold); padding-left: 20px; }
+.ld-name { text-shadow: 0 5px 0 rgba(0, 0, 0, 0.5); }
+.ld-bar { height: 16px; padding: 3px; box-sizing: border-box; clip-path: var(--cut); }
+.ld-bar i { background: linear-gradient(180deg, color-mix(in srgb, var(--xp) 70%, #fff), var(--xp) 45%, var(--xp-lo)); }
+.sustage { clip-path: var(--cut); background: radial-gradient(ellipse at 50% 88%, color-mix(in srgb, var(--hc) 34%, transparent), transparent 62%), linear-gradient(180deg, #20253a, #12141f); box-shadow: var(--frame); }
+
+/* ------------------------------------------------------------------ Home on big and on small screens */
+.mstrip { flex: 1 1 0; min-height: 0; margin-top: -10px; container-type: size; overflow: hidden; }
+.msin { display: none; flex-direction: column; gap: 8px; height: 100%; padding-top: 10px; box-sizing: border-box; }
+.msgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; }
+.msgrid .mapcard { height: 100%; min-height: 0; border: 0; }
+.msgrid .mapcard:nth-child(n + 4) { display: none; }
+@container (min-height: 120px) { .msin { display: flex; } }
+@container (min-height: 230px) { .msgrid .mapcard:nth-child(n + 4) { display: block; } }
+@media (min-height: 900px) and (min-width: 1300px) {
+  .mode { height: 212px; background-size: auto 160px; }
+  .mode .tx b { font-size: 23px; } .mode .tx span { font-size: 13.5px; }
+  .mode::before { background: linear-gradient(0deg, var(--c-lo) 0 86px, transparent 86px), linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, transparent), color-mix(in srgb, var(--c-lo) 30%, transparent) 126px); }
+  .mode .fade { bottom: 86px; }
+}
+/* A small window, or a big zoom: the way to play comes first and PLAY always stays in sight. */
+@media (max-width: 1080px) {
+  .lobby { grid-template-columns: 224px minmax(0, 1fr); min-height: 0; gap: 14px; }
+  .lleft { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; }
+  .lstage { display: none; }
+  .lobbybox { grid-row: 2; align-self: start; }
+  .lright .playwrap { position: sticky; bottom: -22px; z-index: 3; }
+  .mpanel { overflow: visible; flex: none; }
+}
+@media (max-width: 1080px) and (max-height: 640px) {
+  .mode { height: 104px; background-size: cover; } .mode::before { background: linear-gradient(0deg, var(--c-lo) 0 52px, transparent 52px); } .mode .fade { bottom: 52px; height: 16px; }
+  .mode .tx b br { display: none; } .mode .tx b { font-size: 16px; } .mode .ic { left: 9px; top: 9px; width: 38px; height: 38px; } .mode .ic img.ico { width: 26px; height: 26px; }
+  .modes::after { display: none; }
+}
+@media (max-width: 640px) { .lobby { grid-template-columns: minmax(0, 1fr); } .lright { order: -1; } }
+
