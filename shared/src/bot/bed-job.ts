@@ -68,11 +68,13 @@ export class BedJob implements Job {
   go(d: Duel, p: PlayerState, inp: DuelInput, dist: number): DuelInput | null {
     const out = this.next(d, p, inp, dist);
     // On a bridge it holds the bridging button, as anybody would who does not want to fall.
-    if (out && !out.jump && !this.leaping && [-0.3, 0.3].some((a) => [-0.3, 0.3].some((c) => d.world.isPlaced(Math.floor(p.x + a), Math.floor(p.y - 0.5), Math.floor(p.z + c))))) out.bridge = true;
+    if (out && !out.jump && !this.leaping && !this.stepDown(d, p) && [-0.3, 0.3].some((a) => [-0.3, 0.3].some((c) => d.world.isPlaced(Math.floor(p.x + a), Math.floor(p.y - 0.5), Math.floor(p.z + c))))) out.bridge = true;
     this.leaping = false;
     return out;
   }
   private leaping = false;
+  /** It stands at a gem spot until the next one comes. */
+  private waits = false;
 
   private next(d: Duel, p: PlayerState, inp: DuelInput, dist: number): DuelInput | null {
     const { b } = this, g = d.goal as Beds, mine = d.sides[b.me]!, home = g.middle(mine), isles = this.isles(d);
@@ -145,6 +147,7 @@ export class BedJob implements Job {
       if (spots[0] && !rich && !(atHome && wool < Math.min(need, 26)) && time < 5200) {
         this.what = 'Collecting gems';
         const s = spots[0].s;
+        this.waits = near2(p, s.x, s.z) < 1.6;
         return near2(p, s.x, s.z) < 0.9 ? this.look(d, p, inp) : this.reach(d, p, inp, isles, s.x, s.y, s.z);
       }
     }
@@ -294,8 +297,9 @@ export class BedJob implements Job {
     b.track((Math.atan2(-(x - p.x), z - p.z) * 180) / Math.PI, 30, 1.1);
     const off = Math.abs(((Math.atan2(-(x - p.x), z - p.z) * 180) / Math.PI - b.yaw + 540) % 360 - 180);
     Object.assign(inp, { yaw: b.yaw, pitch: b.pitch, forward: off < 30 ? 1 : 0, strafe: 0, bridge: true, sprintKey: false, slot: p.slot });
-    // Somebody built one higher: a hop up.
+    // Somebody built one higher: a hop up. A step down: the button would hold it back.
     if (p.onGround && this.step(d, p)) Object.assign(inp, { jump: true, bridge: false });
+    else if (this.stepDown(d, p)) inp.bridge = false;
     return inp;
   }
 
@@ -325,6 +329,11 @@ export class BedJob implements Job {
   private step(d: Duel, p: PlayerState): boolean {
     const r = (this.b.yaw * Math.PI) / 180, x = Math.floor(p.x - Math.sin(r) * 0.55), z = Math.floor(p.z + Math.cos(r) * 0.55), y = Math.floor(p.y + 0.01), solid = (h: number) => isSolidBlock(d.world.get(x, h, z));
     return solid(y) && !solid(y + 1) && !solid(y + 2);
+  }
+  /** Floor one to three blocks lower right in front. */
+  private stepDown(d: Duel, p: PlayerState): boolean {
+    const r = (this.b.yaw * Math.PI) / 180, x = Math.floor(p.x - Math.sin(r) * 0.7), z = Math.floor(p.z + Math.cos(r) * 0.7), y = Math.floor(p.y + 0.01), solid = (h: number) => isSolidBlock(d.world.get(x, h, z));
+    return !solid(y) && !solid(y - 1) && [2, 3, 4].some((k) => solid(y - k));
   }
   /** Blocks somebody put in the way: the one in front of the eyes or the feet, broken by hand. */
   private digUntil = 0;
@@ -445,7 +454,7 @@ export class BedJob implements Job {
       return true;
     }
     if (b.t - s.at < 40) return false;
-    const moved = near2(p, s.x, s.z), walks = ['Going for a bed', 'Hunting', 'To the middle', 'Home with the gems', 'Bridging', 'Jumping: no way home', 'Clearing the way'].includes(this.what);
+    const moved = near2(p, s.x, s.z), walks = ['Going for a bed', 'Hunting', 'To the middle', 'Home with the gems', 'Bridging', 'Jumping: no way home', 'Clearing the way'].includes(this.what) || (this.what === 'Collecting gems' && !this.waits);
     Object.assign(s, { x: p.x, z: p.z, at: b.t });
     if (!walks || moved > 0.7) return false;
     // First clear what somebody built; the next time a hop and a step aside, and another way.
