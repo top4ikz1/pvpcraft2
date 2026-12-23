@@ -59,7 +59,6 @@ class Social {
   private listeners = new Set<() => void>();
   private events = new Set<(e: SocialEvent) => void>();
   private queued = false;
-  private setup: DuelSetup | null = null;
   /** Friends online at the last look, and when the others left. */
   private here = new Set<string>();
   private left = new Map<string, number>();
@@ -251,7 +250,6 @@ class Social {
     return this.send({ t: 'room', do: what, ...more });
   }
   invite(kind: InviteKind, to: string, setup?: DuelSetup): boolean {
-    if (setup) this.setup = setup;
     return this.send({ t: 'invite', kind, to, setup });
   }
   answer(id: string, yes: boolean): void {
@@ -340,7 +338,7 @@ class Social {
         this.tell({ t: 'uninvited', id: String(m['id']) });
         break;
       case 'challenging':
-        this.challenging = { id: String(m['id']), who: m['who'] as Person, until: Number(m['until']), setup: this.setup! };
+        this.challenging = { id: String(m['id']), who: m['who'] as Person, until: Number(m['until']), setup: m['setup'] as DuelSetup };
         this.tell({ t: 'challenging', c: this.challenging });
         setTimeout((c: Challenging) => {
           if (this.challenging?.id !== c.id) return;

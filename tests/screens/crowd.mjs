@@ -132,7 +132,8 @@ export async function theOwner(nick = 'Kestrel', o = {}) {
     mkdirSync(here, { recursive: true });
     writeFileSync(keep, JSON.stringify({ username: p.username }));
   }
-  await call('POST', '/api/nickname', p.token, { nick });
+  // The server lets a name change only a few times an hour.
+  if ((await call('GET', '/api/me', p.token)).user.nick !== nick) await call('POST', '/api/nickname', p.token, { nick });
   await call('PUT', '/api/settings', p.token, { settings: { setupDone: true, skin: 's2', ...o } });
   return p;
 }

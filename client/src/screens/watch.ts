@@ -21,6 +21,8 @@ import { Outside } from '../game/outside.ts';
 import { ViewModel } from '../game/view-model.ts';
 import { Props } from '../game/props.ts';
 import { Input } from '../game/input.ts';
+import { ModTools } from '../game/mod-tools.ts';
+import { ModMenu } from './mod-menu.ts';
 import { OnlineHost, type Pose, type Who } from '../game/hosts.ts';
 import { heartRow } from '../game/hud-art.ts';
 import { fxProfile } from '../game/fx-pack.ts';
@@ -166,6 +168,8 @@ register({
       cam.position.y += fx.shake.y;
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
+      tools?.camera(dt);
+      if (tools?.outside) out.inside = -1;
     }
 
     // ------------------------------------------------------------------ the display
@@ -389,6 +393,7 @@ register({
       if (!r || final || showResult || ctx.gone) return;
       if (!finalDone && !r.forfeit) return void setTimeout(finish, 400);
       showResult = ended = true;
+      modBox.classList.remove('on');
       banner.classList.remove('on');
       drawResult(r);
     }
@@ -461,9 +466,16 @@ register({
       const r = REACTIONS.find((x) => x.id === id);
       if (r) bubble(i, r.text, r.icon);
     };
+    let stopped = false;
     host.onMods = () => {
+      tools?.changed();
+      if (host.duel.mods.paused !== stopped) {
+        stopped = host.duel.mods.paused;
+        if (stopped) say('PAUSED', `${host.modBy || 'The owner'} paused the duel`, 'count', 0);
+        else say('GO ON', '', 'fight', 900);
+      }
       modEl.classList.toggle('on', host.modded);
-      modEl.replaceChildren(icon('hammer', 's'), h('b', null, 'OWNER TOOLS'), `${host.modBy || 'The owner'} uses them here. This duel counts for nobody's record.`);
+      modEl.replaceChildren(icon('hammer', 's'), h('b', null, 'Owner tools'), `${host.modBy || 'The owner'} uses them here. This duel counts for nobody's record.`);
     };
 
     // ------------------------------------------------------------------ the frame
@@ -493,10 +505,29 @@ register({
       cross.classList.toggle('on', out.inside >= 0);
       props.update(host.props(), host.alpha, cam, performance.now() / 1000);
       fx.frame(dt, cam);
+      tools?.frame(dt);
       drawTop(o);
       drawPlates(o);
       if (host.state === 'reconnecting') drawOver();
     });
+
+    // ------------------------------------------------------------------ the owner's mod menu (section 42)
+    const modBox = h('div', { class: 'gover mods' });
+    root.append(modBox);
+    const modsShown = () => modBox.classList.contains('on');
+    const tools = !account.user?.owner ? null : new ModTools({
+      host, input, cam, root, watching: true, open: modsShown,
+      close: () => modBox.classList.remove('on'),
+      toggle: () => {
+        if (modsShown()) return void modBox.classList.remove('on');
+        if (ended || cinema || host.state !== 'playing') return;
+        input.unlock();
+        modBox.classList.add('on');
+        menu!.refresh();
+      },
+    });
+    const menu = tools && new ModMenu(tools);
+    if (menu) modBox.append(menu.el);
 
     // ------------------------------------------------------------------ mouse and keys
     catcher.addEventListener('mousedown', () => {
@@ -511,7 +542,7 @@ register({
         e.stopPropagation();
         return final.skip();
       }
-      if (cinema) return;
+      if (cinema || modsShown()) return;
       if (e.code === 'Digit1' || e.code === 'Digit2') setCam(mode === 'fly' ? 'behind' : mode, e.code === 'Digit1' ? 0 : 1);
       else if (e.code === 'KeyC') setCam(CAMS[(CAMS.findIndex((c) => c.id === mode) + 1) % CAMS.length]!.id);
       else if (e.code === 'Space' && mode !== 'fly') other();
@@ -530,7 +561,7 @@ register({
     drawBar();
     drawOver();
     host.onMods();
-    if (import.meta.env.DEV) Object.assign(window, { __watch: { host, input, out, cam, get mode() { return mode; }, get side() { return side; } } });
+    if (import.meta.env.DEV) Object.assign(window, { __watch: { host, input, out, cam, tools, menu, get mode() { return mode; }, get side() { return side; } } });
 
     ctx.cleanup(() => {
       escape = null;
@@ -541,6 +572,8 @@ register({
       final?.skip();
       if (bannerTimer) clearTimeout(bannerTimer);
       chat.dispose();
+      menu?.dispose();
+      tools?.dispose();
       input.detach();
       for (const f of removeViews) f();
       for (const v of vms) v.dispose();

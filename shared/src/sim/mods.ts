@@ -5,6 +5,7 @@
  */
 import { BODY, ITEMS, isKit, type ItemId, type KitId } from '../config/game.ts';
 import { Block } from '../world/world.ts';
+import { DUEL_MAPS } from '../world/maps.ts';
 import { boxAt, noCollision } from './physics.ts';
 import { kitStacks, spawnPlayer } from './state.ts';
 import type { Duel } from './duel.ts';
@@ -14,14 +15,15 @@ export interface Tweak { speed: number; jump: number; gravity: number; fly: bool
 export const NO_TWEAK: Tweak = { speed: 1, jump: 1, gravity: 1, fly: false, noclip: false, endless: false, quick: false, paused: false };
 
 export interface PlayerMods { speed: number; jump: number; fly: boolean; noclip: boolean; god: boolean; endless: boolean; quick: boolean }
-export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; who: [PlayerMods, PlayerMods] }
+/** `lab`: every hit carries how its damage came about (HitParts). */
+export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; lab: boolean; who: [PlayerMods, PlayerMods] }
 
 export const RANGES = { damage: [0, 10], knockback: [0, 10], gravity: [0, 4], speed: [0.1, 8], jump: [0.1, 6] } as const;
 const NUMBERS = ['speed', 'jump'] as const, SWITCHES = ['fly', 'noclip', 'god', 'endless', 'quick'] as const;
 
 export function newMods(): Mods {
   const one = (): PlayerMods => ({ speed: 1, jump: 1, fly: false, noclip: false, god: false, endless: false, quick: false });
-  return { damage: 1, knockback: 1, gravity: 1, paused: false, who: [one(), one()] };
+  return { damage: 1, knockback: 1, gravity: 1, paused: false, lab: false, who: [one(), one()] };
 }
 /** Is anything switched on right now? */
 export function modsOn(m: Mods): boolean {
@@ -32,7 +34,7 @@ export function modsOn(m: Mods): boolean {
 type Who = 0 | 1 | 2;
 export type ModCmd =
   | { do: 'set'; key: 'damage' | 'knockback' | 'gravity'; v: number }
-  | { do: 'set'; key: 'paused'; v: boolean }
+  | { do: 'set'; key: 'paused' | 'lab'; v: boolean }
   | { do: 'set'; key: (typeof NUMBERS)[number]; who: Who; v: number }
   | { do: 'set'; key: (typeof SWITCHES)[number]; who: Who; v: boolean }
   | { do: 'off' }
@@ -45,7 +47,9 @@ export type ModCmd =
   | { do: 'score'; score: [number, number] }
   | { do: 'block'; x: number; y: number; z: number; b: number }
   | { do: 'fill'; a: [number, number, number]; z: [number, number, number]; b: number }
-  | { do: 'map' | 'clear' }
+  | { do: 'map' | 'clear' | 'swap' }
+  /** The map the next duel between these two opens on. */
+  | { do: 'next'; map: string }
   /** Something only the owner's own screen shows (hitboxes, free camera...): it marks the duel all the same. */
   | { do: 'view'; tool: string };
 
@@ -76,6 +80,10 @@ export function runMod(d: Duel, raw: unknown): string | null {
       if (k === 'paused') {
         m.paused = c.v === true;
         return m.paused ? 'paused the duel' : 'resumed the duel';
+      }
+      if (k === 'lab') {
+        m.lab = c.v === true;
+        return `hit breakdown ${m.lab ? 'on' : 'off'}`;
       }
       if (!ids.length) return null;
       if ((NUMBERS as readonly string[]).includes(k)) {
@@ -164,6 +172,15 @@ export function runMod(d: Duel, raw: unknown): string | null {
     case 'map':
       d.resetMap();
       return 'put the map back';
+    case 'swap': {
+      const [a, b] = d.players, at = { x: a.x, y: a.y, z: a.z };
+      for (const [p, to] of [[a, { x: b.x, y: b.y, z: b.z }], [b, at]] as const) Object.assign(p, to, { vx: 0, vy: 0, vz: 0, fallDistance: 0, onGround: false });
+      return 'swapped both players';
+    }
+    case 'next':
+      if (typeof c.map !== 'string' || !DUEL_MAPS.includes(c.map)) return null;
+      d.nextMap = c.map;
+      return `next map: ${c.map}`;
     case 'clear':
       d.projectiles = [];
       d.crystals = [];

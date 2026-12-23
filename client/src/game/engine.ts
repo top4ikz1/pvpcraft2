@@ -655,7 +655,15 @@ class Engine {
 
   /** The time of day shown: a night map is always night, other maps follow the menu setting. */
   private get time(): MenuTime {
-    return this.world?.map.night ? 'night' : this.tod;
+    return this.forced ?? (this.world?.map.night ? 'night' : this.tod);
+  }
+  /** Another time of day in a duel, for the owner's pictures (mod menu); null follows the map again. */
+  private forced: MenuTime | null = null;
+  forceTime(t: MenuTime | null): void {
+    if (this.forced === t) return;
+    this.forced = t;
+    if (this.world) this.buildSky(this.world.map);
+    this.applyLight();
   }
 
   /** The time of day shown now (the held items take its light, view-model.ts). */
@@ -700,9 +708,11 @@ class Engine {
   }
 
   private buildSky(map: MapDef): void {
-    const tod = map.night ? 'night' : this.tod;
-    const top = new THREE.Color(map.skyTop), hor = new THREE.Color(map.skyHorizon);
-    let fog = new THREE.Color(map.fog);
+    const tod = this.forced ?? (map.night ? 'night' : this.tod);
+    // A night map lent another time of day has no day colors of its own.
+    const lit = map.night && tod !== 'night';
+    const top = new THREE.Color(lit ? 0x4f8fe0 : map.skyTop), hor = new THREE.Color(lit ? 0xbfdcff : map.skyHorizon);
+    let fog = new THREE.Color(lit ? 0xbfd8f0 : map.fog);
     if (tod === 'sunset') {
       top.lerp(new THREE.Color(0x2c2c6a), 0.72);
       hor.lerp(new THREE.Color(0xff9150), 0.78);

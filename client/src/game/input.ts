@@ -33,6 +33,8 @@ export class Input {
   /** open: the key went down; release: it came up (pick where the mouse points); pick: a number key chose one;
    *  cancel: the wheel closed without an emote (focus or pointer lock lost). */
   onWheel: ((e: 'open' | 'release' | 'pick' | 'cancel', i?: number) => void) | null = null;
+  /** The wheel turned one step (1 down, -1 up). True: something else used it, and the hotbar stays (free camera). */
+  onScroll: ((dir: 1 | -1) => boolean) | null = null;
   /** The chat key (Enter) was pressed. */
   onChat: (() => void) | null = null;
   private typed = false;
@@ -67,7 +69,7 @@ export class Input {
     on('wheel', (e) => {
       if (!this.locked) return;
       e.preventDefault();
-      if (this.typed) return;
+      if (this.typed || this.onScroll?.(e.deltaY > 0 ? 1 : -1)) return;
       this.slot = (this.slot + (e.deltaY > 0 ? 1 : 5)) % 6;
     }, { passive: false });
     on('pointerlockchange', () => {

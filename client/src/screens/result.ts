@@ -82,8 +82,8 @@ register({
         d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
       h('div', { class: 'rscore' }, h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
         h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44))),
-      d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers'))
-        : d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
+      d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
+        : d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers'))
           : d.rules && ruleWords(d.rules).length ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, cap(ruleWords(d.rules).map((w) => w.toLowerCase()).join(', ')), h('br'),
             h('span', { class: 'dim' }, countsFor(d.rules) ? 'Counts for your record' : "Counts for nobody's record"))) : null);
 
@@ -200,7 +200,7 @@ register({
         online?.rematch();
         return;
       }
-      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.map });
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.next ?? d.map });
     };
     rem.addEventListener('click', doRematch);
     drawRem();

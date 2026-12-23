@@ -255,7 +255,7 @@ register({
         }
         body.append(row, slotOrderTools());
       },
-      safety: () => body.append(settingRows(['showCustomSkins', 'botChat']), kh('If you forget your password'), questions()),
+      safety: () => body.append(kh('Who can reach you'), settingRows(['pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden']), kh('What you see'), settingRows(['showCustomSkins', 'duelChat', 'botChat']), kh('If you forget your password'), questions()),
     };
 
     /** Optional security questions, or a line that they are set. */

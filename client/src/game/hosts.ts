@@ -11,7 +11,8 @@
 import { Duel, type Crystal, type DuelEvent, type DuelInput, type PlayerState, type Phase, type Projectile } from '../../../shared/src/sim/duel.ts';
 import { control, moveSelf, type Intents } from '../../../shared/src/sim/control.ts';
 import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/src/sim/state.ts';
-import { Bot } from '../../../shared/src/bot/bot.ts';
+import { Bot, type BotStyle } from '../../../shared/src/bot/bot.ts';
+import { Dummy } from '../../../shared/src/bot/dummy.ts';
 import type { NamedBot } from '../../../shared/src/bot/roster.ts';
 import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
@@ -46,6 +47,9 @@ export interface Pose {
   shieldCd: number;
   absorption: number;
 }
+
+/** What moves the bot: its own head, or one of the owner's drills. */
+export type BotDrive = 'bot' | 'freeze' | 'copy' | 'block' | 'strafe';
 
 export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 
@@ -93,6 +97,8 @@ export abstract class Host {
   /** Who used a tool in this duel ('' while nobody did). It then counts for nobody's record. */
   modBy = '';
   protected prevMe = { x: 0, y: 0, z: 0 };
+  /** Everything the duel says, as it says it: my own swings too, which `onEvent` leaves out online (the hit log). */
+  onDuel: ((list: DuelEvent[]) => void) | null = null;
 
   constructor(who: [Who, Who], map: string, kit: KitId, seed = 1, rules: DuelRules = NORMAL_RULES) {
     this.who = who;
@@ -126,6 +132,10 @@ export abstract class Host {
   ahead(): number {
     return 0;
   }
+  /** The server's own word on player i: the newest update as it came, before any smoothing. null in a duel run here. */
+  server(_i: number): PlayerState | null {
+    return null;
+  }
   abstract leave(): void;
   abstract dispose(): void;
 
@@ -152,6 +162,12 @@ export class LocalHost extends Host {
   readonly id = Math.random().toString(36).slice(2, 12);
   /** Tutorial and lessons (section 12): drives the other player instead of the bot while it returns an input. */
   opponent: ((d: Duel) => DuelInput | null) | null = null;
+  /** The owner's tools (mod-tools.ts): how fast time runs here (0 stands still), and what moves the other player. */
+  rate = 1;
+  drive: BotDrive = 'bot';
+  botLevel: number;
+  botStyle: BotStyle;
+  private readonly dummy = new Dummy(1);
   /** Tutorial and lessons: after every tick and its events (keeps the dummy standing, counts goals). */
   afterStep: (() => void) | null = null;
 
@@ -169,8 +185,51 @@ export class LocalHost extends Host {
     super([me, who], map, kit, seed);
     this.kind = kind;
     this.level = level;
-    this.bot = new Bot(1, level, seed, named?.style ?? 'plain');
+    this.botLevel = level;
+    this.botStyle = named?.style ?? 'plain';
+    this.bot = new Bot(1, level, seed, this.botStyle);
     this.snapPrev();
+  }
+
+  /** Another level or personality for the bot, from the next tick on (mod menu). */
+  setBot(level: number, style: BotStyle): void {
+    this.botLevel = level;
+    this.botStyle = style;
+    this.bot = new Bot(1, level, (Date.now() & 0xffff) + 1, style);
+  }
+  setDrive(d: BotDrive): void {
+    this.drive = d;
+    const p = this.duel.players[1];
+    this.dummy.home = { x: p.x, z: p.z };
+  }
+  /** What the bot is up to, in words. */
+  get thought(): string {
+    return this.drive === 'bot' ? this.bot.thought : ({ freeze: 'Frozen', copy: 'Copies you', block: 'Only blocks', strafe: 'Only strafes' } as const)[this.drive];
+  }
+  /** What the other player does this tick when neither the coach nor their own head decides. */
+  private driven(mine: DuelInput): DuelInput {
+    const p = this.duel.players[1], me = this.duel.players[0];
+    if (this.drive === 'freeze') return { ...IDLE, yaw: p.yaw, pitch: p.pitch, slot: p.slot };
+    if (this.drive === 'block') {
+      // Most kits have no shield: for this drill it gets one.
+      if (p.off.id !== 'shield') p.off = { id: 'shield', n: 1 };
+      return this.dummy.think(this.duel, { mode: 'shield' });
+    }
+    if (this.drive === 'strafe') return this.dummy.think(this.duel, { mode: 'drift' });
+    // A mirror: your steps and clicks, turned to face you.
+    const dx = me.x - p.x, dz = me.z - p.z;
+    return { ...mine, yaw: (-Math.atan2(dx, dz) * 180) / Math.PI, target: mine.attack ? 0 : -1, viewTick: this.duel.tick, ahead: 0 };
+  }
+  /** A tool can move a player at once: they are drawn there, not gliding over. */
+  override mod(cmd: ModCmd): void {
+    super.mod(cmd);
+    this.snapPrev();
+  }
+  /** One tick further while time stands still. */
+  nextTick(): void {
+    this.acc = 0;
+    this.step();
+    this.alpha = 1;
   }
 
   /** Start drawing both players from where they are now (after the tutorial moves them). */
@@ -190,8 +249,8 @@ export class LocalHost extends Host {
   frame(dtMs: number): void {
     // Deliver the opening events (the first countdown) once.
     for (const e of this.duel.drain()) this.onEvent(e);
-    if (this.paused) return;
-    this.acc += Math.min(dtMs, 250);
+    if (this.paused || this.rate === 0) return;
+    this.acc += Math.min(dtMs, 250) * this.rate;
     while (this.acc >= TICK_MS) {
       this.acc -= TICK_MS;
       this.step();
@@ -202,10 +261,12 @@ export class LocalHost extends Host {
   private step(): void {
     this.snapPrev();
     const mine = this.sample();
-    const theirs = this.opponent?.(this.duel) ?? this.bot.think(this.duel);
+    const theirs = this.opponent?.(this.duel) ?? (this.drive === 'bot' ? this.bot.think(this.duel) : this.driven(mine));
     this.duel.step([mine, theirs]);
     let swung = false;
-    for (const e of this.duel.drain()) {
+    const list = this.duel.drain();
+    this.onDuel?.(list);
+    for (const e of list) {
       if (e.t === 'swing' && e.p === 0) swung = true;
       this.onEvent(e);
     }
@@ -288,6 +349,11 @@ export class OnlineHost extends Host {
   private disposed = false;
   private welcomed = false;
   private tries = 0;
+  /** The owner's fake connection (mod menu): extra round trip, and the share of messages that get lost and come late. */
+  lag = { ms: 0, loss: 0 };
+  private lagUntil = { in: 0, out: 0 };
+  /** Counted for the net graph. */
+  readonly net = { in: 0, out: 0, bytesIn: 0, bytesOut: 0, snaps: 0, late: 0 };
 
   constructor(readonly matchId: string, region: string, who: [Who, Who], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean } = {}) {
     super(who, map, kit, 1, o.rules ?? NORMAL_RULES);
@@ -314,7 +380,10 @@ export class OnlineHost extends Host {
     this.ws = ws;
     ws.onmessage = (ev) => {
       if (this.ws !== ws || !(ev.data instanceof ArrayBuffer)) return;
-      this.message(ev.data);
+      const data = ev.data;
+      this.net.in++;
+      this.net.bytesIn += data.byteLength;
+      this.delayed('in', () => this.ws === ws && this.message(data));
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws || this.disposed) return;
@@ -330,6 +399,30 @@ export class OnlineHost extends Host {
       }
       this.retry();
     };
+  }
+
+  /**
+   * The fake connection: every message waits half the extra round trip. A lost one is sent again after a while, and all
+   * behind it wait for it, as on a real connection (nothing is ever really missing).
+   */
+  private delayed(way: 'in' | 'out', go: () => void): void {
+    const { ms, loss } = this.lag, now = performance.now(), after = this.lagUntil[way];
+    if (!ms && !loss && after <= now) return go();
+    const at = Math.max(after, now + ms / 2 + (Math.random() < loss ? 200 + ms : 0));
+    this.lagUntil[way] = at;
+    setTimeout(go, at - now);
+  }
+  private send(msg: ArrayBuffer): void {
+    const ws = this.ws;
+    this.net.out++;
+    this.net.bytesOut += msg.byteLength;
+    this.delayed('out', () => ws?.readyState === WebSocket.OPEN && ws.send(msg));
+  }
+  get jitterMs(): number {
+    return this.jitter;
+  }
+  override server(i: number): PlayerState | null {
+    return this.snaps[this.snaps.length - 1]?.players[i] ?? null;
   }
 
   private retry(): void {
@@ -411,6 +504,7 @@ export class OnlineHost extends Host {
       }
       case S2C.Events: {
         const list = readJson<DuelEvent[]>(r);
+        this.onDuel?.(list);
         for (const e of list) {
           if (e.t === 'swing' && e.p === this.me && !this.watching) continue; // already shown when it was pressed
           if (e.t === 'blocks') for (const [x, y, z, b, lvl] of e.list) this.duel.world.apply(x, y, z, b, lvl);
@@ -483,7 +577,7 @@ export class OnlineHost extends Host {
 
   private sendPing(): void {
     // My own ping goes along so the server can show it to the other player.
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(16).u8(C2S.Ping).f64(performance.now()).u16(Math.min(65535, this.ping)).done());
+    if (this.ws?.readyState === WebSocket.OPEN) this.send(new Writer(16).u8(C2S.Ping).f64(performance.now()).u16(Math.min(65535, this.ping)).done());
   }
 
   private snapshot(s: Snapshot): void {
@@ -493,6 +587,8 @@ export class OnlineHost extends Host {
     else this.clockOff += (off - this.clockOff) * 0.02;
     // Lateness of this snapshot against the earliest seen: a slow average up, a slower one down.
     const late = Math.max(0, off - this.clockOff);
+    this.net.snaps++;
+    if (late > TICK_MS) this.net.late++;
     this.jitter += (late - this.jitter) * (late > this.jitter ? 0.2 : 0.02);
     this.snaps.push(s);
     if (this.snaps.length > 40) this.snaps.shift();
@@ -575,7 +671,7 @@ export class OnlineHost extends Host {
 
   private flush(): void {
     if (!this.outbox.length || this.ws?.readyState !== WebSocket.OPEN) return;
-    this.ws.send(writeInputs(this.outbox));
+    this.send(writeInputs(this.outbox));
     const last = this.outbox[this.outbox.length - 1]!;
     this.lastSent = { yaw: last.yaw, pitch: last.pitch, use: last.use };
     this.outbox = [];

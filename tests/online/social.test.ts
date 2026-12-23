@@ -318,7 +318,8 @@ describe('nobody but the owner', () => {
       const r = await a.owner(act, { username: b.name, hours: 0, reason: 'x', item: 'cape:x', text: 'hello', id: 1, owner: true });
       expect([act, r.status]).toEqual([act, act === 'skins' ? 403 : 403]);
     }
-    expect((await a.owner('claim', { code: 'not the code' })).status).toBe(403);
+    // 429: this computer guessed too often this hour, which is a no as well.
+    expect([403, 429]).toContain((await a.owner('claim', { code: 'not the code' })).status);
     a.send({ t: 'invite', kind: 'challenge', to: b.name, setup: setup() });
     b.send({ t: 'answer', id: (await b.see((m) => m.t === 'invite')).invite.id, yes: true });
     const id = (await a.see((m) => m.t === 'matched')).matchId;

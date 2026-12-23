@@ -15,7 +15,10 @@ export function note(line: string): void {
   if (log.length > 40) log.shift();
 }
 
-function report(err: unknown): string {
+/** The last lines of the log (mod menu, Error log). */
+export const logLines = (): string[] => log.slice();
+/** The bug report as text. Without an error it still says where and on what it was made. */
+export function report(err: unknown): string {
   const e = err as Error;
   const s = settings.s;
   return [
@@ -27,8 +30,7 @@ function report(err: unknown): string {
     `Window ${innerWidth}x${innerHeight} at ${Math.round(devicePixelRatio * 100)}%`,
     `Graphics ${s.quality}, render ${s.renderScale}, device ${s.preset}`,
     ``,
-    `Error: ${e?.message ?? String(err)}`,
-    `${(e?.stack ?? '').split('\n').slice(0, 12).join('\n')}`,
+    ...(err === null ? ['No error: copied by hand'] : [`Error: ${e?.message ?? String(err)}`, (e?.stack ?? '').split('\n').slice(0, 12).join('\n')]),
     ``,
     `Recent:`,
     ...log.slice(-20),

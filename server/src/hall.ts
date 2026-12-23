@@ -574,7 +574,7 @@ export class Hall {
       if (this.lobby.busy(o.uid)) return this.oops(uid, `${nick} is in a duel. Try again in a moment.`);
       if (this.lobby.busy(uid)) return this.oops(uid, 'Finish your duel first.');
       const inv = this.post('challenge', uid, o.uid, { setup: cleanSetup(m['setup'], DUEL_MAPS) });
-      this.send(uid, { t: 'challenging', id: inv.id, who: o.person, until: inv.until });
+      this.send(uid, { t: 'challenging', id: inv.id, who: o.person, until: inv.until, setup: inv.setup });
       return;
     } else return;
     this.send(uid, { t: 'note', kind: 'sent', what: kind, who: o.person });

@@ -12,8 +12,8 @@ import type { Atlas } from './textures.ts';
 import { EMIT, MOON, NIGHT_FLOOR, levelBrightness, lightField, nightLook } from './night-light.ts';
 import { GLOW_BOOST, worldMaterials, type WorldFxOpts } from './gfx.ts';
 
-// [top, side, bottom] tile names per block id (tools/art/textures.py).
-const FACES: Record<number, [string, string, string]> = {
+/** [top, side, bottom] tile names per block id (tools/art/textures.py). */
+export const FACES: Record<number, [string, string, string]> = {
   [Block.Grass]: ['grass_top', 'grass_side', 'dirt'],
   [Block.Dirt]: ['dirt', 'dirt', 'dirt'],
   [Block.Stone]: ['stone', 'stone', 'stone'],

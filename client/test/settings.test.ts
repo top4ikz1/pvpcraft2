@@ -101,3 +101,31 @@ describe('another person on this computer', () => {
     for (const x of DEFS) expect(defaults()[x.key], x.key).toBeDefined();
   });
 });
+
+describe('the saved part of the mod menu', () => {
+  it('keeps what is good and drops the rest', async () => {
+    const { cleanModPrefs, modPrefs, MOD_TOOLS, SETS_MAX, SPOTS_MAX } = await import('../src/game/mod-list.ts');
+    expect(cleanModPrefs(undefined)).toEqual(modPrefs());
+    expect(cleanModPrefs('x')).toEqual(modPrefs());
+    const spot = { name: 'Bridge', x: 1, y: 2, z: 3 };
+    const p = cleanModPrefs({
+      key: '<b>', favs: ['fly', 'fly', 'nope', 7], keys: { fly: 'KeyG', nope: 'KeyH', god: '<i>' },
+      sets: [...Array.from({ length: 12 }, (_, i) => ({ name: `Set ${i}`.padEnd(60, 'x'), data: { 'fly@me': true, 'speed@them': 2, nope: 1, zoom: { a: 1 } } })), null, { data: {} }],
+      spots: { meadow: [spot, { name: 'bad', x: 'a', y: 0, z: 0 }, spot, spot, spot, spot, spot], empty: [], broken: 3 },
+    });
+    expect(p.key).toBe('ShiftRight');
+    expect(p.favs).toEqual(['fly']);
+    expect(p.keys).toEqual({ fly: 'KeyG' });
+    expect(p.sets).toHaveLength(SETS_MAX);
+    expect(p.sets[0]!.name).toHaveLength(24);
+    expect(p.sets[0]!.data).toEqual({ 'fly@me': true, 'speed@them': 2 });
+    expect(Object.keys(p.spots)).toEqual(['meadow']);
+    expect(p.spots['meadow']).toHaveLength(SPOTS_MAX);
+    expect(new Set(MOD_TOOLS.map((t) => t.id)).size).toBe(MOD_TOOLS.length);
+  });
+  it('comes back from the account the way it went', async () => {
+    const { cleanModPrefs, modPrefs } = await import('../src/game/mod-list.ts');
+    const p = { ...modPrefs(), keys: { fly: 'KeyG' }, sets: [{ name: 'Air', data: { 'fly@me': true } }], spots: { meadow: [{ name: 'A', x: 1.5, y: 2, z: 3 }] } };
+    expect(cleanModPrefs(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+});

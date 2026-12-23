@@ -138,9 +138,9 @@ social.when((e) => {
   }
 });
 
-// Menus never hold cards back; a duel does that itself while a round runs (screens/game.ts).
+// A duel holds cards back while a round runs (screens/game.ts), and setting up a new account is not disturbed either.
 nav.watch((id) => {
-  if (id !== 'game') holdNotes(false);
+  if (id !== 'game') holdNotes(id === 'setup');
   if (id === 'friends') dropKinds('request', 'chat', 'online');
 });
 account.on((u) => {

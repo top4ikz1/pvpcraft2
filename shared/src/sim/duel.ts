@@ -80,9 +80,17 @@ export function crystalBox(c: Crystal): Box {
   return { x0: c.x - CRYSTAL.boxHalf, y0: c.y, z0: c.z - CRYSTAL.boxHalf, x1: c.x + CRYSTAL.boxHalf, y1: c.y + CRYSTAL.boxHeight, z1: c.z + CRYSTAL.boxHalf };
 }
 
+/**
+ * How one hit came to its damage, step by step: sent only while the owner's hit breakdown is on (mods.lab). `charge` 0..1;
+ * `charged` the weapon's damage after it; `crit`, `smash` and `spear` what they added; `rules` and `tools` multiply;
+ * `late` what the immunity window took off; `armor` the share the armor took; `soak` what golden apple hearts took;
+ * `push` how the target's speed changed (blocks a tick); `dist` from the attacker's eye.
+ */
+export interface HitParts { base: number; charge: number; charged: number; crit: number; smash: number; spear: number; rules: number; late: number; armor: number; capped: boolean; tools: number; soak: number; push: [number, number, number]; dist: number }
+
 export type DuelEvent =
   | { t: 'swing'; p: number }
-  | { t: 'hit'; a: number; v: number; dmg: number; crit: boolean; sprint: boolean; sweep: boolean; smash: boolean; ranged: boolean; weapon: string; x: number; y: number; z: number }
+  | { t: 'hit'; a: number; v: number; dmg: number; crit: boolean; sprint: boolean; sweep: boolean; smash: boolean; ranged: boolean; weapon: string; x: number; y: number; z: number; parts?: HitParts }
   | { t: 'block'; a: number; v: number; disabled: boolean; x: number; y: number; z: number }
   | { t: 'env'; p: number; dmg: number; cause: 'fall' | 'void' | 'lava' | 'blast' }
   | { t: 'heal'; p: number; hp: number; cause: 'apple' | 'potion' | 'regen' }
@@ -159,6 +167,10 @@ export class Duel {
   /** The owner's tools (section 42), and whether any was used in this duel: then it counts for nobody's record. */
   mods: Mods = newMods();
   modded = false;
+  /** The map picked for the next duel (mod menu); a rematch opens there. */
+  nextMap = '';
+  /** What the last hit lost on the way (hurt), for the breakdown. */
+  private cut = { late: 0, armor: 0, capped: false, soak: 0 };
 
   constructor(readonly map: MapDef, kit: KitId | [KitId, KitId], seed = 1, public rules: DuelRules = NORMAL_RULES) {
     this.world = map.world;
@@ -288,9 +300,11 @@ export class Duel {
     this.touch(v);
     if (from >= 0 && from !== v && t.protectedTicks > 0) return { dealt: 0, full: false }; // spawn protection
     let amount: number, full: boolean;
+    this.cut = { late: 0, armor: useArmor ? ARMOR[t.armor as ArmorId].reduction : 0, capped: false, soak: 0 };
     if (t.invulnerableTime > COMBAT.immunityTicks) {
       if (raw <= t.lastHurt) return { dealt: 0, full: false };
       amount = raw - t.lastHurt;
+      this.cut.late = t.lastHurt;
       t.lastHurt = raw;
       full = false;
     } else {
@@ -301,11 +315,13 @@ export class Duel {
       full = true;
     }
     if (useArmor) amount *= 1 - ARMOR[t.armor as ArmorId].reduction;
+    this.cut.capped = amount > Math.min(cap, COMBAT.maxHitDamage);
     amount = Math.min(amount, cap, COMBAT.maxHitDamage);
     if (byPlayer) amount *= this.mods.damage;
     amount = Math.round(amount * 100) / 100;
     // Absorption takes it first (golden apples).
     const soak = Math.min(t.absorption, amount);
+    this.cut.soak = soak;
     t.absorption = Math.round((t.absorption - soak) * 100) / 100;
     t.health = Math.max(0, Math.round((t.health - (amount - soak)) * 100) / 100);
     if (from >= 0 && from !== v) {
@@ -541,20 +557,23 @@ export class Duel {
     const ch = it.charge;
     const strong = ch > COMBAT.strongCharge;
     let raw = w.damage * (COMBAT.chargeBase + ch * ch * COMBAT.chargeScale);
-    const noCrit = w.kind === 'spear';
+    const noCrit = w.kind === 'spear', charged = raw;
     const sprint = it.sprintHit && !noCrit;
     const crit = !noCrit && strong && it.fall > 0 && it.air && !sprint;
     if (crit) raw *= COMBAT.critMul;
+    const critAdd = raw - charged;
     let smash = false;
     if (w.kind === 'mace' && it.smash) {
       smash = true;
       raw += smashBonus(it.fall) * (crit ? COMBAT.critMul : 1);
     }
     if (w.kind === 'mace') raw = Math.min(raw, MACE.maxHit);
+    const smashAdd = raw - charged - critAdd;
     if (w.kind === 'spear') {
       if (att.sprintServer && strong) raw *= SPEAR.sprintBonus;
       if (dist < SPEAR.closeRange) raw *= SPEAR.closeMul;
     }
+    const spearAdd = raw - charged - critAdd - smashAdd, was = [tgt.vx, tgt.vy, tgt.vz] as const;
     const hx = tgt.x, hy = tgt.y + height(tgt) * 0.6, hz = tgt.z;
 
     // A raised shield facing the attacker takes the whole hit; an axe disables it (section 6: 3 s).
@@ -592,8 +611,22 @@ export class Duel {
     if (crit) s.crits++;
     if (sprint) s.sprintHits++;
     if (smash) s.smashes++;
-    this.events.push({ t: 'hit', a, v, dmg: dealt, crit, sprint, sweep, smash, ranged: false, weapon: w.name, x: hx, y: hy, z: hz });
+    const parts = this.parts(tgt, was, w.damage, dist, { charge: ch, charged, crit: critAdd, smash: smashAdd, spear: spearAdd });
+    this.events.push({ t: 'hit', a, v, dmg: dealt, crit, sprint, sweep, smash, ranged: false, weapon: w.name, x: hx, y: hy, z: hz, ...parts });
     if (tgt.health <= 0) this.kill(v, 'hit', w.name);
+  }
+
+  /** The steps of a hit for the owner's breakdown; nothing at all while it is off. */
+  private parts(tgt: PlayerState, was: readonly [number, number, number], base: number, dist: number, o: Partial<HitParts> = {}): { parts?: HitParts } {
+    if (!this.mods.lab) return {};
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    const p: HitParts = {
+      base, charge: 1, charged: base, crit: 0, smash: 0, spear: 0, ...o, rules: this.rules.damage, tools: this.mods.damage, ...this.cut,
+      push: [tgt.vx - was[0], tgt.vy - was[1], tgt.vz - was[2]], dist,
+    };
+    for (const k in p) if (typeof p[k as keyof HitParts] === 'number') (p as unknown as Record<string, number>)[k] = r(p[k as keyof HitParts] as number);
+    p.push = [r(p.push[0]), r(p.push[1]), r(p.push[2])];
+    return { parts: p };
   }
 
   /** A missed mace smash leaves the attacker off balance (section 6). */
@@ -814,6 +847,11 @@ export class Duel {
     this.projectiles = keep;
   }
 
+  private apart(i: number, p: PlayerState): number {
+    const o = this.players[i];
+    return o ? Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) : 0;
+  }
+
   private projectileHit(pr: Projectile, v: number, x: number, y: number, z: number): void {
     const tgt = this.players[v]!;
     const weapon = pr.kind === 'arrow' ? 'Bow' : 'Wind Charge';
@@ -823,12 +861,13 @@ export class Duel {
       this.events.push({ t: 'block', a: pr.owner, v, disabled: false, x, y, z });
       return;
     }
+    const was = [tgt.vx, tgt.vy, tgt.vz] as const;
     const { dealt, full } = this.hurt(v, pr.dmg, pr.owner, true);
     if (dealt <= 0) return;
     if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
     this.book(pr.owner, v, dealt);
     if (pr.kind === 'arrow' && pr.owner >= 0 && pr.owner !== v) this.stats[pr.owner]!.arrows++;
-    this.events.push({ t: 'hit', a: pr.owner, v, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z });
+    this.events.push({ t: 'hit', a: pr.owner, v, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z, ...this.parts(tgt, was, pr.dmg, this.apart(pr.owner, tgt)) });
     if (tgt.health <= 0) this.kill(v, 'hit', weapon);
   }
 
@@ -907,7 +946,7 @@ export class Duel {
         if (dealt > 0) {
           this.book(from, k, dealt);
           if (from >= 0) this.stats[from]!.blasts++;
-          if (from >= 0) this.events.push({ t: 'hit', a: from, v: k, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon: 'Crystal', x: p.x, y: p.y + 1.1, z: p.z });
+          if (from >= 0) this.events.push({ t: 'hit', a: from, v: k, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon: 'Crystal', x: p.x, y: p.y + 1.1, z: p.z, ...this.parts(p, [p.vx, p.vy, p.vz], b.damage, Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z)) });
           else this.events.push({ t: 'env', p: k, dmg: dealt, cause: 'blast' });
           if (p.health <= 0) this.kill(k, 'blast', 'Crystal');
         }

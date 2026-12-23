@@ -15,6 +15,7 @@ import {
   cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuTime,
 } from './custom.ts';
 import { HUD_STYLE_DEFAULT, POINTERS, cleanHudStyle, type HudStyle } from './hud-style.ts';
+import { cleanModPrefs, modPrefs, type ModPrefs } from '../game/mod-list.ts';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
@@ -111,6 +112,8 @@ export interface Settings {
   /** Kit, map and rules of your last challenge or custom lobby, and whether that lobby was public. */
   duelSetup: DuelSetup;
   lobbyOpen: boolean;
+  /** The owner's mod menu: its key, favorites, a key per tool, saved sets and teleport spots (game/mod-list.ts). */
+  modMenu: ModPrefs;
   /** On the bench of a custom lobby: its duels open by themselves. */
   benchWatch: boolean;
   /** The lesson picked under Training on Home ('' is the tutorial). */
@@ -274,7 +277,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -457,7 +460,7 @@ class SettingsStore {
   importFrom(p: Record<string, unknown>): void {
     const next = merge({ ...this.s, ...p } as Partial<Settings>);
     // Progress stays as it is on this account, whatever the code says.
-    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'unlockSeen', 'pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'modMenu', 'unlockSeen', 'pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
     // A code from someone else may hold rare items you have not earned: those become the default.
     next.gear = cleanGearCode(next.gear, this.earned());
     if (next.skin) next.skin = cleanSkinCode(next.skin, 's1', this.earned());
@@ -565,6 +568,7 @@ function merge(p: Partial<Settings>): Settings {
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
   out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, DUEL_MAPS);
+  out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });
   if (!['quick', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';

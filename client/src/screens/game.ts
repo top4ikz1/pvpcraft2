@@ -31,6 +31,8 @@ import { cosItem, emoteVerb, type CosItem } from '../../../shared/src/cosmetics/
 import { Props } from '../game/props.ts';
 import { Hud } from '../game/hud.ts';
 import { Input } from '../game/input.ts';
+import { ModTools } from '../game/mod-tools.ts';
+import { ModMenu } from './mod-menu.ts';
 import { LocalHost, OnlineHost, holdMatch, rememberMatch, type Host, type Who } from '../game/hosts.ts';
 import { Coach, COACH_MAP, TUTORIAL_KIT, TUTORIAL_TITLES, best, lessonById, type CoachResult } from '../game/coach.ts';
 import { Tips } from '../game/tips.ts';
@@ -83,6 +85,8 @@ export interface ResultData {
   code?: string;
   /** The owner's tools were used: it counts for nobody's record. */
   modded?: boolean;
+  /** The map the owner picked for the next duel (mod menu). */
+  next?: string | undefined;
   /** Your record when the duel started: the result shows how far each goal moved. */
   before?: Progress;
 }
@@ -234,7 +238,7 @@ register({
     let finalScene: { skip: () => void } | null = null;
     // Tips as you play (section 12), never in the tutorial or a lesson; their panel says what to do instead.
     const tips = new Tips(hud.root, kit, !learning);
-    let lastSwingCharge = 1;
+    let lastSwingCharge = 1, lastTarget = -1;
     let coachEnd: CoachResult | null = null;
     if (coach) {
       coach.mount(hud.root);
@@ -320,7 +324,9 @@ register({
         lastSwingCharge = ch;
         coach?.swing(ch);
       }
-      return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick(), ahead: host.ahead() };
+      lastTarget = target;
+      const out = { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick(), ahead: host.ahead() };
+      return tools ? tools.filter(out) : out;
     };
 
     /** True when no solid block is between the camera and a point (the opponent's name plate needs this). */
@@ -351,6 +357,7 @@ register({
       // Breaking a placed block swings the arm every 5 ticks, as in Minecraft.
       if (s.mineProg > 0 && age % 5 === 0) vm.swingHand(false);
       if (swung && online) host.duel.stats[host.me]!.swings++;
+      if (swung) tools?.swung(lastTarget);
       if (swung) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, s.x, s.y, s.z, 0.55);
       useFeedback(mineUse, s.using, s.useTicks, s.x, s.y + 1.5, s.z, true);
       // View bobbing and footsteps (Minecraft: bob eases 40% a tick towards the step speed, max 0.1).
@@ -684,6 +691,10 @@ register({
     function finish(winner: number, score: [number, number]): void {
       if (ended) return;
       ended = true;
+      if (view === 'mods') {
+        view = 'none';
+        drawOverlay();
+      }
       const won = winner === host.me;
       hud.recap(null, '');
       // With the final kill playing, its pose scene shows the banner and the result waits for the scene to end.
@@ -714,13 +725,14 @@ register({
       const d = host.duel;
       const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts }));
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
-      if (named) {
+      // With the owner's tools it counts for nothing: no record against the bot, no goals, no history (section 42).
+      if (named && !host.modded) {
         const rec = { ...settings.s.botRecord };
         const [w, l] = rec[named.id] ?? [0, 0];
         rec[named.id] = won ? [w + 1, l] : [w, l + 1];
         settings.set('botRecord', rec);
       }
-      if (mode === 'bot' && account.user) {
+      if (mode === 'bot' && account.user && !host.modded) {
         const body = { id: local.id, level: local.level, botName: host.who[1].nick, kit: host.duel.kit, map: host.duel.map.id, won, score: [score[0], score[1]], stats: stats[0], durationS };
         api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
       }
@@ -799,7 +811,7 @@ register({
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who, stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
-        kit: host.duel.kit, map: host.duel.map.id, before: startProgress, modded: host.modded,
+        kit: host.duel.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
         ...(online && (online.code || p['rules']) ? { rules: host.duel.rules, code: online.code } : {}),
       };
     }
@@ -855,7 +867,8 @@ register({
       tmpM.decompose(cam.position, cam.quaternion, tmpV);
       cam.fov = settings.s.fov * (oFovMod + (fovMod - oFovMod) * a);
       cam.updateProjectionMatrix();
-      vm.visible = alive && started;
+      tools?.camera(dt);
+      vm.visible = alive && started && !tools?.hideHand;
       vm.render(a, bobM, yaw, pitch, innerWidth / Math.max(1, innerHeight));
       props.update(host.props(), host instanceof LocalHost && host.paused ? 0 : a, cam, performance.now() / 1000);
       drawArc(s);
@@ -892,6 +905,7 @@ register({
         useFeedback(oppUse, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false);
       }
       fx.frame(dt, cam);
+      tools?.frame(dt);
 
       // Hearts and name over the opponent's head, only while you can see them. A block between your eye and both their
       // head and their chest hides it (owner 2026-12-17: no ESP through walls). The camera's place is worked out first:
@@ -994,7 +1008,7 @@ register({
     // ------------------------------------------------------------------ overlays: start, pause, connection
     const overlay = h('div', { class: 'gover' });
     root.append(overlay);
-    let view: 'start' | 'pause' | 'none' | 'conn' = 'start';
+    let view: 'start' | 'pause' | 'none' | 'conn' | 'mods' = 'start';
     let pauseTab: 'menu' | 'settings' | 'controls' = 'menu';
     let boardOpen = false;
 
@@ -1056,12 +1070,32 @@ register({
         if (host instanceof LocalHost && !offerOpen) host.paused = false;
         drawOverlay();
       } else if (!ended && finalState === 'none') {
-        view = view === 'conn' ? 'conn' : 'pause';
+        view = view === 'conn' || view === 'mods' ? view : 'pause';
         pauseTab = 'menu';
         if (host instanceof LocalHost) host.paused = true;
         drawOverlay();
       }
     };
+
+    // The owner's mod menu (section 42), over any duel: made for the owner's account only.
+    const modsShown = () => view === 'mods' && !ended;
+    const tools = !account.user?.owner ? null : new ModTools({
+      host, input, cam, root, watching: false, open: modsShown,
+      close: () => {
+        view = 'pause';
+        drawOverlay();
+        resume();
+      },
+      toggle: () => {
+        if (modsShown()) return tools!.p.close();
+        if (ended || finalState !== 'none' || (online && online.state !== 'playing')) return;
+        view = 'mods';
+        if (host instanceof LocalHost) host.paused = true;
+        input.unlock();
+        drawOverlay();
+      },
+    });
+    const menu = tools && new ModMenu(tools);
 
     function resume(): void {
       sound.unlock();
@@ -1124,6 +1158,12 @@ register({
       }
       if (view === 'none' || ended) return;
       overlay.classList.add('on');
+      if (view === 'mods' && menu) {
+        overlay.classList.add('mods');
+        overlay.append(menu.el);
+        menu.refresh();
+        return;
+      }
       if (view === 'start' && learning) {
         overlay.append(learnStart());
         return;
@@ -1165,6 +1205,7 @@ register({
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
           h('div', { class: 'small muted' }, online ? 'The duel keeps running while this menu is open.' : 'The duel is paused.'),
           btn(mode === 'warmup' ? 'Leave warm-up' : 'Leave duel', { cls: 'danger', onClick: () => void askLeave() }),
+          tools ? btn('Mod menu', { icon: 'hammer', key: keyName(settings.s.modMenu.key), onClick: () => tools.p.toggle() }) : null,
           online ? skinButton(oppSkin, host.who[host.opp]!.nick) : null);
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
       overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? '' : ' wide'}` },
@@ -1324,8 +1365,16 @@ register({
     }, 4000);
 
     // Everybody in the duel sees it when the owner's tools are used (section 42).
+    let stopped = false;
     host.onMods = () => {
       hud.rulesText = [firstTo(), ...extraRules()].join(', ');
+      tools?.changed();
+      // A pause of the owner's stands in the middle of everybody's screen until it is over.
+      if (host.duel.mods.paused !== stopped) {
+        stopped = host.duel.mods.paused;
+        if (stopped) hud.banner('PAUSED', `${host.modBy || 'The owner'} paused the duel`, 'count', 0);
+        else hud.banner('GO ON', '', 'fight', 900);
+      }
       hud.mods(host.modded && online ? `${host.modBy || 'The owner'} uses them here. This duel counts for nobody's record.` : null);
     };
     host.onMods();
@@ -1333,7 +1382,7 @@ register({
 
     drawOverlay();
     // Development builds let the automated duel test read the match (never in the released game).
-    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud, model, vmLight: () => vm.lightNow } });
+    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud, model, tools, menu, vmLight: () => vm.lightNow } });
 
     ctx.cleanup(() => {
       unFrame();
@@ -1346,6 +1395,8 @@ register({
       holdNotes(false);
       chat?.dispose();
       coach?.dispose();
+      menu?.dispose();
+      tools?.dispose();
       tips.dispose();
       removeView();
       input.detach();

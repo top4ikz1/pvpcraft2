@@ -225,6 +225,23 @@ export class Bot {
     this.want = Math.max(0.3, Math.min(1, L.waitCharge + this.style.chargeAdd + this.gauss() * L.chargeSd + (this.lostRounds > 0 && this.style !== STYLES.rusher ? 0.03 : 0)));
   }
 
+  /** What it is doing and about to do, in a few words (the owner's mod menu). */
+  get thought(): string {
+    const doing: Record<Mode, string> = { fight: 'Fighting', bow: 'Bow', eat: 'Eating', retreat: 'Backing off', launch: 'Wind jump', crystal: 'Crystal', wind: 'Wind charge' };
+    const more: string[] = [];
+    if (this.mode === 'fight') {
+      more.push(this.fwd > 0 ? 'pressing' : this.fwd < 0 ? 'stepping back' : 'holding');
+      if (this.str) more.push(this.str > 0 ? 'strafing left' : 'strafing right');
+      if (this.t < this.feintUntil) more.push('feint');
+      if (this.wantCrit) more.push('wants a crit');
+      if (this.wtap > 0) more.push('sprint reset');
+      if (this.shieldTicks > 0) more.push('shield');
+      if (this.clickDelay >= 0) more.push(`swings in ${this.clickDelay}`);
+      else more.push(`swings at ${Math.round(this.want * 100)}%`);
+    }
+    return more.length ? `${doing[this.mode]}: ${more.join(', ')}` : doing[this.mode];
+  }
+
   private setMode(m: Mode): void {
     this.mode = m;
     this.modeTicks = 0;

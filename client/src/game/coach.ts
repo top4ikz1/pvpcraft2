@@ -337,15 +337,16 @@ export class Coach {
       const secs = Math.round(this.ticks / 20);
       const prev = best('tutorial');
       const b = prev === null ? secs : Math.min(prev, secs);
-      settings.patch({ tutorialDone: true, lessons: { ...settings.s.lessons, tutorial: b } });
+      settings.patch({ tutorialDone: true, ...(this.host.modded ? {} : { lessons: { ...settings.s.lessons, tutorial: b } }) });
       this.onDone({ kind: 'tutorial', secs, best: b });
       return;
     }
     const l = this.lesson;
     const prev = best(l.id);
-    const b = prev === null ? this.score : Math.max(prev, this.score);
-    settings.set('lessons', { ...settings.s.lessons, [l.id]: b });
-    this.onDone({ kind: 'lesson', lesson: l, score: this.score, best: b, met: this.score >= l.goal, newBest: prev === null || this.score > prev });
+    // A score made with the owner's tools is no best score.
+    const real = !this.host.modded, b = prev === null ? this.score : real ? Math.max(prev, this.score) : prev;
+    if (real) settings.set('lessons', { ...settings.s.lessons, [l.id]: b });
+    this.onDone({ kind: 'lesson', lesson: l, score: this.score, best: b, met: this.score >= l.goal, newBest: real && (prev === null || this.score > prev) });
   }
 
   private say(text: string): void {

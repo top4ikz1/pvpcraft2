@@ -200,8 +200,9 @@ export class Match extends DurableObject<Env> {
       return;
     }
     if (!done) return;
+    if (this.duel.nextMap) this.ctx.waitUntil(this.ctx.storage.put('nextMap', this.duel.nextMap));
     const uid = Number(tags.find((t) => t.startsWith('u'))!.slice(1));
-    this.modBy ||= this.cfg!.players.find((p) => p.uid === uid)?.nick ?? 'Owner';
+    this.modBy ||= this.cfg!.players.find((p) => p.uid === uid)?.nick ?? 'The owner';
     const msg = jsonMsg(S2C.Mods, this.modsNow());
     for (let i = 0; i < 2; i++) this.sendTo(i, msg);
     this.toWatchers(msg);
@@ -443,7 +444,8 @@ export class Match extends DurableObject<Env> {
     this.toWatchers(info);
     if (!this.votes[0] || !this.votes[1]) return;
     const id = crypto.randomUUID();
-    const next: MatchConfig = { ...this.cfg, id };
+    // A map the owner picked for the next duel (mod menu), or the same one again.
+    const next: MatchConfig = { ...this.cfg, id, map: (await this.ctx.storage.get<string>('nextMap')) ?? this.cfg.map };
     const stub = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: this.cfg.region as DurableObjectLocationHint });
     await stub.init(next);
     await this.env.LOBBY.getByName('main').matchStarted(next).catch(() => undefined);

@@ -21,6 +21,7 @@ import { kitRow } from './duel-setup.ts';
 import { doing, headOf, nameEl, portrait, watchDuel } from './people.ts';
 import { reportedSkins } from './skin-report.ts';
 import { itemThumb } from './wardrobe.ts';
+import { modSetup } from './mod-menu.ts';
 
 // ------------------------------------------------------------------ what the server answers
 
@@ -62,10 +63,11 @@ const ACCOUNT_LOG: Record<string, string> = {
   register: 'Made the account', login: 'Logged in', password: 'Changed the password', recover: 'Got back in after forgetting the password', 'recovery-codes': 'Made new recovery codes', nick: 'Changed the display name',
 };
 
-type Tab = 'players' | 'reports' | 'live' | 'board' | 'numbers' | 'log';
+type Tab = 'players' | 'reports' | 'live' | 'board' | 'numbers' | 'mods' | 'log';
 const TABS: { id: Tab; label: string; icon: string; hc: string }[] = [
   { id: 'players', label: 'Players', icon: 'people', hc: 'blue' }, { id: 'reports', label: 'Reports', icon: 'flag', hc: 'red' }, { id: 'live', label: 'Live duels', icon: 'eye', hc: 'green' },
-  { id: 'board', label: 'News and events', icon: 'horn', hc: 'gold' }, { id: 'numbers', label: 'Numbers', icon: 'signal', hc: 'teal' }, { id: 'log', label: 'Action log', icon: 'list', hc: 'slate' },
+  { id: 'board', label: 'News and events', icon: 'horn', hc: 'gold' }, { id: 'numbers', label: 'Numbers', icon: 'signal', hc: 'teal' }, { id: 'mods', label: 'Mod menu', icon: 'hammer', hc: 'purple' },
+  { id: 'log', label: 'Action log', icon: 'list', hc: 'slate' },
 ];
 let last: Tab = 'players';
 
@@ -111,7 +113,7 @@ export function ownerCodeBox(): void {
 // ------------------------------------------------------------------ ban and mute: how long, why, and what they read
 
 const WHY = ['Cheating', 'Bullying other players', 'Hate', 'Sharing personal information', 'Bad name or skin', 'Spam'];
-function punish(kind: 'ban' | 'mute', p: Person, done: (now: Full, how: string) => void, why = ''): void {
+export function punish(kind: 'ban' | 'mute', p: Person, done: (now: Full, how: string) => void, why = ''): void {
   let hours: number = kind === 'ban' ? 24 : 1;
   const err = h('div', { class: 'formerr', role: 'alert' });
   const seg = h('div', { class: 'seg olong', role: 'radiogroup', 'aria-label': 'How long' });
@@ -156,7 +158,7 @@ function punish(kind: 'ban' | 'mute', p: Person, done: (now: Full, how: string) 
   });
 }
 
-function kick(p: Person): void {
+export function kick(p: Person): void {
   const why = h('input', { class: 'field', type: 'text', maxlength: String(CHAT.maxLen), placeholder: 'Why? They read it (you can leave this empty)', 'aria-label': 'Reason' });
   const err = h('div', { class: 'formerr', role: 'alert' });
   popup.show({
@@ -693,7 +695,12 @@ function render(ctx: Ctx): void {
     });
   };
 
-  const DRAW: Record<Tab, () => void> = { players, reports, live, board, numbers: stats, log };
+  const mods = () => {
+    head('Mod menu', h('span', null, 'Saved to your account'));
+    modSetup(body);
+  };
+
+  const DRAW: Record<Tab, () => void> = { players, reports, live, board, numbers: stats, mods, log };
   const show = (t: Tab) => {
     for (const f of offTab) f();
     offTab = [];
@@ -733,5 +740,6 @@ addSearch(() => (account.user?.owner ? [
   { label: 'Owner panel', hint: 'Players, reports, events and more', icon: 'crown', keywords: 'admin moderator ban', run: open('players') },
   { label: 'Reports', hint: 'What players reported', icon: 'flag', keywords: 'owner admin', run: open('reports') },
   { label: 'Announce something', hint: 'To everybody who plays', icon: 'horn', keywords: 'owner event news', run: open('board') },
+  { label: 'Mod menu', hint: 'Its keys, favorites and saved sets', icon: 'hammer', keywords: 'owner mods tools fly', run: open('mods') },
   { label: 'Action log', hint: 'What was done with owner rights', icon: 'list', keywords: 'owner history', run: open('log') },
 ] : account.user ? [{ label: 'Owner code', hint: 'Settings · Account', icon: 'crown', keywords: 'admin claim', run: () => nav.go('settings', { tab: 'account' }) }] : []));
