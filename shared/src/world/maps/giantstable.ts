@@ -96,7 +96,7 @@ export function giantsTable(): MapDef {
       hazards: 'The drop to the floor on every side (out)',
       features: 'Flat table top with a cloth runner; a climbable cake (+3) in the middle; on each half a plate with a loaf, a wedge of cheese to climb (+5), a mug, a candle, a knife and sugar lumps',
     },
-    backdrop: roomScenery,
+    indoors: true, backdrop: roomScenery,
     plane: { y: FLOOR + 0.02, tile: 'spruce_planks', fill: 0x5a4024 },
   };
 }

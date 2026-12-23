@@ -292,7 +292,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -594,12 +594,6 @@ class SettingsStore {
   }
 }
 
-/** Which way to play a saved lobby setup is for: its arenas are that mode's. */
-function setupMode(v: unknown): ModeId {
-  const m = (v as { mode?: unknown } | undefined)?.mode;
-  return isMode(m) ? m : 'duel';
-}
-
 function merge(p: Partial<Settings>): Settings {
   const d = defaults();
   const out = { ...d } as Record<string, unknown>;
@@ -629,7 +623,7 @@ function merge(p: Partial<Settings>): Settings {
   out['soften'] = Math.max(0, Math.min(1, Number(out['soften']) || 0));
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
-  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, mapsFor(setupMode(p.duelSetup)));
+  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup);
   out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });

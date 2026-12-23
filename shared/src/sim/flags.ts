@@ -3,7 +3,7 @@
  * can not use wind charges and is shown to everybody; a dropped flag goes home after 15 s or when its own team touches it;
  * your own flag has to be at home to score. Everybody plays their own kit and can take another one for the next time.
  */
-import { FLAGS, MODES, mvpPoints } from '../config/modes.ts';
+import { FLAGS, MODES, kitsFor, mvpPoints } from '../config/modes.ts';
 import { isKit, type KitId } from '../config/game.ts';
 import { isSolidBlock } from '../world/world.ts';
 import { Goal, type Act, type FlagState, type GoalView } from './goal.ts';
@@ -121,7 +121,7 @@ export class Flags extends Goal {
     return !this.bases.some((b, side) => near(this.stand(side)) || b.spawns.some(near));
   }
   act(i: number, a: Act): string {
-    if (a.do !== 'kit' || !isKit(a.kit)) return 'That is not a kit.';
+    if (a.do !== 'kit' || !isKit(a.kit) || !kitsFor('ctf').includes(a.kit)) return 'That is not a kit.';
     this.want[i] = a.kit === this.d.kits[i] ? null : a.kit;
     // Before the fight, and while waiting to come back, there is nothing to wait for.
     if (this.d.phase === 'countdown') this.outfit(i);

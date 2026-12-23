@@ -39,6 +39,9 @@ import { twinCastles } from './maps/twincastles.ts';
 import { bigTop } from './maps/bigtop.ts';
 import { skyArchipelago } from './maps/skyarchipelago.ts';
 import { bathTime } from './maps/bathtime.ts';
+import { thunderDrum } from './maps/thunderdrum.ts';
+import { pizzaNight } from './maps/pizzanight.ts';
+import { KITS, isKit } from '../config/game.ts';
 import { MODES, type ModeId } from '../config/modes.ts';
 
 export { skyDojo, colosseum, sunkenOasis, crystalCavern, stonewatch };
@@ -66,13 +69,13 @@ export type VoteHow = 'both' | 'one' | 'draw' | 'none';
  * random"). The same vote: that map. One vote: that map. Two different votes: one of the two, at random. No votes: any
  * map at random, but not the one either player just had while another is left.
  */
-export function voteMap(votes: readonly (string | null)[], last: readonly string[], random: () => number): { map: string; how: VoteHow } {
+export function voteMap(votes: readonly (string | null)[], last: readonly string[], random: () => number, all: readonly string[] = DUEL_MAPS): { map: string; how: VoteHow } {
   const from = (list: readonly string[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))]!;
-  const cast = votes.filter((v): v is string => !!v && DUEL_MAPS.includes(v));
+  const cast = votes.filter((v): v is string => !!v && all.includes(v));
   if (cast.length === 1) return { map: cast[0]!, how: 'one' };
   if (cast.length) return cast.every((v) => v === cast[0]) ? { map: cast[0]!, how: 'both' } : { map: from(cast), how: 'draw' };
-  const fresh = DUEL_MAPS.filter((m) => !last.includes(m));
-  return { map: from(fresh.length ? fresh : DUEL_MAPS), how: 'none' };
+  const fresh = all.filter((m) => !last.includes(m));
+  return { map: from(fresh.length ? fresh : all), how: 'none' };
 }
 
 /** The option most voted for; a draw or no votes: one of those at random (section 16: "ties random"). */
@@ -86,8 +89,10 @@ export const SINKING_MAPS: string[] = ['sinking_temple', 'thin_ice'];
 /** Capture the Flag and BedWars need bases: each has arenas of its own (stage 7). */
 export const FLAG_MAPS: string[] = ['twin_castles', 'big_top'];
 export const BED_MAPS: string[] = ['sky_archipelago', 'bath_time'];
-/** Every arena this mode can be played on. */
-export const mapsFor = (mode: ModeId): string[] => (mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : MODES[mode].goal === 'flag' ? FLAG_MAPS : MODES[mode].goal === 'bed' ? BED_MAPS : ARENAS);
+/** Small round ones with nothing but an edge, for the Sumo kit (2026-12-23). */
+export const SUMO_MAPS: string[] = ['thunder_drum', 'pizza_night'];
+/** Every arena this mode can be played on, with this kit. */
+export const mapsFor = (mode: ModeId, kit?: string): string[] => (isKit(kit) && KITS[kit].push ? SUMO_MAPS : mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : MODES[mode].goal === 'flag' ? FLAG_MAPS : MODES[mode].goal === 'bed' ? BED_MAPS : ARENAS);
 /** Three arenas to vote on, none that anybody here just played; in Last One Standing one that sinks is always among them. */
 export function groupMaps(mode: ModeId, last: readonly string[], random: () => number): string[] {
   const draw = (from: readonly string[], n: number) => {
@@ -106,6 +111,7 @@ export const MAPS: Record<string, () => MapDef> = {
   playroom, storybook, pinball, krakens_cove: krakensCove,
   sky_dojo: skyDojo, colosseum, sunken_oasis: sunkenOasis, crystal_cavern: crystalCavern, stonewatch, clockface, great_stump: greatStump,
   giants_table: giantsTable, grand_chess: grandChess, broadside, dragons_rest: dragonsRest,
+  thunder_drum: thunderDrum, pizza_night: pizzaNight,
   sinking_temple: sinkingTemple, thin_ice: thinIce,
   twin_castles: twinCastles, big_top: bigTop, sky_archipelago: skyArchipelago, bath_time: bathTime,
 };

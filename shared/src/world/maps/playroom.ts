@@ -161,7 +161,7 @@ export function playroom(): MapDef {
       hazards: 'None: a wall of building bricks, five high, keeps everybody in',
       features: 'A flat play mat with roads; a rainbow of stacking rings in the middle to climb (+5); on each half a wooden train, letter blocks with bricks piled up to their top (+7), a brick stair to a platform (+5), dominoes, crayons, a ball and a teddy bear',
     },
-    backdrop: bedroom,
+    indoors: true, backdrop: bedroom,
     plane: { y: G - 0.02, tile: 'light_planks', fill: 0xc9a66a },
   };
 }

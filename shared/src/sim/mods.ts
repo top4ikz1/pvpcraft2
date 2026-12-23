@@ -3,7 +3,8 @@
  * commands that change it. The same code runs on the server, which only takes commands from the owner's own connection,
  * and in the browser for training and bot duels. A duel in which any of them was used counts for nobody's record.
  */
-import { BODY, ITEMS, isKit, type ItemId, type KitId } from '../config/game.ts';
+import { BODY, ITEMS, KITS, isKit, type ItemId, type KitId } from '../config/game.ts';
+import { kitsFor } from '../config/modes.ts';
 import { Block } from '../world/world.ts';
 import { DUEL_MAPS, mapsFor } from '../world/maps.ts';
 import { boxAt, noCollision } from './physics.ts';
@@ -132,14 +133,14 @@ export function runMod(d: Duel, raw: unknown): string | null {
     case 'refill':
       for (const i of ids) {
         const p = d.players[i]!;
-        Object.assign(p, kitStacks(p.kit), { shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, stagger: 0, missTime: 0, attackTicker: 100 });
+        Object.assign(p, kitStacks(p.kit), { shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0, stagger: 0, missTime: 0, attackTicker: 100 });
       }
       return ids.length ? `refilled ${names}` : null;
     case 'kill':
       for (const i of ids) d.strike(i);
       return ids.length ? `ended the life of ${names}` : null;
     case 'kit':
-      if (!isKit(c.kit) || !ids.length) return null;
+      if (!isKit(c.kit) || !kitsFor(d.mode).includes(c.kit) || !ids.length) return null;
       for (const i of ids) d.dress(i, c.kit);
       return `kit ${c.kit} for ${names}`;
     case 'item': {
@@ -223,7 +224,8 @@ export function runMod(d: Duel, raw: unknown): string | null {
       d.score.reverse();
       return 'swapped the teams';
     case 'next':
-      if (typeof c.map !== 'string' || ![...DUEL_MAPS, ...mapsFor(d.mode)].includes(c.map) || (!!d.goal && !mapsFor(d.mode).includes(c.map))) return null;
+      // Flags, beds and Sumo have arenas of their own; anything else can be on every other one.
+      if (typeof c.map !== 'string' || ![...(d.goal || KITS[d.kits[0]!].push ? [] : DUEL_MAPS), ...mapsFor(d.mode, d.kits[0])].includes(c.map)) return null;
       d.nextMap = c.map;
       return `next map: ${c.map}`;
     case 'clear':

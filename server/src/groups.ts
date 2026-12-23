@@ -9,8 +9,8 @@
 import type { Lobby, LobbyUser, Side } from './lobby.ts';
 import { regionFor } from './lobby.ts';
 import type { MatchConfig } from './match.ts';
-import { KIT_ORDER, QUEUE, type KitId } from '../../shared/src/config/game.ts';
-import { LAST_FILL, MODES, MODE_ORDER, balance, isMode, isTeam, shapeOf, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
+import { QUEUE, type KitId } from '../../shared/src/config/game.ts';
+import { LAST_FILL, MODES, MODE_ORDER, balance, isMode, isTeam, kitsFor, shapeOf, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
 import { groupMaps, mostVotes } from '../../shared/src/world/maps.ts';
 import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
 import { rng } from '../../shared/src/util/rng.ts';
@@ -112,12 +112,12 @@ export class Groups {
       ...bots.map(({ power, ...b }) => ({ list: [b as Player], power })),
     ];
     const players = isTeam(mode) ? balance(blocks, shape.per, shape.teams) : blocks.flatMap((b) => b.list);
-    if (m.goal) return this.vote(mode, sides, players, groupMaps(mode, [], Math.random), m.goal === 'flag' ? [...KIT_ORDER] : ['bed']);
+    if (m.goal) return this.vote(mode, sides, players, groupMaps(mode, [], Math.random), m.goal === 'flag' ? [...kitsFor(mode)] : ['bed']);
     // The kits offered: those the players ticked, the most wanted first, then others.
     const want = new Map<KitId, number>();
     for (const s of sides) for (const k of s.a.kits ?? []) want.set(k, (want.get(k) ?? 0) + 1);
     const r = rng(Math.floor(Math.random() * 1e9)), score = (k: KitId) => (want.get(k) ?? 0) * 10 + r();
-    const kits = KIT_ORDER.map((k) => ({ k, v: score(k) })).sort((x, y) => y.v - x.v).slice(0, 3).map((x) => x.k);
+    const kits = kitsFor(mode).map((k) => ({ k, v: score(k) })).sort((x, y) => y.v - x.v).slice(0, 3).map((x) => x.k);
     await this.vote(mode, sides, players, groupMaps(mode, sides.map((s) => s.a.last ?? ''), r), kits);
   }
 

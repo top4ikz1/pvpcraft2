@@ -71,6 +71,8 @@ export interface PlayerState extends Mover {
   windCd: number;
   potionCd: number;
   crystalCd: number;
+  /** Pearls and the riptide trident. */
+  pearlCd: number;
   // ---- healing
   absorption: number;
   regenTicks: number;
@@ -111,7 +113,7 @@ export function spawnPlayer(kit: KitId, s: { x: number; y: number; z: number; ya
     slot: 0, lastAttacker: -1, lastAttackerTick: -9999, voidTicks: 0, swingTick: -100, protectedTicks: DUEL.spawnProtectTicks,
     inv: items.inv, off: items.off, arrows: items.arrows, heldId: items.inv[0]!.id,
     using: 'none', useOff: false, useTicks: 0, useDelay: 0, missTime: 0,
-    shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0,
+    shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0,
     absorption: 0, regenTicks: 0, natRegen: 0,
     sprintServer: false, sprintSent: false, stagger: 0,
     mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,

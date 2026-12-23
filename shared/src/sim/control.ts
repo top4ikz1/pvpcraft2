@@ -6,7 +6,7 @@
  * returned as intents; only the duel applies those.
  */
 import {
-  APPLE, BLOCKS, BODY, BOW, COMBAT, CRYSTAL, ITEMS, MACE, POTION, SHIELD, SPEAR, WIND, mineSpeed, weaponStats,
+  APPLE, BLOCKS, BODY, BOW, COMBAT, CRYSTAL, FIREBALL, ITEMS, MACE, POTION, RIPTIDE, SHIELD, TRIDENT, SPEAR, WIND, mineSpeed, weaponStats,
   type ItemId,
 } from '../config/game.ts';
 import { PEARL } from '../config/bedwars.ts';
@@ -42,6 +42,11 @@ export interface Intents {
   /** Threw an ender pearl; set TNT down at this face. */
   pearl: boolean;
   tnt: BlockHit | null;
+  /** Let the trident fly; threw a fireball; the riptide trident threw me; set a TNT cart on this block. */
+  throws: boolean;
+  fireball: boolean;
+  dash: boolean;
+  cart: BlockHit | null;
   /** `place` came from the bridging button: any blocks they carry will do. */
   bridged: boolean;
   potion: boolean;
@@ -52,7 +57,7 @@ export interface Intents {
 export function noIntents(): Intents {
   return {
     swing: false, target: -1, charge: 0, smash: false, sprintHit: false, fall: 0, air: false, broke: null, shot: 0,
-    place: null, bucket: null, crystal: null, wind: false, pearl: false, tnt: null, bridged: false, potion: false, ate: false,
+    place: null, bucket: null, crystal: null, wind: false, pearl: false, tnt: null, throws: false, fireball: false, dash: false, cart: null, bridged: false, potion: false, ate: false,
   };
 }
 
@@ -94,7 +99,7 @@ function stopUsing(p: PlayerState): void {
 /** `aimsAtCrystal` says whether the player's look reaches a standing crystal (a swing at it is not a swing at air). */
 export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean = () => false, tw: Tweak = NO_TWEAK): Intents {
   // The owner's tools: no waiting between uses, and items that never run out (what a use takes is put back).
-  if (tw.quick) Object.assign(p, { useDelay: 0, missTime: 0, shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, stagger: 0, mineDelay: 0, attackTicker: 100 });
+  if (tw.quick) Object.assign(p, { useDelay: 0, missTime: 0, shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0, stagger: 0, mineDelay: 0, attackTicker: 100 });
   if (!tw.endless) return play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal, tw);
   const had = [...p.inv, p.off].map((s) => ({ s, id: s.id, n: s.n })), arrows = p.arrows;
   const out = play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal, tw);
@@ -107,7 +112,7 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
   const out = noIntents();
   // The attack timer counts every tick; a swing or an item change sets it back to 0 (Player.tick).
   p.attackTicker++;
-  for (const k of ['useDelay', 'missTime', 'shieldCd', 'windCd', 'potionCd', 'crystalCd', 'stagger', 'mineDelay'] as const) {
+  for (const k of ['useDelay', 'missTime', 'shieldCd', 'windCd', 'potionCd', 'crystalCd', 'pearlCd', 'stagger', 'mineDelay'] as const) {
     if (p[k] > 0) p[k]--;
   }
   p.yaw = inp.yaw;
@@ -149,6 +154,10 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
           out.shot = power;
           p.protectedTicks = 0;
         }
+      }
+      if (p.using === 'trident' && kind === 'trident' && !inp.use && p.useTicks >= TRIDENT.holdTicks && takeOne(p, 'trident')) {
+        out.throws = true;
+        p.protectedTicks = 0;
       }
       stopUsing(p);
     } else {
@@ -285,9 +294,38 @@ function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
         p.protectedTicks = 0;
         out.wind = true;
         return;
+      case 'trident':
+        p.using = 'trident';
+        p.useOff = off;
+        p.useTicks = 0;
+        return;
+      case 'riptide': {
+        // Thrown where you look, as by Riptide; the fall counts only below here, as after a wind charge.
+        if (p.pearlCd > 0) return;
+        const [dx, dy, dz] = lookVector(p.yaw, p.pitch), s = RIPTIDE.speed * tw.speed;
+        Object.assign(p, { vx: p.vx * 0.3 + dx * s, vy: Math.max(p.onGround ? RIPTIDE.lift : -9, dy * s), vz: p.vz * 0.3 + dz * s, onGround: false, fallDistance: 0, impulseY: p.y + BODY.stepHeight, pearlCd: RIPTIDE.cooldownTicks, protectedTicks: 0 });
+        p.useDelay = COMBAT.useRepeatTicks;
+        out.dash = true;
+        return;
+      }
+      case 'fireball':
+        if (p.windCd > 0 || !takeOne(p, 'fireball')) return;
+        p.windCd = FIREBALL.cooldownTicks;
+        p.useDelay = COMBAT.useRepeatTicks;
+        p.protectedTicks = 0;
+        out.fireball = true;
+        return;
+      case 'cart': {
+        const at = stands(w, p, 1);
+        if (!at || !takeOne(p, 'cart')) return;
+        out.cart = at;
+        p.useDelay = COMBAT.useRepeatTicks * 2;
+        p.protectedTicks = 0;
+        return;
+      }
       case 'pearl':
-        if (p.windCd > 0 || !takeOne(p, 'pearl')) return;
-        p.windCd = PEARL.cooldown;
+        if (p.pearlCd > 0 || !takeOne(p, 'pearl')) return;
+        p.pearlCd = PEARL.cooldown;
         p.useDelay = COMBAT.useRepeatTicks;
         p.protectedTicks = 0;
         out.pearl = true;
@@ -304,20 +342,7 @@ function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
         if (p.crystalCd > 0) return;
         // Any block, any face (owner 2026-12-15): the crystal stands on top of the aimed block when there is room
         // above it; aimed at a wall, it stands on the floor in front of that wall. Grass and flowers are not in the way.
-        const hit = aimBlock(w, p, solidAt(w));
-        if (!hit) return;
-        const open = (b: number) => b === Block.Air || isPlant(b);
-        const room = (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) && open(w.get(x, y + 1, z)) && open(w.get(x, y + 2, z));
-        let at: BlockHit | null = room(hit.x, hit.y, hit.z) ? hit : null;
-        if (!at && hit.ny === 0) {
-          const fx = hit.x + hit.nx, fz = hit.z + hit.nz;
-          for (const fy of [hit.y - 1, hit.y - 2]) {
-            if (room(fx, fy, fz)) {
-              at = { ...hit, x: fx, y: fy, z: fz, nx: 0, ny: 1, nz: 0 };
-              break;
-            }
-          }
-        }
+        const at = stands(w, p, 2);
         if (!at || !takeOne(p, 'crystal')) return;
         out.crystal = at;
         p.crystalCd = CRYSTAL.cooldownTicks;
@@ -335,6 +360,19 @@ function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
         break; // a weapon: the off-hand gets a turn
     }
   }
+}
+
+/** The block a crystal or a cart stands on: the one aimed at, or the floor in front of a wall aimed at. `high`: cells free above it. */
+function stands(w: World, p: PlayerState, high: number): BlockHit | null {
+  const hit = aimBlock(w, p, solidAt(w));
+  if (!hit) return null;
+  const open = (b: number) => b === Block.Air || isPlant(b);
+  const room = (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) && open(w.get(x, y + 1, z)) && (high < 2 || open(w.get(x, y + 2, z)));
+  if (room(hit.x, hit.y, hit.z)) return hit;
+  if (hit.ny !== 0) return null;
+  const fx = hit.x + hit.nx, fz = hit.z + hit.nz;
+  for (const fy of [hit.y - 1, hit.y - 2]) if (room(fx, fy, fz)) return { ...hit, x: fx, y: fy, z: fz, nx: 0, ny: 1, nz: 0 };
+  return null;
 }
 
 function solidAtOrWater(w: World) {

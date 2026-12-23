@@ -106,9 +106,9 @@ describe('telling you what you earned', () => {
   it('knows which kits a goal can be worked on with', () => {
     expect(kitsFor('kit:pot')).toEqual(['pot']);
     expect(kitsFor('smashes')).toEqual(['mace_spear']);
-    expect(kitsFor('arrows')).toEqual(['uhc']);
+    expect(kitsFor('arrows')).toEqual(['uhc', 'bow', 'cart']);
     expect(kitsFor('blasts')).toEqual(['crystal']);
-    expect(kitsFor('blocked')).toEqual(['axe_shield', 'uhc', 'smp']);
+    expect(kitsFor('blocked')).toEqual(['axe_shield', 'uhc', 'smp', 'cart']);
     expect(kitsFor('broken')).toEqual(['axe_shield', 'uhc', 'smp']);
     expect(kitsFor('wins')).toEqual([]);
   });

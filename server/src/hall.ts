@@ -6,8 +6,7 @@
 import type { Lobby, LobbyUser } from './lobby.ts';
 import type { MatchConfig } from './match.ts';
 import { untilText } from './owner.ts';
-import { mapsFor } from '../../shared/src/world/maps.ts';
-import { MODES, isMode, isTeam, type ModeId } from '../../shared/src/config/modes.ts';
+import { MODES, isTeam, type ModeId } from '../../shared/src/config/modes.ts';
 import {
   CHANNELS, CHAT, CODE_LETTERS, OPEN, SOCIAL, botSeat, cleanChat, cleanSetup, seatsOf, type Channel, type ChatMsg, type DuelRules, type DuelSetup, type Invite, type InviteKind,
   type LiveMatch, type PartyView, type Person, type Relations, type RoomLine, type RoomView, type Talk, type Who,
@@ -416,8 +415,7 @@ export class Hall {
   }
 
   private setup(v: unknown): DuelSetup {
-    const mode = (v as { mode?: unknown } | null | undefined)?.mode;
-    return cleanSetup(v, mapsFor(isMode(mode) ? mode : 'duel'));
+    return cleanSetup(v);
   }
   /** The seats for this mode: whoever sat keeps a place while there are any, players before bots. */
   private fit(seats: Room['seats'], setup: DuelSetup): Room['seats'] {

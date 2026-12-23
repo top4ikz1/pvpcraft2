@@ -292,6 +292,8 @@ export interface MapDef {
   gems?: { x: number; y: number; z: number }[];
   /** In space (Moonfall): stars by day too, and no clouds. */
   space?: boolean;
+  /** In a room (Playroom, Giant's Table, Pizza Night): no clouds under the ceiling lamps. */
+  indoors?: boolean;
   /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */
   plane?: { y: number; tile: string; fill: number };
 }

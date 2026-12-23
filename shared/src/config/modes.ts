@@ -4,8 +4,12 @@
  * BedWars sells is in bedwars.ts.
  */
 import { BED_CLOCK, type BedKind } from './bedwars.ts';
+import { CROWD_KITS, KIT_ORDER, type KitId } from './game.ts';
 
 export type ModeId = 'duel' | 'team2' | 'team3' | 'last' | 'ctf' | 'bedquick' | 'bedfull';
+
+/** The kits this mode can be played with: Sumo is one against one only. */
+export const kitsFor = (mode: ModeId): KitId[] => (mode === 'duel' ? KIT_ORDER : CROWD_KITS);
 
 /** One step of the shrinking ring: it waits, then closes to `to` (a share of its first radius) over `over` ticks. */
 export interface RingStep { wait: number; to: number; over: number }

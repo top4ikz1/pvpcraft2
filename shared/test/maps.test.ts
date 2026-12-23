@@ -1,6 +1,6 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, BED_MAPS, DUEL_MAPS, FLAG_MAPS, HOME_MAP, MAPS, OPEN_MAPS, SINKING_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
+import { ARENAS, BED_MAPS, DUEL_MAPS, FLAG_MAPS, HOME_MAP, MAPS, OPEN_MAPS, SINKING_MAPS, SUMO_MAPS, mapOf, mapsFor, voteMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
 import { moveSelf } from '../src/sim/control.ts';
 import { IDLE, spawnPlayer } from '../src/sim/state.ts';
@@ -180,6 +180,43 @@ describe('Quick Duel map vote (owner 2026-12-17: "instead of banning maps u vote
   });
   it('a vote for something that is no arena counts as any map', () => {
     expect(voteMap(['nope', 'colosseum'], [], r(0.9))).toEqual({ map: 'colosseum', how: 'one' });
+  });
+});
+
+describe('arenas for Sumo (2026-12-23)', () => {
+  it('there are two, only for that kit, and that kit only there', () => {
+    expect(mapsFor('duel', 'sumo')).toEqual(SUMO_MAPS);
+    expect(mapsFor('duel', 'sword')).toEqual(ARENAS);
+    expect(mapsFor('duel')).toEqual(ARENAS);
+    for (const id of SUMO_MAPS) {
+      expect(ARENAS).not.toContain(id);
+      expect(MAPS[id]!().id).toBe(id);
+    }
+    expect(voteMap(['petal_garden', null], ['thunder_drum'], () => 0, SUMO_MAPS)).toEqual({ map: 'pizza_night', how: 'none' });
+  });
+  for (const id of SUMO_MAPS) describe(id, () => {
+    const m = MAPS[id]!(), w = m.world, [a, b] = m.spawns;
+    const floor = walkable(w, [Math.floor(a.x), a.y, Math.floor(a.z)]);
+    it('is identical after a 180 degree turn', () => {
+      let diff = 0;
+      for (let y = 0; y < w.sy; y++) for (let z = 0; z < w.sz; z++) for (let x = 0; x < w.sx; x++) if (w.get(x, y, z) !== w.get(w.sx - 1 - x, y, w.sz - 1 - z)) diff++;
+      expect(diff).toBe(0);
+      expect([a.x + b.x, a.z + b.z]).toEqual([w.sx, w.sz]);
+    });
+    it('is one flat ring that both start on, near each other', () => {
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBe(9);
+      expect(floor.every(([, y]) => y === a.y)).toBe(true);
+      expect(floor.some(([x, , z]) => x === Math.floor(b.x) && z === Math.floor(b.z))).toBe(true);
+      expect(floor.length).toBeGreaterThan(200);
+      expect(floor.length).toBeLessThan(320);
+    });
+    it('whoever is off the ring is out: nothing else to stand on above the void line', () => {
+      const on = new Set(floor.map(([x, , z]) => `${x},${z}`)), bad: string[] = [];
+      for (let x = 0; x < w.sx; x++) for (let z = 0; z < w.sz; z++) for (let y = Math.ceil(m.voidY); y < w.sy - 1; y++) {
+        if (standable(w, x, y, z) && !(on.has(`${x},${z}`) && y === a.y)) bad.push(`${x},${y},${z}`);
+      }
+      expect(bad.slice(0, 5)).toEqual([]);
+    });
   });
 });
 

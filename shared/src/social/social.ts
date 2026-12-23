@@ -3,8 +3,9 @@
  * browser share (spec sections 16, 19, 28 to 31, 41 to 43). Players are named by username, which never changes; the
  * server's own numbers for them are never sent out.
  */
-import { KIT_ORDER, type KitId } from '../config/game.ts';
-import { MODES, cleanShape, isMode, type ModeId, type Shape } from '../config/modes.ts';
+import type { KitId } from '../config/game.ts';
+import { MODES, cleanShape, isMode, kitsFor, type ModeId, type Shape } from '../config/modes.ts';
+import { mapsFor } from '../world/maps.ts';
 import { cosItem } from '../cosmetics/catalog.ts';
 import { defaultGear, gearOf } from '../cosmetics/gear.ts';
 
@@ -141,11 +142,11 @@ export type MapPick = 'vote' | 'random' | string;
 /** `mode`: which way to play (a duel when it is left out: saved setups from before stage 6). `shape`: teams and players in
  *  each, and `pickups`: things lie on the arena, both for the modes with a goal (stage 7). */
 export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId; shape?: Shape; pickups?: boolean }
-export function cleanSetup(v: unknown, maps: readonly string[]): DuelSetup {
+export function cleanSetup(v: unknown): DuelSetup {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const kit = KIT_ORDER.includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
-  const map = o['map'] === 'vote' || o['map'] === 'random' || maps.includes(o['map'] as string) ? (o['map'] as string) : 'random';
-  const mode = isMode(o['mode']) ? o['mode'] : 'duel', given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
+  const mode = isMode(o['mode']) ? o['mode'] : 'duel', kit = kitsFor(mode).includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
+  const map = o['map'] === 'vote' || o['map'] === 'random' || mapsFor(mode, kit).includes(o['map'] as string) ? (o['map'] as string) : 'random';
+  const given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
   return { kit, map, rules: cleanRules({ ...((o['rules'] as object | undefined) ?? {}), firstTo: MODES[mode].goal === 'bed' ? 1 : given ?? MODES[mode].firstTo }), ...(mode === 'duel' ? {} : { mode }),
     ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}), ...(MODES[mode].goal === 'flag' && o['pickups'] === true ? { pickups: true } : {}) };
 }

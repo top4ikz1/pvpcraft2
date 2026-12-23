@@ -140,10 +140,10 @@ export interface Snapshot {
   goal?: GoalView;
 }
 
-const USES: UseKind[] = ['none', 'shield', 'bow', 'eat', 'place', 'bucket', 'throw', 'potion', 'crystal', 'pearl', 'tnt'];
+const USES: UseKind[] = ['none', 'shield', 'bow', 'eat', 'place', 'bucket', 'throw', 'potion', 'crystal', 'pearl', 'tnt', 'trident', 'riptide', 'fireball', 'cart'];
 const armorIndex = (a: string) => Math.max(0, ARMOR_LIST.indexOf(a as ArmorId));
 const armorAt = (n: number): ArmorId => ARMOR_LIST[n] ?? 'iron';
-const FLYING: Projectile['kind'][] = ['arrow', 'wind', 'pearl', 'tnt'];
+const FLYING: Projectile['kind'][] = ['arrow', 'wind', 'pearl', 'tnt', 'trident', 'fireball'];
 const itemIndex = (id: ItemId | null) => Math.max(0, ITEM_LIST.indexOf(id));
 const itemAt = (n: number): ItemId | null => ITEM_LIST[n] ?? null;
 const u8c = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
@@ -160,7 +160,7 @@ function writePlayer(w: Writer, p: PlayerState): void {
   for (const s of p.inv) w.u8(itemIndex(s.id)).u8(u8c(s.n));
   w.u8(itemIndex(p.off.id)).u8(u8c(p.off.n)).u8(u8c(p.arrows)).u8(itemIndex(p.heldId))
     .u8(Math.max(0, USES.indexOf(p.using))).u16(Math.min(65535, p.useTicks)).u8(u8c(p.useDelay)).u8(u8c(p.missTime))
-    .u8(u8c(p.shieldCd)).u8(u8c(p.windCd)).u8(u8c(p.potionCd)).u8(u8c(p.crystalCd))
+    .u8(u8c(p.shieldCd)).u8(u8c(p.windCd)).u8(u8c(p.potionCd)).u8(u8c(p.crystalCd)).u8(u8c(p.pearlCd))
     .f32(p.absorption).u8(u8c(p.regenTicks)).u8(u8c(p.natRegen)).u8(u8c(p.stagger))
     .u16(p.mineX + 1).u16(p.mineY + 1).u16(p.mineZ + 1).f32(p.mineProg).u8(u8c(p.mineDelay)).f32(p.moved);
 }
@@ -177,7 +177,7 @@ function readPlayer(r: Reader): PlayerState {
   for (let k = 0; k < 6; k++) inv.push({ id: itemAt(r.u8()), n: r.u8() });
   const off: Stack = { id: itemAt(r.u8()), n: r.u8() };
   const arrows = r.u8(), heldId = itemAt(r.u8()), using = USES[r.u8()] ?? 'none', useTicks = r.u16(), useDelay = r.u8();
-  const missTime = r.u8(), shieldCd = r.u8(), windCd = r.u8(), potionCd = r.u8(), crystalCd = r.u8();
+  const missTime = r.u8(), shieldCd = r.u8(), windCd = r.u8(), potionCd = r.u8(), crystalCd = r.u8(), pearlCd = r.u8();
   const absorption = r.f32(), regenTicks = r.u8(), natRegen = r.u8(), stagger = r.u8();
   const mineX = r.u16() - 1, mineY = r.u16() - 1, mineZ = r.u16() - 1, mineProg = r.f32(), mineDelay = r.u8(), moved = r.f32();
   return {
@@ -187,7 +187,7 @@ function readPlayer(r: Reader): PlayerState {
     useOff: (f2 & 1) !== 0, kit, armor, fluid, impulseY,
     health, attackTicker, hurtTime, invulnerableTime, lastHurt, slot, fallDistance, jumpDelay, sprintTrigger,
     swingTick, voidTicks, lastAttacker, lastAttackerTick: 0, protectedTicks,
-    inv, off, arrows, heldId, using, useTicks, useDelay, missTime, shieldCd, windCd, potionCd, crystalCd,
+    inv, off, arrows, heldId, using, useTicks, useDelay, missTime, shieldCd, windCd, potionCd, crystalCd, pearlCd,
     absorption, regenTicks, natRegen, stagger, mineX, mineY, mineZ, mineProg, mineDelay, moved,
   };
 }
@@ -213,7 +213,7 @@ function readSeen(r: Reader): PlayerState {
     hCollision: false, prevForward: false, sprintServer: false, sprintSent: false, useOff: (f & 16) !== 0, kit, armor, fluid: 0, impulseY: NaN,
     health, attackTicker: 100, hurtTime, invulnerableTime: 0, lastHurt: 0, slot, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, swingTick, voidTicks: 0,
     lastAttacker, lastAttackerTick: 0, protectedTicks: f & 32 ? 1 : 0, inv, off: { id: off, n: off ? 1 : 0 }, arrows: 0, heldId: main, using, useTicks, useDelay: 0, missTime: 0,
-    shieldCd, windCd: 0, potionCd: 0, crystalCd: 0, absorption, regenTicks: 0, natRegen: 0, stagger: 0, mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
+    shieldCd, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0, absorption, regenTicks: 0, natRegen: 0, stagger: 0, mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
   };
 }
 
@@ -276,7 +276,7 @@ export function writeSnap(s: Snapshot, full?: number): ArrayBuffer {
   }
   const cr = s.crystals.slice(0, 16);
   w.u8(cr.length);
-  for (const c of cr) w.u32(c.id).u8(c.owner).f32(c.x).f32(c.y).f32(c.z).u16(Math.max(0, Math.min(65535, c.age)));
+  for (const c of cr) w.u32(c.id).u8(c.owner | (c.cart ? 0x80 : 0)).f32(c.x).f32(c.y).f32(c.z).u16(Math.max(0, Math.min(65535, c.age)));
   return w.done();
 }
 
@@ -300,8 +300,8 @@ export function readSnap(r: Reader): Snapshot {
   const crystals: Crystal[] = [];
   const nc = r.u8();
   for (let k = 0; k < nc; k++) {
-    const id = r.u32(), owner = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), age = r.u16();
-    crystals.push({ id, owner, x, y, z, age });
+    const id = r.u32(), o = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), age = r.u16();
+    crystals.push({ id, owner: o & 0x7f, x, y, z, age, ...(o & 0x80 ? { cart: true } : {}) });
   }
   return { tick, phase, phaseTicks, round, score, ack, provisional, players, projectiles, crystals, ring, ...(there === undefined ? {} : { there }), ...(goal ? { goal } : {}) };
 }

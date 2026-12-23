@@ -6,7 +6,7 @@
  * Values and sources: docs/stage3/COMBAT.md.
  */
 import {
-  APPLE, BODY, BOW, COMBAT, CRYSTAL, DUEL, ITEMS, KITS, MACE, NATURAL_REGEN_TICKS, POTION, SHIELD, SPEAR, WIND, anyKit,
+  APPLE, BODY, BOW, CART, COMBAT, CRYSTAL, DUEL, FIREBALL, ITEMS, KITS, MACE, NATURAL_REGEN_TICKS, POTION, RIPTIDE, SHIELD, SPEAR, SUMO, TOTEM, TRIDENT, WIND, anyKit,
   weaponStats, type ArmorId, type KitId, type WeaponStats,
 } from '../config/game.ts';
 import { ARMOR } from '../config/game.ts';
@@ -77,8 +77,9 @@ export type Phase = 'countdown' | 'fight' | 'roundEnd' | 'matchEnd';
 
 export interface Projectile {
   id: number;
-  /** A pearl takes its thrower along; TNT lies on the ground (`age` counts to its blast). */
-  kind: 'arrow' | 'wind' | 'pearl' | 'tnt';
+  /** A pearl takes its thrower along; TNT lies on the ground (`age` counts to its blast); a trident that has hit something
+   *  (`dmg` 0, not stuck) flies back to its owner. */
+  kind: 'arrow' | 'wind' | 'pearl' | 'tnt' | 'trident' | 'fireball';
   owner: number;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
@@ -97,11 +98,14 @@ export interface Crystal {
   x: number; y: number; z: number;
   /** Ticks since it was set (for the picture). */
   age: number;
+  /** A TNT cart: arrows and blasts set it off, a hit with the hand only takes it away. */
+  cart?: boolean;
 }
 
 /** The box a swing or an arrow must reach to pop a crystal. */
 export function crystalBox(c: Crystal): Box {
-  return { x0: c.x - CRYSTAL.boxHalf, y0: c.y, z0: c.z - CRYSTAL.boxHalf, x1: c.x + CRYSTAL.boxHalf, y1: c.y + CRYSTAL.boxHeight, z1: c.z + CRYSTAL.boxHalf };
+  const { boxHalf: h, boxHeight: up } = c.cart ? CART : CRYSTAL;
+  return { x0: c.x - h, y0: c.y, z0: c.z - h, x1: c.x + h, y1: c.y + up, z1: c.z + h };
 }
 
 /**
@@ -119,8 +123,8 @@ export type DuelEvent =
   | { t: 'env'; p: number; dmg: number; cause: 'fall' | 'void' | 'lava' | 'blast' | 'ring' }
   | { t: 'heal'; p: number; hp: number; cause: 'apple' | 'potion' | 'regen' | 'pickup' }
   | { t: 'pick'; p: number; i: number; kind: PickupKind; x: number; y: number; z: number }
-  | { t: 'use'; p: number; what: 'shoot' | 'wind' | 'potion' | 'eat' | 'place' | 'break' | 'bucket' | 'crystal' | 'stagger' | 'pearl' | 'landed' | 'tnt' | 'pad'; x: number; y: number; z: number }
-  | { t: 'burst'; kind: 'wind' | 'crystal' | 'tnt'; x: number; y: number; z: number }
+  | { t: 'use'; p: number; what: 'shoot' | 'wind' | 'potion' | 'eat' | 'place' | 'break' | 'bucket' | 'crystal' | 'stagger' | 'pearl' | 'landed' | 'tnt' | 'pad' | 'trident' | 'caught' | 'dash' | 'fireball' | 'cart' | 'uncart' | 'totem'; x: number; y: number; z: number }
+  | { t: 'burst'; kind: 'wind' | 'crystal' | 'tnt' | 'fireball' | 'cart'; x: number; y: number; z: number }
   /** `whole`: the map goes back to how it was built first (a round starts on an arena that had sunk). */
   | { t: 'blocks'; list: [number, number, number, number, number][]; whole?: boolean }
   /** `final`: for good (their bed is gone). */
@@ -200,6 +204,9 @@ export class Duel {
   private readonly spots: { x: number; y: number; z: number; yaw: number }[];
   /** Damage done this round: hurtBy[to][from], for assists. */
   private hurtBy: number[][] = [];
+  /** Ticks towards the next thing that comes back (Kit.refill), by player; and how long a riptide throw still rams. */
+  private due: number[][] = [];
+  private ram: number[] = [];
   private fightTicks = 0;
   events: DuelEvent[] = [];
   projectiles: Projectile[] = [];
@@ -261,6 +268,8 @@ export class Duel {
     this.hurtBy = Array.from({ length: n }, () => Array<number>(n).fill(0));
     this.out = [];
     this.fightTicks = 0;
+    this.due = Array.from({ length: n }, () => []);
+    this.ram = Array<number>(n).fill(0);
     if (m.ring.length) this.ring = new Ring(m.ring, (this.reach ||= this.goal ? this.goalReach() : floorReach(this.map)));
     if (this.withPickups) this.pickups = (this.pickups.length ? this.pickups : pickupSpots(this.map)).map((p) => ({ ...p, wait: PICKUPS.first }));
   }
@@ -293,9 +302,9 @@ export class Duel {
   /** Everything that bends player i's own movement and items (the player's screen predicts with the same). */
   tweak(i: number): Tweak {
     const m = this.mods, w = m.who[i]!;
-    const g = this.goal, beds = g instanceof Beds ? g : null;
+    const g = this.goal, beds = g instanceof Beds ? g : null, kit = KITS[this.players[i]!.kit];
     return {
-      speed: this.rules.speed * w.speed * (g?.speed(i) ?? 1), jump: w.jump, gravity: this.rules.gravity * m.gravity, fly: w.fly, noclip: w.noclip, endless: w.endless, quick: w.quick, paused: m.paused,
+      speed: this.rules.speed * w.speed * (g?.speed(i) ?? 1) * (kit.speed ?? 1), jump: w.jump * (kit.jump ?? 1), gravity: this.rules.gravity * m.gravity, fly: w.fly, noclip: w.noclip, endless: w.endless, quick: w.quick, paused: m.paused,
       noWind: g?.noWind(i) ?? false, noPads: !m.pads, bridge: !!beds, ...(beds ? { digs: (x: number, y: number, z: number) => beds.digs(i, x, y, z) } : {}),
     };
   }
@@ -318,11 +327,14 @@ export class Duel {
     if (!anyKit(kit)) return;
     const p = this.players[i]!, s = spawnPlayer(kit, p);
     this.kits[i] = kit;
+    this.due[i] = [];
+    this.projectiles = this.projectiles.filter((x) => x.kind !== 'trident' || x.owner !== i);
     Object.assign(p, { kit, armor: s.armor, inv: s.inv, off: s.off, arrows: s.arrows, slot: 0, heldId: s.heldId, using: 'none', useTicks: 0 });
   }
   /** Somebody is back in a match with a goal. */
   returned(i: number, s: { yaw: number }): void {
     this.hurtBy[i]!.fill(0);
+    this.due[i] = [];
     this.recap[i] = newRecap();
     this.stats[i]!.combo = 0;
     this.touch(i);
@@ -491,6 +503,12 @@ export class Duel {
       t.lastAttacker = from;
       t.lastAttackerTick = this.tick;
     }
+    const saved = t.health <= 0 ? [t.off, t.inv[t.slot]!].find((s) => s.id === 'totem' && s.n > 0) : undefined;
+    if (saved) {
+      Object.assign(saved, { id: null, n: 0 });
+      Object.assign(t, { health: TOTEM.health, absorption: TOTEM.absorption, regenTicks: TOTEM.regenTicks });
+      this.events.push({ t: 'use', p: v, what: 'totem', x: t.x, y: t.y + 1, z: t.z });
+    }
     return { dealt: amount, full };
   }
 
@@ -507,6 +525,7 @@ export class Duel {
     if (!t.alive) return;
     t.alive = false;
     t.using = 'none';
+    this.projectiles = this.projectiles.filter((x) => x.kind !== 'trident' || x.owner !== v);
     const by = t.lastAttacker >= 0 && this.tick - t.lastAttackerTick <= COMBAT.killCreditTicks ? t.lastAttacker : -1;
     this.recap[v]!.killedBy = by;
     this.recap[v]!.cause = cause;
@@ -585,7 +604,13 @@ export class Duel {
       else if (it.smash) this.stagger(a);
     }
     for (const h of hits) this.melee(h.a, h.v, h.it, h.dist, h.w, inp[h.a]!);
-    for (const { a, c } of pops) this.pop(c, a);
+    for (const { a, c } of pops) {
+      if (!c.cart) this.pop(c, a);
+      else if (this.crystals.includes(c)) {
+        this.crystals = this.crystals.filter((k) => k !== c);
+        this.events.push({ t: 'use', p: a, what: 'uncart', x: c.x, y: c.y + 0.4, z: c.z });
+      }
+    }
 
     // 3. Projectiles and crystals already out, then this tick's items (new ones start moving next tick).
     this.flyProjectiles();
@@ -619,7 +644,7 @@ export class Duel {
         }
       }
       if (p.y < this.map.voidY && this.mods.who[k]!.god) Object.assign(p, this.spots[k]!, { vx: 0, vy: 0, vz: 0, fallDistance: 0 });
-      if (p.y < this.map.voidY && p.alive && this.goal) this.kill(k, 'void', 'Void'); // no slow end down there: they are back in 5 s
+      if (p.y < this.map.voidY && p.alive && (this.goal || KITS[p.kit].push)) this.kill(k, 'void', 'Void'); // no slow end down there: they are back in 5 s, and off the ring is out in Sumo
       else if (p.y < this.map.voidY && p.alive) {
         if (p.voidTicks % COMBAT.voidDamageEveryTicks === 0) {
           // Void damage ignores armor and the immunity window (Minecraft's out_of_world damage).
@@ -647,6 +672,8 @@ export class Duel {
 
     if (!locked) {
       this.fightTicks++;
+      this.refill();
+      this.ramming();
       this.closeIn();
       this.pickUp();
       this.goal?.tick();
@@ -717,6 +744,47 @@ export class Duel {
         if (p.health <= 0) this.kill(i, 'fall', 'Fall');
       }
     }
+  }
+
+  /** What a kit gets back by itself (Kit.refill): one at a time, while there is less than the most of it. */
+  private refill(): void {
+    this.players.forEach((p, i) => KITS[p.kit].refill?.forEach((r, k) => {
+      if (!p.alive) return;
+      const all = [...p.inv, p.off], id = r.id, had = id === 'arrow' ? p.arrows : all.reduce((n, s) => n + (s.id === id ? s.n : 0), 0), due = this.due[i]!;
+      due[k] = had >= r.max ? 0 : (due[k] ?? 0) + 1;
+      if (due[k]! < r.every) return;
+      due[k] = 0;
+      if (id === 'arrow') return void p.arrows++;
+      // Onto the ones they have, else back where the kit keeps it, else the first free place.
+      const home = KITS[p.kit].hotbar.findIndex((s) => s?.[0] === id), free = (s: Stack | undefined) => !!s && (!s.id || s.n <= 0);
+      const at = all.find((s) => s.id === id && s.n > 0) ?? (home >= 0 && free(p.inv[home]) ? p.inv[home] : home < 0 && free(p.off) ? p.off : all.find(free));
+      if (at) Object.assign(at, { id, n: (at.id === id ? Math.max(0, at.n) : 0) + 1 });
+    }));
+  }
+
+  /** Whoever a riptide trident carries hits the first enemy in the way, once. */
+  private ramming(): void {
+    this.ram.forEach((left, i) => {
+      if (left <= 0) return;
+      this.ram[i]!--;
+      const p = this.players[i]!, me = inflate(boxAt(p.x, p.y, p.z, height(p)), RIPTIDE.ramRadius);
+      if (!p.alive) return;
+      const v = this.players.findIndex((o, k) => o.alive && this.foes(i, k) && ((b: Box) => b.x0 < me.x1 && b.x1 > me.x0 && b.y0 < me.y1 && b.y1 > me.y0 && b.z0 < me.z1 && b.z1 > me.z0)(boxAt(o.x, o.y, o.z, height(o))));
+      if (v < 0) return;
+      this.ram[i] = 0;
+      const t = this.players[v]!;
+      if (this.shieldUp(v) && faces(t, p.x, p.z)) {
+        this.stats[v]!.blocked++;
+        this.events.push({ t: 'block', a: i, v, disabled: false, x: t.x, y: t.y + 1, z: t.z });
+        return;
+      }
+      const { dealt, full } = this.hurt(v, RIPTIDE.ramDamage, i, true);
+      if (dealt <= 0) return;
+      if (full) knockback(t, RIPTIDE.ramPush * this.rules.knockback * this.mods.knockback, -p.vx, -p.vz);
+      this.book(i, v, dealt);
+      this.events.push({ t: 'hit', a: i, v, dmg: dealt, crit: false, sprint: true, sweep: false, smash: false, ranged: false, weapon: 'Riptide Trident', x: t.x, y: t.y + 1.1, z: t.z });
+      if (t.health <= 0) this.kill(v, 'hit', 'Riptide Trident');
+    });
   }
 
   private touch(i: number): void {
@@ -857,6 +925,7 @@ export class Duel {
       if (smash) this.stagger(a);
       return;
     }
+    if (KITS[att.kit].push) return this.shove(a, v, it, w);
     const { dealt, full } = this.hurt(v, raw, a, true);
     if (dealt <= 0) {
       if (smash) this.stagger(a);
@@ -888,6 +957,23 @@ export class Duel {
       if (sweep) this.sweepOthers(a, v);
       if (smash) this.shock(a, v);
     }
+  }
+
+  /** Sumo: a hit that only pushes. The same half second passes between two of them as between any two hits. */
+  private shove(a: number, v: number, it: Intents, w: WeaponStats): void {
+    const att = this.players[a]!, t = this.players[v]!, push = this.rules.knockback * this.mods.knockback * (0.35 + 0.65 * it.charge);
+    if (t.protectedTicks > 0 || t.invulnerableTime > COMBAT.immunityTicks || this.mods.who[v]!.god) return;
+    this.touch(v);
+    Object.assign(t, { invulnerableTime: COMBAT.invulnerableTicks, hurtTime: COMBAT.hurtTicks, lastAttacker: a, lastAttackerTick: this.tick });
+    knockback(t, SUMO.base * push, att.x - t.x, att.z - t.z);
+    if (it.sprintHit) {
+      const r = (att.yaw * Math.PI) / 180;
+      knockback(t, SUMO.sprint * push, Math.sin(r), -Math.cos(r));
+      att.sprintServer = false;
+      this.stats[a]!.sprintHits++;
+    }
+    this.book(a, v, 0);
+    this.events.push({ t: 'hit', a, v, dmg: 0, crit: false, sprint: it.sprintHit, sweep: false, smash: false, ranged: false, weapon: w.name, x: t.x, y: t.y + height(t) * 0.6, z: t.z });
   }
 
   /** The sword's sweep on the others close to who was hit (Player.attack): 1 damage and a push. */
@@ -975,7 +1061,7 @@ export class Duel {
       if (c && !this.bodyBlocks(c.x, c.y, c.z) && Math.hypot(c.x + 0.5 - w.sx / 2, c.z + 0.5 - w.sz / 2) < this.sunk && (this.goal?.mayBuild(c.x, c.y, c.z) ?? true)) {
         const hand = blocksIn(p, it.bridged);
         if (hand) {
-          const b = hand.id === 'wool' ? TEAM_WOOL[this.sides[i]!]! : hand.id === 'tough' ? Block.StoneBricks : Block.Planks;
+          const b = hand.id === 'wool' ? TEAM_WOOL[this.sides[i]! % TEAM_WOOL.length]! : hand.id === 'tough' ? Block.StoneBricks : Block.Planks;
           if (!this.mods.who[i]!.endless) hand.n--;
           if (hand.n === 0) hand.id = null;
           w.set(c.x, c.y, c.z, b);
@@ -1021,6 +1107,20 @@ export class Duel {
         this.events.push({ t: 'use', p: i, what: 'tnt', x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5 });
       }
     }
+    if (it.throws) {
+      const [dx, dy, dz] = lookVector(p.yaw, p.pitch), s = TRIDENT.speed;
+      this.projectiles.push({ id: this.nextId++, kind: 'trident', owner: i, x: eye.x, y: eye.y - 0.1, z: eye.z, vx: dx * s + p.vx, vy: dy * s + (p.onGround ? 0 : p.vy), vz: dz * s + p.vz, age: 0, stuck: false, dmg: TRIDENT.damage });
+      this.events.push({ t: 'use', p: i, what: 'trident', x: eye.x, y: eye.y, z: eye.z });
+    }
+    if (it.dash) {
+      this.ram[i] = RIPTIDE.ramTicks;
+      this.events.push({ t: 'use', p: i, what: 'dash', x: p.x, y: p.y + 0.9, z: p.z });
+    }
+    if (it.fireball) {
+      const [dx, dy, dz] = lookVector(p.yaw, p.pitch), s = FIREBALL.speed;
+      this.projectiles.push({ id: this.nextId++, kind: 'fireball', owner: i, x: eye.x, y: eye.y - 0.1, z: eye.z, vx: dx * s, vy: dy * s, vz: dz * s, age: 0, stuck: false, dmg: FIREBALL.directDamage });
+      this.events.push({ t: 'use', p: i, what: 'fireball', x: eye.x, y: eye.y, z: eye.z });
+    }
     if (it.wind) {
       const [dx, dy, dz] = lookVector(p.yaw, p.pitch);
       this.projectiles.push({ id: this.nextId++, kind: 'wind', owner: i, x: eye.x, y: eye.y - 0.1, z: eye.z, vx: dx * WIND.speed, vy: dy * WIND.speed, vz: dz * WIND.speed, age: 0, stuck: false, dmg: WIND.directDamage });
@@ -1057,7 +1157,7 @@ export class Duel {
       const free = !this.bodyBlocks(c.x, c.y + 1, c.z) && !this.bodyBlocks(c.x, c.y + 2, c.z) && !this.crystals.some((k) => Math.floor(k.x) === c.x && Math.floor(k.z) === c.z && Math.floor(k.y) === c.y + 1);
       if (free) {
         // At most CRYSTAL.maxStanding each: a new one takes the place of your oldest (it goes without a blast).
-        const mine = this.crystals.filter((k) => k.owner === i);
+        const mine = this.crystals.filter((k) => k.owner === i && !k.cart);
         if (mine.length >= CRYSTAL.maxStanding) {
           const oldest = mine.reduce((a, b) => (a.id < b.id ? a : b));
           this.crystals = this.crystals.filter((k) => k !== oldest);
@@ -1067,9 +1167,28 @@ export class Duel {
       } else {
         // Nothing placed (a player or a crystal is in the way): the crystal is given back.
         p.crystalCd = 0;
-        if (p.off.id === 'crystal' || p.off.id === null) p.off = { id: 'crystal', n: p.off.n + 1 };
+        this.giveBack(p, 'crystal');
       }
     }
+    if (it.cart) {
+      const c = it.cart;
+      if (this.bodyBlocks(c.x, c.y + 1, c.z) || this.crystals.some((k) => Math.floor(k.x) === c.x && Math.floor(k.z) === c.z && Math.floor(k.y) === c.y + 1)) this.giveBack(p, 'cart');
+      else {
+        const mine = this.crystals.filter((k) => k.owner === i && k.cart);
+        if (mine.length >= CART.maxStanding) {
+          const oldest = mine.reduce((a, b) => (a.id < b.id ? a : b));
+          this.crystals = this.crystals.filter((k) => k !== oldest);
+        }
+        this.crystals.push({ id: this.nextId++, owner: i, x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5, age: 0, cart: true });
+        this.events.push({ t: 'use', p: i, what: 'cart', x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5 });
+      }
+    }
+  }
+
+  /** Nothing came of it: back into the hand it was in. */
+  private giveBack(p: PlayerState, id: 'crystal' | 'cart'): void {
+    const at = [p.inv[p.slot]!, p.off, ...p.inv].find((s) => s.id === id) ?? [p.inv[p.slot]!, p.off].find((s) => !s.id || s.n <= 0);
+    if (at) Object.assign(at, { id, n: (at.id === id ? at.n : 0) + 1 });
   }
 
   /** The cell a block or water goes into: the aimed cell if it can be replaced, else the one in front of the face. */
@@ -1090,6 +1209,10 @@ export class Duel {
     const keep: Projectile[] = [];
     for (const pr of this.projectiles) {
       pr.age++;
+      if (pr.kind === 'trident' && this.homeward(pr)) {
+        if (pr.age >= 0) keep.push(pr);
+        continue;
+      }
       if (pr.stuck) {
         // Anyone can pick a player's arrow up from the ground (W-Arrow).
         let taken = false;
@@ -1109,6 +1232,7 @@ export class Duel {
         continue;
       }
       if (pr.kind === 'wind' && pr.age > WIND.lifeTicks) continue;
+      if (pr.kind === 'fireball' && pr.age > FIREBALL.lifeTicks) continue;
       if (pr.kind === 'pearl' && (pr.age > PEARL.life || !this.players[pr.owner]!.alive)) continue;
       const len = Math.hypot(pr.vx, pr.vy, pr.vz);
       if (len < 1e-6) continue;
@@ -1119,15 +1243,15 @@ export class Duel {
       for (let k = 0; k < this.players.length; k++) {
         const o = this.players[k]!;
         if (!o.alive || !this.foes(pr.owner, k) || pr.kind === 'pearl') continue; // arrows fly past team mates, pearls past everybody
-        const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, inflate(boxAt(o.x, o.y, o.z, height(o)), pr.kind === 'arrow' ? BOW.arrowHitInflate : WIND.hitInflate));
+        const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, inflate(boxAt(o.x, o.y, o.z, height(o)), pr.kind === 'arrow' || pr.kind === 'trident' ? BOW.arrowHitInflate : WIND.hitInflate));
         if (t >= 0 && t <= len && t < tHit) {
           tHit = t;
           who = k;
         }
       }
-      // An arrow that reaches a crystal first pops it, and is used up.
+      // An arrow (or a trident, or a fireball) that reaches a crystal or a cart first sets it off, and is used up.
       let crystal: Crystal | null = null;
-      if (pr.kind === 'arrow') {
+      if (pr.kind === 'arrow' || pr.kind === 'trident' || pr.kind === 'fireball') {
         for (const c of this.crystals) {
           const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, crystalBox(c));
           if (t >= 0 && t <= len && t < tHit) {
@@ -1138,12 +1262,15 @@ export class Duel {
       }
       if (crystal) {
         this.pop(crystal, pr.owner);
+        if (pr.kind === 'trident') keep.push(Object.assign(pr, { dmg: 0, vx: 0, vy: 0, vz: 0, age: 0 }));
         continue;
       }
       if (who >= 0) {
         const hx = pr.x + dx * tHit, hy = pr.y + dy * tHit, hz = pr.z + dz * tHit;
         this.projectileHit(pr, who, hx, hy, hz);
         if (pr.kind === 'wind') this.windBurst(pr.owner, hx - dx * 0.3, hy - dy * 0.3, hz - dz * 0.3);
+        if (pr.kind === 'fireball') this.fireBurst(pr.owner, hx - dx * 0.3, hy - dy * 0.3, hz - dz * 0.3);
+        if (pr.kind === 'trident') keep.push(Object.assign(pr, { x: hx, y: hy, z: hz, dmg: 0, age: 0 }));
         continue;
       }
       if (tHit <= len) {
@@ -1153,6 +1280,10 @@ export class Duel {
         pr.z += dz * (tHit - back);
         if (pr.kind === 'wind') {
           this.windBurst(pr.owner, pr.x, pr.y, pr.z);
+          continue;
+        }
+        if (pr.kind === 'fireball') {
+          this.fireBurst(pr.owner, pr.x, pr.y, pr.z);
           continue;
         }
         if (pr.kind === 'pearl') {
@@ -1171,6 +1302,10 @@ export class Duel {
         pr.vx *= BOW.arrowDrag;
         pr.vy = pr.vy * BOW.arrowDrag - BOW.arrowGravity;
         pr.vz *= BOW.arrowDrag;
+      } else if (pr.kind === 'trident') {
+        pr.vx *= TRIDENT.drag;
+        pr.vy = pr.vy * TRIDENT.drag - TRIDENT.gravity;
+        pr.vz *= TRIDENT.drag;
       } else if (pr.kind === 'pearl') {
         pr.vx *= PEARL.drag;
         pr.vy = pr.vy * PEARL.drag - PEARL.gravity;
@@ -1180,6 +1315,49 @@ export class Duel {
       keep.push(pr);
     }
     this.projectiles = keep;
+  }
+
+  /**
+   * A thrown trident on its way home: it stays where it hit for a moment, then flies back to its owner through anything
+   * (Loyalty). True while that is going on; `age` below 0 says it is back in the hand.
+   */
+  private homeward(pr: Projectile): boolean {
+    if (pr.stuck && pr.age >= TRIDENT.stayTicks) Object.assign(pr, { stuck: false, dmg: 0 });
+    if (pr.stuck) return true;
+    if (pr.dmg > 0 && pr.age <= TRIDENT.airTicks && pr.y > this.map.voidY) return false;
+    pr.dmg = 0;
+    const p = this.players[pr.owner]!, dx = p.x - pr.x, dy = p.y + 1 - pr.y, dz = p.z - pr.z, d = Math.hypot(dx, dy, dz) || 1;
+    if (d < TRIDENT.catchRadius || !p.alive) {
+      pr.age = -1;
+      if (!p.alive) return true;
+      const at = [p.inv[KITS[p.kit].hotbar.findIndex((s) => s?.[0] === 'trident')], p.inv[p.slot], ...p.inv, p.off].find((s) => s && (!s.id || s.n <= 0));
+      if (at) Object.assign(at, { id: 'trident', n: 1 });
+      this.events.push({ t: 'use', p: pr.owner, what: 'caught', x: p.x, y: p.y + 1, z: p.z });
+      return true;
+    }
+    const s = Math.min(d, TRIDENT.backSpeed);
+    Object.assign(pr, { vx: (dx / d) * s, vy: (dy / d) * s, vz: (dz / d) * s });
+    pr.x += pr.vx;
+    pr.y += pr.vy;
+    pr.z += pr.vz;
+    return true;
+  }
+
+  /** A fireball bursts: a strong push, a little damage (its thrower takes less), and placed blocks near it go. */
+  private fireBurst(owner: number, x: number, y: number, z: number): void {
+    this.events.push({ t: 'burst', kind: 'fireball', x, y, z });
+    this.blast(x, y, z, owner, FIREBALL.power, FIREBALL.maxDamage, FIREBALL.push, 'Fireball', FIREBALL.own);
+    for (const p of this.players) if (p.alive && Math.hypot(p.x - x, p.y - y, p.z - z) < FIREBALL.power * 2) Object.assign(p, { fallDistance: 0, impulseY: y });
+    this.clear(x, y, z, FIREBALL.soft, 0);
+  }
+  /** Placed blocks inside `soft` of a blast go, tough ones only inside `hard`. */
+  private clear(x: number, y: number, z: number, soft: number, hard: number): void {
+    const R = Math.ceil(soft), w = this.world, gone: [number, number, number, number][] = [];
+    for (let cx = Math.floor(x) - R; cx <= x + R; cx++) for (let cy = Math.floor(y) - R; cy <= y + R; cy++) for (let cz = Math.floor(z) - R; cz <= z + R; cz++) {
+      if (!w.isPlaced(cx, cy, cz) || !isSolidBlock(w.get(cx, cy, cz))) continue;
+      if (Math.hypot(cx + 0.5 - x, cy + 0.5 - y, cz + 0.5 - z) < (w.get(cx, cy, cz) === Block.StoneBricks ? hard : soft)) gone.push([cx, cy, cz, Block.Air]);
+    }
+    if (gone.length) this.setBlocks(gone);
   }
 
   /** A pearl has landed: its thrower stands there, at the last place on its way with room for a body, and it hurts a little. */
@@ -1207,15 +1385,10 @@ export class Duel {
     Object.assign(pr, { x: m.x, y: m.y, z: m.z, vx: pr.vx * 0.9, vz: pr.vz * 0.9, vy: my !== pr.vy ? 0 : pr.vy * 0.98 });
     if (pr.y < this.map.voidY) return false;
     if (pr.age < TNT.fuse) return true;
-    const y = pr.y + 0.5, w = this.world, gone: [number, number, number, number][] = [];
+    const y = pr.y + 0.5;
     this.events.push({ t: 'burst', kind: 'tnt', x: pr.x, y, z: pr.z });
     this.blast(pr.x, y, pr.z, pr.owner, TNT.power, TNT.maxDamage, TNT.push, 'TNT');
-    const R = Math.ceil(TNT.soft);
-    for (let x = Math.floor(pr.x) - R; x <= pr.x + R; x++) for (let yy = Math.floor(y) - R; yy <= y + R; yy++) for (let z = Math.floor(pr.z) - R; z <= pr.z + R; z++) {
-      if (!w.isPlaced(x, yy, z) || !isSolidBlock(w.get(x, yy, z))) continue;
-      if (Math.hypot(x + 0.5 - pr.x, yy + 0.5 - y, z + 0.5 - pr.z) < (w.get(x, yy, z) === Block.StoneBricks ? TNT.hard : TNT.soft)) gone.push([x, yy, z, Block.Air]);
-    }
-    if (gone.length) this.setBlocks(gone);
+    this.clear(pr.x, y, pr.z, TNT.soft, TNT.hard);
     return false;
   }
 
@@ -1226,7 +1399,7 @@ export class Duel {
 
   private projectileHit(pr: Projectile, v: number, x: number, y: number, z: number): void {
     const tgt = this.players[v]!;
-    const weapon = pr.kind === 'arrow' ? 'Bow' : 'Wind Charge';
+    const weapon = pr.kind === 'arrow' ? 'Bow' : pr.kind === 'trident' ? 'Trident' : pr.kind === 'fireball' ? 'Fireball' : 'Wind Charge';
     if (this.shieldUp(v) && faces(tgt, x - pr.vx, z - pr.vz)) {
       this.touch(v);
       this.stats[v]!.blocked++;
@@ -1237,6 +1410,7 @@ export class Duel {
     const { dealt, full } = this.hurt(v, pr.dmg, pr.owner, true);
     if (dealt <= 0) return;
     if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
+    if (full && pr.kind === 'trident') knockback(tgt, TRIDENT.knockback * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
     this.book(pr.owner, v, dealt);
     if (pr.kind === 'arrow' && pr.owner >= 0 && pr.owner !== v) this.stats[pr.owner]!.arrows++;
     this.events.push({ t: 'hit', a: pr.owner, v, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z, ...this.parts(tgt, was, pr.dmg, this.apart(pr.owner, tgt)) });
@@ -1297,16 +1471,17 @@ export class Duel {
     if (i < 0) return;
     this.crystals.splice(i, 1);
     this.crystalBlast(c, by);
-    for (const k of [...this.crystals]) if (Math.hypot(k.x - c.x, k.y - c.y, k.z - c.z) <= CRYSTAL.power * 2) this.pop(k, by);
+    for (const k of [...this.crystals]) if (Math.hypot(k.x - c.x, k.y - c.y, k.z - c.z) <= (c.cart ? CART : CRYSTAL).power * 2) this.pop(k, by);
   }
 
   /** Crystal Lite's blast: Minecraft's explosion at power 2.5, no block damage, at most CRYSTAL.maxDamage after armor. */
   private crystalBlast(c: Crystal, by: number): void {
-    this.events.push({ t: 'burst', kind: 'crystal', x: c.x, y: c.y, z: c.z });
-    this.blast(c.x, c.y, c.z, by, CRYSTAL.power, CRYSTAL.maxDamage, 1, 'Crystal');
+    this.events.push({ t: 'burst', kind: c.cart ? 'cart' : 'crystal', x: c.x, y: c.y, z: c.z });
+    if (c.cart) this.blast(c.x, c.y + 0.3, c.z, by, CART.power, CART.maxDamage, 1, 'TNT Cart');
+    else this.blast(c.x, c.y, c.z, by, CRYSTAL.power, CRYSTAL.maxDamage, 1, 'Crystal');
   }
   /** A blast hurts everybody near, whoever set it off too, but nobody of their team; it throws all of them. */
-  private blast(x: number, y: number, z: number, by: number, power: number, max: number, push: number, weapon: string): void {
+  private blast(x: number, y: number, z: number, by: number, power: number, max: number, push: number, weapon: string, own = 1): void {
     for (let k = 0; k < this.players.length; k++) {
       const p = this.players[k]!;
       if (!p.alive) continue;
@@ -1318,7 +1493,7 @@ export class Duel {
         this.events.push({ t: 'block', a: by, v: k, disabled: false, x: p.x, y: p.y + 1, z: p.z });
       } else {
         const from = k === by ? -1 : by;
-        const { dealt } = this.hurt(k, b.damage, from, true, max);
+        const { dealt } = this.hurt(k, b.damage * (k === by ? own : 1), from, true, max * (k === by ? own : 1));
         if (dealt > 0) {
           this.book(from, k, dealt);
           if (from >= 0) this.stats[from]!.blasts++;

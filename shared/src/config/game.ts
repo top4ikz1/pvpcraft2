@@ -12,7 +12,7 @@
  * 7 since 2026-12-15: snapshots mark stood-in steps (net/feed.ts) and Ping/Pong carry both players' pings.
  * 6: Cinder Knoll, Glacier Flats and Frostforge rebuilt as one climate each (an older page has the old blocks, so it
  * is told to reload). 5: the six open arenas and the hit-to-pop crystal. */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -93,7 +93,7 @@ export const COMBAT = {
 
 // ------------------------------------------------------------------------------------------------ items
 
-export type WeaponKind = 'sword' | 'axe' | 'spear' | 'mace' | 'fist';
+export type WeaponKind = 'sword' | 'axe' | 'spear' | 'mace' | 'trident' | 'stick' | 'fist';
 
 export interface WeaponStats {
   name: string;
@@ -112,6 +112,9 @@ export const WEAPON_STATS: Record<Exclude<WeaponKind, 'fist'>, Omit<WeaponStats,
   axe: { kind: 'axe', damage: 9, cooldownTicks: 20, reach: 3, sweep: false },
   spear: { kind: 'spear', damage: 6, cooldownTicks: 16, reach: 3.75, sweep: false },
   mace: { kind: 'mace', damage: 5, cooldownTicks: 22, reach: 3, sweep: false },
+  // The kits of 2026-12-23: Minecraft's trident is slow and heavy; the knockback stick only pushes (SUMO).
+  trident: { kind: 'trident', damage: 8, cooldownTicks: 20, reach: 3, sweep: false },
+  stick: { kind: 'stick', damage: 1, cooldownTicks: 9, reach: 3, sweep: false },
 };
 
 /** Fist and any item that is not a weapon: Minecraft's empty hand (1 damage, attack speed 4). */
@@ -202,8 +205,8 @@ export const CRYSTAL = {
    * standing at once and a smaller blast (below).
    */
   cooldownTicks: 0,
-  /** Crystals in the off-hand at the start of every round (each one set uses one up). */
-  perRound: 8,
+  /** Crystals at the start of every round; each one set uses one up, and they come back one by one (KITS.crystal). */
+  perRound: 10,
   /** Standing crystals each player can have; one more takes the place of their oldest (it goes without a blast). */
   maxStanding: 2,
   /** One blast hurts at most this much (after armor): three are needed for a kill from full health, not two. */
@@ -218,6 +221,52 @@ export const CRYSTAL = {
   boxHeight: 2,
 } as const;
 
+/** The kits of 2026-12-23 (docs/kits/PLAN.md). */
+export const TRIDENT = {
+  /** Drawn back this long before it can fly (Minecraft: 10). */
+  holdTicks: 10,
+  speed: 2.5,
+  damage: 8,
+  gravity: 0.05,
+  drag: 0.99,
+  knockback: 0.4,
+  /** Loyalty: after it hit something, or this long in the air, it turns round and flies back, through anything. */
+  stayTicks: 8,
+  airTicks: 40,
+  backSpeed: 1.5,
+  catchRadius: 1.6,
+} as const;
+export const RIPTIDE = {
+  /** How fast it throws you where you look, at least this much of it upwards from the ground. */
+  speed: 1.75,
+  lift: 0.42,
+  cooldownTicks: 100,
+  /** While it carries you, whoever is this close is rammed, once. */
+  ramTicks: 14,
+  ramRadius: 0.55,
+  ramDamage: 5,
+  ramPush: 0.7,
+} as const;
+export const FIREBALL = {
+  speed: 1.15,
+  cooldownTicks: 12,
+  lifeTicks: 80,
+  directDamage: 2,
+  power: 2.1,
+  /** One blast hurts at most this much, and its thrower only this share: it is there to fly with. */
+  maxDamage: 5,
+  own: 0.3,
+  push: 1.5,
+  /** Placed blocks this near go. */
+  soft: 2.2,
+} as const;
+/** The TNT cart: an arrow or another blast sets it off; a hit with the hand takes it away without one. */
+export const CART = { power: 3, maxDamage: 11, maxStanding: 2, boxHalf: 0.5, boxHeight: 0.85 } as const;
+/** The totem of undying, held in either hand: instead of dying you stand there with this, once. */
+export const TOTEM = { health: 6, absorption: 8, regenTicks: 100 } as const;
+/** Sumo: hits push this much harder and hurt nobody. */
+export const SUMO = { base: 0.55, sprint: 0.55 } as const;
+
 /** Blocks and water (W-Break, W-Planks, W-Water). */
 export const BLOCKS = {
   hardness: 2, // oak planks
@@ -231,10 +280,12 @@ export type ItemId =
   | 'diamond_sword' | 'netherite_sword' | 'diamond_axe' | 'netherite_axe' | 'diamond_spear' | 'mace'
   | 'shield' | 'bow' | 'golden_apple' | 'healing_potion' | 'planks' | 'water_bucket' | 'bucket' | 'wind_charge'
   | 'crystal'
-  // Only in BedWars (section 15): swords in steps, building blocks, the pearl and TNT.
-  | 'wood_sword' | 'stone_sword' | 'iron_sword' | 'wool' | 'tough' | 'pearl' | 'tnt';
+  // First only in BedWars (section 15): swords in steps, building blocks, the pearl and TNT.
+  | 'wood_sword' | 'stone_sword' | 'iron_sword' | 'wool' | 'tough' | 'pearl' | 'tnt'
+  // The kits of 2026-12-23.
+  | 'totem' | 'trident' | 'riptide' | 'fireball' | 'cart' | 'stick';
 
-export type UseKind = 'none' | 'shield' | 'bow' | 'eat' | 'place' | 'bucket' | 'throw' | 'potion' | 'crystal' | 'pearl' | 'tnt';
+export type UseKind = 'none' | 'shield' | 'bow' | 'eat' | 'place' | 'bucket' | 'throw' | 'potion' | 'crystal' | 'pearl' | 'tnt' | 'trident' | 'riptide' | 'fireball' | 'cart';
 
 export interface ItemDef {
   name: string;
@@ -272,13 +323,19 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   tough: { name: 'Stone Bricks', sprite: 'tough', weapon: null, use: 'place', stack: 64 },
   pearl: { name: 'Ender Pearl', sprite: 'pearl', weapon: null, use: 'pearl', stack: 16 },
   tnt: { name: 'TNT', sprite: 'tnt', weapon: null, use: 'tnt', stack: 16 },
+  totem: { name: 'Totem of Undying', sprite: 'totem', weapon: null, use: 'none', stack: 1 },
+  trident: { ...W('Trident', 'trident', 'trident'), use: 'trident' },
+  riptide: { ...W('Riptide Trident', 'riptide', 'trident'), use: 'riptide' },
+  fireball: { name: 'Fireball', sprite: 'fireball', weapon: null, use: 'fireball', stack: 16 },
+  cart: { name: 'TNT Cart', sprite: 'cart', weapon: null, use: 'cart', stack: 16 },
+  stick: W('Knockback Stick', 'stick', 'stick'),
 };
 
 /** Item ids by number, for the network (index 0 = empty). Never reorder: append only. */
 export const ITEM_LIST: (ItemId | null)[] = [
   null, 'diamond_sword', 'netherite_sword', 'diamond_axe', 'netherite_axe', 'diamond_spear', 'mace', 'shield', 'bow',
   'golden_apple', 'healing_potion', 'planks', 'water_bucket', 'bucket', 'wind_charge', 'crystal',
-  'wood_sword', 'stone_sword', 'iron_sword', 'wool', 'tough', 'pearl', 'tnt',
+  'wood_sword', 'stone_sword', 'iron_sword', 'wool', 'tough', 'pearl', 'tnt', 'totem', 'trident', 'riptide', 'fireball', 'cart', 'stick',
 ];
 
 /** Mining speed of a held item on planks (W-Break, W-Axe): diamond axe 8, netherite axe 9, anything else 1. */
@@ -309,7 +366,7 @@ export const ARMOR: Record<ArmorId, { name: string; reduction: number; speedMul:
 export const ARMOR_LIST: ArmorId[] = ['iron', 'medium', 'netherite', 'cloth', 'chain', 'diamond'];
 
 /** 'bed' is what everybody starts with in BedWars; it is not a kit to pick (KIT_ORDER). */
-export type KitId = 'sword' | 'axe_shield' | 'mace_spear' | 'uhc' | 'pot' | 'smp' | 'crystal' | 'nethop' | 'bed';
+export type KitId = 'sword' | 'axe_shield' | 'mace_spear' | 'uhc' | 'pot' | 'smp' | 'crystal' | 'nethop' | 'speed' | 'sumo' | 'bow' | 'trident' | 'fireball' | 'cart' | 'bed';
 export type Healing = 'none' | 'apples' | 'potions' | 'apples_regen' | 'apples_potions';
 
 export interface Kit {
@@ -329,6 +386,13 @@ export interface Kit {
   rule: string;
   /** Main ui icon. */
   icon: string;
+  /** Things that come back by themselves: one every so many ticks, up to `max` ('arrow': for the bow). */
+  refill?: { id: ItemId | 'arrow'; every: number; max: number }[];
+  /** Faster legs and higher jumps, as from potions that never run out. */
+  speed?: number;
+  jump?: number;
+  /** Sumo: hits only push, and only one against one, on arenas made for it. */
+  push?: boolean;
 }
 
 export const KITS: Record<KitId, Kit> = {
@@ -345,42 +409,78 @@ export const KITS: Record<KitId, Kit> = {
     rule: 'Axe, sword, shield in the off-hand, iron armor. No healing during a round.',
   },
   mace_spear: {
-    id: 'mace_spear', name: 'Mace and Spear', short: 'Mace', icon: 'mace',
-    hotbar: [['diamond_spear', 1], ['mace', 1], null, null, null, null], offhand: ['wind_charge', 5], arrows: 0,
-    armor: 'medium', healing: 'none', naturalRegen: false, casual: false,
-    rule: 'Spear, mace, 5 wind charges in the off-hand, medium armor. No healing during a round.',
+    id: 'mace_spear', name: 'Mace', short: 'Mace', icon: 'mace',
+    hotbar: [['diamond_spear', 1], ['mace', 1], ['pearl', 2], null, null, null], offhand: ['wind_charge', 6], arrows: 0,
+    armor: 'medium', healing: 'none', naturalRegen: false, casual: false, refill: [{ id: 'wind_charge', every: 100, max: 6 }],
+    rule: 'Mace, spear, 2 ender pearls, and 6 wind charges that come back one by one: fly up, smash down, again. Medium armor, no healing.',
   },
   uhc: {
-    id: 'uhc', name: 'UHC Lite', short: 'UHC', icon: 'bow',
+    id: 'uhc', name: 'UHC', short: 'UHC', icon: 'bow',
     hotbar: [['diamond_sword', 1], ['diamond_axe', 1], ['bow', 1], ['golden_apple', 3], ['planks', 32], ['water_bucket', 1]],
     offhand: ['shield', 1], arrows: 8,
     armor: 'iron', healing: 'apples', naturalRegen: false, casual: false,
     rule: 'Healing from golden apples only. No natural regeneration.',
   },
   pot: {
-    id: 'pot', name: 'Pot Lite', short: 'Pot', icon: 'potion',
-    hotbar: [['diamond_sword', 1], ['healing_potion', 5], null, null, null, null], offhand: null, arrows: 0,
+    id: 'pot', name: 'Pot', short: 'Pot', icon: 'potion', speed: 1.15,
+    hotbar: [['diamond_sword', 1], ['healing_potion', 7], null, null, null, null], offhand: null, arrows: 0,
     armor: 'iron', healing: 'potions', naturalRegen: false, casual: false,
-    rule: '5 healing potions of 6 HP. One key throws one at your feet; 3 s between potions. No refilling.',
+    rule: 'Speed, and 7 healing potions of 6 HP. One key throws one at your feet; 3 s between potions.',
   },
   smp: {
-    id: 'smp', name: 'SMP Simple', short: 'SMP', icon: 'apple',
-    hotbar: [['netherite_sword', 1], ['netherite_axe', 1], ['golden_apple', 2], ['wind_charge', 3], null, null],
+    id: 'smp', name: 'SMP', short: 'SMP', icon: 'apple',
+    hotbar: [['netherite_sword', 1], ['netherite_axe', 1], ['golden_apple', 3], ['wind_charge', 3], ['pearl', 2], null],
     offhand: ['shield', 1], arrows: 0,
     armor: 'netherite', healing: 'apples_regen', naturalRegen: true, casual: false,
-    rule: 'Golden apples, plus slow natural regeneration: 1 HP every 4 s.',
+    rule: 'Sword, axe and shield, 3 golden apples, wind charges and 2 ender pearls. Slow natural regeneration: 1 HP every 4 s.',
   },
   crystal: {
-    id: 'crystal', name: 'Crystal Lite', short: 'Crystal', icon: 'crystal',
-    hotbar: [['diamond_sword', 1], null, null, null, null, null], offhand: ['crystal', 8], arrows: 0,
-    armor: 'iron', healing: 'none', naturalRegen: false, casual: true,
-    rule: 'Right mouse sets a crystal on any block you aim at. Hit it to make it explode: it hurts everyone close, you too, and either player can pop it. 8 crystals a round, two standing at once, no reload. No healing.',
+    id: 'crystal', name: 'Crystal', short: 'Crystal', icon: 'crystal',
+    hotbar: [['netherite_sword', 1], ['crystal', 10], ['pearl', 3], ['golden_apple', 3], null, null], offhand: ['totem', 1], arrows: 0,
+    armor: 'netherite', healing: 'apples', naturalRegen: false, casual: true, refill: [{ id: 'crystal', every: 60, max: 10 }],
+    rule: 'Hold the crystals: right mouse sets one on any block, left mouse makes it explode. It hurts everyone close, you too. Pearls, golden apples, and a totem that saves you once.',
   },
   nethop: {
-    id: 'nethop', name: 'NethOP Lite', short: 'NethOP', icon: 'netherite',
-    hotbar: [['netherite_sword', 1], ['golden_apple', 3], ['healing_potion', 6], null, null, null], offhand: null, arrows: 0,
+    id: 'nethop', name: 'Netherite', short: 'Netherite', icon: 'netherite',
+    hotbar: [['netherite_sword', 1], ['golden_apple', 3], ['healing_potion', 6], null, null, null], offhand: ['totem', 1], arrows: 0,
     armor: 'netherite', healing: 'apples_potions', naturalRegen: false, casual: true,
-    rule: 'Golden apples and 6 healing potions (one key, 3 s between potions). No totems, no refilling.',
+    rule: 'Netherite, 3 golden apples, 6 healing potions, and a totem in your other hand that saves you once.',
+  },
+  speed: {
+    id: 'speed', name: 'Speed', short: 'Speed', icon: 'bolt', speed: 1.4, jump: 1.16,
+    hotbar: [['diamond_sword', 1], ['golden_apple', 1], null, null, null, null], offhand: null, arrows: 0,
+    armor: 'iron', healing: 'apples', naturalRegen: false, casual: true,
+    rule: 'Diamond sword, 40% faster legs and higher jumps. One golden apple.',
+  },
+  sumo: {
+    id: 'sumo', name: 'Sumo', short: 'Sumo', icon: 'hand', push: true,
+    hotbar: [['stick', 1], null, null, null, null, null], offhand: null, arrows: 0,
+    armor: 'cloth', healing: 'none', naturalRegen: false, casual: true,
+    rule: 'A knockback stick on a small round arena. Nothing hurts: push them off before they push you.',
+  },
+  bow: {
+    id: 'bow', name: 'Bow', short: 'Bow', icon: 'bow',
+    hotbar: [['bow', 1], ['stone_sword', 1], ['wind_charge', 3], null, null, null], offhand: null, arrows: 12,
+    armor: 'medium', healing: 'none', naturalRegen: false, casual: true, refill: [{ id: 'arrow', every: 30, max: 12 }, { id: 'wind_charge', every: 140, max: 3 }],
+    rule: 'A bow whose arrows come back, a stone sword for when they reach you, and wind charges to get away.',
+  },
+  trident: {
+    id: 'trident', name: 'Trident', short: 'Trident', icon: 'send',
+    hotbar: [['trident', 1], ['riptide', 1], ['golden_apple', 1], null, null, null], offhand: null, arrows: 0,
+    armor: 'iron', healing: 'apples', naturalRegen: false, casual: true,
+    rule: 'Hold right mouse and let go: the trident flies, hits, and comes back to you. The blue one throws you instead, and rams whoever is in the way.',
+  },
+  fireball: {
+    id: 'fireball', name: 'Fireball', short: 'Fireball', icon: 'fire',
+    hotbar: [['diamond_sword', 1], ['fireball', 3], ['wool', 32], ['tnt', 2], null, null], offhand: null, arrows: 0,
+    armor: 'iron', healing: 'none', naturalRegen: false, casual: true, refill: [{ id: 'fireball', every: 70, max: 3 }, { id: 'tnt', every: 240, max: 2 }],
+    rule: 'Fireballs blow them away, or you into the air when you throw one at your feet. Wool to build with, TNT to take it down.',
+  },
+  cart: {
+    id: 'cart', name: 'Cart', short: 'Cart', icon: 'target',
+    hotbar: [['diamond_sword', 1], ['bow', 1], ['cart', 4], ['golden_apple', 2], null, null], offhand: ['shield', 1], arrows: 10,
+    armor: 'iron', healing: 'apples', naturalRegen: false, casual: true, refill: [{ id: 'cart', every: 100, max: 4 }, { id: 'arrow', every: 60, max: 10 }],
+    rule: 'Set a TNT cart next to them and shoot it with your bow. A hit with the hand takes a cart away without a blast.',
   },
   bed: {
     id: 'bed', name: 'BedWars', short: 'Beds', icon: 'block',
@@ -390,10 +490,13 @@ export const KITS: Record<KitId, Kit> = {
   },
 };
 
-export const KIT_ORDER: KitId[] = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop'];
+/** As every list shows them: two rows of seven, the classic ones first. */
+export const KIT_ORDER: KitId[] = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'nethop', 'crystal', 'speed', 'sumo', 'bow', 'trident', 'fireball', 'cart'];
+/** The ones for matches of more than two: Sumo is one against one. */
+export const CROWD_KITS: KitId[] = KIT_ORDER.filter((k) => !KITS[k].push);
 
 /** Every kit by number, for the network. Append only. */
-export const KIT_LIST: KitId[] = [...KIT_ORDER, 'bed'];
+export const KIT_LIST: KitId[] = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop', 'bed', 'speed', 'sumo', 'bow', 'trident', 'fireball', 'cart'];
 
 /** A kit a player can pick. */
 export function isKit(k: unknown): k is KitId {

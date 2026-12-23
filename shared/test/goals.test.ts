@@ -192,7 +192,7 @@ describe('capture the flag', () => {
     run(d, 3, () => [inp(d, 0, { use: true })]);
     expect(d.players[0]!.off.n).toBe(n);
     run(d, 3, () => [null, inp(d, 1, { use: true })]);
-    expect(d.players[1]!.off.n).toBeLessThan(5);
+    expect(d.players[1]!.off.n).toBeLessThan(6);
   });
   it('at eight minutes the team ahead wins; level goes to overtime, where the next capture decides', () => {
     const ahead = fight(make('ctf', 4));

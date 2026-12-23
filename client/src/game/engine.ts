@@ -637,7 +637,7 @@ class Engine {
       this.post.dispose();
       this.post = null;
     }
-    const space = !!this.world?.map.space;
+    const space = !!this.world?.map.space || !!this.world?.map.indoors; // no clouds there
     if (this.clouds) this.clouds.visible = s.clouds === 'flat' && !space;
     if (s.clouds === 'fancy' && !this.cloud3d) {
       this.cloud3d = fancyClouds();
@@ -841,10 +841,10 @@ class Engine {
     while (last >= 0 && w.data[last] === 0) last--;
     const highest = Math.floor(Math.max(0, last) / layer);
     this.clouds.position.set(w.sx / 2, Math.max(62, highest + 14, map.view.y + 10), w.sz / 2);
-    this.clouds.visible = settings.s.clouds === 'flat' && !map.space;
+    this.clouds.visible = settings.s.clouds === 'flat' && !map.space && !map.indoors;
     if (this.cloud3d) {
       this.cloud3d.position.y = this.clouds.position.y;
-      this.cloud3d.visible = settings.s.clouds === 'fancy' && !map.space;
+      this.cloud3d.visible = settings.s.clouds === 'fancy' && !map.space && !map.indoors;
     }
   }
 }

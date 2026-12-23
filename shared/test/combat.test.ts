@@ -498,7 +498,7 @@ describe('bow and wind charge', () => {
     const a = d.players[0];
     const y0 = a.y;
     d.step([A({ pitch: 90, use: true }), B()]);
-    expect(countOf(a, 'wind_charge')).toBe(4);
+    expect(countOf(a, 'wind_charge')).toBe(5);
     expect(a.windCd).toBe(10);
     let top = a.y, fall = 0;
     for (let i = 0; i < 80; i++) {
@@ -538,13 +538,13 @@ describe('healing', () => {
     d.step([A({ potion: true }), B()]);
     expect(d.players[0].health).toBe(16);
     expect(d.players[1].health).toBeCloseTo(10 + 6 * (1 - 2 / 4), 2);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(4);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(6);
     // 3 s between potions
     for (let i = 0; i < 58; i++) d.step([A({ potion: true }), B()]);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(4);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(6);
     d.step([A({ potion: true }), B()]);
     d.step([A({ potion: true }), B()]);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(3);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(5);
   });
 
   it('smp regenerates slowly', () => {
@@ -636,33 +636,35 @@ describe('blocks and water', () => {
  * stands until a hit pops it (from either player, or an arrow), and the blast is power 2.5.
  */
 describe('crystal', () => {
+  /** The crystals are in hand: right mouse sets one, left mouse pops it (the kit of 2026-12-23). */
+  const A1 = (o: Parameters<typeof A>[0] = {}) => A({ slot: 1, ...o });
   const DOWN = (Math.atan2(1.62, 2) * 180) / Math.PI;
   /** Player 0 sets a crystal two blocks ahead (on the block at z 22, so it stands at z 22.5). */
   function placed(gap = 8): Duel {
     const d = fight('crystal', gap);
-    d.step([A({ pitch: DOWN, use: true }), B()]);
+    d.step([A1({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(1);
     expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5, owner: 0 });
     return d;
   }
   const expected = (d: Duel, p: PlayerState) => {
     const c = d.crystals[0]!;
-    return Math.min(CRYSTAL.maxDamage, r2(blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p)!.damage * (1 - ARMOR.iron.reduction)));
+    return Math.min(CRYSTAL.maxDamage, r2(blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p)!.damage * (1 - ARMOR.netherite.reduction)));
   };
 
   it('stands until it is hit, then goes off at once and hurts everyone close, the one who hit it too', () => {
     const d = placed();
     const a = d.players[0], b = d.players[1];
     expect(a.crystalCd).toBe(0); // no reload
-    expect(a.off).toEqual({ id: 'crystal', n: CRYSTAL.perRound - 1 });
-    for (let i = 0; i < 100; i++) d.step([A(), B()]);
+    expect(a.inv[1]).toEqual({ id: 'crystal', n: CRYSTAL.perRound - 1 });
+    for (let i = 0; i < 100; i++) d.step([A1(), B()]);
     expect(d.crystals.length).toBe(1); // no timer
     Object.assign(a, { z: 19, vz: 0 });
     Object.assign(b, { z: 23.5, vz: 0 });
     const forA = expected(d, a), forB = expected(d, b);
     expect(forB).toBeGreaterThan(forA);
     d.drain();
-    d.step([A({ attack: true, target: -1 }), B()]);
+    d.step([A1({ attack: true, target: -1 }), B()]);
     const ev = d.drain();
     expect(d.crystals.length).toBe(0);
     expect(ev.filter((e) => e.t === 'burst' && e.kind === 'crystal').length).toBe(1);
@@ -673,14 +675,14 @@ describe('crystal', () => {
     expect(a.attackTicker).toBe(0); // and it uses up the charge, as a hit on a player does
   });
 
-  it('the blast is power 2.5: after iron armor at most 9 close by (three for a kill), about 4 at four blocks, nothing from five', () => {
+  it('the blast is power 2.5: after armor at most 9 close by (three for a kill), about 4 at four blocks, nothing from five', () => {
     const d = placed();
     const b = d.players[1];
     for (const [z, want] of [[23.5, CRYSTAL.maxDamage], [26.5, 4.2], [27.6, 0]] as const) {
       Object.assign(b, { z });
       const c = d.crystals[0]!;
       const hit = blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, b);
-      const got = hit && hit.impact > 0 ? Math.min(CRYSTAL.maxDamage, r2(hit.damage * (1 - ARMOR.iron.reduction))) : 0;
+      const got = hit && hit.impact > 0 ? Math.min(CRYSTAL.maxDamage, r2(hit.damage * (1 - ARMOR.netherite.reduction))) : 0;
       expect(got).toBeCloseTo(want, 0);
     }
   });
@@ -691,7 +693,7 @@ describe('crystal', () => {
     Object.assign(b, { z: 25.8, vz: 0 });
     const forA = expected(d, a);
     d.drain();
-    d.step([A(), B({ attack: true, target: -1 })]);
+    d.step([A1(), B({ attack: true, target: -1 })]);
     const ev = d.drain();
     expect(d.crystals.length).toBe(0);
     expect(20 - a.health).toBeCloseTo(forA, 1);
@@ -701,7 +703,7 @@ describe('crystal', () => {
   it('an arrow pops it, and is used up', () => {
     const d = placed();
     d.projectiles.push({ id: 99, kind: 'arrow', owner: 1, x: 32.5, y: 11, z: 27, vx: 0, vy: 0, vz: -1.5, age: 0, stuck: false, dmg: 6 });
-    for (let i = 0; i < 6 && d.crystals.length; i++) d.step([A(), B()]);
+    for (let i = 0; i < 6 && d.crystals.length; i++) d.step([A1(), B()]);
     expect(d.crystals.length).toBe(0);
     expect(d.projectiles.some((q) => q.id === 99)).toBe(false);
   });
@@ -709,32 +711,34 @@ describe('crystal', () => {
   it('no reload: the next one goes down 0.2 s later; two stand at once and a third takes the oldest one\'s place', () => {
     const d = placed();
     const first = d.crystals[0]!.id;
-    for (let i = 0; i < 4; i++) d.step([A(), B()]); // the right-click repeat (0.2 s)
+    for (let i = 0; i < 4; i++) d.step([A1(), B()]); // the right-click repeat (0.2 s)
     d.players[0].z = 21.5;
-    d.step([A({ pitch: DOWN, use: true }), B()]);
+    d.step([A1({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(2);
-    for (let i = 0; i < 4; i++) d.step([A(), B()]);
+    for (let i = 0; i < 4; i++) d.step([A1(), B()]);
     d.players[0].z = 22.5;
-    d.step([A({ pitch: DOWN, use: true }), B()]);
+    d.step([A1({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(CRYSTAL.maxStanding);
     expect(d.crystals.some((c) => c.id === first)).toBe(false);
     expect(d.crystals.map((c) => c.z).sort()).toEqual([23.5, 24.5]);
-    expect(d.players[0].off.n).toBe(CRYSTAL.perRound - 3);
+    expect(d.players[0].inv[1]!.n).toBe(CRYSTAL.perRound - 3);
   });
 
-  it('eight a round: the last one used up, none is set; the next round gives eight again', () => {
+  it('the last one used up, none is set until one comes back, 3 s later', () => {
     const d = placed();
-    d.players[0].off = { id: 'crystal', n: 0 };
-    for (let i = 0; i < 4; i++) d.step([A(), B()]);
+    d.players[0].inv[1] = { id: null, n: 0 };
+    for (let i = 0; i < 4; i++) d.step([A1(), B()]);
     d.players[0].z = 21.5;
-    d.step([A({ pitch: DOWN, use: true }), B()]);
+    d.step([A1({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(1);
+    for (let i = 0; i < 60; i++) d.step([A1(), B()]);
+    expect(d.players[0].inv[1]).toEqual({ id: 'crystal', n: 1 });
   });
 
   it('any block, any face: on top of a low wall, or on the floor in front of a high one', () => {
     const d = fight('crystal', 8);
     for (const y of [10, 11, 12]) d.world.set(32, y, 23, Block.Stone); // a wall three high in front of player 0
-    d.step([A({ pitch: 10, use: true }), B()]);
+    d.step([A1({ pitch: 10, use: true }), B()]);
     expect(d.crystals.length).toBe(1);
     expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5 });
   });
@@ -743,7 +747,7 @@ describe('crystal', () => {
     for (const plant of [Block.TallGrass, Block.FlowerRed, Block.Fern, Block.MushroomRed]) {
       const d = fight('crystal', 8);
       d.world.set(32, 10, 22, plant);
-      d.step([A({ pitch: DOWN, use: true }), B()]);
+      d.step([A1({ pitch: DOWN, use: true }), B()]);
       expect(d.crystals.length, `plant ${plant}`).toBe(1);
       expect(d.crystals[0]).toMatchObject({ x: 32.5, y: 10, z: 22.5 });
     }
@@ -751,9 +755,9 @@ describe('crystal', () => {
 
   it('a crystal that cannot stand (a player in the way) is given back', () => {
     const d = fight('crystal', 2);
-    d.step([A({ pitch: DOWN, use: true }), B()]);
+    d.step([A1({ pitch: DOWN, use: true }), B()]);
     expect(d.crystals.length).toBe(0);
-    expect(d.players[0].off).toEqual({ id: 'crystal', n: CRYSTAL.perRound });
+    expect(d.players[0].inv[1]).toEqual({ id: 'crystal', n: CRYSTAL.perRound });
   });
 
   it('a blast sets off any other crystal inside it', () => {
@@ -761,7 +765,7 @@ describe('crystal', () => {
     d.crystals.push({ id: 77, owner: 1, x: 34.5, y: 10, z: 22.5, age: 0 });
     Object.assign(d.players[0], { z: 19 });
     d.drain();
-    d.step([A({ attack: true, target: -1 }), B()]);
+    d.step([A1({ attack: true, target: -1 }), B()]);
     expect(d.crystals.length).toBe(0);
     expect(d.drain().filter((e) => e.t === 'burst' && e.kind === 'crystal').length).toBe(2);
   });

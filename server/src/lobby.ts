@@ -8,11 +8,11 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { KIT_ORDER, QUEUE, isKit, type KitId } from '../../shared/src/config/game.ts';
-import { DUEL_MAPS, groupMaps, mapsFor, voteMap } from '../../shared/src/world/maps.ts';
+import { MAPS, groupMaps, mapsFor, voteMap } from '../../shared/src/world/maps.ts';
 import { NORMAL_RULES, changedFight, countsFor, nameColorOf, type Board, type DuelRules, type DuelSetup, type Person, type Relations } from '../../shared/src/social/social.ts';
 import { Hall, type Someone } from './hall.ts';
 import { Groups, cleanModes, powerOf } from './groups.ts';
-import { MODES, isMode, isTeam, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
+import { MODES, isMode, isTeam, kitsFor, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
 import { rosterBot } from '../../shared/src/bot/roster.ts';
 import type { MatchConfig } from './match.ts';
 
@@ -360,7 +360,7 @@ export class Lobby extends DurableObject<Env> {
         a.state = 'queue';
         a.kits = kits;
         a.kit = kits[0]!;
-        a.last = typeof m.last === 'string' && DUEL_MAPS.includes(m.last) ? m.last : a.last ?? '';
+        a.last = typeof m.last === 'string' && m.last in MAPS ? m.last : a.last ?? '';
         a.switchable = false;
         a.modes = cleanModes(m.modes);
         a.grp = '';
@@ -514,7 +514,7 @@ export class Lobby extends DurableObject<Env> {
       me.switchable = false;
       this.setAtt(ws, me);
       ws.send(JSON.stringify({
-        t: 'vote', id, kit, maps: DUEL_MAPS, ms: QUEUE.voteMs, last: me.last ?? '',
+        t: 'vote', id, kit, maps: mapsFor('duel', kit), ms: QUEUE.voteMs, last: me.last ?? '',
         opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear }, ...(custom ? { rules: custom.rules } : {}),
       }));
     }
@@ -529,7 +529,7 @@ export class Lobby extends DurableObject<Env> {
     if (!p) return;
     const i = p.uids.indexOf(a.uid);
     if (i < 0) return;
-    p.votes[i] = map && DUEL_MAPS.includes(map) ? map : null;
+    p.votes[i] = map && mapsFor('duel', p.kit).includes(map) ? map : null;
     p.done[i] = true;
     await this.ctx.storage.put(`vote:${id}`, p);
     for (const s of this.socketsOf(p.uids[1 - i]!, id)) s.ws.send(JSON.stringify({ t: 'voted', id, map: p.votes[i] }));
@@ -540,7 +540,7 @@ export class Lobby extends DurableObject<Env> {
     if (!this.pending.has(p.id)) return;
     this.pending.delete(p.id);
     await this.ctx.storage.delete(`vote:${p.id}`);
-    const { map, how } = voteMap(p.votes, p.last, Math.random);
+    const { map, how } = voteMap(p.votes, p.last, Math.random, mapsFor('duel', p.kit));
     const sides = p.uids.map((uid) => this.socketsOf(uid, p.id)[0] ?? null);
     // Someone left during the vote: the other goes back to the queue.
     if (!sides[0] || !sides[1]) {
@@ -648,14 +648,14 @@ export class Lobby extends DurableObject<Env> {
       taken.push(b.bot!);
       return b;
     });
-    const custom = { code: from.code, rules: setup.rules, ...(setup.pickups ? { pickups: true } : {}) }, maps = mapsFor(mode), goal = MODES[mode].goal, teams = setup.shape?.teams, kit: KitId = goal === 'bed' ? 'bed' : setup.kit;
+    const custom = { code: from.code, rules: setup.rules, ...(setup.pickups ? { pickups: true } : {}) }, maps = mapsFor(mode, setup.kit), goal = MODES[mode].goal, teams = setup.shape?.teams, kit: KitId = goal === 'bed' ? 'bed' : setup.kit;
     if (setup.map === 'vote') {
-      await this.groups.vote(mode, sides as Side[], players, groupMaps(mode, [from.last], Math.random), goal === 'flag' ? [...KIT_ORDER] : [kit], custom, teams);
+      await this.groups.vote(mode, sides as Side[], players, groupMaps(mode, [from.last], Math.random), goal === 'flag' ? [...kitsFor(mode)] : [kit], custom, teams);
       return '';
     }
     const fresh = maps.filter((m) => m !== from.last || maps.length < 2), map = setup.map === 'random' ? fresh[Math.floor(Math.random() * fresh.length)]! : setup.map;
     // Capture the Flag: everybody the kit they had last, a bot its favourite; it can be changed during the countdown.
-    const kits = goal === 'flag' ? players.map((p) => (p.uid > 0 ? sides.find((s) => s!.a.uid === p.uid)!.a.kits?.[0] : rosterBot(p.bot ?? '')?.kit) ?? 'sword') : null;
+    const kits = goal === 'flag' ? players.map((p) => { const k = p.uid > 0 ? sides.find((s) => s!.a.uid === p.uid)!.a.kits?.[0] : rosterBot(p.bot ?? '')?.kit; return k && kitsFor(mode).includes(k) ? k : 'sword'; }) : null;
     for (const s of sides) s!.a.kit = kit;
     const a = sides[0]!.a;
     const ok = await this.launch(sides as Side[], { kit, map, region: regionFor(a.cont, a.lon), players, mode, sides: sidesOf(mode, players.length, teams), ...(kits ? { kits } : {}), how: setup.map === 'random' ? 'random' : 'picked', custom });
