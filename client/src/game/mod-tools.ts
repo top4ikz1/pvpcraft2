@@ -83,7 +83,7 @@ export class ModTools {
   // ------------------------------------------------------------------ what there is here
   available(t: ToolInfo): boolean {
     const { host, watching } = this.p, d = host.duel;
-    if (t.needs && !(t.needs === 'ring' ? d.ring : t.needs === 'teams' ? host.team : d.pickups.length)) return false;
+    if (t.needs && !{ ring: !!d.ring && !d.goal, clock: !!d.ring || !!d.goal, teams: host.team && d.score.length === 2, pickups: d.pickups.length > 0, score: !host.beds, goal: !!d.goal, beds: !!host.beds, pads: d.world.pads.size > 0 }[t.needs]) return false;
     if (t.where === 'play') return !watching;
     if (t.where === 'online') return host instanceof OnlineHost;
     if (t.where === 'local') return host instanceof LocalHost && (t.cat !== 'bots' || !host.opponent);
@@ -125,6 +125,7 @@ export class ModTools {
     if (t.sided) return one[t.id as keyof typeof one] ?? false;
     if (t.id === 'damage' || t.id === 'knockback' || t.id === 'gravity') return m[t.id];
     if (t.id === 'paused') return m.paused;
+    if (t.id === 'pads') return !m.pads;
     return this.own[t.id] ?? this.normal(t);
   }
   isOn(t: ToolInfo, at: Target = this.target): boolean {
@@ -137,6 +138,7 @@ export class ModTools {
     const { host, root } = this.p;
     if (t.kind === 'number' && v !== t.normal) this.used[t.id] = v;
     if (t.sided) return host.mod({ do: 'set', key: t.id, who: this.sides(at), v } as ModCmd);
+    if (t.id === 'pads') return host.mod({ do: 'set', key: 'pads', v: !v });
     if (['damage', 'knockback', 'gravity', 'paused'].includes(t.id)) return host.mod({ do: 'set', key: t.id, v } as ModCmd);
     this.own[t.id] = v;
     if (v !== this.normal(t)) this.mark(t);
@@ -211,7 +213,8 @@ export class ModTools {
     const to = (i: number, p: { x: number; y: number; z: number }) => host.mod({ do: 'tp', who: i, x: p.x, y: p.y, z: p.z });
     switch (id) {
       case 'heal': case 'refill': case 'kill': return host.mod({ do: id, who });
-      case 'swap': case 'restart': case 'clear': case 'map': case 'shrink': case 'sudden': case 'teams': case 'pickups': return host.mod({ do: id } as ModCmd);
+      case 'swap': case 'restart': case 'clear': case 'map': case 'shrink': case 'sudden': case 'teams': case 'pickups': case 'goals': return host.mod({ do: id } as ModCmd);
+      case 'money': return host.mod({ do: 'money', who, n: 20 });
       case 'addtime': return host.mod({ do: 'time', n: 30 });
       case 'tpthem': return to(me, host.duel.players[opp]!);
       case 'tphere': return to(opp, host.duel.players[me]!);

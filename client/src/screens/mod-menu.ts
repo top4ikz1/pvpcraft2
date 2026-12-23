@@ -19,7 +19,7 @@ import { FACES } from '../game/world-mesh.ts';
 import { MOD_CATS, MOD_TOOLS, SETS_MAX, SPOTS_MAX, modPrefs, toolInfo, toolValue, type ModCat, type ModSet, type ToolInfo } from '../game/mod-list.ts';
 import { ModTools, prefs, savePrefs, type Target } from '../game/mod-tools.ts';
 import { LocalHost, OnlineHost } from '../game/hosts.ts';
-import { TEAM_NAMES } from '../../../shared/src/config/modes.ts';
+import { teamName } from '../game/teams.ts';
 import { kitRow } from './duel-setup.ts';
 import { kick, punish } from './owner.ts';
 
@@ -345,7 +345,7 @@ export class ModMenu {
   private panel(t: ToolInfo, box: HTMLElement): (() => void) | void {
     const { m } = this, { host } = m.p, redraw = () => this.drawRows();
     /** A side by name: the player, or in a team fight the team. */
-    const sideName = (s: number) => (host.team ? (!m.p.watching && s === host.duel.sides[host.me] ? 'Your team' : m.p.watching ? `${TEAM_NAMES[s === 1 ? 1 : 0]} team` : 'Their team') : !m.p.watching && s === host.duel.sides[host.me] ? 'You' : host.who[host.duel.sides.indexOf(s)]!.nick);
+    const sideName = (s: number) => (host.team ? (!m.p.watching && s === host.duel.sides[host.me] ? 'Your team' : m.p.watching || host.duel.goal ? `${teamName(s)} team` : 'Their team') : !m.p.watching && s === host.duel.sides[host.me] ? 'You' : host.who[host.duel.sides.indexOf(s)]!.nick);
     switch (t.id) {
       case 'spots': {
         const inp = h('input', { class: 'field', type: 'text', maxlength: '20', placeholder: 'Name this spot', 'aria-label': 'Name of the spot' });

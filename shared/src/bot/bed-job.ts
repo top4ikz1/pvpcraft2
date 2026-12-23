@@ -114,7 +114,7 @@ export class BedJob implements Job {
       return null; // whoever is left: at them
     }
     if (this.role === 'home') {
-      const young = time < 1500 + (this.careful ? 900 : 0);
+      const young = time < (g.kind === 'full' ? 4200 : 1500) + (this.careful ? 900 : 0);
       if (guests && dist < 20) {
         this.what = 'Guarding the bed';
         return null;
@@ -144,7 +144,7 @@ export class BedJob implements Job {
         return this.reach(d, p, inp, isles, home.x, home.y, home.z);
       }
       const spots = d.map.gems!.map((s, i) => ({ s, v: near2(p, s.x, s.z) + g.gems[i]! / 5 })).sort((x, y) => x.v - y.v);
-      if (spots[0] && !rich && !(atHome && wool < Math.min(need, 26)) && time < 5200) {
+      if (spots[0] && !rich && !(atHome && wool < Math.min(need, 26)) && time < (g.kind === 'full' ? 9000 : 5200)) {
         this.what = 'Collecting gems';
         const s = spots[0].s;
         this.waits = near2(p, s.x, s.z) < 1.6;
@@ -155,6 +155,11 @@ export class BedJob implements Job {
     if (atHome && wool < need) {
       this.what = 'Saving for blocks';
       return this.wander(d, p, inp, 5);
+    }
+    // The long game: nobody sets out with the wooden sword and in cloth.
+    if (g.kind === 'full' && atHome && !guests && time < 3600 && (g.purse[b.me]!.sword < 1 || g.purse[b.me]!.armor < 1)) {
+      this.what = 'Getting ready';
+      return this.wander(d, p, inp, 6);
     }
     if (t < 0) return dist < 60 ? null : this.wander(d, p, inp, 6);
     const goal = g.middle(t), bed = g.bases[t]!.bed!;

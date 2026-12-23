@@ -5,7 +5,7 @@
  */
 import { BODY, ITEMS, isKit, type ItemId, type KitId } from '../config/game.ts';
 import { Block } from '../world/world.ts';
-import { DUEL_MAPS } from '../world/maps.ts';
+import { DUEL_MAPS, mapsFor } from '../world/maps.ts';
 import { boxAt, noCollision } from './physics.ts';
 import { kitStacks } from './state.ts';
 import { Beds } from './beds.ts';
@@ -223,7 +223,7 @@ export function runMod(d: Duel, raw: unknown): string | null {
       d.score.reverse();
       return 'swapped the teams';
     case 'next':
-      if (typeof c.map !== 'string' || !DUEL_MAPS.includes(c.map)) return null;
+      if (typeof c.map !== 'string' || ![...DUEL_MAPS, ...mapsFor(d.mode)].includes(c.map) || (!!d.goal && !mapsFor(d.mode).includes(c.map))) return null;
       d.nextMap = c.map;
       return `next map: ${c.map}`;
     case 'clear':

@@ -120,6 +120,11 @@ export class GoalHud {
     this.newsTimer = setTimeout(() => this.news.classList.remove('on'), 2600);
   }
 
+  /** Something bigger is said right now. */
+  quiet(): void {
+    this.news.classList.remove('on');
+  }
+
   /** What happened to a flag, a bed or a trap, in words and with a sound. */
   event(e: DuelEvent): void {
     const { me } = this.host, mine = this.side;
@@ -195,8 +200,10 @@ export class GoalHud {
       this.backEl.classList.toggle('on', wait !== 0);
       this.backEl.classList.toggle('gone', out);
       const [a, b, c] = [...this.backEl.children] as HTMLElement[];
-      a!.textContent = by || 'You are out';
-      b!.textContent = out ? 'You are out' : String(secs(wait));
+      const plain = !by || by === "You're out";
+      a!.textContent = plain ? '' : by;
+      a!.hidden = plain;
+      b!.textContent = out ? 'YOU ARE OUT' : String(secs(wait));
       c!.replaceChildren(...(out ? ['Your bed is gone. You can watch, or leave with ', kbd('Esc'), ': it still counts'] : ['seconds until you are back']));
     }
   }

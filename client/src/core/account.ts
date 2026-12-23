@@ -28,6 +28,8 @@ export interface HistoryRow {
   id: string; ended: number; kit: string; map: string; opponent: string; bot: boolean; won: boolean;
   /** `mode`: a match of more than two, with `n` players; `score` is then my side's rounds and the best other's. */
   mode?: ModeId; n?: number; kills?: number; left?: boolean;
+  /** Matches with a goal: flags brought home, beds broken, and the place my team came in of how many. */
+  caps?: number; beds?: number; place?: number; teams?: number;
   score: [number, number]; forfeit: boolean; counts?: boolean; dealt: number; taken: number; accuracy: number; longestCombo: number; durationS: number;
 }
 

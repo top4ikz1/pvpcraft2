@@ -16,7 +16,7 @@ import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
 import { heldGeometry, heldLook } from './held.ts';
 import { EMOTE_SECONDS, POSE_SECONDS, SHOT_AT } from './poses.ts';
-import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
+import { ITEMS, KITS, isKit, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KIT_ART } from './kit-art.ts';
 
@@ -368,7 +368,7 @@ export function badgePicture(id: string, accent: string): HTMLCanvasElement {
 }
 
 /** Badges drawn here (a test checks the catalog has each, and the other way round). */
-export const DRAWN_BADGES = [...Object.keys(EMBLEMS), ...Object.keys(BADGE_ITEM), ...Object.keys(KIT_ART).map((k) => `kit_${k}`)];
+export const DRAWN_BADGES = [...Object.keys(EMBLEMS), ...Object.keys(BADGE_ITEM), ...Object.keys(KIT_ART).filter(isKit).map((k) => `kit_${k}`)];
 
 // ------------------------------------------------------------------ poses and emotes: your character, rendered
 const shots = new Map<string, Promise<string>>();

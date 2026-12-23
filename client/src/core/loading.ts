@@ -29,6 +29,7 @@ const GENERAL_TIPS = [
 const KIT_TIPS: Partial<Record<KitId, TipId[]>> = {
   sword: ['charge'], axe_shield: ['myShield', 'oppShield'], mace_spear: ['wind'], uhc: ['bow', 'apple'],
   pot: ['potion'], smp: ['myShield', 'apple'], crystal: ['crystal'], nethop: ['potion', 'apple'],
+  bed: ['shop', 'bridge', 'gems', 'cover'],
 };
 
 export interface MatchLoad {
@@ -38,6 +39,8 @@ export interface MatchLoad {
   kit: KitId;
   /** The mode's colour, the same as its card on Home: Quick Duel blue, bot red, Training green. */
   tone?: 'qd' | 'bt' | 'tr';
+  /** Tips for this way to play, instead of the kit's. */
+  tips?: TipId[];
 }
 
 class Loading {
@@ -55,7 +58,8 @@ class Loading {
     this.drop();
     const info = mapInfo(o.map);
     const kit = KITS[o.kit];
-    const pool = [...(KIT_TIPS[o.kit] ?? []).map((t) => tipText(t, o.kit)), ...GENERAL_TIPS];
+    const own = o.tips ?? KIT_TIPS[o.kit] ?? [];
+    const pool = [...own.map((t) => tipText(t, o.kit)), ...(o.tips || o.kit === 'bed' ? [] : GENERAL_TIPS)];
     const tip = pool[Math.floor(Math.random() * pool.length)]!;
     this.fill = h('i');
     this.label = h('span', null, 'Building the arena');
@@ -67,7 +71,7 @@ class Loading {
       h('div', { class: 'ld-art', style: `background-image:url("${info.img}")` }, big),
       h('div', { class: 'ld-shade' }),
       h('div', { class: 'ld-main' },
-        h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, `${o.mode}, ${kit.name}`),
+        h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, o.kit === 'bed' ? o.mode : `${o.mode}, ${kit.name}`),
         h('h1', { class: 'ld-name' }, info.name),
         h('div', { class: 'ld-theme' }, `${SIZE_NAMES[info.size]} map, ${info.theme.toLowerCase()}`),
         h('p', { class: 'ld-blurb' }, info.blurb)),

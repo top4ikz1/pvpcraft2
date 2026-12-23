@@ -7,7 +7,7 @@ import { h, clear } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 
-export type TipId = 'charge' | 'oppShield' | 'myShield' | 'wind' | 'bow' | 'potion' | 'apple' | 'crystal' | 'ice' | 'lava';
+export type TipId = 'charge' | 'oppShield' | 'myShield' | 'wind' | 'bow' | 'potion' | 'apple' | 'crystal' | 'ice' | 'lava' | 'shop' | 'bridge' | 'gems' | 'cover' | 'flag' | 'pad' | 'pearl';
 
 const key = (a: keyof typeof settings.s.keys) => keyName(settings.s.keys[a]);
 
@@ -38,6 +38,13 @@ export function tipText(id: TipId, kit: KitId): string {
     case 'apple': return `Low on health: take a golden apple (${slotKey(kit, 'golden_apple') ?? '?'}) and hold ${key('use')} to eat it.`;
     case 'crystal': return 'Your opponent set a crystal. A hit makes it explode and hurt everyone close: keep away from it, or pop it yourself when they stand next to it.';
     case 'ice': return 'Ice is slippery: you keep sliding after you let go, and knockback sends you further.';
+    case 'shop': return `Money comes by itself. At your base ${key('shop')} opens the shop: one click buys, and the number keys buy what you starred.`;
+    case 'bridge': return `Hold ${key('bridge')} and walk: your blocks go under your feet by themselves, and you can not fall off. Jump on the spot with it to build up.`;
+    case 'gems': return 'Gems float in the middle of the arena. Walk over one to take it: they buy the best things.';
+    case 'cover': return 'Put blocks all round your bed. While it stands, everybody in your team comes back after 5 seconds.';
+    case 'flag': return 'Walk onto their flag to take it, then bring it to your own stand. It only counts while your own flag is home.';
+    case 'pad': return 'Jump pads throw you the way their arrows point, wind spots straight up. Hold sneak to walk over them.';
+    case 'pearl': return 'The dotted line shows where the pearl lands, and you with it. The ring marks the spot.';
     case 'lava': return 'Lava burns 4 HP every half second. Jump out at once.';
   }
 }

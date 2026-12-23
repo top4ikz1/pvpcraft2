@@ -232,7 +232,7 @@ register({
     const training = mode === 'training' || learning;
     // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
     // the first picture of the match is ready, instead of a black screen or a freeze.
-    loading.show({ map: host.duel.map.id, mode: host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd' });
+    loading.show({ map: host.duel.map.id, mode: host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd', ...(goal === 'flag' ? { tips: ['flag', 'pad'] } : {}) });
     engine.covered = true;
     let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
@@ -302,9 +302,14 @@ register({
     arc.frustumCulled = false;
     arc.visible = false;
     engine.dynamic.add(arc);
-    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe8c8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.66, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe8c8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
     ringM.visible = false;
     engine.dynamic.add(ringM);
+    // The pearl's line is made of dots: it starts at your hand, where a thin line could not be seen end on.
+    const dots = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: 0x5fe8c8, size: 10, sizeAttenuation: false, transparent: true, opacity: 0.95 }));
+    dots.frustumCulled = false;
+    dots.visible = false;
+    engine.dynamic.add(dots);
     ctx.cleanup(settings.on((_, ch) => { if (ch.includes('hiddenSkins') || ch.includes('showCustomSkins')) for (const b of bodies) b.model.redrawSkin(); }));
     // The last seconds as drawn, for the final-kill replay (section 21). Drawing only: the duel never sees it.
     const rec = new Recorder();
@@ -315,7 +320,7 @@ register({
     let afterFinal: (() => void) | null = null;
     let finalScene: { skip: () => void } | null = null;
     // Tips as you play (section 12), never in the tutorial or a lesson; their panel says what to do instead.
-    const tips = new Tips(hud.root, kit, !learning && !host.crowd);
+    const tips = new Tips(hud.root, kit, !learning && (!host.crowd || !!goal));
     let lastSwingCharge = 1, lastTarget = -1;
     let coachEnd: CoachResult | null = null;
     if (coach) {
@@ -500,6 +505,7 @@ register({
       eyeH += (eyeHeight(s) - eyeH) * 0.5;
       age++;
       if (!learning && !host.crowd && host.duel.phase === 'fight' && s.alive) tickTips(s);
+      if (goal && host.duel.phase === 'fight' && s.alive && age % 10 === 0) goalTips(s);
     };
 
     /** Tips that come from my own state: low health with healing left, the bow in hand, standing on ice. */
@@ -511,6 +517,18 @@ register({
       if (mainItem(s) === 'bow') tips.show('bow');
       const below = host.duel.world.get(Math.floor(s.x), Math.floor(s.y - 0.5), Math.floor(s.z));
       if (s.onGround && frictionOf(below) > 0.9) tips.show('ice');
+    }
+
+    /** The first times in Capture the Flag and BedWars, one after the other. */
+    function goalTips(s: PlayerState): void {
+      if (shop?.open) return;
+      const t = host.duel.tick - roundStartTick, wool = s.inv.some((x) => x.id === 'wool' && x.n > 0);
+      if (host.duel.world.pads.size && s.onGround && [[2, 0], [-2, 0], [0, 2], [0, -2]].some(([x, z]) => host.duel.world.pads.has(host.duel.world.idx(Math.floor(s.x) + x!, Math.floor(s.y - 0.5), Math.floor(s.z) + z!)))) tips.show('pad');
+      if (goal === 'flag') return void (t > 60 && tips.show('flag'));
+      if (t > 200 && !wool) tips.show('shop');
+      else if (wool) void (tips.show('cover') || tips.show('bridge'));
+      if (t > 1200) tips.show('gems');
+      if (mainItem(s) === 'pearl') tips.show('pearl');
     }
 
     /** Tips that come from what happens: an early hit, their shield, lava, their crystal, the kit's own items. */
@@ -804,7 +822,8 @@ register({
           fx.killFx(effectLook(gearOf(host.who[e.p]!.gear), 'kill'), o.x, o.y + 1, o.z);
           // The last flag ends the match, and that says it louder.
           if (Math.max(...host.duel.score) >= host.duel.rules.firstTo || host.duel.goal?.late) break;
-          hud.banner(won ? 'YOUR FLAG POINT' : `${teamName(host.duel.sides[e.p]!).toUpperCase()} SCORES`, `${e.p === meI ? 'You' : host.who[e.p]!.nick} brought it home`, won ? 'win' : 'lose', 2400);
+          ghud?.quiet();
+          hud.banner(`${teamName(host.duel.sides[e.p]!).toUpperCase()} SCORES`, `${e.p === meI ? 'You' : host.who[e.p]!.nick} brought it home`, won ? 'win' : 'lose', 2400);
           sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
           break;
         }
@@ -816,6 +835,7 @@ register({
             fx.poof(b.x + 0.5, b.y, b.z + 0.5);
           }
           if (e.side === mine) {
+            ghud?.quiet();
             hud.banner('YOUR BED IS GONE', `${e.by >= 0 ? host.who[e.by]!.nick : 'Somebody'} broke it. You do not come back any more`, 'lose', 3600);
             sound.play('round-lose', 'combat', { vol: 1 });
           } else {
@@ -832,6 +852,7 @@ register({
           if (e.p === meI) sound.play('ui-pluck-click', 'combat', { vol: 0.8, rate: 1.15 });
           break;
         case 'late':
+          ghud?.quiet();
           hud.banner(goal === 'bed' ? 'SUDDEN DEATH' : 'OVERTIME', goal === 'bed' ? 'All beds are gone. Nobody comes back now' : 'The next flag wins, and yours does not have to be home', 'count', 3600);
           sound.play('fight', 'combat', { vol: 0.9 });
           break;
@@ -952,6 +973,12 @@ register({
       const d = host.duel;
       const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, kills: s.kills, deaths: s.deaths, assists: s.assists, ...(goal ? { caps: s.caps, returns: s.returns, beds: s.beds, finals: s.finals } : {}) }));
       const places = goal ? d.places() : null;
+      if (early && places && host.beds) {
+        // The others play on: their places are open. With a team mate still in it, mine is the last of the teams left.
+        const left = places.map((_, s) => host.beds!.inIt(s)), side = d.sides[host.me]!, n = left.filter(Boolean).length;
+        if (left[side]) places[side] = n;
+        left.forEach((up, s) => { if (up && s !== side) places[s] = 0; });
+      }
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
       // With the owner's tools it counts for nothing: no record against the bot, no goals, no history (section 42).
       if (named && !host.modded) {
@@ -1210,21 +1237,24 @@ register({
     function drawArc(s: PlayerState): void {
       const pearl = goal === 'bed' && mainItem(s) === 'pearl' && s.alive && !shop?.open;
       const show = pearl || (training && s.using === 'bow' && s.alive);
-      ringM.visible = pearl;
-      arc.visible = show;
+      ringM.visible = dots.visible = pearl;
+      arc.visible = show && !pearl;
       if (!show) return;
       const power = Math.max(BOW.minPower, bowPower(s.useTicks)), v0 = pearl ? PEARL.speed : BOW.speed * power, drag = pearl ? PEARL.drag : BOW.arrowDrag, fall = pearl ? PEARL.gravity : BOW.arrowGravity;
-      (arc.material as THREE.LineDashedMaterial).color.setHex(pearl ? 0x5fe8c8 : 0xffffff);
+      
       const [dx, dy, dz] = lookVector(input.yaw, input.pitch);
       const pos = host.myPos();
+      const hand = -input.yaw * D;
       let x = pos.x, y = pos.y + eyeHeight(s) - 0.1, z = pos.z;
       let vx = dx * v0, vy = dy * v0, vz = dz * v0;
       const w = host.duel.world;
       let n = 0;
       for (; n < 64; n++) {
-        arcPos[n * 3] = x;
-        arcPos[n * 3 + 1] = y;
-        arcPos[n * 3 + 2] = z;
+        // From the hand, a little to the right and below, onto the real path within a few ticks.
+        const off = pearl ? Math.max(0, 1 - n / 9) : 0;
+        arcPos[n * 3] = x - Math.cos(hand) * 0.42 * off;
+        arcPos[n * 3 + 1] = y - 0.3 * off;
+        arcPos[n * 3 + 2] = z + Math.sin(hand) * 0.42 * off;
         // A tick covers up to three blocks: look between, so the line ends at the block and not behind it.
         const len = Math.hypot(vx, vy, vz), hit = rayBlock(w, x, y, z, vx / len, vy / len, vz / len, len);
         if (hit < len) {
@@ -1714,7 +1744,8 @@ register({
       hud.dispose();
       fx.dispose();
       props.dispose();
-      engine.dynamic.remove(arc, ringM);
+      engine.dynamic.remove(arc, ringM, dots);
+      (dots.material as THREE.Material).dispose();
       ringM.geometry.dispose();
       (ringM.material as THREE.Material).dispose();
       shop?.dispose();
