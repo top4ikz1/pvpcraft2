@@ -232,7 +232,7 @@ export function characterView(el: HTMLElement, skin: string, o: { yaw?: number; 
     if (fx) fx.frame(dt, camera, el.getBoundingClientRect().height * (engine.renderer?.getPixelRatio() ?? 1));
   });
   // Drawn above the page so it shows inside cards (setup, profile), not hidden behind their panels.
-  const removeView = engine.addView({ scene, camera, el, over: true });
+  const removeView = engine.addView({ scene, camera, el, over: true, wide: 1.05 });
   return {
     setSkin: (s) => model.setSkin(s),
     swing: () => (swingT = 0),

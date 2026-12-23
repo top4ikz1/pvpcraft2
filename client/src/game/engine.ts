@@ -33,6 +33,11 @@ export interface View {
   el: HTMLElement;
   /** Draw above the page (inside cards and panels) instead of in the world canvas behind it. */
   over?: boolean;
+  /**
+   * Draw at least this many box heights wide, past the box's sides when it is narrower: what a character holds is never
+   * cut off (owner 2026-12-23: "i want to fully see the thing"). It ends at the card or stage the box is in.
+   */
+  wide?: number;
 }
 
 class Engine {
@@ -323,11 +328,13 @@ class Engine {
     for (const v of this.views) {
       if (wantOver(v) !== over) continue;
       if (!v.el.isConnected) continue;
-      const b = v.el.getBoundingClientRect();
-      if (b.width < 2 || b.height < 2 || b.bottom < 0 || b.top > H) continue;
+      const box = v.el.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2 || box.bottom < 0 || box.top > H) continue;
+      const more = Math.max(0, box.height * (v.wide ?? 0) - box.width) / 2;
+      const b = { left: box.left - more, right: box.right + more, width: box.width + more * 2, top: box.top, bottom: box.bottom, height: box.height };
       // Clip to the scrolling content area so the view never draws over the side bar or top bar.
-      const clip = (v.el.closest('.main') ?? document.body).getBoundingClientRect();
-      const x0 = Math.max(b.left, clip.left), x1 = Math.min(b.right, clip.right);
+      const clip = (v.el.closest('.main') ?? document.body).getBoundingClientRect(), own = more ? v.el.closest('.card, .rstage')?.getBoundingClientRect() : undefined;
+      const x0 = Math.max(b.left, clip.left, own?.left ?? -1e9), x1 = Math.min(b.right, clip.right, own?.right ?? 1e9);
       const y0 = Math.max(b.top, clip.top), y1 = Math.min(b.bottom, clip.bottom);
       if (x1 - x0 < 1 || y1 - y0 < 1) continue;
       v.camera.aspect = b.width / b.height;

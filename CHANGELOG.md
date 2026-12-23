@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (evening): the whole character in the menus (live 2026-12-23: @@V@@, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
+
+Your picture, "i want to fully see the thing".
+
+- **Nothing your character holds is cut off any more**: on Home, Profile, Customize, the guided setup and in a custom
+  lobby, at any turn, swing or pose, with the longest item (the spear) and the tallest hat.
+
 ## 2026-12-23 (later): kit pictures and the lobby's arena (live 2026-12-23: site c083c2a7, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
 
 Your picture of the custom lobby, "fix this".
