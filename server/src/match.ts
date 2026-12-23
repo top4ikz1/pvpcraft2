@@ -1,8 +1,9 @@
 /**
- * Match Durable Object: one per duel, placed near the players, running the authoritative 20-tick loop
+ * Match Durable Object: one per match, placed near the players, running the authoritative 20-tick loop
  * (spec section 41). Clients send inputs only; the server simulates, checks reach and cooldowns, and sends
- * snapshots. A player who drops has 30 s to come back; after that the match is forfeited. The room shuts down a
- * minute after the match ends (rematch window) or as soon as everyone has left.
+ * snapshots. A player who drops has 30 s to come back. After that a duel is forfeited; in a team fight or last one
+ * standing a bot plays on in their place, so the others can finish, and the match ends when no player is left. The room
+ * shuts down a minute after the match ends (rematch window) or as soon as everyone has left.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { NET, TICK_MS, isKit, type KitId } from '../../shared/src/config/game.ts';
@@ -12,7 +13,11 @@ import {
   C2S, EMOTE_GAP_MS, S2C, Reader, Writer, jsonMsg, readInputs, readJson, writeSnap,
   type EmoteMsg, type InfoMsg, type MatchResult, type ModsMsg, type Welcome,
 } from '../../shared/src/net/protocol.ts';
+import type { RingView } from '../../shared/src/sim/ring.ts';
 import { NORMAL_RULES, REACTIONS, REACTION_GAP_MS, type DuelRules } from '../../shared/src/social/social.ts';
+import { MODES, type ModeId } from '../../shared/src/config/modes.ts';
+import { Bot } from '../../shared/src/bot/bot.ts';
+import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
 import { cosItem, isUnlocked } from '../../shared/src/cosmetics/catalog.ts';
 import { Feed } from '../../shared/src/net/feed.ts';
 import type { Env } from './env.ts';
@@ -24,7 +29,11 @@ export interface MatchConfig {
   kit: KitId;
   map: string;
   region: string;
-  players: { uid: number; username: string; nick: string; skin?: string; gear?: string; emotes?: string[] }[];
+  /** The players in seat order (one side after the other). `bot`: a named bot (bot/roster.ts); its uid is below 0. */
+  players: { uid: number; username: string; nick: string; skin?: string; gear?: string; emotes?: string[]; bot?: string }[];
+  /** A match of more than two: which mode, and the side of each player. Left out for a duel. */
+  mode?: ModeId;
+  sides?: number[];
   /** A challenge or custom lobby duel: its rules, and the lobby's code ('' for a challenge). */
   rules?: DuelRules;
   code?: string;
@@ -43,11 +52,18 @@ interface Slot {
   /** When this player last emoted (emotes are passed on at most one per EMOTE_GAP_MS). */
   lastEmote: number;
   lastReact: number;
-  /** This player's ping as their computer measured it (sent with each Ping, shown to the other player). */
+  /** This player's ping as their computer measured it (sent with each Ping, shown to the others). */
   ping: number;
+  /** A bot plays here: from the start, or in place of someone who left (`standin`). */
+  bot: Bot | null;
+  standin: boolean;
 }
 
 const NO_SHOW_MS = 20_000;
+/** In a match of more than two: how long the others wait for someone whose game never connects. */
+const LATE_MS = 12_000;
+/** After the first press on Rematch in such a match, the others have this long to join in. */
+const REMATCH_MS = 12_000;
 
 export class Match extends DurableObject<Env> {
   private cfg: MatchConfig | null = null;
@@ -58,8 +74,10 @@ export class Match extends DurableObject<Env> {
   private startedAt = 0;
   private ended = false;
   private incoming = 0;
-  private votes: [boolean, boolean] = [false, false];
+  private votes: boolean[] = [];
   private result: MatchResult | null = null;
+  /** The rematch is made already. */
+  private moved = false;
   /** The owner's nickname once they used a tool here. */
   private modBy = '';
 
@@ -68,32 +86,78 @@ export class Match extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       this.cfg = (await ctx.storage.get<MatchConfig>('cfg')) ?? null;
       this.result = (await ctx.storage.get<MatchResult>('result')) ?? null;
-      this.votes = (await ctx.storage.get<[boolean, boolean]>('votes')) ?? [false, false];
+      this.votes = (await ctx.storage.get<boolean[]>('votes')) ?? [];
       this.ended = this.result !== null;
     });
   }
 
   private newSlot(i: number): Slot {
-    return { ws: null, feed: new Feed(i, { ...IDLE }), droppedAt: null, msgs: 0, msgWindow: 0, lastEmote: 0, lastReact: 0, ping: 0 };
+    return { ws: null, feed: new Feed(i, { ...IDLE }), droppedAt: null, msgs: 0, msgWindow: 0, lastEmote: 0, lastReact: 0, ping: 0, bot: null, standin: false };
+  }
+  /** More than two: a team fight or last one standing. */
+  private get crowd(): boolean {
+    return !!this.cfg?.mode && this.cfg.mode !== 'duel';
+  }
+  /** Is a person playing here right now (not a bot, and connected)? */
+  private here(i: number): boolean {
+    return !this.slots[i]!.bot && !!this.slots[i]!.ws;
+  }
+  private toPlayers(msg: ArrayBuffer, but = -1): void {
+    for (let i = 0; i < this.slots.length; i++) if (i !== but) this.sendTo(i, msg);
   }
 
   /** Called by the Lobby (or by a finished match for a rematch) before anyone connects. */
   async init(cfg: MatchConfig): Promise<void> {
     this.cfg = cfg;
     await this.ctx.storage.put('cfg', cfg);
-    await this.ctx.storage.setAlarm(Date.now() + NO_SHOW_MS);
+    await this.ctx.storage.setAlarm(Date.now() + (this.crowd ? LATE_MS : NO_SHOW_MS));
   }
 
   private ensureDuel(): Duel {
     if (!this.duel) {
       const cfg = this.cfg!;
-      this.duel = new Duel(mapOf(cfg.map), isKit(cfg.kit) ? cfg.kit : 'sword', 1, cfg.rules ?? NORMAL_RULES);
+      const mode = cfg.mode ?? 'duel';
+      this.duel = new Duel(mapOf(cfg.map), isKit(cfg.kit) ? cfg.kit : 'sword', 1, cfg.rules ?? { ...NORMAL_RULES, firstTo: MODES[mode].firstTo as DuelRules['firstTo'] }, cfg.sides ? { mode, sides: [...cfg.sides] } : {});
       this.duel.drain();
-      this.slots = [this.newSlot(0), this.newSlot(1)];
-      for (let i = 0; i < 2; i++) this.slots[i]!.feed.q.last = { ...IDLE, yaw: this.duel.players[i]!.yaw };
+      this.slots = cfg.players.map((p, i) => {
+        const s = this.newSlot(i);
+        s.feed.q.last = { ...IDLE, yaw: this.duel!.players[i]!.yaw };
+        if (p.bot) s.bot = this.newBot(i, p.bot);
+        return s;
+      });
+      this.crew();
     }
     return this.duel;
   }
+  private newBot(i: number, id: string): Bot {
+    const b = rosterBot(id);
+    return new Bot(i, b?.level ?? 1, (Date.now() & 0xffff) + i * 97, b?.style ?? 'plain');
+  }
+  /** Bots of one team share out the other side (bot.ts pickFoe). */
+  private crew(): void {
+    const all = this.slots.flatMap((s) => (s.bot ? [s.bot] : []));
+    for (const b of all) b.crew = all;
+  }
+  /** Someone left a match of more than two for good: a named bot, tagged as one, plays on for them. */
+  private standIn(i: number): void {
+    const s = this.slots[i]!, cfg = this.cfg!;
+    if (s.bot || this.ended) return;
+    const b = pickBots(1, 1, Date.now() + i, cfg.players.flatMap((p) => p.bot ?? []))[0]!;
+    s.standin = true;
+    s.droppedAt = null;
+    s.bot = this.newBot(i, b.id);
+    this.crew();
+    this.stand.set(i, { nick: b.name, skin: b.skin, gear: b.gear ?? '' });
+    const msg = jsonMsg(S2C.Info, { kind: 'standin', p: i, who: this.stand.get(i)! } satisfies InfoMsg);
+    this.toPlayers(msg);
+    this.toWatchers(msg);
+    if (this.slots.some((x) => !x.bot)) return;
+    // Nobody but bots is left: it ends here.
+    this.duel!.forfeit(i);
+    this.finish(true);
+  }
+  /** Who plays on for whom, by seat. */
+  private stand = new Map<number, { nick: string; skin: string; gear: string }>();
 
   override async fetch(req: Request): Promise<Response> {
     this.incoming++;
@@ -119,21 +183,32 @@ export class Match extends DurableObject<Env> {
     slot.ws = server;
     slot.feed.reset();
     slot.droppedAt = null;
+    if (slot.standin) { // back after all: the bot that played on for them makes room
+      slot.bot = null;
+      slot.standin = false;
+      this.stand.delete(idx);
+      this.crew();
+    }
     server.send(jsonMsg(S2C.Welcome, this.welcome(idx)));
     if (this.result) server.send(jsonMsg(S2C.Info, { kind: 'result', result: this.result, votes: this.votes } satisfies InfoMsg));
-    // Tell the other player this one is here: after a drop, and also on the first join, so the player who joined
+    // Tell the others this one is here: after a drop, and also on the first join, so the player who joined
     // first does not keep thinking the opponent is away for the whole match.
-    this.sendTo(1 - idx, jsonMsg(S2C.Info, { kind: 'opponentBack' } satisfies InfoMsg));
-    this.toWatchers(jsonMsg(S2C.Info, { kind: 'opponentBack', p: idx } satisfies InfoMsg));
-    if (!this.timer && !this.ended && this.slots.every((s) => s.ws)) this.start();
+    const back = jsonMsg(S2C.Info, { kind: 'opponentBack', p: idx } satisfies InfoMsg);
+    this.toPlayers(back, idx);
+    this.toWatchers(back);
+    if (!this.timer && !this.ended && this.slots.every((s) => s.ws || s.bot)) this.start();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   private welcome(idx: number): Welcome {
     const cfg = this.cfg!, duel = this.duel!;
     return {
-      you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.world.diff(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
-      players: cfg.players.map((p, i) => ({ name: p.username, nick: p.nick, skin: p.skin ?? 's1', gear: p.gear ?? '', bot: false, connected: !!this.slots[i]!.ws || i === idx })),
+      you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.changes(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
+      ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null } : {}),
+      players: cfg.players.map((p, i) => {
+        const s = this.slots[i]!, now = this.stand.get(i);
+        return { name: now ? '' : p.username, nick: now?.nick ?? p.nick, skin: now?.skin ?? p.skin ?? 's1', gear: now?.gear ?? p.gear ?? '', bot: !!s.bot, connected: !!s.ws || !!s.bot || i === idx };
+      }),
       ...(cfg.rules ? { rules: cfg.rules, code: cfg.code ?? '' } : {}), mods: this.modsNow(), watchers: this.watchers().length, phase: duel.phase, score: [...duel.score],
     };
   }
@@ -176,7 +251,7 @@ export class Match extends DurableObject<Env> {
   /** Both players see how many are watching (section 34), and so does the live list. */
   private countWatchers(): void {
     const n = this.watchers().length, msg = jsonMsg(S2C.Info, { kind: 'watchers', n } satisfies InfoMsg);
-    for (let i = 0; i < 2; i++) this.sendTo(i, msg);
+    this.toPlayers(msg);
     this.toWatchers(msg);
     if (!this.ended) this.report(n);
   }
@@ -204,19 +279,29 @@ export class Match extends DurableObject<Env> {
     const uid = Number(tags.find((t) => t.startsWith('u'))!.slice(1));
     this.modBy ||= this.cfg!.players.find((p) => p.uid === uid)?.nick ?? 'The owner';
     const msg = jsonMsg(S2C.Mods, this.modsNow());
-    for (let i = 0; i < 2; i++) this.sendTo(i, msg);
+    this.toPlayers(msg);
     this.toWatchers(msg);
-    const names = this.cfg!.players.map((p) => p.username).join(' vs ');
+    if (done === 'swapped the teams') this.toAllWelcome();
+    const names = this.crowd ? `${MODES[this.cfg!.mode!].name} with ${this.cfg!.players.filter((p) => !p.bot).map((p) => p.username).join(', ')}` : this.cfg!.players.map((p) => p.username).join(' vs ');
     this.ctx.waitUntil(this.env.ACCOUNTS.getByName('main').modUsed(uid, `${done} in ${names}`).catch(() => undefined));
+  }
+  /** The sides changed: everybody gets told anew who is with whom. */
+  private toAllWelcome(): void {
+    this.slots.forEach((_, i) => this.sendTo(i, jsonMsg(S2C.Welcome, this.welcome(i))));
+    this.toWatchers(jsonMsg(S2C.Welcome, this.welcome(-1)));
   }
   /** The owner disconnected or banned this player: the duel is lost for them. */
   async kick(uid: number): Promise<void> {
     const i = this.cfg?.players.findIndex((p) => p.uid === uid) ?? -1;
-    if (i >= 0 && this.duel && !this.ended) {
-      this.duel.forfeit(i);
-      this.finish(true);
-    }
+    if (i >= 0 && this.duel && !this.ended) this.quit(i);
     for (const w of this.ctx.getWebSockets(`u${uid}`)) w.close(4403, 'Disconnected by the owner');
+  }
+
+  /** This player is gone for good. */
+  private quit(i: number): void {
+    if (this.crowd) return this.standIn(i);
+    this.duel!.forfeit(i);
+    this.finish(true);
   }
 
   private start(): void {
@@ -250,45 +335,50 @@ export class Match extends DurableObject<Env> {
     }
     if (now - this.nextTick > 500) this.nextTick = now;
     // Reconnect grace (section 41: 30 s).
-    for (let i = 0; i < 2 && !this.ended; i++) {
+    for (let i = 0; i < this.slots.length && !this.ended; i++) {
       const d = this.slots[i]!.droppedAt;
-      if (d !== null && now - d > NET.reconnectGraceMs) {
-        this.duel!.forfeit(i);
-        this.finish(true);
-      }
+      if (d !== null && now - d > NET.reconnectGraceMs) this.quit(i);
     }
   }
 
   private tickOnce(): void {
     const duel = this.duel!;
-    const inputs: [DuelInput, DuelInput] = [IDLE, IDLE];
-    for (let i = 0; i < 2; i++) {
+    const inputs: DuelInput[] = [];
+    for (let i = 0; i < this.slots.length; i++) {
       // One input per player per tick from the jitter buffer: bursts are caught up as extra steps, late inputs are
       // stood in for and undone when they arrive (net/feed.ts).
       const s = this.slots[i]!;
-      inputs[i] = s.feed.next(duel, !!s.ws, { ...IDLE, yaw: duel.players[i]!.yaw, pitch: duel.players[i]!.pitch });
+      inputs[i] = s.bot ? s.bot.think(duel) : s.feed.next(duel, !!s.ws, { ...IDLE, yaw: duel.players[i]!.yaw, pitch: duel.players[i]!.pitch });
     }
     duel.step(inputs);
     const events: DuelEvent[] = duel.drain();
-    for (let i = 0; i < 2; i++) {
+    const news = events.length ? jsonMsg(S2C.Events, events) : null;
+    for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i]!;
       if (!s.ws) continue;
       this.sendTo(i, this.snap(i, s.feed.q.ack, s.feed.provisional));
-      if (events.length) this.sendTo(i, jsonMsg(S2C.Events, events));
+      if (news) this.sendTo(i, news);
     }
     if (this.ctx.getWebSockets('w').length) {
       this.toWatchers(this.snap(-1, 0));
-      if (events.length) this.toWatchers(jsonMsg(S2C.Events, events));
+      if (news) this.toWatchers(news);
     }
     if (duel.phase === 'matchEnd') this.finish(false);
     else if (events.some((e) => e.t === 'round')) this.report();
   }
 
-  /** The state for player `to` (-1: someone watching). The other player's shield goes out as far up as its holder sees it (Duel.shieldShown). */
+  /** The state for player `to` (-1: someone watching). The others' shields go out as far up as their holders see them
+   *  (Duel.shieldShown). In a match of more than two, a player gets only what can be seen of the others. */
   private snap(to: number, ack: number, provisional = false): ArrayBuffer {
     const d = this.duel!;
     const players = d.players.map((p, i) => (i !== to && p.using === 'shield' ? { ...p, useTicks: d.shieldShown(i) } : p));
-    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players, projectiles: d.projectiles, crystals: d.crystals });
+    return writeSnap({ tick: d.tick, phase: d.phase, phaseTicks: d.phaseTicks, round: d.round, score: d.score, ack, provisional, players, projectiles: d.projectiles, crystals: d.crystals, ...this.lying() }, this.crowd && to >= 0 ? to : undefined);
+  }
+
+  /** The ring and the pickups, in the modes that have them. */
+  private lying(): { ring?: RingView; there?: number } {
+    const d = this.duel!;
+    return { ...(d.ring ? { ring: d.ring.view } : {}), ...(d.pickups.length ? { there: d.pickups.reduce((m, k, i) => (k.wait === 0 ? m | (1 << i) : m), 0) } : {}) };
   }
 
   private finish(forfeit: boolean): void {
@@ -299,7 +389,7 @@ export class Match extends DurableObject<Env> {
     // A forfeit happens between ticks: send its end event and a last snapshot before the loop is gone.
     const events: DuelEvent[] = duel.drain();
     if (events.length) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < this.slots.length; i++) {
         const s = this.slots[i]!;
         if (!s.ws) continue;
         this.sendTo(i, this.snap(i, s.feed.q.ack));
@@ -312,28 +402,38 @@ export class Match extends DurableObject<Env> {
     const durationS = Math.round((Date.now() - this.startedAt) / 1000);
     const result: MatchResult = {
       winner: duel.winner, score: [...duel.score], forfeit,
-      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts })),
+      stats: duel.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, ...(this.crowd ? { kills: s.kills, deaths: s.deaths, assists: s.assists } : {}) })),
       durationS,
     };
     this.result = result;
+    this.votes = this.slots.map((s) => !!s.bot); // bots are always in for another one
     const msg = jsonMsg(S2C.Info, { kind: 'result', result, votes: this.votes } satisfies InfoMsg);
-    for (let i = 0; i < 2; i++) this.sendTo(i, msg);
+    this.toPlayers(msg);
     this.toWatchers(msg);
     this.ctx.waitUntil(this.afterMatch(result, cfg, durationS, duel.modded));
   }
 
   private async afterMatch(result: MatchResult, cfg: MatchConfig, durationS: number, modded: boolean): Promise<void> {
     await this.ctx.storage.put('result', result);
+    await this.ctx.storage.put('votes', this.votes);
     await this.ctx.storage.setAlarm(Date.now() + NET.matchIdleShutdownMs);
     const accounts = this.env.ACCOUNTS.getByName('main');
     const lobby = this.env.LOBBY.getByName('main');
     try {
       await accounts.recordMatch({
-        id: cfg.id, kit: cfg.kit, map: cfg.map, players: cfg.players.map((p) => ({ uid: p.uid, name: p.nick, bot: false })),
+        id: cfg.id, kit: cfg.kit, map: cfg.map, players: cfg.players.map((p, i) => ({ uid: Math.max(0, p.uid), name: p.nick, bot: !!p.bot, ...(this.slots[i]?.standin ? { left: true } : {}) })),
+        ...(cfg.sides ? { mode: cfg.mode, sides: this.duel!.sides } : {}),
         winner: result.winner, score: result.score, forfeit: result.forfeit, durationS, stats: result.stats, ...(cfg.rules ? { rules: cfg.rules } : {}), modded,
       });
       const w = result.winner;
-      if ((w === 0 || w === 1) && !modded) {
+      if (this.crowd && w >= 0 && !modded) {
+        const names = (side: number) => cfg.players.filter((_, i) => this.duel!.sides[i] === side).map((p) => p.nick), one = cfg.mode === 'last';
+        await lobby.addFeed({
+          at: Date.now(), kind: 'duel', mode: cfg.mode!, kit: cfg.kit, score: one ? [result.score[w]!, 0] : [result.score[w]!, result.score[1 - w]!],
+          winner: { nick: names(w).join(', '), bot: cfg.players.every((p, i) => !!p.bot || this.duel!.sides[i] !== w) },
+          loser: { nick: one ? `${cfg.players.length - 1} others` : names(1 - w).join(', '), bot: false },
+        });
+      } else if ((w === 0 || w === 1) && !modded) {
         await lobby.addFeed({
           at: Date.now(), kind: 'duel', kit: cfg.kit, score: [result.score[w]!, result.score[1 - w]!],
           winner: { nick: cfg.players[w]!.nick, bot: false }, loser: { nick: cfg.players[1 - w]!.nick, bot: false },
@@ -355,7 +455,7 @@ export class Match extends DurableObject<Env> {
     const idx = this.indexOf(ws);
     if (idx < 0) {
       // Someone watching: only their connection check is answered. Nothing they send reaches the duel.
-      if (first === C2S.Ping && data.byteLength >= 9) ws.send(new Writer(16).u8(S2C.Pong).f64(new Reader(data).skip().f64()).u32(this.duel?.tick ?? 0).u16(0).done());
+      if (first === C2S.Ping && data.byteLength >= 9) ws.send(new Writer(16).u8(S2C.Pong).f64(new Reader(data).skip().f64()).u32(this.duel?.tick ?? 0).u8(0).done());
       return;
     }
     const s = this.slots[idx]!;
@@ -380,15 +480,14 @@ export class Match extends DurableObject<Env> {
       case C2S.Ping: {
         const t = r.f64();
         if (r.left >= 2) s.ping = Math.min(5000, r.u16());
-        const other = this.slots[1 - idx];
-        ws.send(new Writer(16).u8(S2C.Pong).f64(t).u32(this.duel?.tick ?? 0).u16(other?.ws ? other.ping : 0).done());
+        // Everybody's ping, by seat; 0 for bots and people who are away.
+        const w = new Writer(48).u8(S2C.Pong).f64(t).u32(this.duel?.tick ?? 0).u8(this.slots.length);
+        for (const o of this.slots) w.u16(o.ws ? o.ping : 0);
+        ws.send(w.done());
         break;
       }
       case C2S.Leave:
-        if (!this.ended && this.duel) {
-          this.duel.forfeit(idx);
-          this.finish(true);
-        }
+        if (!this.ended && this.duel) this.quit(idx);
         break;
       case C2S.Rematch:
         await this.vote(idx);
@@ -404,8 +503,9 @@ export class Match extends DurableObject<Env> {
         }
         if (!isUnlocked(cosItem('emote', id), new Set((this.cfg?.players[idx]?.emotes ?? []).map((e) => `emote:${e}`)))) return;
         s.lastEmote = now;
-        this.sendTo(1 - idx, jsonMsg(S2C.Emote, { p: idx, id } satisfies EmoteMsg));
-        this.toWatchers(jsonMsg(S2C.Emote, { p: idx, id } satisfies EmoteMsg));
+        const msg = jsonMsg(S2C.Emote, { p: idx, id } satisfies EmoteMsg);
+        this.toPlayers(msg, idx);
+        this.toWatchers(msg);
         break;
       }
       case C2S.React: {
@@ -415,7 +515,7 @@ export class Match extends DurableObject<Env> {
         if (!id) return;
         s.lastReact = now;
         const msg = jsonMsg(S2C.React, { p: idx, id } satisfies EmoteMsg);
-        this.sendTo(1 - idx, msg);
+        this.toPlayers(msg, idx);
         this.toWatchers(msg);
         break;
       }
@@ -428,29 +528,47 @@ export class Match extends DurableObject<Env> {
     const tags = this.ctx.getTags(ws);
     const t = tags.find((x) => x.startsWith('p'));
     const i = t ? Number(t.slice(1)) : -1;
-    if (i < 0 || i > 1) return -1;
+    if (i < 0 || i >= (this.cfg?.players.length ?? 0)) return -1;
     if (!this.slots[i]) this.ensureDuel();
     if (this.slots[i]!.ws !== ws) this.slots[i]!.ws = this.slots[i]!.ws ?? ws;
     return this.slots[i]!.ws === ws ? i : -1;
   }
 
-  /** Both players press Rematch: a fresh match for the same two, and everyone moves over (section 20). */
+  /**
+   * Rematch (section 20): a fresh match, and everyone moves over. A duel needs both. In a match of more than two, the
+   * others have REMATCH_MS after the first press; whoever has not joined by then, or left, is replaced by a bot.
+   */
   private async vote(idx: number): Promise<void> {
     if (!this.result || !this.cfg) return;
     this.votes[idx] = true;
     await this.ctx.storage.put('votes', this.votes);
     const info = jsonMsg(S2C.Info, { kind: 'rematch', votes: this.votes } satisfies InfoMsg);
-    for (let i = 0; i < 2; i++) this.sendTo(i, info);
+    this.toPlayers(info);
     this.toWatchers(info);
-    if (!this.votes[0] || !this.votes[1]) return;
-    const id = crypto.randomUUID();
-    // A map the owner picked for the next duel (mod menu), or the same one again.
-    const next: MatchConfig = { ...this.cfg, id, map: (await this.ctx.storage.get<string>('nextMap')) ?? this.cfg.map };
-    const stub = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: this.cfg.region as DurableObjectLocationHint });
+    const waiting = this.slots.some((s, i) => !this.votes[i] && (!this.crowd || !!s.ws));
+    if (!waiting) return this.again();
+    if (this.crowd) this.soon ??= setTimeout(() => void this.again(), REMATCH_MS);
+  }
+  private soon: ReturnType<typeof setTimeout> | null = null;
+  private async again(): Promise<void> {
+    if (this.soon) clearTimeout(this.soon);
+    if (!this.cfg || this.moved) return;
+    this.moved = true;
+    const id = crypto.randomUUID(), cfg = this.cfg;
+    const inn = cfg.players.filter((p, i) => !p.bot && this.votes[i] && this.slots[i]?.ws);
+    const spare = pickBots(cfg.players.length, 1, Date.now(), cfg.players.flatMap((p) => p.bot ?? []));
+    const players = this.crowd ? cfg.players.map((p, i) => {
+      if (p.bot || inn.includes(p)) return p;
+      const b = spare.shift()!;
+      return { uid: -1 - i, username: '', nick: b.name, skin: b.skin, gear: b.gear ?? '', bot: b.id };
+    }) : cfg.players;
+    // A map the owner picked for the next match (mod menu), or the same one again.
+    const next: MatchConfig = { ...cfg, id, players, map: (await this.ctx.storage.get<string>('nextMap')) ?? cfg.map };
+    const stub = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: cfg.region as DurableObjectLocationHint });
     await stub.init(next);
     await this.env.LOBBY.getByName('main').matchStarted(next).catch(() => undefined);
     const go = jsonMsg(S2C.Info, { kind: 'rematch', votes: this.votes, next: id } satisfies InfoMsg);
-    for (let i = 0; i < 2; i++) this.sendTo(i, go);
+    cfg.players.forEach((p, i) => { if (!this.crowd || inn.includes(p)) this.sendTo(i, go); });
     this.toWatchers(go);
   }
 
@@ -484,8 +602,10 @@ export class Match extends DurableObject<Env> {
     }
     s.droppedAt = Date.now();
     s.feed.reset();
-    this.sendTo(1 - i, jsonMsg(S2C.Info, { kind: 'opponentLeft', graceS: NET.reconnectGraceMs / 1000 } satisfies InfoMsg));
-    this.toWatchers(jsonMsg(S2C.Info, { kind: 'opponentLeft', p: i, graceS: NET.reconnectGraceMs / 1000 } satisfies InfoMsg));
+    if (s.bot) return; // left for good: a bot has their place already
+    const gone = jsonMsg(S2C.Info, { kind: 'opponentLeft', p: i, graceS: NET.reconnectGraceMs / 1000 } satisfies InfoMsg);
+    this.toPlayers(gone, i);
+    this.toWatchers(gone);
     if (!this.timer && this.slots.every((x) => !x.ws)) {
       // Nobody connected and the match never started.
       this.ctx.waitUntil(this.shutdown());
@@ -495,9 +615,13 @@ export class Match extends DurableObject<Env> {
   /** No-show before the start, or the end of the rematch window: close everything and forget the room. */
   override async alarm(): Promise<void> {
     if (!this.cfg) return;
-    if (!this.ended && !this.timer) {
+    if (!this.ended && !this.timer && this.crowd && this.slots.some((s) => s.ws)) {
+      // Someone's game never connected: the others start, with a bot in that place.
+      this.slots.forEach((s, i) => { if (!s.ws && !s.bot) this.standIn(i); });
+      this.start();
+    } else if (!this.ended && !this.timer) {
       const msg = jsonMsg(S2C.Info, { kind: 'closing' } satisfies InfoMsg);
-      for (let i = 0; i < 2; i++) this.sendTo(i, msg);
+      this.toPlayers(msg);
       this.toWatchers(msg);
       const lobby = this.env.LOBBY.getByName('main');
       try {

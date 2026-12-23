@@ -23,6 +23,7 @@ import { PIC_MAX_BYTES, cleanJpeg } from './jpeg.ts';
 
 import { Social } from './social.ts';
 import { Owner, ownedItems, untilText } from './owner.ts';
+import { MODES, isMode, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
 import { countsFor, nameColorOf, privacyOf, type Board, type DuelRules, type Person, type Relations } from '../../shared/src/social/social.ts';
 
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
@@ -110,18 +111,27 @@ export interface HistoryRow {
   durationS: number;
   /** false: a duel with changed rules or the owner's tools, which counts for nobody's record. */
   counts?: boolean;
+  /** A match of more than two: which mode, how many played, knockouts. `score` is then yours and the best other's. */
+  mode?: ModeId;
+  n?: number;
+  kills?: number;
+  /** You left before the end. */
+  left?: boolean;
 }
 
 export interface MatchRecord {
   id: string;
   kit: string;
   map: string;
-  players: { uid: number; name: string; bot: boolean }[];
+  players: { uid: number; name: string; bot: boolean; left?: boolean }[];
+  /** The side that won, and rounds by side. In a duel a side is a player. */
   winner: number;
-  score: [number, number];
+  score: number[];
+  mode?: ModeId;
+  sides?: number[];
   forfeit: boolean;
   durationS: number;
-  stats: DuelCounts[];
+  stats: (DuelCounts & { kills?: number; deaths?: number; assists?: number })[];
   /** The bot's level, 0 to 3 (since 2026-12-22). */
   botLevel?: number;
   /** A custom duel's own rules, and whether the owner's tools were used in it. */
@@ -932,7 +942,8 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('INSERT INTO matches (id, ended, kit, map, data) VALUES (?, ?, ?, ?, ?)', m.id, now, m.kit, m.map, JSON.stringify(m));
     const anyBot = m.players.some((p) => p.bot);
     // Changed rules or the owner's tools: the duel is in the history, but counts for nobody's record (sections 30, 42).
-    const counts = !m.modded && (!m.rules || countsFor(m.rules));
+    const counts = !m.modded && (!m.rules || countsFor(m.rules, m.mode));
+    if (m.sides && m.mode && m.mode !== 'duel') return this.recordCrowd(m, now, counts);
     if (counts && !anyBot && (m.winner === 0 || m.winner === 1)) this.social.addRival(m.players[m.winner]!.uid, m.players[1 - m.winner]!.uid, m.kit);
     m.players.forEach((p, i) => {
       if (p.bot || p.uid <= 0) return;
@@ -945,7 +956,7 @@ export class Accounts extends DurableObject<Env> {
       const st = this.record(u);
       const row: HistoryRow = {
         id: m.id, ended: now, kit: m.kit, map: m.map, opponent: o.name, bot: o.bot, won,
-        score: i === 0 ? m.score : [m.score[1], m.score[0]], forfeit: m.forfeit,
+        score: i === 0 ? [m.score[0]!, m.score[1]!] : [m.score[1]!, m.score[0]!], forfeit: m.forfeit,
         dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
         accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
         ...(counts ? {} : { counts: false }),
@@ -966,19 +977,47 @@ export class Accounts extends DurableObject<Env> {
         }
         st.bestStreak = Math.max(st.bestStreak, st.streak);
       }
-      st.damageDealt = Math.round((st.damageDealt + s.damageDealt) * 10) / 10;
-      st.damageTaken = Math.round((st.damageTaken + s.damageTaken) * 10) / 10;
-      st.hits += s.hits;
-      st.swings += s.swings;
-      st.crits += s.crits;
-      st.longestCombo = Math.max(st.longestCombo, s.longestCombo);
+      this.tallyHits(st, s);
       addDuel(st, { kit: m.kit, map: m.map, won, bot: o.bot ? m.botLevel ?? levelByName(o.name) : null, forfeit: m.forfeit, lost: m.score[1 - i] ?? 0 }, s);
       this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
     });
   }
 
+  /** A team fight or last one standing: in everybody's history, counted per mode; the hits count toward the goals. */
+  private recordCrowd(m: MatchRecord, now: number, counts: boolean): void {
+    const mode = m.mode!, sides = m.sides!, anyBot = m.players.some((p) => p.bot);
+    m.players.forEach((p, i) => {
+      const u = p.bot || p.uid <= 0 ? null : this.userById(p.uid);
+      if (!u) return;
+      const s = m.stats[i]!, side = sides[i]!, won = m.winner === side && !p.left, against = m.players.filter((_, j) => sides[j] !== side);
+      const row: HistoryRow = {
+        id: m.id, ended: now, kit: m.kit, map: m.map, mode, n: m.players.length, kills: s.kills ?? 0,
+        opponent: MODES[mode].perSide > 1 ? against.map((o) => o.name).join(', ').slice(0, 80) : `${against.length} others`, bot: anyBot, won,
+        score: [m.score[side] ?? 0, Math.max(0, ...m.score.filter((_, k) => k !== side))], forfeit: !!p.left,
+        dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
+        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
+        ...(p.left ? { left: true } : {}), ...(counts ? {} : { counts: false }),
+      };
+      this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
+      if (!counts) return;
+      const st = this.record(u), [played, wins] = st.modes?.[mode] ?? [0, 0];
+      st.modes = { ...st.modes, [mode]: [played + 1, wins + (won ? 1 : 0)] };
+      this.tallyHits(st, s);
+      addDuel(st, { kit: m.kit, map: m.map, won, bot: anyBot ? 1 : null, forfeit: false, lost: 0, crowd: true }, s);
+      this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
+    });
+  }
+  private tallyHits(st: UserStats, s: DuelCounts): void {
+    st.damageDealt = Math.round((st.damageDealt + s.damageDealt) * 10) / 10;
+    st.damageTaken = Math.round((st.damageTaken + s.damageTaken) * 10) / 10;
+    st.hits += s.hits;
+    st.swings += s.swings;
+    st.crits += s.crits;
+    st.longestCombo = Math.max(st.longestCombo, s.longestCombo);
+  }
+
   /** A duel against an in-browser bot, reported by the browser. Bot results never change anything ranked. */
-  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: [number, number]; stats: MatchRecord['stats'][number]; durationS: number }): Promise<R<object>> {
+  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: number[]; stats: MatchRecord['stats'][number]; durationS: number; mode?: string; names?: string[]; winner?: number }): Promise<R<object>> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
@@ -991,6 +1030,20 @@ export class Accounts extends DurableObject<Env> {
       swings: clamp(s.swings, 5000), hits: clamp(s.hits, 5000), damageDealt: clamp(s.damageDealt, 500), damageTaken: clamp(s.damageTaken, 500), crits: clamp(s.crits, 5000), longestCombo: clamp(s.longestCombo, 500),
       sprintHits: clamp(s.sprintHits, 500), blocked: clamp(s.blocked, 500), broken: clamp(s.broken, 100), smashes: clamp(s.smashes, 100), arrows: clamp(s.arrows, 200), blasts: clamp(s.blasts, 100),
     };
+    const mode = isMode(r.mode) ? r.mode : 'duel';
+    if (mode !== 'duel') {
+      // A team fight or last one standing with bots only: you are always the first in the list.
+      const names = (Array.isArray(r.names) ? r.names : []).slice(0, MODES[mode].max - 1).map((n) => String(n).slice(0, 24)), sides = sidesOf(mode, names.length + 1);
+      if (names.length + 1 < MODES[mode].min) return { ok: false, status: 400, error: 'Bad result.' };
+      const none = { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, longestCombo: 0 };
+      await this.recordMatch({
+        id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP, mode, sides,
+        players: [{ uid: a.user.id, name: a.user.nick, bot: false }, ...names.map((name) => ({ uid: 0, name, bot: true }))],
+        winner: r.won ? 0 : Math.round(clamp(r.winner, Math.max(...sides))) || 1, score: Array.from({ length: Math.max(...sides) + 1 }, (_, i) => Math.round(clamp(r.score?.[i], 5))), forfeit: false, durationS: clamp(r.durationS, 3600),
+        stats: [{ ...stats, kills: clamp(s.kills, 200), deaths: clamp(s.deaths, 200), assists: clamp(s.assists, 200) }, ...names.map(() => none)],
+      });
+      return { ok: true };
+    }
     const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
     await this.recordMatch({
       id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP,

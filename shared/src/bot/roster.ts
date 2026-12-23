@@ -8,6 +8,7 @@
  */
 import type { KitId } from '../config/game.ts';
 import type { BotStyle } from './bot.ts';
+import { rng } from '../util/rng.ts';
 
 /** When a bot says something. */
 export type LineKind = 'hello' | 'roundWon' | 'roundLost' | 'matchWon' | 'matchLost' | 'combo' | 'low';
@@ -37,6 +38,15 @@ export const STYLE_NAMES: Record<NamedBot['style'], string> = {
 
 /** What any bot answers when asked whether it is a person (for chat, stage 5). */
 export const HONEST = "I'm a bot. The BOT tag stays on me everywhere.";
+
+/** A bot by its id. */
+export const rosterBot = (id: string): NamedBot | undefined => ROSTER.find((b) => b.id === id);
+/** `n` different bots about as good as `level`, none of `taken`: each plays at its own level, so a few are a step above or below. */
+export function pickBots(n: number, level: number, seed: number, taken: readonly string[] = []): NamedBot[] {
+  const r = rng(seed * 7919 + 13), free = ROSTER.filter((b) => !taken.includes(b.id));
+  const list = free.map((b) => ({ b, v: Math.abs(b.level - level) + r() * 1.3 })).sort((x, y) => x.v - y.v).map((x) => x.b);
+  return Array.from({ length: Math.min(n, list.length) }, (_, i) => list[i]!);
+}
 
 export const ROSTER: NamedBot[] = [
   // ------------------------------------------------------------------ Easy

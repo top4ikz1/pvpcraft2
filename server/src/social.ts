@@ -152,8 +152,8 @@ export class Social {
       if (!u) return [];
       let won = 0, played = 0;
       for (const r of this.sql.exec<{ row: string }>('SELECT row FROM user_matches WHERE user_id = ? AND ended >= ?', x, from)) {
-        const m = JSON.parse(r.row) as { bot: boolean; won: boolean; counts?: boolean };
-        if (m.bot || m.counts === false) continue;
+        const m = JSON.parse(r.row) as { bot: boolean; won: boolean; counts?: boolean; mode?: string };
+        if (m.bot || m.mode || m.counts === false) continue; // duels against people
         played++;
         if (m.won) won++;
       }
@@ -314,6 +314,7 @@ export class Social {
     if (this.sql.exec("SELECT 1 FROM meta WHERE k = 'rivals'").toArray().length) return;
     for (const r of this.sql.exec<{ data: string }>('SELECT data FROM matches ORDER BY ended').toArray()) {
       const m = JSON.parse(r.data) as { kit: string; winner: number; players: { uid: number; bot: boolean }[] };
+      if (m.players.length !== 2) continue;
       const [x, y] = m.players;
       if (!x || !y || x.bot || y.bot || (m.winner !== 0 && m.winner !== 1)) continue;
       this.addRival(m.players[m.winner]!.uid, m.players[1 - m.winner]!.uid, m.kit);

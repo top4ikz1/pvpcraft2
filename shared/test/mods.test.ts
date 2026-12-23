@@ -49,7 +49,7 @@ describe('owner tools', () => {
 
   it('numbers are kept inside their limits', () => {
     const d = fight();
-    d.mod({ do: 'set', key: 'speed', who: 2, v: 500 });
+    d.mod({ do: 'set', key: 'speed', who: 'all', v: 500 });
     d.mod({ do: 'set', key: 'damage', v: -3 });
     expect(d.mods.who.map((w) => w.speed)).toEqual([8, 8]);
     expect(d.mods.damage).toBe(0);

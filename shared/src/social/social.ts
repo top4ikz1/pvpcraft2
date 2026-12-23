@@ -4,10 +4,11 @@
  * server's own numbers for them are never sent out.
  */
 import { KIT_ORDER, type KitId } from '../config/game.ts';
+import { MODES, isMode, type ModeId } from '../config/modes.ts';
 import { cosItem } from '../cosmetics/catalog.ts';
 import { defaultGear, gearOf } from '../cosmetics/gear.ts';
 
-export const SOCIAL = { maxFriends: 200, maxRequests: 50, partySize: 6, roomSize: 8, codeLen: 6, inviteMs: 60_000, challengeMs: 30_000, awayKeepMs: 60_000 } as const;
+export const SOCIAL = { maxFriends: 200, maxRequests: 50, partySize: 6, roomSize: 12, codeLen: 6, inviteMs: 60_000, challengeMs: 30_000, awayKeepMs: 60_000 } as const;
 export const CHAT = { maxLen: 200, burst: 5, windowMs: 6000, page: 40, keepDays: 30 } as const;
 
 /** Letters that are never mistaken for one another (no 0 O 1 I L). */
@@ -95,6 +96,8 @@ export interface ChatMsg {
   /** The message this one answers. */
   re?: { id: number; nick: string; text: string };
   owner?: boolean;
+  /** Only for the writer's own team (match chat in a team fight). */
+  team?: boolean;
 }
 /** Quick reactions in a match (section 21). The words are fixed, so they can never carry a message. */
 export const REACTIONS: { id: string; text: string; icon: string }[] = [
@@ -128,20 +131,27 @@ export function cleanRules(r: unknown): DuelRules {
 export function changedFight(r: DuelRules): boolean {
   return r.damage !== 1 || r.knockback !== 1 || r.gravity !== 1 || r.speed !== 1;
 }
-/** Only a normal duel, first to 3 or more, counts for records, unlocks and later ratings. */
-export function countsFor(r: DuelRules): boolean {
-  return r.firstTo >= 3 && !changedFight(r);
+/** Only a normal match, to as many rounds as its mode has or more, counts for records, unlocks and later ratings. */
+export function countsFor(r: DuelRules, mode: ModeId = 'duel'): boolean {
+  return r.firstTo >= MODES[mode].firstTo && !changedFight(r);
 }
 
 /** How a custom duel gets its map: both vote, a random one that was not just played, or this one. */
 export type MapPick = 'vote' | 'random' | string;
-export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules }
+/** `mode`: which way to play (a duel when it is left out: saved setups from before stage 6). */
+export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId }
 export function cleanSetup(v: unknown, maps: readonly string[]): DuelSetup {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const kit = KIT_ORDER.includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
   const map = o['map'] === 'vote' || o['map'] === 'random' || maps.includes(o['map'] as string) ? (o['map'] as string) : 'random';
-  return { kit, map, rules: cleanRules(o['rules']) };
+  const mode = isMode(o['mode']) ? o['mode'] : 'duel', given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
+  return { kit, map, rules: cleanRules({ ...((o['rules'] as object | undefined) ?? {}), firstTo: given ?? MODES[mode].firstTo }), ...(mode === 'duel' ? {} : { mode }) };
 }
+
+/** A bot in a seat of a custom lobby: "bot:<level>". A player's name never has a colon in it. */
+export const botSeat = (s: string | null): number => (s?.startsWith('bot:') ? Math.max(0, Math.min(3, Number(s.slice(4)) || 0)) : -1);
+/** How many seats a custom lobby has for this mode. */
+export const seatsOf = (mode: ModeId | undefined): number => MODES[mode ?? 'duel'].max;
 
 export type InviteKind = 'party' | 'room' | 'challenge';
 export interface Invite { id: string; kind: InviteKind; from: Person; until: number; setup?: DuelSetup; code?: string }
@@ -152,13 +162,14 @@ export interface RoomView {
   open: boolean;
   host: string;
   setup: DuelSetup;
-  /** The two seats: usernames, or null for a free one. Everyone else in the lobby watches. */
-  seats: [string | null, string | null];
+  /** The seats, one side after the other: usernames, bots (botSeat), or null for a free one. Everyone else watches. */
+  seats: (string | null)[];
   members: RoomMember[];
   playing: string | null;
 }
-export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; players: number; seatsFree: number; playing: boolean }
-export interface LiveMatch { id: string; kit: string; map: string; players: Person[]; score: [number, number]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
+export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; mode?: ModeId; players: number; seatsFree: number; playing: boolean }
+/** `players`: in seat order, bots too; `sides` says who is with whom (left out for a duel). `score`: rounds won by side. */
+export interface LiveMatch { id: string; kit: string; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
 /** One private conversation in the list: the other player, the last message and how many are new. */
 export interface Talk { with: Person; last: ChatMsg; unread: number }
 /** What Accounts tells the Lobby about a player: who may reach them, and who may not. */

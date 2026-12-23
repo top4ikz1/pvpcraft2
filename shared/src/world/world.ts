@@ -266,6 +266,8 @@ export interface MapDef {
    * crystals, lamps and lit windows round them (client/src/game/night-light.ts).
    */
   night?: boolean;
+  /** The ground goes under behind the closing ring (Last One Standing): this many blocks behind it. */
+  sinks?: number;
   /** In space (Moonfall): stars by day too, and no clouds. */
   space?: boolean;
   /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */

@@ -16,22 +16,23 @@ export const NO_TWEAK: Tweak = { speed: 1, jump: 1, gravity: 1, fly: false, nocl
 
 export interface PlayerMods { speed: number; jump: number; fly: boolean; noclip: boolean; god: boolean; endless: boolean; quick: boolean }
 /** `lab`: every hit carries how its damage came about (HitParts). */
-export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; lab: boolean; who: [PlayerMods, PlayerMods] }
+export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; lab: boolean; who: PlayerMods[] }
 
 export const RANGES = { damage: [0, 10], knockback: [0, 10], gravity: [0, 4], speed: [0.1, 8], jump: [0.1, 6] } as const;
 const NUMBERS = ['speed', 'jump'] as const, SWITCHES = ['fly', 'noclip', 'god', 'endless', 'quick'] as const;
 
-export function newMods(): Mods {
+export function newMods(n = 2): Mods {
   const one = (): PlayerMods => ({ speed: 1, jump: 1, fly: false, noclip: false, god: false, endless: false, quick: false });
-  return { damage: 1, knockback: 1, gravity: 1, paused: false, lab: false, who: [one(), one()] };
+  return { damage: 1, knockback: 1, gravity: 1, paused: false, lab: false, who: Array.from({ length: n }, one) };
 }
 /** Is anything switched on right now? */
 export function modsOn(m: Mods): boolean {
-  return JSON.stringify(m) !== JSON.stringify(newMods());
+  return JSON.stringify(m) !== JSON.stringify(newMods(m.who.length));
 }
 
-/** 0, 1, or 2 for both players. */
-type Who = 0 | 1 | 2;
+/** A player's number, or everybody. */
+export type ModWho = number | 'all';
+type Who = ModWho;
 export type ModCmd =
   | { do: 'set'; key: 'damage' | 'knockback' | 'gravity'; v: number }
   | { do: 'set'; key: 'paused' | 'lab'; v: boolean }
@@ -42,12 +43,16 @@ export type ModCmd =
   | { do: 'kit'; who: Who; kit: KitId }
   | { do: 'item'; who: Who; item: ItemId; n?: number }
   | { do: 'tp'; who: Who; x: number; y: number; z: number }
-  | { do: 'round'; winner: -1 | 0 | 1 }
+  /** The side that gets it, or -1. */
+  | { do: 'round'; winner: number }
   | { do: 'restart' }
-  | { do: 'score'; score: [number, number] }
+  | { do: 'score'; score: number[] }
   | { do: 'block'; x: number; y: number; z: number; b: number }
   | { do: 'fill'; a: [number, number, number]; z: [number, number, number]; b: number }
   | { do: 'map' | 'clear' | 'swap' }
+  /** The ring: start closing now, go straight to its end, or wait `n` seconds longer; the two teams trade places. */
+  | { do: 'shrink' | 'sudden' | 'teams' }
+  | { do: 'time'; n: number }
   /** The map the next duel between these two opens on. */
   | { do: 'next'; map: string }
   /** Something only the owner's own screen shows (hitboxes, free camera...): it marks the duel all the same. */
@@ -65,8 +70,9 @@ export function runMod(d: Duel, raw: unknown): string | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as ModCmd & Record<string, unknown>;
   const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
-  const who = (c as { who?: unknown }).who, ids = who === 0 || who === 1 ? [who] : who === 2 ? [0, 1] : [];
-  const names = ids.length === 2 ? 'both players' : ids.length ? `player ${ids[0]! + 1}` : '';
+  const who = (c as { who?: unknown }).who, n = d.players.length;
+  const ids = who === 'all' ? Array.from({ length: n }, (_, i) => i) : Number.isInteger(who) && (who as number) >= 0 && (who as number) < n ? [who as number] : [];
+  const names = ids.length > 1 ? (n === 2 ? 'both players' : 'all players') : ids.length ? `player ${ids[0]! + 1}` : '';
   const m = d.mods;
   switch (c.do) {
     case 'set': {
@@ -103,8 +109,8 @@ export function runMod(d: Duel, raw: unknown): string | null {
       return null;
     }
     case 'off':
-      d.mods = newMods();
-      for (const i of [0, 1]) if (m.who[i]!.noclip) unstick(d, i);
+      d.mods = newMods(n);
+      m.who.forEach((w, i) => { if (w.noclip) unstick(d, i); });
       return 'all tools off';
     case 'heal':
       for (const i of ids) {
@@ -149,17 +155,17 @@ export function runMod(d: Duel, raw: unknown): string | null {
       return `moved ${names} to ${x.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}`;
     }
     case 'round':
-      if (d.phase !== 'fight' || ![-1, 0, 1].includes(c.winner)) return null;
-      for (const i of [0, 1]) if (c.winner !== i) d.strike(i);
-      return c.winner < 0 ? 'ended the round as a draw' : `gave the round to player ${c.winner + 1}`;
+      if (d.phase !== 'fight' || !Number.isInteger(c.winner) || c.winner < -1 || c.winner >= d.score.length) return null;
+      d.sides.forEach((s, i) => { if (c.winner !== s) d.strike(i); });
+      return c.winner < 0 ? 'ended the round as a draw' : `gave the round to ${d.score.length < n ? 'team' : 'player'} ${c.winner + 1}`;
     case 'restart':
       if (d.phase === 'matchEnd') return null;
       d.restartRound();
       return 'restarted the round';
     case 'score': {
-      const top = d.rules.firstTo - 1, [a, b] = [num(c.score?.[0], 0, top), num(c.score?.[1], 0, top)];
-      if (a === null || b === null || d.phase === 'matchEnd') return null;
-      d.score = [Math.round(a), Math.round(b)];
+      const top = d.rules.firstTo - 1, list = d.score.map((_, i) => num(c.score?.[i], 0, top));
+      if (list.includes(null) || d.phase === 'matchEnd') return null;
+      d.score = list.map((v) => Math.round(v!)) as typeof d.score;
       d.events.push({ t: 'phase', phase: d.phase, round: d.round, score: [...d.score] });
       return `set the score to ${d.score.join('-')}`;
     }
@@ -173,10 +179,28 @@ export function runMod(d: Duel, raw: unknown): string | null {
       d.resetMap();
       return 'put the map back';
     case 'swap': {
-      const [a, b] = d.players, at = { x: a.x, y: a.y, z: a.z };
-      for (const [p, to] of [[a, { x: b.x, y: b.y, z: b.z }], [b, at]] as const) Object.assign(p, to, { vx: 0, vy: 0, vz: 0, fallDistance: 0, onGround: false });
-      return 'swapped both players';
+      // Everybody stands where the next one stood: with two players they trade places.
+      const at = d.players.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+      d.players.forEach((p, i) => Object.assign(p, at[(i + 1) % n], { vx: 0, vy: 0, vz: 0, fallDistance: 0, onGround: false }));
+      return n === 2 ? 'swapped both players' : 'moved everybody one place on';
     }
+    case 'shrink': case 'sudden': case 'time': {
+      if (!d.ring) return null;
+      const secs = num(c.do === 'time' ? c.n : 0, 1, 600);
+      if (c.do === 'time') {
+        if (secs === null) return null;
+        d.ring.more(Math.round(secs * 20));
+        return `gave the arena ${Math.round(secs)} s more`;
+      }
+      if (c.do === 'shrink') d.ring.hurry();
+      else d.ring.end();
+      return c.do === 'shrink' ? 'let the arena shrink now' : 'sudden death';
+    }
+    case 'teams':
+      if (d.score.length !== 2 || n < 4) return null;
+      d.sides.forEach((s, i) => { d.sides[i] = 1 - s; });
+      d.score.reverse();
+      return 'swapped the teams';
     case 'next':
       if (typeof c.map !== 'string' || !DUEL_MAPS.includes(c.map)) return null;
       d.nextMap = c.map;

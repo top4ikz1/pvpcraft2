@@ -33,6 +33,7 @@ import { playroom } from './maps/playroom.ts';
 import { storybook } from './maps/storybook.ts';
 import { pinball } from './maps/pinball.ts';
 import { krakensCove } from './maps/krakenscove.ts';
+import type { ModeId } from '../config/modes.ts';
 
 export { skyDojo, colosseum, sunkenOasis, crystalCavern, stonewatch };
 export { clockface, greatStump, giantsTable, grandChess, broadside, dragonsRest };
@@ -66,6 +67,27 @@ export function voteMap(votes: readonly (string | null)[], last: readonly string
   if (cast.length) return cast.every((v) => v === cast[0]) ? { map: cast[0]!, how: 'both' } : { map: from(cast), how: 'draw' };
   const fresh = DUEL_MAPS.filter((m) => !last.includes(m));
   return { map: from(fresh.length ? fresh : DUEL_MAPS), how: 'none' };
+}
+
+/** The option most voted for; a draw or no votes: one of those at random (section 16: "ties random"). */
+export function mostVotes(votes: readonly (string | null)[], options: readonly string[], random: () => number): { pick: string; how: 'most' | 'draw' | 'none' } {
+  const count = options.map((o) => votes.filter((v) => v === o).length), top = Math.max(...count);
+  const best = options.filter((_, i) => count[i] === top);
+  return { pick: best[Math.min(best.length - 1, Math.floor(random() * best.length))]!, how: top === 0 ? 'none' : best.length > 1 ? 'draw' : 'most' };
+}
+/** Arenas only for Last One Standing: their ground sinks behind the ring. */
+export const SINKING_MAPS: string[] = [];
+/** Every arena this mode can be played on. */
+export const mapsFor = (mode: ModeId): string[] => (mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : ARENAS);
+/** Three arenas to vote on, none that anybody here just played; in Last One Standing one that sinks is always among them. */
+export function groupMaps(mode: ModeId, last: readonly string[], random: () => number): string[] {
+  const draw = (from: readonly string[], n: number) => {
+    const list = from.filter((m) => !last.includes(m)), out: string[] = [];
+    while (out.length < n && list.length) out.push(...list.splice(Math.floor(random() * list.length), 1));
+    return out;
+  };
+  const special = mode === 'last' && SINKING_MAPS.length ? draw(SINKING_MAPS, 1) : [];
+  return [...special, ...draw(ARENAS, 3 - special.length)];
 }
 
 export const MAPS: Record<string, () => MapDef> = {

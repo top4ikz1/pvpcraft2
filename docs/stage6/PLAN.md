@@ -66,7 +66,7 @@ Every spec rule for this stage is a line below with its section. A line is ticke
 |---|---|
 | Last One Standing from the queue | starts with 4 people; bots fill it up to 8 |
 | The ring in a team fight | shrinks over 60 s from minute 3, then closes completely |
-| The ring in Last One Standing | waits 25 s, shrinks over 80 s, then closes completely |
+| The ring in Last One Standing | waits 12 s, shrinks over 50 s, then closes completely (bots end most rounds in 15 to 35 s) |
 | Outside the ring | 1 heart a second, more when it closes completely |
 | Pickups | golden apple, healing, wind charges; back after 25 s |
 | MVP | 1 point for each point of damage, 10 for a knockout, 5 for an assist |

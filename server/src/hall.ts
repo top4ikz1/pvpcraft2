@@ -6,18 +6,20 @@
 import type { Lobby, LobbyUser } from './lobby.ts';
 import type { MatchConfig } from './match.ts';
 import { untilText } from './owner.ts';
-import { DUEL_MAPS } from '../../shared/src/world/maps.ts';
+import { mapsFor } from '../../shared/src/world/maps.ts';
+import { MODES, isMode, isTeam, type ModeId } from '../../shared/src/config/modes.ts';
 import {
-  CHANNELS, CHAT, CODE_LETTERS, OPEN, SOCIAL, cleanChat, cleanSetup, type Channel, type ChatMsg, type DuelRules, type DuelSetup, type Invite, type InviteKind,
+  CHANNELS, CHAT, CODE_LETTERS, OPEN, SOCIAL, botSeat, cleanChat, cleanSetup, seatsOf, type Channel, type ChatMsg, type DuelRules, type DuelSetup, type Invite, type InviteKind,
   type LiveMatch, type PartyView, type Person, type Relations, type RoomLine, type RoomView, type Talk, type Who,
 } from '../../shared/src/social/social.ts';
 
 const DAY = 86_400_000;
 export interface Someone { uid: number; person: Person; rel: Relations }
 interface Party { id: string; lead: number; uids: number[]; off: Record<string, number> }
-interface Room { code: string; open: boolean; host: number; setup: DuelSetup; seats: [number | null, number | null]; uids: number[]; ready: number[]; off: Record<string, number>; playing: string | null; last: string; out: number[] }
-interface Stored { from: Person; text: string; re?: ChatMsg['re']; owner?: boolean; to?: number[]; w?: boolean }
-interface Live { id: string; kit: string; map: string; uids: number[]; score: [number, number]; since: number; watchers: number; custom: boolean; watch: Who; code: string }
+interface Room { code: string; open: boolean; host: number; setup: DuelSetup; /** A player, a bot ("bot:<level>", social.ts botSeat) or nobody. */ seats: (number | string | null)[]; uids: number[]; ready: number[]; off: Record<string, number>; playing: string | null; last: string; out: number[] }
+interface Stored { from: Person; text: string; re?: ChatMsg['re']; owner?: boolean; to?: number[]; w?: boolean; team?: boolean }
+/** `uids`: in seat order; a bot is a number below 0 and stands in `bots`. */
+interface Live { id: string; kit: string; map: string; mode?: ModeId; sides?: number[]; bots?: Record<string, Person>; uids: number[]; score: number[]; since: number; watchers: number; custom: boolean; watch: Who; code: string }
 type Msg = Record<string, unknown>;
 
 const NO_REL: Relations = { friends: [], blocks: [], mutes: [], privacy: OPEN, hush: 0, owner: false };
@@ -184,7 +186,7 @@ export class Hall {
     return `dm:${Math.min(a, b)}:${Math.max(a, b)}`;
   }
   /** The chat this player means: its key and who hears it, or why not. */
-  private async channel(a: LobbyUser, ch: Channel, to: unknown): Promise<{ room: string; other: number; uids: number[] | null } | string> {
+  private async channel(a: LobbyUser, ch: Channel, to: unknown, team = false): Promise<{ room: string; other: number; uids: number[] | null } | string> {
     switch (ch) {
       case 'lobby': return { room: 'lobby', other: 0, uids: null };
       case 'party': {
@@ -199,7 +201,8 @@ export class Hall {
         const id = a.match || a.watch;
         if (!id) return 'You are not in a duel.';
         // While the duel runs, what watchers write reaches only other watchers, so nobody can coach a player.
-        const players = this.live(id)?.uids ?? [], watching = !!a.watch && !players.includes(a.uid);
+        const l = this.live(id), players = l?.uids ?? [], watching = !!a.watch && !players.includes(a.uid), mine = l?.sides?.[players.indexOf(a.uid)];
+        if (team && !watching && mine !== undefined && l?.mode && isTeam(l.mode)) return { room: `match:${id}`, other: 0, uids: players.filter((u, i) => u > 0 && l.sides![i] === mine) };
         const uids = this.lobby.sockets().filter((s) => s.a.match === id || s.a.watch === id).map((s) => s.a.uid);
         return { room: `match:${id}`, other: 0, uids: watching ? uids.filter((u) => !players.includes(u)) : uids };
       }
@@ -220,7 +223,7 @@ export class Hall {
       this.send(a.uid, { t: 'slow', ms: times[0]! + CHAT.windowMs - now });
       return;
     }
-    const c = await this.channel(a, ch, m['to']);
+    const team = ch === 'match' && m['team'] === true, c = await this.channel(a, ch, m['to'], team);
     if (typeof c === 'string') return this.oops(a.uid, c);
     if (ch === 'dm') {
       if (me.blocks.includes(c.other)) return this.oops(a.uid, `You blocked ${this.person(c.other).nick}. Unblock them to write.`);
@@ -229,6 +232,7 @@ export class Hall {
     this.said.set(a.uid, [...times, now]);
     const s: Stored = { from: this.person(a.uid), text };
     if (me.owner) s.owner = true;
+    if (team) s.team = true;
     if (c.uids && ch !== 'dm') s.to = c.uids;
     const re = Number(m['re']) || 0;
     if (re) {
@@ -247,7 +251,7 @@ export class Hall {
 
   private shown(r: { id: number; ch: string; at: number; uid: number; other: number; msg: Stored }, reader: number): ChatMsg {
     const with_ = r.ch === 'dm' ? this.person(r.uid === reader ? r.other : r.uid).username : undefined;
-    return { id: r.id, ch: r.ch as Channel, from: r.msg.from, text: r.msg.text, at: r.at, ...(with_ ? { with: with_ } : {}), ...(r.msg.re ? { re: r.msg.re } : {}), ...(r.msg.owner ? { owner: true } : {}) };
+    return { id: r.id, ch: r.ch as Channel, from: r.msg.from, text: r.msg.text, at: r.at, ...(with_ ? { with: with_ } : {}), ...(r.msg.re ? { re: r.msg.re } : {}), ...(r.msg.owner ? { owner: true } : {}), ...(r.msg.team ? { team: true } : {}) };
   }
 
   /** A page of a chat, oldest first, without people the reader blocked or muted. */
@@ -327,6 +331,12 @@ export class Hall {
   private partyView(p: Party): PartyView {
     return { id: p.id, leader: this.person(p.lead).username, members: p.uids.map((u) => ({ ...this.person(u), gear: this.gear(u), online: !p.off[u] })) };
   }
+  /** Who goes along when this player looks for a match of more than two: their whole party, if they lead it. */
+  crewOf(uid: number): { id: string; uids: number[] } | string {
+    const p = this.party(this.place(uid).party), on = p?.uids.filter((u) => !p.off[u] && this.lobby.online(u) && (u === uid || !this.lobby.busy(u))) ?? [];
+    if (!p || on.length < 2) return { id: '', uids: [uid] };
+    return p.lead === uid ? { id: p.id, uids: on } : `Only ${this.person(p.lead).nick}, who leads your party, can start this. You can still play a duel by yourself.`;
+  }
   /** What someone online wears, so their character stands in a party or a lobby as it does in a duel. */
   private gear(uid: number): string {
     return this.lobby.sockets().find((s) => s.a.uid === uid)?.a.gear ?? '';
@@ -384,16 +394,16 @@ export class Hall {
     for (const u of r.uids) this.send(u, { t: 'room', room: view });
   }
   private roomView(r: Room): RoomView {
-    const name = (u: number | null) => (u === null ? null : this.person(u).username);
+    const name = (u: number | string | null) => (typeof u === 'number' ? this.person(u).username : u);
     return {
-      code: r.code, open: r.open, host: this.person(r.host).username, setup: r.setup, seats: [name(r.seats[0]), name(r.seats[1])], playing: r.playing,
+      code: r.code, open: r.open, host: this.person(r.host).username, setup: r.setup, seats: r.seats.map(name), playing: r.playing,
       members: r.uids.map((u) => ({ ...this.person(u), gear: this.gear(u), ready: r.ready.includes(u), online: !r.off[u] })),
     };
   }
   /** Public lobbies, for everybody's list. */
   publicRooms(): RoomLine[] {
     return this.sql.exec<{ data: string }>('SELECT data FROM rooms').toArray().map((x) => JSON.parse(x.data) as Room).filter((r) => r.open)
-      .map((r) => ({ code: r.code, host: this.person(r.host), kit: r.setup.kit, map: r.setup.map, rules: r.setup.rules, players: r.uids.length, seatsFree: r.seats.filter((s) => s === null).length, playing: !!r.playing }));
+      .map((r) => ({ code: r.code, host: this.person(r.host), kit: r.setup.kit, map: r.setup.map, rules: r.setup.rules, ...(r.setup.mode ? { mode: r.setup.mode } : {}), players: r.uids.length, seatsFree: r.seats.filter((s) => s === null).length, playing: !!r.playing }));
   }
 
   private create(uid: number, open: boolean, setup: unknown): void {
@@ -402,7 +412,20 @@ export class Hall {
     do code = [...crypto.getRandomValues(new Uint8Array(SOCIAL.codeLen))].map((x) => CODE_LETTERS[x % CODE_LETTERS.length]).join('');
     while (this.room(code));
     this.setPlace(uid, 'room', code);
-    this.saveRoom({ code, open, host: uid, setup: cleanSetup(setup, DUEL_MAPS), seats: [uid, null], uids: [uid], ready: [], off: {}, playing: null, last: '', out: [] });
+    this.saveRoom({ code, open, host: uid, setup: this.setup(setup), seats: this.fit([uid], this.setup(setup).mode), uids: [uid], ready: [], off: {}, playing: null, last: '', out: [] });
+  }
+
+  private setup(v: unknown): DuelSetup {
+    const mode = (v as { mode?: unknown } | null | undefined)?.mode;
+    return cleanSetup(v, mapsFor(isMode(mode) ? mode : 'duel'));
+  }
+  /** The seats for this mode: whoever sat keeps a place while there are any, players before bots. */
+  private fit(seats: Room['seats'], mode?: ModeId): Room['seats'] {
+    const n = seatsOf(mode), out: Room['seats'] = Array(n).fill(null) as null[];
+    const kept = [...seats.filter((s) => typeof s === 'number'), ...seats.filter((s) => typeof s === 'string')].slice(0, n);
+    seats.forEach((s, i) => { if (s !== null && i < n && kept.includes(s)) { out[i] = s; kept.splice(kept.indexOf(s), 1); } });
+    for (const s of kept) out[out.indexOf(null)] = s;
+    return out;
   }
 
   /** Go into a lobby; returns why not, or ''. */
@@ -431,7 +454,7 @@ export class Hall {
     if (!r) return;
     r.uids = r.uids.filter((u) => u !== uid);
     r.ready = r.ready.filter((u) => u !== uid);
-    r.seats = r.seats.map((s) => (s === uid ? null : s)) as Room['seats'];
+    r.seats = r.seats.map((s) => (s === uid ? null : s));
     delete r.off[uid];
     if (r.host === uid) r.host = r.uids.find((u) => !r.off[u]) ?? r.uids[0] ?? 0;
     this.setPlace(uid, 'room', '');
@@ -463,25 +486,37 @@ export class Hall {
       return this.saveRoom(r);
     }
     if (what === 'seat') {
-      const i = m['i'];
-      if ((i === 0 || i === 1) && r.seats[i] !== null) return this.oops(uid, 'Someone sits there already.');
+      const i = Number.isInteger(m['i']) && (m['i'] as number) >= 0 && (m['i'] as number) < r.seats.length ? (m['i'] as number) : -1;
+      if (i >= 0 && r.seats[i] !== null && typeof r.seats[i] !== 'string') return this.oops(uid, 'Someone sits there already.');
       if (seat >= 0) r.seats[seat] = null;
-      if (i === 0 || i === 1) r.seats[i] = uid;
+      if (i >= 0) r.seats[i] = uid; // a bot makes room
       r.ready = r.ready.filter((u) => u !== uid);
       return this.saveRoom(r);
     }
     if (r.host !== uid) return this.oops(uid, 'Only the host can do that.');
     switch (what) {
       case 'setup':
-        r.setup = cleanSetup(m['setup'], DUEL_MAPS);
+        r.setup = this.setup(m['setup']);
+        r.seats = this.fit(r.seats, r.setup.mode);
         r.ready = []; // everybody agrees to the new rules again
         return this.saveRoom(r);
       case 'open':
         r.open = m['on'] === true;
         return this.saveRoom(r);
       case 'swap':
-        r.seats = [r.seats[1], r.seats[0]];
+        r.seats = [...r.seats.slice(r.seats.length / 2), ...r.seats.slice(0, r.seats.length / 2)];
         return this.saveRoom(r);
+      case 'bot': { // a bot in a free seat, another level for one, or (level below 0) out of it
+        const i = Number(m['i']), lv = Math.round(Number(m['level']));
+        if (!(i in r.seats) || typeof r.seats[i] === 'number' || !Number.isFinite(lv)) return;
+        r.seats[i] = lv < 0 ? null : `bot:${Math.min(3, lv)}`;
+        return this.saveRoom(r);
+      }
+      case 'fill': { // bots in every free seat; in last one standing up to eight players
+        const lv = Math.max(0, Math.min(3, Math.round(Number(m['level'] ?? 1)) || 0)), to = r.setup.mode === 'last' ? 8 : r.seats.length;
+        for (let i = 0; i < r.seats.length && r.seats.filter((s) => s !== null).length < to; i++) r.seats[i] ??= `bot:${lv}`;
+        return this.saveRoom(r);
+      }
       case 'start': return this.startRoom(r);
       case 'kick': case 'host': case 'sit': {
         const o = await this.find(m['who']);
@@ -496,7 +531,7 @@ export class Hall {
           const at = r.seats.indexOf(o.uid), free = r.seats.indexOf(null);
           if (at >= 0) r.seats[at] = null;
           else if (free >= 0) r.seats[free] = o.uid;
-          else return this.oops(uid, 'Both seats are taken.');
+          else return this.oops(uid, 'Every seat is taken.');
           r.ready = r.ready.filter((u) => u !== o.uid);
         }
         return this.saveRoom(r);
@@ -506,11 +541,13 @@ export class Hall {
   }
 
   private async startRoom(r: Room): Promise<void> {
-    const [x, y] = r.seats;
-    if (x === null || y === null) return this.oops(r.host, 'Both seats must be taken.');
-    const wait = [x, y].find((u) => u !== r.host && !r.ready.includes(u));
+    const mode = r.setup.mode ?? 'duel', taken = r.seats.filter((s): s is number | string => s !== null), people = taken.filter((s) => typeof s === 'number');
+    if (mode === 'last' ? taken.length < MODES.last.min : taken.length < r.seats.length) return this.oops(r.host, mode === 'last' ? `At least ${MODES.last.min} players are needed. Bots count.` : 'Every seat must be taken. Bots count.');
+    if (!people.length) return this.oops(r.host, 'At least one person has to play.');
+    const wait = people.find((u) => u !== r.host && !r.ready.includes(u));
     if (wait !== undefined) return this.oops(r.host, `${this.person(wait).nick} is not ready yet.`);
-    const no = await this.lobby.duel([x, y], r.setup, { code: r.code, last: r.last });
+    const from = { code: r.code, last: r.last };
+    const no = mode === 'duel' && people.length === 2 ? await this.lobby.duel([people[0]!, people[1]!], r.setup, from) : await this.lobby.crowd(taken.map((s) => (typeof s === 'number' ? s : { bot: botSeat(s) })), r.setup, from);
     if (no) this.oops(r.host, no);
   }
 
@@ -573,7 +610,7 @@ export class Hall {
     } else if (kind === 'challenge') {
       if (this.lobby.busy(o.uid)) return this.oops(uid, `${nick} is in a duel. Try again in a moment.`);
       if (this.lobby.busy(uid)) return this.oops(uid, 'Finish your duel first.');
-      const inv = this.post('challenge', uid, o.uid, { setup: cleanSetup(m['setup'], DUEL_MAPS) });
+      const inv = this.post('challenge', uid, o.uid, { setup: this.setup({ ...(m['setup'] as object | undefined), mode: 'duel' }) });
       this.send(uid, { t: 'challenging', id: inv.id, who: o.person, until: inv.until, setup: inv.setup });
       return;
     } else return;
@@ -624,9 +661,10 @@ export class Hall {
     return this.sql.exec<{ data: string }>('SELECT data FROM live').toArray().map((r) => JSON.parse(r.data) as Live).find((l) => l.uids.includes(uid)) ?? null;
   }
   started(c: MatchConfig, rules: DuelRules, custom: boolean): void {
-    const uids = c.players.map((p) => p.uid), strict: Who[] = uids.map((u) => this.rel(u).privacy.watch);
+    const uids = c.players.map((p) => p.uid), strict: Who[] = uids.filter((u) => u > 0).map((u) => this.rel(u).privacy.watch);
+    const bots = Object.fromEntries(c.players.filter((p) => p.uid < 0).map((p) => [p.uid, { username: '', nick: p.nick, skin: p.skin ?? 's1', gear: p.gear ?? '' }]));
     const watch: Who = strict.includes('none') ? 'none' : strict.includes('friends') ? 'friends' : 'all';
-    const l: Live = { id: c.id, kit: c.kit, map: c.map, uids, score: [0, 0], since: Date.now(), watchers: 0, custom, watch, code: c.code ?? '' };
+    const l: Live = { id: c.id, kit: c.kit, map: c.map, ...(c.sides ? { mode: c.mode, sides: c.sides, bots } : {}), uids, score: Array<number>(c.sides ? Math.max(...c.sides) + 1 : 2).fill(0), since: Date.now(), watchers: 0, custom, watch, code: c.code ?? '' };
     this.sql.exec('INSERT OR REPLACE INTO live (id, data, at) VALUES (?, ?, ?)', c.id, JSON.stringify(l), l.since);
     const r = this.room(c.code ?? '');
     if (r) {
@@ -636,7 +674,7 @@ export class Hall {
       this.lobby.wake(Date.now() + SOCIAL.awayKeepMs);
     }
   }
-  score(id: string, score: [number, number], watchers: number): void {
+  score(id: string, score: number[], watchers: number): void {
     const l = this.live(id);
     if (!l) return;
     this.sql.exec('UPDATE live SET data = ? WHERE id = ?', JSON.stringify({ ...l, score, watchers }), id);
@@ -656,12 +694,12 @@ export class Hall {
     const l = this.live(id);
     if (!l) return 'That duel is over.';
     if (this.rel(uid).owner || this.room(l.code)?.uids.includes(uid)) return '';
-    return l.uids.every((u) => this.may(uid, u, 'watch')) ? '' : 'This duel is not open to watch for you.';
+    return l.uids.every((u) => u < 0 || this.may(uid, u, 'watch')) ? '' : 'This duel is not open to watch for you.';
   }
   /** The live list; a duel with someone who appears offline is not in it, except for the owner. */
   lives(all: boolean): LiveMatch[] {
     return this.sql.exec<{ data: string }>('SELECT data FROM live ORDER BY at DESC LIMIT 30').toArray().map((r) => JSON.parse(r.data) as Live)
-      .filter((l) => all || !l.uids.some((u) => this.rel(u).privacy.hidden))
-      .map((l) => ({ id: l.id, kit: l.kit, map: l.map, players: l.uids.map((u) => this.person(u)), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, watch: l.watch }));
+      .filter((l) => all || !l.uids.some((u) => u > 0 && this.rel(u).privacy.hidden))
+      .map((l) => ({ id: l.id, kit: l.kit, map: l.map, ...(l.sides ? { mode: l.mode, sides: l.sides } : {}), players: l.uids.map((u) => (u < 0 ? { ...l.bots![u]!, bot: true } : this.person(u))), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, watch: l.watch }));
   }
 }

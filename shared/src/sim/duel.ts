@@ -1,5 +1,6 @@
 /**
- * A 1v1 duel: two players, rounds to 3, Minecraft 1.9+ combat with every kit (spec sections 5 to 9, 13).
+ * A match: a duel of two, a team fight, or last one standing (spec sections 5 to 9, 13, 14). Rounds with a countdown and
+ * no respawn, Minecraft 1.9+ combat with every kit. Players are numbered; `sides` says who fights beside whom.
  * The same class runs on the server (authoritative), in the browser (training and bot duels) and in tests.
  * Values and sources: docs/stage3/COMBAT.md.
  */
@@ -18,9 +19,17 @@ import { blocking, mainItem, spawnPlayer, type DuelInput, type PlayerState } fro
 import { rng } from '../util/rng.ts';
 import { modsOn, newMods, runMod, type Mods, type Tweak } from './mods.ts';
 import { NORMAL_RULES, type DuelRules } from '../social/social.ts';
+import { ASSIST_DAMAGE, MODES, PICKUPS, RING, type ModeId, type PickupKind } from '../config/modes.ts';
+import { circleSpots, floorReach, pickupSpots, teamSpots, type Pickup } from './spots.ts';
+import { Ring, type RingView } from './ring.ts';
+import { sinkTo } from '../world/sink.ts';
 
 export { IDLE, type DuelInput, type PlayerState, type Stack } from './state.ts';
 export { charge } from './control.ts';
+
+/** One of something for every player (or every side): two or more. */
+export type Each<T> = [T, T, ...T[]];
+export const each = <T>(n: number, f: (i: number) => T): Each<T> => Array.from({ length: n }, (_, i) => f(i)) as unknown as Each<T>;
 
 export interface Stats {
   swings: number;
@@ -38,6 +47,10 @@ export interface Stats {
   smashes: number;
   arrows: number;
   blasts: number;
+  /** Knocked out others, was knocked out, helped a team mate knock someone out. */
+  kills: number;
+  deaths: number;
+  assists: number;
 }
 
 export interface RoundRecap {
@@ -49,7 +62,7 @@ export interface RoundRecap {
   weapon: string;
 }
 
-export type DeathCause = 'hit' | 'fall' | 'void' | 'lava' | 'blast';
+export type DeathCause = 'hit' | 'fall' | 'void' | 'lava' | 'blast' | 'ring';
 export type Phase = 'countdown' | 'fight' | 'roundEnd' | 'matchEnd';
 
 export interface Projectile {
@@ -92,15 +105,18 @@ export type DuelEvent =
   | { t: 'swing'; p: number }
   | { t: 'hit'; a: number; v: number; dmg: number; crit: boolean; sprint: boolean; sweep: boolean; smash: boolean; ranged: boolean; weapon: string; x: number; y: number; z: number; parts?: HitParts }
   | { t: 'block'; a: number; v: number; disabled: boolean; x: number; y: number; z: number }
-  | { t: 'env'; p: number; dmg: number; cause: 'fall' | 'void' | 'lava' | 'blast' }
-  | { t: 'heal'; p: number; hp: number; cause: 'apple' | 'potion' | 'regen' }
+  | { t: 'env'; p: number; dmg: number; cause: 'fall' | 'void' | 'lava' | 'blast' | 'ring' }
+  | { t: 'heal'; p: number; hp: number; cause: 'apple' | 'potion' | 'regen' | 'pickup' }
+  | { t: 'pick'; p: number; i: number; kind: PickupKind; x: number; y: number; z: number }
   | { t: 'use'; p: number; what: 'shoot' | 'wind' | 'potion' | 'eat' | 'place' | 'break' | 'bucket' | 'crystal' | 'stagger'; x: number; y: number; z: number }
   | { t: 'burst'; kind: 'wind' | 'crystal'; x: number; y: number; z: number }
-  | { t: 'blocks'; list: [number, number, number, number, number][] }
+  /** `whole`: the map goes back to how it was built first (a round starts on an arena that had sunk). */
+  | { t: 'blocks'; list: [number, number, number, number, number][]; whole?: boolean }
   | { t: 'death'; p: number; by: number; cause: DeathCause; weapon: string }
-  | { t: 'phase'; phase: Phase; round: number; score: [number, number] }
-  | { t: 'round'; winner: number; score: [number, number]; recap: [RoundRecap, RoundRecap] }
-  | { t: 'end'; winner: number; score: [number, number] };
+  | { t: 'phase'; phase: Phase; round: number; score: Each<number> }
+  /** `winner`: the side that won, or -1. In a duel a side is a player. */
+  | { t: 'round'; winner: number; score: Each<number>; recap: Each<RoundRecap> }
+  | { t: 'end'; winner: number; score: Each<number> };
 
 /** `guard`: the shield was up (Duel.shieldUp); with `yaw`, for a hit on a shield the attacker still saw up. */
 interface Pose { x: number; y: number; z: number; sneaking: boolean; alive: boolean; yaw: number; guard: boolean }
@@ -108,7 +124,7 @@ interface Pose { x: number; y: number; z: number; sneaking: boolean; alive: bool
 const HISTORY = 12;
 
 export function newStats(): Stats {
-  return { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, sprintHits: 0, combo: 0, longestCombo: 0, roundsWon: 0, blocked: 0, broken: 0, smashes: 0, arrows: 0, blasts: 0 };
+  return { swings: 0, hits: 0, damageDealt: 0, damageTaken: 0, crits: 0, sprintHits: 0, combo: 0, longestCombo: 0, roundsWon: 0, blocked: 0, broken: 0, smashes: 0, arrows: 0, blasts: 0, kills: 0, deaths: 0, assists: 0 };
 }
 function newRecap(): RoundRecap {
   return { dealt: 0, taken: 0, hits: 0, killedBy: -1, cause: '', weapon: '' };
@@ -143,50 +159,98 @@ export class Duel {
   phase: Phase = 'countdown';
   phaseTicks: number = DUEL.countdownTicks;
   round = 1;
-  score: [number, number] = [0, 0];
+  /** Rounds won, by side. */
+  score: Each<number>;
   winner = -1;
-  readonly players: [PlayerState, PlayerState];
-  readonly stats: [Stats, Stats] = [newStats(), newStats()];
-  recap: [RoundRecap, RoundRecap] = [newRecap(), newRecap()];
+  readonly mode: ModeId;
+  /** The side each player is on; players of one side can not hurt each other (section 14). */
+  readonly sides: number[];
+  readonly players: Each<PlayerState>;
+  readonly stats: Each<Stats>;
+  recap: Each<RoundRecap>;
+  /** The ring closing in, in the modes that have one, and the things lying on the arena. */
+  ring: Ring | null = null;
+  pickups: Pickup[] = [];
+  /** Who was knocked out this round, the first one first. */
+  out: number[] = [];
+  private readonly spots: { x: number; y: number; z: number; yaw: number }[];
+  /** Damage done this round: hurtBy[to][from], for assists. */
+  private hurtBy: number[][] = [];
+  private fightTicks = 0;
   events: DuelEvent[] = [];
   projectiles: Projectile[] = [];
   crystals: Crystal[] = [];
   /** Counts everything done to each player by others or the world (damage, knockback, blasts, blocked hits): the
    *  server undoes stood-in steps for a late player only if nothing touched them meanwhile (net/feed.ts). */
-  readonly touched: [number, number] = [0, 0];
+  readonly touched: number[];
   private nextId = 1;
   /** Ticks each player's own screen is ahead of this duel (0 when it runs on their computer): see step and guards. */
-  private lead: [number, number] = [0, 0];
+  private lead: number[];
   /** The shield is up on its holder's own screen: its useTicks at the last step, -1 when it is not. Once up it stays up
    *  until lowered, also when the measured `lead` wavers. */
-  private upTicks: [number, number] = [-1, -1];
+  private upTicks: number[];
   private history: Pose[][] = [];
   private random: () => number;
   readonly world: World;
-  readonly kits: [KitId, KitId];
+  readonly kits: Each<KitId>;
   /** The owner's tools (section 42), and whether any was used in this duel: then it counts for nobody's record. */
-  mods: Mods = newMods();
+  mods: Mods;
   modded = false;
   /** The map picked for the next duel (mod menu); a rematch opens there. */
   nextMap = '';
   /** What the last hit lost on the way (hurt), for the breakdown. */
   private cut = { late: 0, armor: 0, capped: false, soak: 0 };
 
-  constructor(readonly map: MapDef, kit: KitId | [KitId, KitId], seed = 1, public rules: DuelRules = NORMAL_RULES) {
+  /** `match`: which mode it is and who is on which side; a duel of two without it. */
+  constructor(readonly map: MapDef, kit: KitId | readonly KitId[], seed = 1, rules?: DuelRules, match: { mode?: ModeId; sides?: number[] } = {}) {
+    this.mode = match.mode ?? 'duel';
+    this.sides = match.sides ?? [0, 1];
+    const n = this.sides.length, m = MODES[this.mode];
+    this.rules = rules ?? { ...NORMAL_RULES, firstTo: m.firstTo as DuelRules['firstTo'] };
     this.world = map.world;
     this.world.seal();
-    this.kits = Array.isArray(kit) ? [kit[0], kit[1]] : [kit, kit];
+    this.kits = each(n, (i) => (typeof kit === 'string' ? kit : kit[i] ?? kit[0]!));
     this.random = rng(seed * 2654435761 + 17);
-    this.players = [this.spawnState(0), this.spawnState(1)];
+    this.spots = this.mode === 'duel' ? map.spawns : this.mode === 'last' ? circleSpots(map, n) : teamSpots(map, m.perSide);
+    this.score = each(Math.max(...this.sides) + 1, () => 0);
+    this.stats = each(n, newStats);
+    this.recap = each(n, newRecap);
+    this.mods = newMods(n);
+    this.touched = Array<number>(n).fill(0);
+    this.lead = Array<number>(n).fill(0);
+    this.upTicks = Array<number>(n).fill(-1);
+    this.players = each(n, (i) => this.spawnState(i));
+    this.ready();
     this.record();
     this.events.push({ t: 'phase', phase: this.phase, round: this.round, score: [...this.score] });
+  }
+
+  rules: DuelRules;
+  private reach = 0;
+  /** The ring, the pickups and this round's tallies, as at the start of a round. */
+  private ready(): void {
+    const m = MODES[this.mode], n = this.sides.length;
+    this.hurtBy = Array.from({ length: n }, () => Array<number>(n).fill(0));
+    this.out = [];
+    this.fightTicks = 0;
+    if (m.ring.length) this.ring = new Ring(m.ring, (this.reach ||= floorReach(this.map)));
+    if (m.pickups) this.pickups = (this.pickups.length ? this.pickups : pickupSpots(this.map)).map((p) => ({ ...p, wait: PICKUPS.first }));
+  }
+
+  /** Can a hurt b? */
+  foes(a: number, b: number): boolean {
+    return a !== b && this.sides[a] !== this.sides[b];
+  }
+  /** Is someone on this side still in the round? */
+  standing(side: number): boolean {
+    return this.players.some((p, i) => p.alive && this.sides[i] === side);
   }
 
   /** One command from the owner's mod menu. Returns what was done, or null when nothing was. */
   mod(cmd: unknown): string | null {
     const done = runMod(this, cmd);
     if (done) this.modded = true;
-    for (let i = 0; done && i < 2; i++) this.touch(i);
+    for (let i = 0; done && i < this.players.length; i++) this.touch(i);
     return done;
   }
   get modsOn(): boolean {
@@ -208,7 +272,11 @@ export class Duel {
     this.setPhase('countdown', DUEL.countdownTicks);
   }
   resetMap(): void {
+    // A sunken arena comes back whole: everybody puts it back themselves instead of being sent every block.
+    const whole = this.sunk < Infinity;
+    this.sunk = Infinity;
     const changed = this.world.restore();
+    if (whole) return void this.events.push({ t: 'blocks', list: [], whole });
     if (changed.length) this.events.push({ t: 'blocks', list: changed.map((i) => [...this.world.coords(i), this.world.data[i]!, 0]) });
   }
 
@@ -218,13 +286,14 @@ export class Duel {
   }
 
   private spawnState(i: number): PlayerState {
-    return spawnPlayer(this.kits[i]!, this.map.spawns[i]!);
+    return spawnPlayer(this.kits[i]!, this.spots[i]!);
   }
 
   /** Full reset of health, items, cooldowns, projectiles and the map between rounds (section 13). */
   private resetRound(): void {
-    for (let i = 0; i < 2; i++) Object.assign(this.players[i]!, this.spawnState(i));
-    this.recap = [newRecap(), newRecap()];
+    for (let i = 0; i < this.players.length; i++) Object.assign(this.players[i]!, this.spawnState(i));
+    this.recap = each(this.players.length, newRecap);
+    this.ready();
     for (const s of this.stats) s.combo = 0;
     this.projectiles = [];
     this.crystals = [];
@@ -295,6 +364,7 @@ export class Duel {
     const t = this.players[v]!;
     if (!t.alive || raw <= 0 || this.mods.who[v]!.god) return { dealt: 0, full: false };
     const byPlayer = from >= 0 && from !== v;
+    if (byPlayer && !this.foes(from, v)) return { dealt: 0, full: false }; // friendly fire is off (section 14)
     if (byPlayer) raw *= this.rules.damage;
     if (raw <= 0) return { dealt: 0, full: false };
     this.touch(v);
@@ -331,7 +401,7 @@ export class Duel {
     return { dealt: amount, full };
   }
 
-  private heal(i: number, hp: number, cause: 'apple' | 'potion' | 'regen'): void {
+  private heal(i: number, hp: number, cause: 'apple' | 'potion' | 'regen' | 'pickup'): void {
     const p = this.players[i]!;
     if (!p.alive || hp <= 0) return;
     const before = p.health;
@@ -348,6 +418,12 @@ export class Duel {
     this.recap[v]!.killedBy = by;
     this.recap[v]!.cause = cause;
     this.recap[v]!.weapon = weapon;
+    this.out.push(v);
+    this.stats[v]!.deaths++;
+    if (by >= 0) {
+      this.stats[by]!.kills++;
+      this.hurtBy[v]!.forEach((dmg, a) => { if (a !== by && this.sides[a] === this.sides[by] && dmg >= ASSIST_DAMAGE) this.stats[a]!.assists++; });
+    }
     this.events.push({ t: 'death', p: v, by, cause, weapon });
   }
 
@@ -362,6 +438,7 @@ export class Duel {
     sa.hits++;
     sa.damageDealt += dealt;
     sv.damageTaken += dealt;
+    this.hurtBy[v]![a]! += dealt;
     sa.combo++;
     sa.longestCombo = Math.max(sa.longestCombo, sa.combo);
     sv.combo = 0;
@@ -370,7 +447,8 @@ export class Duel {
     this.recap[v]!.taken += dealt;
   }
 
-  step(inputs: [DuelInput | null, DuelInput | null]): void {
+  step(inputs: readonly (DuelInput | null | undefined)[]): void {
+    const n = this.players.length;
     if (this.phase === 'matchEnd') return;
     if (this.mods.paused) {
       // The owner paused the duel: time passes for the connection only.
@@ -380,14 +458,14 @@ export class Duel {
     }
     const locked = this.locked;
     const idle = (i: number): DuelInput => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: this.players[i]!.yaw, pitch: this.players[i]!.pitch, slot: this.players[i]!.slot, attack: false, attackHeld: false, use: false, swap: false, potion: false, target: -1, viewTick: this.tick });
-    const inp = [inputs[0] ?? idle(0), inputs[1] ?? idle(1)];
+    const inp = each(n, (i) => inputs[i] ?? idle(i));
     // How far each player's own screen is ahead of the server (their input took a while to get here, and the answer
     // takes a while to get back), from the tick they were looking at when they pressed.
-    for (let i = 0; i < 2; i++) this.lead[i] = inp[i]!.viewTick > 0 ? Math.max(0, Math.min(SHIELD.raiseTicks, this.tick - inp[i]!.viewTick - 1)) : 0;
+    for (let i = 0; i < n; i++) this.lead[i] = inp[i]!.viewTick > 0 ? Math.max(0, Math.min(SHIELD.raiseTicks, this.tick - inp[i]!.viewTick - 1)) : 0;
 
     // 1. Each player's own controls, judged on the state before anyone moves this tick.
-    const intents: Intents[] = [noIntents(), noIntents()];
-    for (let i = 0; i < 2; i++) {
+    const intents: Intents[] = [];
+    for (let i = 0; i < n; i++) {
       const p = this.players[i]!;
       intents[i] = control(this.world, p, inp[i]!, locked, this.tick, (pp) => this.swingReachesCrystal(pp), this.tweak(i));
       if (intents[i]!.swing) {
@@ -400,13 +478,13 @@ export class Duel {
     // 2. Melee, applied together so it is fair to both. A crystal in front of the player takes the hit instead.
     const hits: { a: number; v: number; it: Intents; dist: number; w: WeaponStats }[] = [];
     const pops: { a: number; c: Crystal }[] = [];
-    for (let a = 0; a < 2; a++) {
+    for (let a = 0; a < n; a++) {
       const it = intents[a]!;
       if (!it.swing) continue;
       const w = weaponStats(this.players[a]!.heldId);
-      const v = 1 - a;
+      const v = it.target;
       let dist = -1;
-      if (it.target === v && this.players[v]!.alive) dist = this.hitDistance(a, v, inp[a]!.yaw, inp[a]!.pitch, inp[a]!.viewTick, w.reach, COMBAT.reachTolerance);
+      if (v >= 0 && v < n && this.foes(a, v) && this.players[v]!.alive) dist = this.hitDistance(a, v, inp[a]!.yaw, inp[a]!.pitch, inp[a]!.viewTick, w.reach, COMBAT.reachTolerance);
       const cr = this.crystalAimed(this.players[a]!, w.reach + COMBAT.reachTolerance);
       if (cr && (dist < 0 || cr.d <= dist)) pops.push({ a, c: cr.c });
       else if (dist >= 0) hits.push({ a, v, it, dist, w });
@@ -418,10 +496,10 @@ export class Duel {
     // 3. Projectiles and crystals already out, then this tick's items (new ones start moving next tick).
     this.flyProjectiles();
     this.tickCrystals();
-    for (let i = 0; i < 2; i++) this.useItems(i, intents[i]!);
+    for (let i = 0; i < n; i++) this.useItems(i, intents[i]!);
 
     // 4. Movement, falls, the void and lava.
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < n; k++) {
       const p = this.players[k]!;
       if (p.hurtTime > 0) p.hurtTime--;
       if (p.invulnerableTime > 0) p.invulnerableTime--;
@@ -445,7 +523,7 @@ export class Duel {
           if (p.health <= 0) this.kill(k, 'lava', 'Lava');
         }
       }
-      if (p.y < this.map.voidY && this.mods.who[k]!.god) Object.assign(p, this.map.spawns[k]!, { vx: 0, vy: 0, vz: 0, fallDistance: 0 });
+      if (p.y < this.map.voidY && this.mods.who[k]!.god) Object.assign(p, this.spots[k]!, { vx: 0, vy: 0, vz: 0, fallDistance: 0 });
       if (p.y < this.map.voidY && p.alive) {
         if (p.voidTicks % COMBAT.voidDamageEveryTicks === 0) {
           // Void damage ignores armor and the immunity window (Minecraft's out_of_world damage).
@@ -471,6 +549,12 @@ export class Duel {
       }
     }
 
+    if (!locked) {
+      this.fightTicks++;
+      this.closeIn();
+      this.pickUp();
+    }
+
     // 5. Placed water flows one block every 5 ticks.
     if (this.tick % 5 === 0) {
       const changed = waterTick(this.world);
@@ -481,14 +565,14 @@ export class Duel {
     this.phaseTicks--;
     if (this.phase === 'countdown' && this.phaseTicks <= 0) this.setPhase('fight', 0);
     else if (this.phase === 'fight') {
-      const dead = this.players.map((p) => !p.alive);
-      if (dead[0] || dead[1]) {
-        const winner: number = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0;
-        if (winner === 0 || winner === 1) {
-          this.score[winner]++;
-          this.stats[winner].roundsWon++;
+      const left = new Set(this.sides.filter((_, i) => this.players[i]!.alive));
+      if (left.size <= 1) {
+        const winner = left.size ? [...left][0]! : -1;
+        if (winner >= 0) {
+          this.score[winner]!++;
+          this.sides.forEach((s, i) => { if (s === winner) this.stats[i]!.roundsWon++; });
         }
-        this.events.push({ t: 'round', winner, score: [...this.score], recap: [{ ...this.recap[0] }, { ...this.recap[1] }] });
+        this.events.push({ t: 'round', winner, score: [...this.score], recap: this.recap.map((r) => ({ ...r })) as Each<RoundRecap> });
         this.setPhase('roundEnd', DUEL.roundEndTicks);
       }
     } else if (this.phase === 'roundEnd' && this.phaseTicks <= 0) {
@@ -532,7 +616,89 @@ export class Duel {
   }
 
   private touch(i: number): void {
-    if (i === 0 || i === 1) this.touched[i]++;
+    if (i >= 0 && i < this.touched.length) this.touched[i]!++;
+  }
+
+  // ---------------------------------------------------------------- the ring and the pickups
+
+  /** Where a player is against the ring: how many blocks inside it (negative: outside). A big number without one. */
+  inside(p: { x: number; z: number }): number {
+    return this.ring ? this.ring.r - Math.hypot(p.x - this.world.sx / 2, p.z - this.world.sz / 2) : 999;
+  }
+  /** How far out the ground of a sinking arena still stands. */
+  private sunk = Infinity;
+  /** What differs from the map as built, for someone who joins: without the ground that sank, which they take away themselves. */
+  changes(): ReturnType<World['diff']> {
+    const w = this.world, all = w.diff();
+    return this.sunk < Infinity ? all.filter(([x, , z]) => Math.hypot(x + 0.5 - w.sx / 2, z + 0.5 - w.sz / 2) <= this.sunk) : all;
+  }
+  /** Take the ground away outside the ring (arenas that sink); the browser does the same from the ring's size. */
+  sink(r: number): number[] {
+    if (!this.map.sinks || r + this.map.sinks >= Math.min(this.sunk, this.reach + 1)) return [];
+    const was = this.sunk;
+    this.sunk = r + this.map.sinks;
+    const gone = sinkTo(this.world, this.sunk, was);
+    if (gone.length) this.onSink?.(gone);
+    return gone;
+  }
+  /** Blocks went under (cell numbers of the world): the browser draws them away. */
+  onSink: ((cells: number[]) => void) | null = null;
+  /** A round starts on an arena that had sunk: as it was built (the browser's side of a 'blocks' event with `whole`). */
+  whole(): void {
+    this.sunk = Infinity;
+    this.world.restore();
+  }
+
+  private closeIn(): void {
+    const ring = this.ring;
+    if (!ring) return;
+    ring.tick();
+    this.sink(ring.view.r);
+    if (this.fightTicks % RING.every) return;
+    this.players.forEach((p, i) => {
+      if (!p.alive || this.mods.who[i]!.god || this.inside(p) > -RING.edge) return;
+      const dmg = ring.closing ? RING.last : RING.damage;
+      p.health = Math.max(0, Math.round((p.health - dmg) * 100) / 100);
+      this.touch(i);
+      this.book(-1, i, dmg);
+      this.events.push({ t: 'env', p: i, dmg, cause: 'ring' });
+      if (p.health <= 0) this.kill(i, 'ring', 'Ring');
+    });
+  }
+
+  private pickUp(): void {
+    this.pickups.forEach((k, i) => {
+      if (k.wait < 0) return;
+      if (this.inside(k) < 0) {
+        k.wait = -1; // the ring took it
+        return;
+      }
+      if (k.wait > 0) {
+        k.wait--;
+        return;
+      }
+      // Whoever stands nearest gets it.
+      const near = this.players.map((p, j) => ({ p, j, d: Math.hypot(p.x - k.x, p.z - k.z) })).filter((o) => o.p.alive && o.d < PICKUPS.radius && Math.abs(o.p.y - k.y) < 1.6).sort((a, b) => a.d - b.d);
+      for (const { j } of near) {
+        if (!this.give(j, k.kind)) continue;
+        k.wait = PICKUPS.back;
+        this.events.push({ t: 'pick', p: j, i, kind: k.kind, x: k.x, y: k.y, z: k.z });
+        break;
+      }
+    });
+  }
+  private give(i: number, kind: PickupKind): boolean {
+    const p = this.players[i]!;
+    if (kind === 'heal') {
+      if (p.health >= BODY.maxHealth) return false;
+      this.heal(i, PICKUPS.heal, 'pickup');
+      return true;
+    }
+    const id = kind === 'apple' ? 'golden_apple' : 'wind_charge', n = PICKUPS[kind], all = [...p.inv, p.off];
+    const slot = all.find((s) => s.id === id && s.n > 0) ?? all.find((s) => !s.id || s.n <= 0);
+    if (!slot || (slot.id === id && slot.n + n > ITEMS[id].stack)) return false;
+    Object.assign(slot, { id, n: (slot.id === id ? Math.max(0, slot.n) : 0) + n });
+    return true;
   }
 
   /**
@@ -614,6 +780,41 @@ export class Duel {
     const parts = this.parts(tgt, was, w.damage, dist, { charge: ch, charged, crit: critAdd, smash: smashAdd, spear: spearAdd });
     this.events.push({ t: 'hit', a, v, dmg: dealt, crit, sprint, sweep, smash, ranged: false, weapon: w.name, x: hx, y: hy, z: hz, ...parts });
     if (tgt.health <= 0) this.kill(v, 'hit', w.name);
+    if (this.players.length > 2) {
+      if (sweep) this.sweepOthers(a, v);
+      if (smash) this.shock(a, v);
+    }
+  }
+
+  /** The sword's sweep on the others close to who was hit (Player.attack): 1 damage and a push. */
+  private sweepOthers(a: number, v: number): void {
+    const att = this.players[a]!, t = this.players[v]!, r = (att.yaw * Math.PI) / 180, R = COMBAT.sweepRadius + BODY.width;
+    this.players.forEach((o, i) => {
+      if (i === v || !o.alive || !this.foes(a, i) || Math.abs(o.x - t.x) > R || Math.abs(o.z - t.z) > R || Math.abs(o.y - t.y) > BODY.height + 0.25) return;
+      if (Math.hypot(o.x - att.x, o.y - att.y, o.z - att.z) >= 3) return;
+      if (this.shieldUp(i) && faces(o, att.x, att.z)) return;
+      const { dealt, full } = this.hurt(i, COMBAT.sweepDamage, a, true);
+      if (dealt <= 0) return;
+      if (full) knockback(o, COMBAT.baseKnockback * this.rules.knockback * this.mods.knockback, Math.sin(r), -Math.cos(r));
+      this.book(a, i, dealt);
+      this.events.push({ t: 'hit', a, v: i, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: false, weapon: weaponOf(att).name, x: o.x, y: o.y + height(o) * 0.6, z: o.z });
+      if (o.health <= 0) this.kill(i, 'hit', weaponOf(att).name);
+    });
+  }
+
+  /** A mace smash throws the others round who was hit away and up (MaceItem). */
+  private shock(a: number, v: number): void {
+    const t = this.players[v]!;
+    this.players.forEach((o, i) => {
+      if (i === v || !o.alive || !this.foes(a, i)) return;
+      const dx = o.x - t.x, dy = o.y - t.y, dz = o.z - t.z, d = Math.hypot(dx, dy, dz);
+      if (d > MACE.shockRadius) return;
+      const l = Math.hypot(dx, dz) || 1, k = (MACE.shockRadius + 1 - d) * MACE.shockPush * (1 - ARMOR[o.armor as ArmorId].knockbackResist) * this.rules.knockback * this.mods.knockback;
+      o.vx += (dx / l) * k;
+      o.vz += (dz / l) * k;
+      o.vy += MACE.shockUp;
+      this.touch(i);
+    });
   }
 
   /** The steps of a hit for the owner's breakdown; nothing at all while it is off. */
@@ -663,7 +864,8 @@ export class Duel {
     }
     if (it.place) {
       const c = this.target(it.place);
-      if (c && !this.bodyBlocks(c.x, c.y, c.z)) {
+      // Not where the ground has gone: a block out there would float.
+      if (c && !this.bodyBlocks(c.x, c.y, c.z) && Math.hypot(c.x + 0.5 - w.sx / 2, c.z + 0.5 - w.sz / 2) < this.sunk) {
         const s = p.inv[p.slot]!;
         const hand = s.id === 'planks' && s.n > 0 ? s : p.off.id === 'planks' && p.off.n > 0 ? p.off : null;
         if (hand) {
@@ -718,7 +920,7 @@ export class Duel {
     }
     if (it.potion) {
       // Thrown at your own feet: everyone within 4 blocks heals, full at the centre (W-Splash).
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < this.players.length; k++) {
         const o = this.players[k]!;
         const d = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z);
         if (d < POTION.radius) this.heal(k, Math.round(POTION.heal * (1 - d / POTION.radius) * 100) / 100, 'potion');
@@ -771,7 +973,7 @@ export class Duel {
       if (pr.stuck) {
         // Anyone can pick a player's arrow up from the ground (W-Arrow).
         let taken = false;
-        for (let k = 0; k < 2 && !taken; k++) {
+        for (let k = 0; k < this.players.length && !taken; k++) {
           const o = this.players[k]!;
           if (!o.alive) continue;
           if (Math.abs(o.x - pr.x) < BOW.pickupRadius && Math.abs(o.z - pr.z) < BOW.pickupRadius && pr.y > o.y - 0.5 && pr.y < o.y + 2.3) {
@@ -789,9 +991,9 @@ export class Duel {
       // The first thing on this tick's path: a block or a player (boxes inflated by 0.3, as Minecraft does).
       let tHit = rayBlock(this.world, pr.x, pr.y, pr.z, dx, dy, dz, len);
       let who = -1;
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < this.players.length; k++) {
         const o = this.players[k]!;
-        if (!o.alive || k === pr.owner) continue;
+        if (!o.alive || !this.foes(pr.owner, k)) continue; // arrows fly past team mates
         const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, inflate(boxAt(o.x, o.y, o.z, height(o)), pr.kind === 'arrow' ? BOW.arrowHitInflate : WIND.hitInflate));
         if (t >= 0 && t <= len && t < tHit) {
           tHit = t;
@@ -874,7 +1076,7 @@ export class Duel {
   /** The wind charge's burst: a push from 2.4 blocks away, no damage; falls then count only below it (W-Wind). */
   private windBurst(owner: number, x: number, y: number, z: number): void {
     this.events.push({ t: 'burst', kind: 'wind', x, y, z });
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < this.players.length; k++) {
       const p = this.players[k]!;
       if (!p.alive) continue;
       const b = blastAt(this.world, x, y, z, WIND.power, WIND.knockbackMul, false, p);
@@ -885,7 +1087,7 @@ export class Duel {
       p.vz += b.push[2];
       p.fallDistance = 0;
       p.impulseY = y;
-      if (k !== owner && owner >= 0) {
+      if (owner >= 0 && this.foes(owner, k)) {
         p.lastAttacker = owner;
         p.lastAttackerTick = this.tick;
       }
@@ -931,7 +1133,7 @@ export class Duel {
   /** Crystal Lite's blast: Minecraft's explosion at power 2.5, no block damage, at most CRYSTAL.maxDamage after armor. */
   private crystalBlast(c: Crystal, by: number): void {
     this.events.push({ t: 'burst', kind: 'crystal', x: c.x, y: c.y, z: c.z });
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < this.players.length; k++) {
       const p = this.players[k]!;
       if (!p.alive) continue;
       const b = blastAt(this.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p);
@@ -963,22 +1165,25 @@ export class Duel {
     this.events.push({ t: 'phase', phase, round: this.round, score: [...this.score] });
   }
 
-  /** End the match early because a player left (forfeit). */
+  /** End the match early because a player left (forfeit): the other side wins. With more than two sides, the one ahead. */
   forfeit(loser: number): void {
     if (this.phase === 'matchEnd') return;
-    this.winner = 1 - loser;
+    const lost = this.sides[loser]!, rest = this.score.map((s, i) => [s, i] as const).filter(([, i]) => i !== lost).sort((a, b) => b[0] - a[0]);
+    this.winner = rest[0]![1];
     this.phase = 'matchEnd';
     this.events.push({ t: 'end', winner: this.winner, score: [...this.score] });
   }
 
   /** Mirror the server: copy a snapshot in and remember the poses (clients and test bots use this). */
-  applySnapshot(s: { tick: number; phase: Phase; phaseTicks: number; round: number; score: [number, number]; players: PlayerState[]; projectiles?: Projectile[]; crystals?: Crystal[] }): void {
+  applySnapshot(s: { tick: number; phase: Phase; phaseTicks: number; round: number; score: number[]; players: PlayerState[]; projectiles?: Projectile[]; crystals?: Crystal[]; ring?: RingView | null; there?: number }): void {
     this.tick = s.tick;
     this.phase = s.phase;
     this.phaseTicks = s.phaseTicks;
     this.round = s.round;
-    this.score = [s.score[0], s.score[1]];
-    for (let i = 0; i < 2; i++) if (s.players[i]) Object.assign(this.players[i]!, s.players[i]);
+    this.score = [...s.score] as Each<number>;
+    if (s.ring && this.ring) Object.assign(this.ring, { r: s.ring.r, wait: s.ring.wait, step: s.ring.step });
+    if (s.there !== undefined) this.pickups.forEach((k, i) => { k.wait = (s.there! >> i) & 1 ? 0 : Math.max(1, k.wait); });
+    for (let i = 0; i < this.players.length; i++) if (s.players[i]) Object.assign(this.players[i]!, s.players[i]);
     if (s.projectiles) this.projectiles = s.projectiles;
     if (s.crystals) this.crystals = s.crystals;
     this.record();

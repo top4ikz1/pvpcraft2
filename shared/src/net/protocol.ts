@@ -5,6 +5,8 @@
 import { ITEM_LIST, KITS, KIT_ORDER, type ItemId, type KitId, type UseKind } from '../config/game.ts';
 import type { Mods } from '../sim/mods.ts';
 import type { DuelRules } from '../social/social.ts';
+import type { ModeId } from '../config/modes.ts';
+import type { RingView } from '../sim/ring.ts';
 import type { Crystal, DuelInput, Phase, PlayerState, Projectile, Stack } from '../sim/duel.ts';
 
 export const C2S = { Hello: 1, Inputs: 2, Ping: 3, Leave: 4, Rematch: 5, Emote: 6, Mod: 7, React: 8 } as const;
@@ -31,6 +33,7 @@ export class Writer {
   }
   u8(v: number) { this.need(1); this.dv.setUint8(this.n, v); this.n += 1; return this; }
   i8(v: number) { this.need(1); this.dv.setInt8(this.n, v); this.n += 1; return this; }
+  i16(v: number) { this.need(2); this.dv.setInt16(this.n, Math.max(-32768, Math.min(32767, Math.round(v)))); this.n += 2; return this; }
   u16(v: number) { this.need(2); this.dv.setUint16(this.n, v); this.n += 2; return this; }
   u32(v: number) { this.need(4); this.dv.setUint32(this.n, v >>> 0); this.n += 4; return this; }
   f32(v: number) { this.need(4); this.dv.setFloat32(this.n, v); this.n += 4; return this; }
@@ -56,6 +59,7 @@ export class Reader {
   }
   u8() { const v = this.dv.getUint8(this.n); this.n += 1; return v; }
   i8() { const v = this.dv.getInt8(this.n); this.n += 1; return v; }
+  i16() { const v = this.dv.getInt16(this.n); this.n += 2; return v; }
   u16() { const v = this.dv.getUint16(this.n); this.n += 2; return v; }
   u32() { const v = this.dv.getUint32(this.n); this.n += 4; return v; }
   f32() { const v = this.dv.getFloat32(this.n); this.n += 4; return v; }
@@ -105,7 +109,7 @@ export function readInputs(r: Reader): SeqInput[] {
       potion: (m & 8) !== 0,
       ahead: m >> 4,
       slot: Math.min(5, slot),
-      target: target === 0 || target === 1 ? target : -1,
+      target: target >= 0 && target < 12 ? target : -1,
       yaw: Number.isFinite(yaw) ? yaw : 0,
       pitch: Number.isFinite(pitch) ? Math.max(-90, Math.min(90, pitch)) : 0,
       viewTick,
@@ -119,13 +123,17 @@ export interface Snapshot {
   phase: Phase;
   phaseTicks: number;
   round: number;
-  score: [number, number];
+  /** Rounds won, by side. */
+  score: number[];
   ack: number; // last input seq applied for the receiving player
   /** The receiving player's state includes stood-in steps the server may undo (net/feed.ts): keep predicting. */
   provisional?: boolean;
   players: PlayerState[];
   projectiles: Projectile[];
   crystals: Crystal[];
+  /** The closing ring, and which pickups lie there (one bit each). Only in modes that have them. */
+  ring?: RingView | null;
+  there?: number;
 }
 
 const USES: UseKind[] = ['none', 'shield', 'bow', 'eat', 'place', 'bucket', 'throw', 'potion', 'crystal'];
@@ -177,10 +185,45 @@ function readPlayer(r: Reader): PlayerState {
   };
 }
 
-export function writeSnap(s: Snapshot): ArrayBuffer {
-  const w = new Writer(512).u8(S2C.Snap).u32(s.tick).u8(PHASES.indexOf(s.phase) | (s.provisional ? 0x80 : 0)).u16(Math.max(0, s.phaseTicks)).u8(s.round)
-    .u8(s.score[0]).u8(s.score[1]).u32(s.ack).u8(s.players.length);
-  for (const p of s.players) writePlayer(w, p);
+/**
+ * Another player in a match of more than two: what can be seen of them and nothing else (47 bytes instead of 137, so
+ * twelve players still fit a slow connection). Their items, cooldowns and timers stay on the server.
+ */
+function writeSeen(w: Writer, p: PlayerState): void {
+  const flags = (p.onGround ? 1 : 0) | (p.sneaking ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.alive ? 8 : 0) | (p.useOff ? 16 : 0) | (p.protectedTicks > 0 ? 32 : 0);
+  w.f32(p.x).f32(p.y).f32(p.z).i16(p.vx * 4000).i16(p.vy * 4000).i16(p.vz * 4000).f32(p.yaw).i16(p.pitch * 300)
+    .u8(flags).u8(Math.max(0, KIT_ORDER.indexOf(p.kit))).u16(Math.max(0, Math.min(65535, p.health * 100))).u8(p.hurtTime).f32(p.swingTick)
+    .u8(p.slot).u8(itemIndex(p.inv[p.slot]!.n > 0 ? p.inv[p.slot]!.id : null)).u8(itemIndex(p.off.n > 0 ? p.off.id : null)).u8(Math.max(0, USES.indexOf(p.using)))
+    .u8(u8c(p.useTicks)).u8(u8c(p.shieldCd)).u8(u8c(p.absorption * 10)).i8(p.lastAttacker);
+}
+function readSeen(r: Reader): PlayerState {
+  const x = r.f32(), y = r.f32(), z = r.f32(), vx = r.i16() / 4000, vy = r.i16() / 4000, vz = r.i16() / 4000, yaw = r.f32(), pitch = r.i16() / 300;
+  const f = r.u8(), kit = KIT_ORDER[r.u8()] ?? 'sword', health = r.u16() / 100, hurtTime = r.u8(), swingTick = r.f32(), slot = r.u8();
+  const main = itemAt(r.u8()), off = itemAt(r.u8()), using = USES[r.u8()] ?? 'none', useTicks = r.u8(), shieldCd = r.u8(), absorption = r.u8() / 10, lastAttacker = r.i8();
+  const inv: Stack[] = Array.from({ length: 6 }, (_, k) => (k === slot && main ? { id: main, n: 1 } : { id: null, n: 0 }));
+  return {
+    x, y, z, vx, vy, vz, yaw, pitch, onGround: (f & 1) !== 0, sneaking: (f & 2) !== 0, sprinting: (f & 4) !== 0, alive: (f & 8) !== 0,
+    hCollision: false, prevForward: false, sprintServer: false, sprintSent: false, useOff: (f & 16) !== 0, kit, armor: KITS[kit].armor, fluid: 0, impulseY: NaN,
+    health, attackTicker: 100, hurtTime, invulnerableTime: 0, lastHurt: 0, slot, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, swingTick, voidTicks: 0,
+    lastAttacker, lastAttackerTick: 0, protectedTicks: f & 32 ? 1 : 0, inv, off: { id: off, n: off ? 1 : 0 }, arrows: 0, heldId: main, using, useTicks, useDelay: 0, missTime: 0,
+    shieldCd, windCd: 0, potionCd: 0, crystalCd: 0, absorption, regenTicks: 0, natRegen: 0, stagger: 0, mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
+  };
+}
+
+/** `full`: whose whole state goes along in a match of more than two (the player it is for); everybody's without it. */
+export function writeSnap(s: Snapshot, full?: number): ArrayBuffer {
+  const w = new Writer(512).u8(S2C.Snap).u32(s.tick).u8(PHASES.indexOf(s.phase) | (s.provisional ? 0x80 : 0) | (s.ring ? 0x40 : 0) | (s.there === undefined ? 0 : 0x20)).u16(Math.max(0, s.phaseTicks)).u8(s.round)
+    .u8(s.score.length);
+  for (const v of s.score) w.u8(v);
+  w.u32(s.ack).u8(s.players.length);
+  if (s.ring) w.f32(s.ring.r).u16(Math.min(65535, s.ring.wait)).f32(s.ring.to).u8(s.ring.step);
+  if (s.there !== undefined) w.u16(s.there);
+  s.players.forEach((p, i) => {
+    const seen = full !== undefined && i !== full;
+    w.u8(seen ? 1 : 0);
+    if (seen) writeSeen(w, p);
+    else writePlayer(w, p);
+  });
   const pr = s.projectiles.slice(0, 64);
   w.u8(pr.length);
   for (const q of pr) {
@@ -194,12 +237,14 @@ export function writeSnap(s: Snapshot): ArrayBuffer {
 }
 
 export function readSnap(r: Reader): Snapshot {
-  const tick = r.u32(), pb = r.u8(), phase = PHASES[pb & 0x7f] ?? 'fight', provisional = (pb & 0x80) !== 0, phaseTicks = r.u16(), round = r.u8();
-  const score: [number, number] = [r.u8(), r.u8()];
+  const tick = r.u32(), pb = r.u8(), phase = PHASES[pb & 0x1f] ?? 'fight', provisional = (pb & 0x80) !== 0, phaseTicks = r.u16(), round = r.u8();
+  const score = Array.from({ length: r.u8() }, () => r.u8());
   const ack = r.u32();
   const n = r.u8();
+  const ring: RingView | null = pb & 0x40 ? { r: r.f32(), wait: r.u16(), to: r.f32(), step: r.u8() } : null;
+  const there = pb & 0x20 ? r.u16() : undefined;
   const players: PlayerState[] = [];
-  for (let k = 0; k < n; k++) players.push(readPlayer(r));
+  for (let k = 0; k < n; k++) players.push(r.u8() ? readSeen(r) : readPlayer(r));
   const projectiles: Projectile[] = [];
   const np = r.u8();
   for (let k = 0; k < np; k++) {
@@ -213,13 +258,16 @@ export function readSnap(r: Reader): Snapshot {
     const id = r.u32(), owner = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), age = r.u16();
     crystals.push({ id, owner, x, y, z, age });
   }
-  return { tick, phase, phaseTicks, round, score, ack, provisional, players, projectiles, crystals };
+  return { tick, phase, phaseTicks, round, score, ack, provisional, players, projectiles, crystals, ring, ...(there === undefined ? {} : { there }) };
 }
 
 /** Sent once when a player joins the match socket. */
 export interface Welcome {
-  /** Your side, or -1 when you are watching. */
+  /** Your number among the players, or -1 when you are watching. */
   you: number;
+  /** Which mode it is, and who is on which side. Left out for a duel. */
+  mode?: ModeId;
+  sides?: number[];
   /** A custom duel's rules (sections 16 and 30), the owner's tools in use, and how many are watching. */
   rules?: DuelRules;
   mods?: ModsMsg;
@@ -227,11 +275,13 @@ export interface Welcome {
   /** The custom lobby this duel was started from. */
   code?: string;
   phase?: Phase;
-  score?: [number, number];
+  score?: number[];
+  /** How far the ground of a sinking arena still stands. */
+  ring?: RingView | null;
   matchId: string;
   map: string;
   /** Each player's kit (a mixed queue can pair two different kits). */
-  kits: [KitId, KitId];
+  kits: KitId[];
   tick: number;
   /** Blocks and water that differ from the map as built (for a player joining mid-round). */
   world: [number, number, number, number, number][];
@@ -241,26 +291,31 @@ export interface Welcome {
 
 /** Sent when the match ends: the result screen's data. */
 export interface MatchResult {
+  /** The side that won (in a duel: the player). */
   winner: number;
-  score: [number, number];
+  score: number[];
   forfeit: boolean;
   stats: {
     swings: number; hits: number; damageDealt: number; damageTaken: number; crits: number; sprintHits: number;
     longestCombo: number; roundsWon: number; blocked: number;
     /** Since 2026-12-22: shields knocked down, mace smashes, arrow and crystal hits. */
     broken?: number; smashes?: number; arrows?: number; blasts?: number;
+    /** In matches of more than two. */
+    kills?: number; deaths?: number; assists?: number;
   }[];
   durationS: number;
 }
 
 export interface InfoMsg {
-  kind: 'opponentLeft' | 'opponentBack' | 'result' | 'rematch' | 'closing' | 'reconnecting' | 'watchers';
+  /** `standin`: a bot plays on for someone who left; `who` is what it is called now. */
+  kind: 'opponentLeft' | 'opponentBack' | 'result' | 'rematch' | 'closing' | 'reconnecting' | 'watchers' | 'standin';
+  who?: { nick: string; skin: string; gear?: string };
   /** With opponentLeft and opponentBack, for people watching: which player. With watchers: how many there are. */
   p?: number;
   n?: number;
   graceS?: number;
   result?: MatchResult;
-  votes?: [boolean, boolean];
+  votes?: boolean[];
   next?: string; // new match id after both vote rematch
 }
 

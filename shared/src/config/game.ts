@@ -5,12 +5,13 @@
  * confirmed them (docs/stage3/PLAN.md); both deliberately differ from Minecraft for balance.
  */
 
-/** 10 since 2026-12-23: eleven arenas gone, eleven new ones with new blocks.
+/** 11 since 2026-12-23: matches of more than two, with sides, the closing ring and pickups (stage 6).
+ * 10 since 2026-12-23: eleven arenas gone, eleven new ones with new blocks.
  * 9 since 2026-12-23: chat, parties, custom lobbies, watching, custom rules and the owner's tools (stage 5).
  * 7 since 2026-12-15: snapshots mark stood-in steps (net/feed.ts) and Ping/Pong carry both players' pings.
  * 6: Cinder Knoll, Glacier Flats and Frostforge rebuilt as one climate each (an older page has the old blocks, so it
  * is told to reload). 5: the six open arenas and the hit-to-pop crystal. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -135,8 +136,10 @@ export const MACE = {
   /** A missed smash leaves you off balance (section 6: "must leave the attacker punishable"). */
   missStaggerTicks: 20,
   missMoveMul: 0.4,
-  /** Others within this radius are pushed (1v1: nobody else). */
+  /** Others within this radius are pushed away and up a little (matches of more than two; W-Mace). */
   shockRadius: 2.5,
+  shockPush: 0.7,
+  shockUp: 0.4,
 } as const;
 
 /** Shield (COMBAT.md: Shield rows). */

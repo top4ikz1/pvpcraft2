@@ -21,9 +21,13 @@ import {
   type EmoteMsg, type InfoMsg, type MatchResult, type ModsMsg, type SeqInput, type Snapshot, type Welcome,
 } from '../../../shared/src/net/protocol.ts';
 import { modsOn, type ModCmd } from '../../../shared/src/sim/mods.ts';
+import { MODES, balance, isTeam, type ModeId } from '../../../shared/src/config/modes.ts';
 import { NORMAL_RULES, REACTIONS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
 import { socketUrl, ApiError } from '../core/api.ts';
 import { note } from '../core/errors.ts';
+
+/** A match of more than two (stage 6): which mode, and the side of each player. */
+export interface Table { mode: ModeId; sides: number[] }
 
 /** A player in the match. `gear`: weapon look, shield, trail, hit particles, kill effect and pose (cosmetics/gear.ts). */
 export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean }
@@ -55,8 +59,8 @@ export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
-function makeDuel(map: string, kits: [KitId, KitId], seed = 1, rules: DuelRules = NORMAL_RULES): Duel {
-  return new Duel(mapOf(map), kits, seed, rules);
+function makeDuel(map: string, kits: readonly KitId[], seed = 1, rules?: DuelRules, table?: Table): Duel {
+  return new Duel(mapOf(map), kits, seed, rules, table ? { mode: table.mode, sides: [...table.sides] } : {});
 }
 
 /** The same controls and movement the server applies to player `i` in Duel.step, with the duel's rules and tools. */
@@ -74,12 +78,16 @@ function itemPose(p: PlayerState): Pick<Pose, 'main' | 'off' | 'using' | 'useOff
 export abstract class Host {
   abstract readonly kind: HostKind;
   me = 0;
-  who: [Who, Who];
+  /** The players in seat order: one side after the other. In a duel, two. */
+  who: Who[];
   /** Duel state for the display: phase, round, score, health, the world. Online it mirrors the server. */
   duel: Duel;
   ping = 0;
-  /** The other player's own ping, as their computer measured it (online only; 0 until known). */
-  oppPing = 0;
+  /** Everybody's own ping, as their computers measured it (online only; 0 until known, and for bots). */
+  pings: number[] = [];
+  get oppPing(): number {
+    return this.pings[this.opp] ?? 0;
+  }
   paused = false;
   /** 0..1 between the last two local ticks. */
   alpha = 0;
@@ -92,6 +100,8 @@ export abstract class Host {
   onChange: () => void = () => {};
   /** The duel (and so the world) was replaced or rebuilt: draw the world again. */
   onWorld: () => void = () => {};
+  /** Blocks went under behind the ring (Last One Standing). */
+  onSink: (cells: [number, number, number][]) => void = () => {};
   /** The owner's tools changed (section 42): the badge everybody sees, and the owner's own menu. */
   onMods: () => void = () => {};
   /** Who used a tool in this duel ('' while nobody did). It then counts for nobody's record. */
@@ -100,9 +110,13 @@ export abstract class Host {
   /** Everything the duel says, as it says it: my own swings too, which `onEvent` leaves out online (the hit log). */
   onDuel: ((list: DuelEvent[]) => void) | null = null;
 
-  constructor(who: [Who, Who], map: string, kit: KitId, seed = 1, rules: DuelRules = NORMAL_RULES) {
+  constructor(who: Who[], map: string, kit: KitId, seed = 1, rules?: DuelRules, table?: Table) {
     this.who = who;
-    this.duel = makeDuel(map, [kit, kit], seed, rules);
+    this.duel = this.adopt(makeDuel(map, who.map(() => kit), seed, rules, table));
+  }
+  protected adopt(d: Duel): Duel {
+    d.onSink = (cells) => this.onSink(cells.map((i) => d.world.coords(i)));
+    return d;
   }
 
   /** One command of the owner's mod menu. Here it runs in this duel; online the server checks who asks. */
@@ -146,8 +160,22 @@ export abstract class Host {
     return { x: this.prevMe.x + (p.x - this.prevMe.x) * a, y: this.prevMe.y + (p.y - this.prevMe.y) * a, z: this.prevMe.z + (p.z - this.prevMe.z) * a };
   }
 
+  /** More than two are playing: a team fight or last one standing. */
+  get crowd(): boolean {
+    return this.duel.mode !== 'duel';
+  }
+  get team(): boolean {
+    return isTeam(this.duel.mode);
+  }
+  /** Whom my display is about: in a duel the other player, in a crowd the one I fought last (`focus`). */
+  focus = -1;
   get opp(): number {
-    return 1 - this.me;
+    if (!this.crowd) return 1 - this.me;
+    return this.focus >= 0 && this.focus !== this.me ? this.focus : Math.max(0, this.who.findIndex((_, i) => this.duel.foes(this.me, i)));
+  }
+  /** On my side, or me. */
+  mate(i: number): boolean {
+    return this.duel.sides[i] === this.duel.sides[this.me];
   }
 }
 
@@ -156,8 +184,9 @@ export abstract class Host {
 export class LocalHost extends Host {
   readonly kind: HostKind;
   readonly level: number;
-  private bot: Bot;
-  private prev = [{ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }];
+  /** The bots by seat; mine is empty. */
+  private bots: (Bot | null)[] = [];
+  private prev: { x: number; y: number; z: number; yaw: number; pitch: number }[] = [];
   readonly startedAt = Date.now();
   readonly id = Math.random().toString(36).slice(2, 12);
   /** Tutorial and lessons (section 12): drives the other player instead of the bot while it returns an input. */
@@ -167,55 +196,65 @@ export class LocalHost extends Host {
   drive: BotDrive = 'bot';
   botLevel: number;
   botStyle: BotStyle;
-  private readonly dummy = new Dummy(1);
+  private readonly dummies: (Dummy | null)[];
   /** Tutorial and lessons: after every tick and its events (keeps the dummy standing, counts goals). */
   afterStep: (() => void) | null = null;
 
   /**
    * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
-   * training) the bot is the level's plain one, called "<Level> bot".
+   * training) the bot is the level's plain one, called "<Level> bot". `crowd`: a match of more than two with these bots.
    */
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[] }) {
     if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
     const who: Who = named
       ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
       : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
-    super([me, who], map, kit, seed);
+    const seated = crowd ? seat(crowd.mode, crowd.bots) : [];
+    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, kit, seed, undefined, crowd ? { mode: crowd.mode, sides: isTeam(crowd.mode) ? [me, ...seated].map((_, i) => (i < MODES[crowd.mode].perSide ? 0 : 1)) : [me, ...seated].map((_, i) => i) } : undefined);
     this.kind = kind;
     this.level = level;
     this.botLevel = level;
     this.botStyle = named?.style ?? 'plain';
-    this.bot = new Bot(1, level, seed, this.botStyle);
+    this.bots = this.who.map((_, i) => (i ? new Bot(i, seated[i - 1]?.level ?? level, seed + i * 97, seated[i - 1]?.style ?? this.botStyle) : null));
+    this.dummies = this.who.map((_, i) => (i ? new Dummy(i) : null));
+    this.crew();
     this.snapPrev();
+  }
+  private crew(): void {
+    const all = this.bots.filter((b) => !!b);
+    for (const b of all) b.crew = all;
   }
 
   /** Another level or personality for the bot, from the next tick on (mod menu). */
   setBot(level: number, style: BotStyle): void {
     this.botLevel = level;
     this.botStyle = style;
-    this.bot = new Bot(1, level, (Date.now() & 0xffff) + 1, style);
+    this.bots = this.bots.map((b, i) => b && new Bot(i, level, (Date.now() & 0xffff) + i * 97, style));
+    this.crew();
   }
   setDrive(d: BotDrive): void {
     this.drive = d;
-    const p = this.duel.players[1];
-    this.dummy.home = { x: p.x, z: p.z };
+    this.dummies.forEach((x, i) => { if (x) x.home = { x: this.duel.players[i]!.x, z: this.duel.players[i]!.z }; });
   }
   /** What the bot is up to, in words. */
   get thought(): string {
-    return this.drive === 'bot' ? this.bot.thought : ({ freeze: 'Frozen', copy: 'Copies you', block: 'Only blocks', strafe: 'Only strafes' } as const)[this.drive];
+    return this.thoughtOf(this.opp);
+  }
+  thoughtOf(i: number): string {
+    return this.drive === 'bot' ? this.bots[i]?.thought ?? '' : ({ freeze: 'Frozen', copy: 'Copies you', block: 'Only blocks', strafe: 'Only strafes' } as const)[this.drive];
   }
   /** What the other player does this tick when neither the coach nor their own head decides. */
-  private driven(mine: DuelInput): DuelInput {
-    const p = this.duel.players[1], me = this.duel.players[0];
+  private driven(mine: DuelInput, i: number): DuelInput {
+    const p = this.duel.players[i]!, me = this.duel.players[0], dummy = this.dummies[i]!;
     if (this.drive === 'freeze') return { ...IDLE, yaw: p.yaw, pitch: p.pitch, slot: p.slot };
     if (this.drive === 'block') {
       // Most kits have no shield: for this drill it gets one.
       if (p.off.id !== 'shield') p.off = { id: 'shield', n: 1 };
-      return this.dummy.think(this.duel, { mode: 'shield' });
+      return dummy.think(this.duel, { mode: 'shield' });
     }
-    if (this.drive === 'strafe') return this.dummy.think(this.duel, { mode: 'drift' });
+    if (this.drive === 'strafe') return dummy.think(this.duel, { mode: 'drift' });
     // A mirror: your steps and clicks, turned to face you.
     const dx = me.x - p.x, dz = me.z - p.z;
     return { ...mine, yaw: (-Math.atan2(dx, dz) * 180) / Math.PI, target: mine.attack ? 0 : -1, viewTick: this.duel.tick, ahead: 0 };
@@ -234,10 +273,7 @@ export class LocalHost extends Host {
 
   /** Start drawing both players from where they are now (after the tutorial moves them). */
   snapPrev(): void {
-    for (let i = 0; i < 2; i++) {
-      const p = this.duel.players[i]!;
-      Object.assign(this.prev[i]!, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch });
-    }
+    this.duel.players.forEach((p, i) => { this.prev[i] = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch }; });
     const m = this.duel.players[0];
     Object.assign(this.prevMe, { x: m.x, y: m.y, z: m.z });
   }
@@ -261,8 +297,7 @@ export class LocalHost extends Host {
   private step(): void {
     this.snapPrev();
     const mine = this.sample();
-    const theirs = this.opponent?.(this.duel) ?? (this.drive === 'bot' ? this.bot.think(this.duel) : this.driven(mine));
-    this.duel.step([mine, theirs]);
+    this.duel.step(this.bots.map((b, i) => (!b ? mine : (i === 1 ? this.opponent?.(this.duel) : null) ?? (this.drive === 'bot' ? b.think(this.duel) : this.driven(mine, i)))));
     let swung = false;
     const list = this.duel.drain();
     this.onDuel?.(list);
@@ -299,6 +334,15 @@ export class LocalHost extends Host {
   }
 }
 
+const botWho = (b: NamedBot): Who => ({ nick: b.name, username: 'bot', skin: b.skin, gear: b.gear ?? '', bot: true, connected: true });
+/** The bots in seat order after me: in a team fight shared out so that both teams are about as strong. */
+function seat(mode: ModeId, bots: NamedBot[]): NamedBot[] {
+  if (!isTeam(mode)) return bots;
+  const per = MODES[mode].perSide, all = balance<NamedBot | null>([{ list: [null], power: 1.5 }, ...bots.map((b) => ({ list: [b], power: b.level }))], per);
+  const sides = [all.slice(0, per), all.slice(per)], mine = sides[0]!.includes(null) ? 0 : 1;
+  return [...sides[mine]!, ...sides[1 - mine]!].filter((b): b is NamedBot => !!b);
+}
+
 function lerpAngle(a: number, b: number, t: number): number {
   let d = (b - a) % 360;
   if (d > 180) d -= 360;
@@ -315,10 +359,13 @@ export class OnlineHost extends Host {
   state: OnlineState = 'connecting';
   failReason = '';
   result: MatchResult | null = null;
-  votes: [boolean, boolean] = [false, false];
+  votes: boolean[] = [];
   next: string | null = null;
-  /** When the opponent dropped: the time their 30 s run out. */
-  opponentAway: number | null = null;
+  /** When a player dropped: the time their 30 s run out, by seat. */
+  away: (number | null)[] = [];
+  get opponentAway(): number | null {
+    return this.away[this.opp] ?? null;
+  }
   reconnectUntil = 0;
   region: string;
   onInfo: (m: InfoMsg) => void = () => {};
@@ -355,8 +402,9 @@ export class OnlineHost extends Host {
   /** Counted for the net graph. */
   readonly net = { in: 0, out: 0, bytesIn: 0, bytesOut: 0, snaps: 0, late: 0 };
 
-  constructor(readonly matchId: string, region: string, who: [Who, Who], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean } = {}) {
-    super(who, map, kit, 1, o.rules ?? NORMAL_RULES);
+  constructor(readonly matchId: string, region: string, who: Who[], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean; table?: Table; me?: number } = {}) {
+    super(who, map, kit, 1, o.rules, o.table);
+    this.me = o.me ?? 0;
     this.region = region;
     this.code = o.code ?? '';
     this.watching = o.watch === true;
@@ -460,23 +508,24 @@ export class OnlineHost extends Host {
       case S2C.Welcome: {
         const w = readJson<Welcome>(r);
         this.me = Math.max(0, w.you);
-        this.who = [0, 1].map((i) => {
-          const p = w.players[i]!;
-          return { nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected };
-        }) as [Who, Who];
+        this.who = w.players.map((p) => ({ nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected }));
         this.region = w.region;
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
         // changed since the round began.
-        const kits: [KitId, KitId] = [isKit(w.kits?.[0]) ? w.kits[0] : this.duel.kits[0], isKit(w.kits?.[1]) ? w.kits[1] : this.duel.kits[1]];
-        const rules = cleanRules(w.rules);
-        if (w.map !== this.duel.map.id || kits[0] !== this.duel.kits[0] || kits[1] !== this.duel.kits[1]) this.duel = makeDuel(MAPS[w.map] ? w.map : this.duel.map.id, kits, 1, rules);
+        const kits = w.players.map((_, i) => (isKit(w.kits?.[i]) ? w.kits[i]! : this.duel.kits[i] ?? this.duel.kits[0]));
+        const table: Table | undefined = w.sides && w.mode ? { mode: w.mode, sides: w.sides } : undefined, d = this.duel;
+        const rules = w.rules ? cleanRules(w.rules) : { ...NORMAL_RULES, firstTo: MODES[table?.mode ?? 'duel'].firstTo as DuelRules['firstTo'] };
+        if (w.map !== d.map.id || kits.join() !== d.kits.join() || (table?.mode ?? 'duel') !== d.mode) this.duel = this.adopt(makeDuel(MAPS[w.map] ? w.map : d.map.id, kits, 1, rules, table));
+        // The owner may have swapped the teams.
+        table?.sides.forEach((s, i) => { this.duel.sides[i] = s; });
         this.duel.rules = rules;
         this.code = w.code ?? '';
         this.watchers = w.watchers ?? 0;
         if (w.mods) this.takeMods(w.mods);
-        if (w.score) this.duel.score = [...w.score];
-        this.duel.world.restore();
+        if (w.score) this.duel.score = [...w.score] as typeof this.duel.score;
+        this.duel.whole();
         for (const [x, y, z, b, lvl] of w.world ?? []) this.duel.world.apply(x, y, z, b, lvl);
+        if (w.ring) this.duel.sink(w.ring.r);
         this.onWorld();
         this.welcomed = true;
         this.tries = 0;
@@ -487,7 +536,7 @@ export class OnlineHost extends Host {
         this.jitter = 0;
         if (this.state !== 'ended') this.state = 'playing';
         // Before the first tick the opponent has simply not joined yet: that is waiting, not a lost connection.
-        this.opponentAway = this.who[this.opp]!.connected || w.tick === 0 ? null : Date.now() + NET.reconnectGraceMs;
+        this.away = this.who.map((x) => (x.connected || w.tick === 0 ? null : Date.now() + NET.reconnectGraceMs));
         this.pred = clonePlayer(this.duel.players[this.me]!);
         if (this.pingTimer) clearInterval(this.pingTimer);
         this.pingTimer = setInterval(() => this.sendPing(), NET.pingEveryMs);
@@ -507,7 +556,10 @@ export class OnlineHost extends Host {
         this.onDuel?.(list);
         for (const e of list) {
           if (e.t === 'swing' && e.p === this.me && !this.watching) continue; // already shown when it was pressed
-          if (e.t === 'blocks') for (const [x, y, z, b, lvl] of e.list) this.duel.world.apply(x, y, z, b, lvl);
+          if (e.t === 'blocks') {
+            if (e.whole) this.duel.whole();
+            for (const [x, y, z, b, lvl] of e.list) this.duel.world.apply(x, y, z, b, lvl);
+          }
           this.onEvent(e);
         }
         break;
@@ -516,21 +568,22 @@ export class OnlineHost extends Host {
         const sent = r.f64();
         const rtt = performance.now() - sent;
         this.ping = this.ping ? Math.round(this.ping * 0.7 + rtt * 0.3) : Math.round(rtt);
-        // Newer servers add the other player's ping after the tick.
-        if (r.left >= 6) {
-          r.u32();
-          this.oppPing = r.u16();
-        }
+        r.u32(); // the server's tick; after it everybody's ping, by seat
+        this.pings = Array.from({ length: r.u8() }, () => r.u16());
         break;
       }
       case S2C.Info: {
         const m = readJson<InfoMsg>(r);
         if (m.kind === 'opponentLeft') {
-          this.opponentAway = Date.now() + (m.graceS ?? 30) * 1000;
+          this.away[m.p ?? this.opp] = Date.now() + (m.graceS ?? 30) * 1000;
           this.who[m.p ?? this.opp]!.connected = false;
         } else if (m.kind === 'opponentBack') {
-          this.opponentAway = null;
+          this.away[m.p ?? this.opp] = null;
           this.who[m.p ?? this.opp]!.connected = true;
+        } else if (m.kind === 'standin' && m.who && this.who[m.p ?? -1]) {
+          // They left for good: this bot plays on in their place.
+          this.away[m.p!] = null;
+          this.who[m.p!] = { nick: m.who.nick, username: '', skin: m.who.skin, gear: m.who.gear ?? '', bot: true, connected: true };
         } else if (m.kind === 'watchers') {
           this.watchers = m.n ?? 0;
         } else if (m.kind === 'result' && m.result) {
@@ -549,12 +602,12 @@ export class OnlineHost extends Host {
       }
       case S2C.Emote: {
         const m = readJson<EmoteMsg>(r);
-        if (typeof m.id === 'string' && (m.p === 0 || m.p === 1)) this.onEmote(m.p, m.id);
+        if (typeof m.id === 'string' && m.p in this.who) this.onEmote(m.p, m.id);
         break;
       }
       case S2C.React: {
         const m = readJson<EmoteMsg>(r);
-        if (REACTIONS.some((x) => x.id === m.id) && (m.p === 0 || m.p === 1)) this.onReact(m.p, m.id);
+        if (REACTIONS.some((x) => x.id === m.id) && m.p in this.who) this.onReact(m.p, m.id);
         break;
       }
       case S2C.Mods:
@@ -593,6 +646,7 @@ export class OnlineHost extends Host {
     this.snaps.push(s);
     if (this.snaps.length > 40) this.snaps.shift();
     this.duel.applySnapshot(s);
+    if (s.ring) this.duel.sink(s.ring.r);
     if (this.watching) return;
     // The server stood in for some of my late inputs and may still undo those steps (net/feed.ts): keep predicting
     // instead of jumping there and back.
@@ -780,7 +834,7 @@ export class OnlineHost extends Host {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Mod, cmd));
   }
 
-  /** Vote for a rematch (both players must). */
+  /** Vote for a rematch (in a duel both must; in a bigger match whoever is in by then plays, bots take the other places). */
   rematch(): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(new Writer(4).u8(C2S.Rematch).done());
   }
@@ -819,7 +873,7 @@ export function heldMatch(): OnlineHost | null {
 
 /** Remember a running match so a page refresh can rejoin it within the 30 s window (section 41). */
 const RESUME = 'pvp2.match';
-export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string }
+export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string; table?: Table }
 export function rememberMatch(m: Resume | null): void {
   try {
     if (m) sessionStorage.setItem(RESUME, JSON.stringify({ ...m, at: Date.now() }));

@@ -19,6 +19,9 @@
  * - Finding the way (2026-12-09, bigger maps with levels, buildings and caves): when walking straight at you would not
  *   get there (you are up a tower, across a bridge, through a cave), it follows a path a player could walk (nav.ts),
  *   looking where it goes, and fights as usual once you are close and on its level.
+ * - In a team fight or a crowd (2026-12-23) it fights one player at a time: the nearest it could reach, rather the one it
+ *   is on already, one who just hit it, or one its team mates leave alone. It keeps inside the closing ring, walks round
+ *   its team mates and fetches what lies on the arena when it needs it and nobody is on it.
  * Its swings and items go through the same checks as a player's. Bots always carry the BOT tag in the UI.
  */
 import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type BotLevel, type ItemId, type UseKind } from '../config/game.ts';
@@ -166,7 +169,12 @@ export class Bot {
   private closeTicks = 0;
   private oppShieldTicks = 0;
   private lostRounds = 0;
-  private lastScore: [number, number] = [0, 0];
+  private lastScore: number[] = [];
+  /** The player it is fighting, and when it last looked round for another. */
+  foe = -1;
+  private lookAt_ = 0;
+  /** What its team mates' bots are fighting (set by whoever runs them): it rather takes someone else. */
+  crew: readonly Bot[] = [];
   private hurtSeen = 0;
   private easeUntil = 0;
   private myHitsInRow = 0;
@@ -262,29 +270,57 @@ export class Bot {
 
   // ------------------------------------------------------------------ each tick
 
+  /** Whom to fight: in a duel the other player, otherwise the best of those still standing. -1: nobody. */
+  private pickFoe(d: Duel): number {
+    if (d.players.length === 2) return 1 - this.me;
+    const p = d.players[this.me]!, now = this.foe >= 0 && d.players[this.foe]!.alive ? this.foe : -1;
+    if (now >= 0 && this.t < this.lookAt_) return now;
+    this.lookAt_ = this.t + 12 + Math.floor(this.r() * 10);
+    let best = -1, low = Infinity;
+    d.players.forEach((o, i) => {
+      if (!o.alive || !d.foes(this.me, i)) return;
+      let v = Math.hypot(o.x - p.x, (o.y - p.y) * 1.6, o.z - p.z);
+      if (i === now) v -= 3;
+      if (p.lastAttacker === i && d.tick - p.lastAttackerTick < 80) v -= 4;
+      if (o.health <= 6) v -= 1.5;
+      for (const b of this.crew) if (b !== this && b.foe === i && d.players[b.me]!.alive && d.sides[b.me] === d.sides[this.me]) v += 5;
+      v += ((this.me * 7 + i * 3) % 5) * 0.5; // not all of them on the same one
+      if (v < low) { low = v; best = i; }
+    });
+    return best;
+  }
+
   think(d: Duel): DuelInput {
     const L = this.level, S = this.style;
-    const p = d.players[this.me]!, o = d.players[1 - this.me]!;
+    const foe = this.pickFoe(d), p = d.players[this.me]!, o = d.players[foe >= 0 ? foe : this.me]!;
     this.t++;
+    if (foe !== this.foe) {
+      // Someone else: everything it knew about the last one is worth nothing now, and it takes a moment to react.
+      this.foe = foe;
+      if (this.seen.length) {
+        this.seen = this.seen.map(() => this.look(o));
+        this.notes.clear();
+        this.route = this.noWay = null;
+        this.swingSeen = o.swingTick;
+        this.lateral = this.closeTicks = this.oppShieldTicks = 0;
+      }
+    }
     if (this.seen.length === 0) {
       this.yaw = p.yaw;
       this.pitch = p.pitch;
     }
     // Eyes: what can be seen of the other player now; the bot acts on what it saw seeTicks ago.
-    this.seen.push({
-      x: o.x, y: o.y, z: o.z, vx: o.vx, vz: o.vz, alive: o.alive, onGround: o.onGround, blocking: blocking(o),
-      using: o.using, held: o.inv[o.slot]?.id ?? null, swingTick: o.swingTick, health: o.health,
-    });
+    this.seen.push(this.look(o));
     if (this.seen.length > 40) this.seen.shift();
     const view = this.seen[Math.max(0, this.seen.length - 1 - L.seeTicks)]!;
     const inp: DuelInput = { ...IDLE, yaw: this.yaw, pitch: this.pitch, slot: p.slot, viewTick: d.tick };
 
     // A round was decided: remember it (it gets a little more careful after losing one).
-    if (d.score[0] !== this.lastScore[0] || d.score[1] !== this.lastScore[1]) {
-      if (d.score[1 - this.me]! > this.lastScore[1 - this.me]!) this.lostRounds++;
-      this.lastScore = [d.score[0], d.score[1]];
+    if (d.score.some((s, i) => s !== (this.lastScore[i] ?? 0))) {
+      if (d.score.some((s, i) => i !== d.sides[this.me] && s > (this.lastScore[i] ?? 0))) this.lostRounds++;
+      this.lastScore = [...d.score];
     }
-    if (d.locked || !p.alive || !view.alive) {
+    if (d.locked || !p.alive || foe < 0 || !view.alive) {
       this.setMode('fight');
       this.shieldTicks = 0;
       this.wtap = 0;
@@ -315,6 +351,16 @@ export class Bot {
     const dist = Math.hypot(tx - p.x, tz - p.z);
     const [aimYaw, aimPitch] = lookAt(p.x, eyeY, p.z, tx, view.y + 1.15, tz);
 
+    // ---- the ring, and things worth fetching (matches of more than two)
+    if (d.ring && this.mode === 'fight') {
+      const go = this.errand(d, p, inp, dist);
+      if (go) {
+        this.apart(d, p, go);
+        this.climb(d, p, go);
+        return go;
+      }
+    }
+
     // ---- crystals on the ground (Crystal Lite): pop one the other player stands by, keep away from one they could pop.
     if (d.crystals.length && this.mode !== 'crystal') {
       const out = this.nearCrystals(d, p, inp, view, eyeY);
@@ -325,6 +371,7 @@ export class Bot {
     if (this.mode === 'fight') {
       const walked = this.walkRoute(d, p, inp, view, dist);
       if (walked) {
+        this.apart(d, p, walked);
         this.climb(d, p, walked);
         return walked;
       }
@@ -343,8 +390,65 @@ export class Bot {
       case 'wind': out = this.wind(d, p, inp, view); break;
       default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist, tx, tz, deciding);
     }
+    if (d.players.length > 2) this.apart(d, p, out);
     if (this.mode !== 'launch') this.climb(d, p, out);
     return out;
+  }
+
+  /** What can be seen of someone right now. */
+  private look(o: PlayerState): Seen {
+    return {
+      x: o.x, y: o.y, z: o.z, vx: o.vx, vz: o.vz, alive: o.alive, onGround: o.onGround, blocking: blocking(o),
+      using: o.using, held: o.inv[o.slot]?.id ?? null, swingTick: o.swingTick, health: o.health,
+    };
+  }
+
+  /** Not into a team mate, nor through one: a step to the side when they are right here. */
+  private apart(d: Duel, p: PlayerState, inp: DuelInput): void {
+    if (d.players.length < 3) return;
+    for (let i = 0; i < d.players.length; i++) {
+      const m = d.players[i]!;
+      if (i === this.me || !m.alive || d.sides[i] !== d.sides[this.me]) continue;
+      const dx = m.x - p.x, dz = m.z - p.z, dd = Math.hypot(dx, dz);
+      if (dd > 1.1 || Math.abs(m.y - p.y) > 1.5) continue;
+      const r = (inp.yaw * Math.PI) / 180, left = dd < 0.05 ? (this.me > i ? 1 : -1) : dx * Math.cos(r) + dz * Math.sin(r);
+      inp.strafe = left > 0 ? -1 : 1;
+      return;
+    }
+  }
+
+  /** Where it goes instead of at the other player: back inside the ring, or to something that lies there. */
+  private errand(d: Duel, p: PlayerState, inp: DuelInput, dist: number): DuelInput | null {
+    const ring = d.ring!, cx = d.world.sx / 2, cz = d.world.sz / 2, room = d.inside(p);
+    // It heads in a little before the ring reaches it; the better ones see it coming.
+    const soon = ring.wait < 100 || ring.wait === 0, margin = soon ? 2 + (this.level.reactMs < 400 ? 2 : 0) : 0.5;
+    if (room < margin && !(room > 0.5 && dist < 3.2)) {
+      const k = Math.max(0, ring.r * 0.55 - 1) / Math.max(0.1, Math.hypot(p.x - cx, p.z - cz));
+      return this.goTo(d, p, inp, cx + (p.x - cx) * Math.min(1, k), p.y, cz + (p.z - cz) * Math.min(1, k));
+    }
+    if (dist < 5) return null;
+    let best: { x: number; y: number; z: number } | null = null, low = this.level.items * 13;
+    for (const k of d.pickups) {
+      if (k.wait || d.inside(k) < 2) continue;
+      const far = Math.hypot(k.x - p.x, (k.y - p.y) * 2, k.z - p.z), want = k.kind === 'heal' ? (p.health < 14 ? 4 : p.health < 20 ? -4 : -99) : k.kind === 'apple' ? 2 : -3;
+      if (far - want < low) { low = far - want; best = k; }
+    }
+    return best ? this.goTo(d, p, inp, best.x, best.y, best.z) : null;
+  }
+
+  /** Walk to a place: along a path when there is one, else straight at it. */
+  private goTo(d: Duel, p: PlayerState, inp: DuelInput, x: number, y: number, z: number): DuelInput {
+    const there: Seen = { x, y, z, vx: 0, vz: 0, alive: true, onGround: true, blocking: false, using: 'none', held: null, swingTick: 0, health: 20 };
+    const dist = Math.hypot(x - p.x, z - p.z);
+    const walked = dist > 3 ? this.walkRoute(d, p, { ...inp }, there, dist + 5) : null;
+    if (walked) return walked;
+    this.track((Math.atan2(-(x - p.x), z - p.z) * 180) / Math.PI, 5, 1.2);
+    inp.yaw = this.yaw;
+    inp.pitch = this.pitch;
+    inp.forward = 1;
+    inp.sprintKey = dist > 3;
+    this.edgeGuard(d, p, inp);
+    return inp;
   }
 
   /**
@@ -358,7 +462,10 @@ export class Bot {
       this.route = null;
       return null;
     }
-    if (this.t - this.routeAt >= 7 || !this.route) {
+    // In a crowd it looks the way up less often: many bots search at once.
+    const every = d.players.length > 2 ? 12 + (this.me % 5) : 7;
+    if (this.t - this.routeAt >= every || !this.route) {
+      if (d.players.length > 2 && this.t - this.routeAt < 5) return null;
       const a = groundCell(d.world, p.x, p.y, p.z), b = groundCell(d.world, view.x, view.y, view.z);
       const no = this.noWay;
       if (no && this.t < no.until && no.mine === a?.[1] && no.theirs === b?.[1]) return null;
@@ -432,7 +539,7 @@ export class Bot {
       const side = (view.vx * -dz + view.vz * dx) / dist;
       this.lateral = this.lateral * 0.995 + Math.max(-0.3, Math.min(0.3, side)) * 0.005;
     }
-    const mine = d.stats[this.me]!, theirs = d.stats[1 - this.me]!;
+    const mine = d.stats[this.me]!, theirs = d.stats[this.foe]!;
     if (mine.hits > this.lastStats.myHits) this.myHitsInRow += mine.hits - this.lastStats.myHits;
     if (theirs.hits > this.lastStats.oppHits) this.myHitsInRow = 0;
     if (this.style.easeOff && this.t > this.easeUntil + 100) {
@@ -665,7 +772,7 @@ export class Bot {
   private click(inp: DuelInput, onThem: boolean): void {
     const L = this.level, S = this.style;
     inp.attack = true;
-    inp.target = onThem ? 1 - this.me : -1;
+    inp.target = onThem ? this.foe : -1;
     this.clickDelay = -1;
     this.pickWant();
     if (this.fwd > 0 && this.r() < Math.min(1, L.wtap * S.wtapMul)) {
@@ -680,6 +787,7 @@ export class Bot {
     const fx = -Math.sin(r), fz = Math.cos(r); // forward
     const sx = Math.cos(r), sz = Math.sin(r); // left (Minecraft's +strafe)
     const groundAt = (x: number, z: number) => {
+      if (d.ring && d.inside({ x, z }) < 0.5 && d.inside(p) >= 0.5) return false; // nor out of the ring
       // From the feet down: a step up is ground too, also one with nothing under it (a ramp, a plank stair; 2026-12-23).
       for (let y = Math.floor(p.y + 0.01); y >= Math.floor(p.y) - 3; y--) {
         const b = d.world.get(Math.floor(x), y, Math.floor(z));
@@ -806,7 +914,7 @@ export class Bot {
       const on = rayToBox(p.x, p.y + eyeHeight(p), p.z, lx, ly, lz, tx - 0.4, view.y - 0.1, tz - 0.4, tx + 0.4, view.y + 1.9, tz + 0.4);
       if (on >= 0 && on <= weaponStats('mace').reach + this.level.reachSlack) {
         inp.attack = true;
-        inp.target = 1 - this.me;
+        inp.target = this.foe;
         this.setMode('fight');
       }
     }

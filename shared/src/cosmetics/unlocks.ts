@@ -40,6 +40,8 @@ export interface UserStats {
   kitWins: Record<string, number>;
   /** Arenas played on. */
   maps: string[];
+  /** Matches of more than two (stage 6), per mode: played and won, with bots or without. They are not duels. */
+  modes?: Record<string, [number, number]>;
   /** Version of the record: older ones are filled in once from the saved duels. */
   v: number;
 }
@@ -71,6 +73,8 @@ export interface DuelFacts {
   forfeit: boolean;
   /** Rounds the other player won. */
   lost: number;
+  /** A team fight or last one standing: the hits count, but it is not a duel won or lost. */
+  crowd?: boolean;
 }
 
 /** The parts of a record that came with version 2, added up for one duel. `broken`: shields this player knocked down. */
@@ -84,7 +88,7 @@ export function addDuel(st: UserStats, f: DuelFacts, s: DuelCounts): void {
   st.arrows += int(s.arrows);
   st.blasts += int(s.blasts);
   if (!st.maps.includes(f.map)) st.maps = [...st.maps, f.map];
-  if (!f.won) return;
+  if (!f.won || f.crowd) return;
   st.kitWins = { ...st.kitWins, [f.kit]: (st.kitWins[f.kit] ?? 0) + 1 };
   if (f.bot === 3) st.expertWins++;
   if (fair && !f.forfeit && f.lost === 0) st.sweeps++;
