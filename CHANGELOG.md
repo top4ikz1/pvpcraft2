@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (stage 5): bring your friends (live 2026-12-23: @@VERSIONS@@)
+## 2026-12-23 (stage 5): bring your friends (live 2026-12-23: server 49e008e1, site bcaadcf4, game file, GitHub page, pvpcraft2.pages.dev, release stage5-2026-12-23)
 
 Started right after stage 4 because you wrote "dont stop for anything and continue onto the next thing in the prompt".
 
