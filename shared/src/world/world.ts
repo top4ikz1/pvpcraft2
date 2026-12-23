@@ -97,6 +97,10 @@ export const Block = {
   Net: 88,
   ClearGlass: 89,
   Page: 90,
+  // A bed (two cells; the browser draws it as one, in its team's color), and what throws you (2026-12-23, stage 7)
+  Bed: 91,
+  JumpPad: 92,
+  WindSpot: 93,
 } as const;
 export type BlockId = number;
 
@@ -112,6 +116,7 @@ export const BLOCK_NAMES = [
   'wool_yellow', 'wool_green', 'wool_pink', 'wool_orange', 'wool_purple', 'wool_black', 'wool_sky', 'brick_red', 'brick_yellow', 'brick_blue', 'brick_green',
   'pumpkin', 'hay', 'wheat', 'candy', 'chocolate', 'cookie', 'icing', 'paper', 'moon_dust', 'turf', 'turf_dark', 'light_planks',
   'autumn_leaves', 'gold_leaves', 'net', 'clear_glass', 'page',
+  'bed', 'jump_pad', 'wind_spot',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
@@ -148,6 +153,8 @@ export class World {
   readonly water: Uint8Array;
   /** 1 where a player placed the block or the water (section 8: only those can be broken or picked up). */
   readonly placed: Uint8Array;
+  /** Jump pads and wind spots, by cell: the speed they throw you off with (section 9). */
+  readonly pads = new Map<number, readonly [number, number, number]>();
   private base: Uint8Array | null = null;
   constructor(readonly sx: number, readonly sy: number, readonly sz: number) {
     this.data = new Uint8Array(sx * sy * sz);
@@ -238,6 +245,15 @@ export interface Spawn {
   yaw: number; // degrees, Minecraft convention: 0 faces +z, 90 faces -x
 }
 
+/** One team's place on an arena for a mode with a goal: where they start and come back, and their flag or bed. */
+export interface Base {
+  spawns: Spawn[];
+  /** The middle of the flag's stand: the flag stands on the floor here. */
+  flag?: { x: number; y: number; z: number };
+  /** The foot of the bed, and which way its head lies. */
+  bed?: { x: number; y: number; z: number; dx: number; dz: number };
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -268,6 +284,10 @@ export interface MapDef {
   night?: boolean;
   /** The ground goes under behind the closing ring (Last One Standing): this many blocks behind it. */
   sinks?: number;
+  /** For Capture the Flag (two) and BedWars (four, one a quarter turn after the other). */
+  bases?: Base[];
+  /** Where gems lie (BedWars). */
+  gems?: { x: number; y: number; z: number }[];
   /** In space (Moonfall): stars by day too, and no clouds. */
   space?: boolean;
   /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */

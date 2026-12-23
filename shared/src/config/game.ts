@@ -5,13 +5,14 @@
  * confirmed them (docs/stage3/PLAN.md); both deliberately differ from Minecraft for balance.
  */
 
-/** 11 since 2026-12-23: matches of more than two, with sides, the closing ring and pickups (stage 6).
+/** 12 since 2026-12-23: long matches with a goal (flags, beds), their items, coming back, up to four teams (stage 7).
+ * 11 since 2026-12-23: matches of more than two, with sides, the closing ring and pickups (stage 6).
  * 10 since 2026-12-23: eleven arenas gone, eleven new ones with new blocks.
  * 9 since 2026-12-23: chat, parties, custom lobbies, watching, custom rules and the owner's tools (stage 5).
  * 7 since 2026-12-15: snapshots mark stood-in steps (net/feed.ts) and Ping/Pong carry both players' pings.
  * 6: Cinder Knoll, Glacier Flats and Frostforge rebuilt as one climate each (an older page has the old blocks, so it
  * is told to reload). 5: the six open arenas and the hit-to-pop crystal. */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
@@ -229,9 +230,11 @@ export const BLOCKS = {
 export type ItemId =
   | 'diamond_sword' | 'netherite_sword' | 'diamond_axe' | 'netherite_axe' | 'diamond_spear' | 'mace'
   | 'shield' | 'bow' | 'golden_apple' | 'healing_potion' | 'planks' | 'water_bucket' | 'bucket' | 'wind_charge'
-  | 'crystal';
+  | 'crystal'
+  // Only in BedWars (section 15): swords in steps, building blocks, the pearl and TNT.
+  | 'wood_sword' | 'stone_sword' | 'iron_sword' | 'wool' | 'tough' | 'pearl' | 'tnt';
 
-export type UseKind = 'none' | 'shield' | 'bow' | 'eat' | 'place' | 'bucket' | 'throw' | 'potion' | 'crystal';
+export type UseKind = 'none' | 'shield' | 'bow' | 'eat' | 'place' | 'bucket' | 'throw' | 'potion' | 'crystal' | 'pearl' | 'tnt';
 
 export interface ItemDef {
   name: string;
@@ -240,9 +243,11 @@ export interface ItemDef {
   weapon: WeaponKind | null;
   use: UseKind;
   stack: number;
+  /** Its own damage, when it is not the weapon's (the first steps of a BedWars sword). */
+  dmg?: number;
 }
 
-const W = (name: string, sprite: string, weapon: WeaponKind): ItemDef => ({ name, sprite, weapon, use: 'none', stack: 1 });
+const W = (name: string, sprite: string, weapon: WeaponKind, dmg?: number): ItemDef => ({ name, sprite, weapon, use: 'none', stack: 1, ...(dmg ? { dmg } : {}) });
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   diamond_sword: W('Diamond Sword', 'sword', 'sword'),
@@ -260,12 +265,20 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   bucket: { name: 'Bucket', sprite: 'bucket', weapon: null, use: 'bucket', stack: 1 },
   wind_charge: { name: 'Wind Charge', sprite: 'wind-charge', weapon: null, use: 'throw', stack: 64 },
   crystal: { name: 'Crystal', sprite: 'crystal', weapon: null, use: 'crystal', stack: 64 },
+  wood_sword: W('Wooden Sword', 'sword-wood', 'sword', 4),
+  stone_sword: W('Stone Sword', 'sword-stone', 'sword', 5),
+  iron_sword: W('Iron Sword', 'sword-iron', 'sword', 6),
+  wool: { name: 'Wool', sprite: 'wool', weapon: null, use: 'place', stack: 64 },
+  tough: { name: 'Stone Bricks', sprite: 'tough', weapon: null, use: 'place', stack: 64 },
+  pearl: { name: 'Ender Pearl', sprite: 'pearl', weapon: null, use: 'pearl', stack: 16 },
+  tnt: { name: 'TNT', sprite: 'tnt', weapon: null, use: 'tnt', stack: 16 },
 };
 
 /** Item ids by number, for the network (index 0 = empty). Never reorder: append only. */
 export const ITEM_LIST: (ItemId | null)[] = [
   null, 'diamond_sword', 'netherite_sword', 'diamond_axe', 'netherite_axe', 'diamond_spear', 'mace', 'shield', 'bow',
   'golden_apple', 'healing_potion', 'planks', 'water_bucket', 'bucket', 'wind_charge', 'crystal',
+  'wood_sword', 'stone_sword', 'iron_sword', 'wool', 'tough', 'pearl', 'tnt',
 ];
 
 /** Mining speed of a held item on planks (W-Break, W-Axe): diamond axe 8, netherite axe 9, anything else 1. */
@@ -276,20 +289,27 @@ export function mineSpeed(id: ItemId | null): number {
 export function weaponStats(id: ItemId | null): WeaponStats {
   const def = id ? ITEMS[id] : null;
   if (!def || !def.weapon || def.weapon === 'fist') return FIST;
-  return { name: def.name, ...WEAPON_STATS[def.weapon], mine: mineSpeed(id) };
+  return { name: def.name, ...WEAPON_STATS[def.weapon], mine: mineSpeed(id), ...(def.dmg ? { damage: def.dmg } : {}) };
 }
 
 // ------------------------------------------------------------------------------------------------ armor and kits
 
-export type ArmorId = 'iron' | 'medium' | 'netherite';
+export type ArmorId = 'iron' | 'medium' | 'netherite' | 'cloth' | 'chain' | 'diamond';
 /** Section 8 (iron, medium) and the owner's NethOP Lite answer (netherite, 2026-12-05). */
 export const ARMOR: Record<ArmorId, { name: string; reduction: number; speedMul: number; knockbackResist: number }> = {
   iron: { name: 'Iron armor', reduction: 0.2, speedMul: 1, knockbackResist: 0 },
   medium: { name: 'Medium armor', reduction: 0.16, speedMul: 1.05, knockbackResist: 0 },
   netherite: { name: 'Netherite armor', reduction: 0.24, speedMul: 1, knockbackResist: 0.4 },
+  // BedWars, in steps.
+  cloth: { name: 'Cloth armor', reduction: 0.06, speedMul: 1, knockbackResist: 0 },
+  chain: { name: 'Chain armor', reduction: 0.13, speedMul: 1, knockbackResist: 0 },
+  diamond: { name: 'Diamond armor', reduction: 0.27, speedMul: 1, knockbackResist: 0 },
 };
+/** Armor by number, for the network. Append only. */
+export const ARMOR_LIST: ArmorId[] = ['iron', 'medium', 'netherite', 'cloth', 'chain', 'diamond'];
 
-export type KitId = 'sword' | 'axe_shield' | 'mace_spear' | 'uhc' | 'pot' | 'smp' | 'crystal' | 'nethop';
+/** 'bed' is what everybody starts with in BedWars; it is not a kit to pick (KIT_ORDER). */
+export type KitId = 'sword' | 'axe_shield' | 'mace_spear' | 'uhc' | 'pot' | 'smp' | 'crystal' | 'nethop' | 'bed';
 export type Healing = 'none' | 'apples' | 'potions' | 'apples_regen' | 'apples_potions';
 
 export interface Kit {
@@ -362,13 +382,25 @@ export const KITS: Record<KitId, Kit> = {
     armor: 'netherite', healing: 'apples_potions', naturalRegen: false, casual: true,
     rule: 'Golden apples and 6 healing potions (one key, 3 s between potions). No totems, no refilling.',
   },
+  bed: {
+    id: 'bed', name: 'BedWars', short: 'Beds', icon: 'block',
+    hotbar: [['wood_sword', 1], null, null, null, null, null], offhand: null, arrows: 0,
+    armor: 'cloth', healing: 'apples_regen', naturalRegen: true, casual: true,
+    rule: 'Wooden sword and cloth armor. Buy the rest: money comes by itself. Slow natural regeneration: 1 HP every 4 s.',
+  },
 };
 
 export const KIT_ORDER: KitId[] = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop'];
 
+/** Every kit by number, for the network. Append only. */
+export const KIT_LIST: KitId[] = [...KIT_ORDER, 'bed'];
+
+/** A kit a player can pick. */
 export function isKit(k: unknown): k is KitId {
-  return typeof k === 'string' && k in KITS;
+  return (KIT_ORDER as unknown[]).includes(k);
 }
+/** Any kit a match can be played with, BedWars' own too. */
+export const anyKit = (k: unknown): k is KitId => (KIT_LIST as unknown[]).includes(k);
 
 /** Round flow (section 13). */
 export const DUEL = {

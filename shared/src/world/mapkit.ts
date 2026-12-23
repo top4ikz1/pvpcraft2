@@ -13,19 +13,24 @@ import { hash2 } from '../util/rng.ts';
 /** Where blocks go: the arena's world, or the scenery world in arena coordinates. S is the arena's width. */
 export interface Grid {
   readonly S: number;
+  /** Four teams (BedWars): everything stands four times, a quarter turn apart, instead of twice. */
+  readonly four?: boolean;
   get(x: number, y: number, z: number): number;
   set(x: number, y: number, z: number, b: number): void;
 }
 
 /** The arena's own world as a grid (square: S = width = depth). */
-export function arena(w: World): Grid {
-  return { S: w.sx, get: (x, y, z) => w.get(x, y, z), set: (x, y, z, b) => w.set(x, y, z, b) };
+export function arena(w: World, four = false): Grid {
+  return { S: w.sx, four, get: (x, y, z) => w.get(x, y, z), set: (x, y, z, b) => w.set(x, y, z, b) };
 }
 
-/** Place a block and its half-turn twin. */
+/** Place a block and its half-turn twin (on an arena for four teams, the quarter turns too). */
 export function twin(g: Grid, x: number, y: number, z: number, b: number): void {
   g.set(x, y, z, b);
   g.set(g.S - 1 - x, y, g.S - 1 - z, b);
+  if (!g.four) return;
+  g.set(g.S - 1 - z, y, x, b);
+  g.set(z, y, g.S - 1 - x, b);
 }
 
 /** Fill a box (inclusive corners) and its twin. */

@@ -6,10 +6,11 @@
  * returned as intents; only the duel applies those.
  */
 import {
-  APPLE, BLOCKS, BOW, COMBAT, CRYSTAL, ITEMS, MACE, POTION, SHIELD, SPEAR, WIND, mineSpeed, weaponStats,
+  APPLE, BLOCKS, BODY, BOW, COMBAT, CRYSTAL, ITEMS, MACE, POTION, SHIELD, SPEAR, WIND, mineSpeed, weaponStats,
   type ItemId,
 } from '../config/game.ts';
-import { Block, isPlant, isSolidBlock, type World } from '../world/world.ts';
+import { PEARL } from '../config/bedwars.ts';
+import { Block, isPlant, isReplaceable, isSolidBlock, type World } from '../world/world.ts';
 import { eyeHeight, lookVector, moveWithCollision, stepMovement, type StepResult } from './physics.ts';
 import { NO_TWEAK, type Tweak } from './mods.ts';
 import { rayCell, type BlockHit } from './ray.ts';
@@ -38,6 +39,11 @@ export interface Intents {
   bucket: BlockHit | null;
   crystal: BlockHit | null;
   wind: boolean;
+  /** Threw an ender pearl; set TNT down at this face. */
+  pearl: boolean;
+  tnt: BlockHit | null;
+  /** `place` came from the bridging button: any blocks they carry will do. */
+  bridged: boolean;
   potion: boolean;
   /** Finished eating a golden apple. */
   ate: boolean;
@@ -46,7 +52,7 @@ export interface Intents {
 export function noIntents(): Intents {
   return {
     swing: false, target: -1, charge: 0, smash: false, sprintHit: false, fall: 0, air: false, broke: null, shot: 0,
-    place: null, bucket: null, crystal: null, wind: false, potion: false, ate: false,
+    place: null, bucket: null, crystal: null, wind: false, pearl: false, tnt: null, bridged: false, potion: false, ate: false,
   };
 }
 
@@ -89,15 +95,15 @@ function stopUsing(p: PlayerState): void {
 export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean = () => false, tw: Tweak = NO_TWEAK): Intents {
   // The owner's tools: no waiting between uses, and items that never run out (what a use takes is put back).
   if (tw.quick) Object.assign(p, { useDelay: 0, missTime: 0, shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, stagger: 0, mineDelay: 0, attackTicker: 100 });
-  if (!tw.endless) return play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal);
+  if (!tw.endless) return play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal, tw);
   const had = [...p.inv, p.off].map((s) => ({ s, id: s.id, n: s.n })), arrows = p.arrows;
-  const out = play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal);
+  const out = play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal, tw);
   for (const { s, id, n } of had) if (id && s.n < n) Object.assign(s, { id, n });
   p.arrows = Math.max(p.arrows, arrows);
   return out;
 }
 
-function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean): Intents {
+function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean, tw: Tweak): Intents {
   const out = noIntents();
   // The attack timer counts every tick; a swing or an item change sets it back to 0 (Player.tick).
   p.attackTicker++;
@@ -153,7 +159,16 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
       }
     }
   } else if (inp.use && p.useDelay === 0 && p.stagger === 0) {
-    tryUse(w, p, out);
+    tryUse(w, p, out, tw);
+  }
+  // The bridging button (BedWars): the next cell to stand on, in the direction they walk.
+  if (tw.bridge && inp.bridge && !out.place && p.using === 'none' && p.useDelay === 0) {
+    const c = bridgeCell(w, p, inp);
+    if (c && [...p.inv, p.off].some((s) => s.n > 0 && s.id && ITEMS[s.id].use === 'place')) {
+      out.place = { ...c, nx: 0, ny: 1, nz: 0, t: 0 };
+      out.bridged = true;
+      p.useDelay = 3;
+    }
   }
 
   // The potion key throws one at your feet from any slot (section 7, C6).
@@ -199,14 +214,15 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
 
   // ---- left mouse held on a block a player placed: break it (W-Break)
   const aim = inp.attackHeld && p.using === 'none' && p.stagger === 0 && p.mineDelay === 0 ? aimBlock(w, p, solidAt(w)) : null;
-  if (aim && w.isPlaced(aim.x, aim.y, aim.z)) {
+  const digs = !aim ? 0 : tw.digs ? tw.digs(aim.x, aim.y, aim.z) : w.isPlaced(aim.x, aim.y, aim.z) ? (BLOCKS.hardness * BLOCKS.harvestDiv) / mineSpeed(main) : 0;
+  if (aim && digs) {
     if (aim.x !== p.mineX || aim.y !== p.mineY || aim.z !== p.mineZ) {
       p.mineX = aim.x;
       p.mineY = aim.y;
       p.mineZ = aim.z;
       p.mineProg = 0;
     }
-    p.mineProg += mineSpeed(main) / BLOCKS.hardness / BLOCKS.harvestDiv;
+    p.mineProg += 1 / digs;
     if ((tick - p.swingTick) >= 5) p.swingTick = tick;
     if (p.mineProg >= 1 - 1e-9) {
       out.broke = aim;
@@ -222,7 +238,7 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
 }
 
 /** Right mouse with nothing in use: start using, or fire a one-shot item. */
-function tryUse(w: World, p: PlayerState, out: Intents): void {
+function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
   for (const off of [false, true]) {
     const id: ItemId | null = off ? offItem(p) : mainItem(p);
     if (!id) continue;
@@ -262,13 +278,28 @@ function tryUse(w: World, p: PlayerState, out: Intents): void {
         return;
       }
       case 'throw':
-        if (p.windCd > 0) return;
+        if (p.windCd > 0 || tw.noWind) return;
         if (!takeOne(p, 'wind_charge')) return;
         p.windCd = WIND.cooldownTicks;
         p.useDelay = COMBAT.useRepeatTicks;
         p.protectedTicks = 0;
         out.wind = true;
         return;
+      case 'pearl':
+        if (p.windCd > 0 || !takeOne(p, 'pearl')) return;
+        p.windCd = PEARL.cooldown;
+        p.useDelay = COMBAT.useRepeatTicks;
+        p.protectedTicks = 0;
+        out.pearl = true;
+        return;
+      case 'tnt': {
+        const hit = aimBlock(w, p, solidAtOrWater(w));
+        if (!hit) continue;
+        out.tnt = hit;
+        p.useDelay = COMBAT.useRepeatTicks * 2;
+        p.protectedTicks = 0;
+        return;
+      }
       case 'crystal': {
         if (p.crystalCd > 0) return;
         // Any block, any face (owner 2026-12-15): the crystal stands on top of the aimed block when there is room
@@ -313,13 +344,44 @@ function placedSource(w: World) {
   return (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) || (w.get(x, y, z) === Block.Water && w.isPlaced(x, y, z) && w.waterAt(x, y, z) === 8);
 }
 
+/**
+ * Where the bridging button puts the next block: the first gap in the floor ahead, up to two blocks away (so a slow
+ * connection does not stop you at the edge), next to a block that is there. Without walking: under your own feet. In a
+ * jump: right under you, so jumping on the spot builds a tower.
+ */
+export function bridgeCell(w: World, p: PlayerState, inp: DuelInput): { x: number; y: number; z: number } | null {
+  const open = (x: number, y: number, z: number) => w.inside(x, y, z) && isReplaceable(w.get(x, y, z));
+  const held = (x: number, y: number, z: number) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].some(([a, b, c]) => isSolidBlock(w.get(x + a!, y + b!, z + c!)));
+  const X = Math.floor(p.x), Z = Math.floor(p.z), y = Math.floor(p.y + 0.001) - 1;
+  if (!p.onGround) {
+    // On the way up, once there is room for a block between the feet and what is under them.
+    const under = Math.floor(p.y - 1 + 0.001);
+    return p.y - under >= 1 && isSolidBlock(w.get(X, under - 1, Z)) && open(X, under, Z) ? { x: X, y: under, z: Z } : null;
+  }
+  const r = (inp.yaw * Math.PI) / 180, sn = Math.sin(r), cs = Math.cos(r), l = Math.hypot(inp.forward, inp.strafe);
+  const dx = l ? (inp.strafe * cs - inp.forward * sn) / l : 0, dz = l ? (inp.forward * cs + inp.strafe * sn) / l : 0;
+  for (let d = 0; d <= (l ? 1.9 : 0); d += 0.3) {
+    const x = Math.floor(p.x + dx * d), z = Math.floor(p.z + dz * d);
+    if (!open(x, y, z)) continue;
+    if (held(x, y, z)) return { x, y, z };
+    // Walking across the corner between two blocks: the one beside it first.
+    const px = Math.floor(p.x + dx * (d - 0.3)), pz = Math.floor(p.z + dz * (d - 0.3));
+    for (const [a, b] of Math.abs(dx) > Math.abs(dz) ? [[x, pz], [px, z]] : [[px, z], [x, pz]]) if (open(a!, y, b!) && held(a!, y, b!)) return { x: a!, y, z: b! };
+    return null;
+  }
+  return null;
+}
+
 /** Movement after the controls, with the slowdowns they cause, and the sprint packet rule. */
 export function moveSelf(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tw: Tweak = NO_TWEAK): StepResult {
   if (tw.paused) return { fallDamage: 0, jumped: false, splashed: false };
   if (tw.fly || tw.noclip) return fly(w, p, inp, tw);
   const mul = p.using !== 'none' ? 0.2 : p.stagger > 0 ? MACE.missMoveMul : 1;
   const x0 = p.x, z0 = p.z;
-  const r = stepMovement(w, p, inp, locked, { inputMul: mul, speed: tw.speed, jump: tw.jump, gravity: tw.gravity });
+  const bridging = !!tw.bridge && !!inp.bridge;
+  // Bridging is walking: a run would leave the last block before the next one lies there.
+  const r: StepResult = stepMovement(w, p, bridging ? { ...inp, sprintKey: false } : inp, locked, { inputMul: mul, speed: tw.speed, jump: tw.jump, gravity: tw.gravity, edge: bridging });
+  if (!locked && !tw.noPads && p.onGround && w.pads.size) r.launched = launch(w, p);
   p.moved = Math.hypot(p.x - x0, p.z - z0);
   // The server only hears about a sprint when it starts or stops on the player's side (C-Client): that is why a
   // sprint reset needs W-tapping or S-tapping, and why holding the sprint key alone does not reset it.
@@ -328,6 +390,17 @@ export function moveSelf(w: World, p: PlayerState, inp: DuelInput, locked: boole
     p.sprintServer = p.sprinting;
   }
   return r;
+}
+
+/**
+ * Jump pads and wind spots (section 9: "fun, readable and never annoying"): stepping on one throws you off with its own
+ * speed, always the same way, and like after a wind charge the fall counts only below the place it threw you from.
+ */
+function launch(w: World, p: PlayerState): boolean {
+  const v = w.pads.get(w.idx(Math.floor(p.x), Math.floor(p.y - 0.5), Math.floor(p.z)));
+  if (!v || p.sneaking) return false;
+  Object.assign(p, { vx: v[0], vy: v[1], vz: v[2], onGround: false, fallDistance: 0, impulseY: p.y + BODY.stepHeight, jumpDelay: 0 });
+  return true;
 }
 
 /** Flying (owner's tool): Space up, sneak down, sprint faster; with noclip straight through blocks. */

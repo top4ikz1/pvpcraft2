@@ -7,23 +7,27 @@ import { BODY, ITEMS, isKit, type ItemId, type KitId } from '../config/game.ts';
 import { Block } from '../world/world.ts';
 import { DUEL_MAPS } from '../world/maps.ts';
 import { boxAt, noCollision } from './physics.ts';
-import { kitStacks, spawnPlayer } from './state.ts';
+import { kitStacks } from './state.ts';
+import { Beds } from './beds.ts';
 import type { Duel } from './duel.ts';
 
 /** What bends a player's own movement and items: a custom duel's rules and the owner's tools together. */
-export interface Tweak { speed: number; jump: number; gravity: number; fly: boolean; noclip: boolean; endless: boolean; quick: boolean; paused: boolean }
+export interface Tweak { speed: number; jump: number; gravity: number; fly: boolean; noclip: boolean; endless: boolean; quick: boolean; paused: boolean;
+  /** Matches with a goal: no wind charges (carrying a flag), no jump pads (the owner's switch), the bridging button, and
+   *  what can be broken here, in ticks (0: nothing). */
+  noWind?: boolean; noPads?: boolean; bridge?: boolean; digs?: (x: number, y: number, z: number) => number }
 export const NO_TWEAK: Tweak = { speed: 1, jump: 1, gravity: 1, fly: false, noclip: false, endless: false, quick: false, paused: false };
 
 export interface PlayerMods { speed: number; jump: number; fly: boolean; noclip: boolean; god: boolean; endless: boolean; quick: boolean }
 /** `lab`: every hit carries how its damage came about (HitParts). */
-export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; lab: boolean; who: PlayerMods[] }
+export interface Mods { damage: number; knockback: number; gravity: number; paused: boolean; lab: boolean; /** Jump pads and wind spots work. */ pads: boolean; who: PlayerMods[] }
 
 export const RANGES = { damage: [0, 10], knockback: [0, 10], gravity: [0, 4], speed: [0.1, 8], jump: [0.1, 6] } as const;
 const NUMBERS = ['speed', 'jump'] as const, SWITCHES = ['fly', 'noclip', 'god', 'endless', 'quick'] as const;
 
 export function newMods(n = 2): Mods {
   const one = (): PlayerMods => ({ speed: 1, jump: 1, fly: false, noclip: false, god: false, endless: false, quick: false });
-  return { damage: 1, knockback: 1, gravity: 1, paused: false, lab: false, who: Array.from({ length: n }, one) };
+  return { damage: 1, knockback: 1, gravity: 1, paused: false, lab: false, pads: true, who: Array.from({ length: n }, one) };
 }
 /** Is anything switched on right now? */
 export function modsOn(m: Mods): boolean {
@@ -35,7 +39,7 @@ export type ModWho = number | 'all';
 type Who = ModWho;
 export type ModCmd =
   | { do: 'set'; key: 'damage' | 'knockback' | 'gravity'; v: number }
-  | { do: 'set'; key: 'paused' | 'lab'; v: boolean }
+  | { do: 'set'; key: 'paused' | 'lab' | 'pads'; v: boolean }
   | { do: 'set'; key: (typeof NUMBERS)[number]; who: Who; v: number }
   | { do: 'set'; key: (typeof SWITCHES)[number]; who: Who; v: boolean }
   | { do: 'off' }
@@ -53,6 +57,9 @@ export type ModCmd =
   /** The ring: start closing now, go straight to its end, or wait `n` seconds longer; the two teams trade places. */
   | { do: 'shrink' | 'sudden' | 'teams' | 'pickups' }
   | { do: 'time'; n: number }
+  /** Flags and beds as at the start; money for BedWars. */
+  | { do: 'goals' }
+  | { do: 'money'; who: Who; n: number }
   /** The map the next duel between these two opens on. */
   | { do: 'next'; map: string }
   /** Something only the owner's own screen shows (hitboxes, free camera...): it marks the duel all the same. */
@@ -86,6 +93,10 @@ export function runMod(d: Duel, raw: unknown): string | null {
       if (k === 'paused') {
         m.paused = c.v === true;
         return m.paused ? 'paused the duel' : 'resumed the duel';
+      }
+      if (k === 'pads') {
+        m.pads = c.v === true;
+        return `jump pads and wind spots ${m.pads ? 'on' : 'off'}`;
       }
       if (k === 'lab') {
         m.lab = c.v === true;
@@ -129,11 +140,7 @@ export function runMod(d: Duel, raw: unknown): string | null {
       return ids.length ? `ended the life of ${names}` : null;
     case 'kit':
       if (!isKit(c.kit) || !ids.length) return null;
-      for (const i of ids) {
-        const p = d.players[i]!, s = spawnPlayer(c.kit, p);
-        d.kits[i] = c.kit;
-        Object.assign(p, { kit: c.kit, armor: s.armor, inv: s.inv, off: s.off, arrows: s.arrows, slot: 0, heldId: s.heldId, using: 'none', useTicks: 0 });
-      }
+      for (const i of ids) d.dress(i, c.kit);
       return `kit ${c.kit} for ${names}`;
     case 'item': {
       const it = c.item;
@@ -156,7 +163,8 @@ export function runMod(d: Duel, raw: unknown): string | null {
     }
     case 'round':
       if (d.phase !== 'fight' || !Number.isInteger(c.winner) || c.winner < -1 || c.winner >= d.score.length) return null;
-      d.sides.forEach((s, i) => { if (c.winner !== s) d.strike(i); });
+      if (d.goal) d.decide(c.winner);
+      else d.sides.forEach((s, i) => { if (c.winner !== s) d.strike(i); });
       return c.winner < 0 ? 'ended the round as a draw' : `gave the round to ${d.score.length < n ? 'team' : 'player'} ${c.winner + 1}`;
     case 'restart':
       if (d.phase === 'matchEnd') return null;
@@ -184,7 +192,16 @@ export function runMod(d: Duel, raw: unknown): string | null {
       d.players.forEach((p, i) => Object.assign(p, at[(i + 1) % n], { vx: 0, vy: 0, vz: 0, fallDistance: 0, onGround: false }));
       return n === 2 ? 'swapped both players' : 'moved everybody one place on';
     }
+    case 'goals':
+      return d.goal?.again() ?? null;
+    case 'money': {
+      const n = num(c.n, 1, 99);
+      if (n === null || !ids.length || !(d.goal instanceof Beds)) return null;
+      for (const i of ids) d.goal.gift(i, Math.round(n));
+      return `${Math.round(n)} iron, gold and gems for ${names}`;
+    }
     case 'shrink': case 'sudden': case 'time': {
+      if (d.goal) return c.do === 'shrink' ? null : d.clock(c.do === 'sudden' ? 0 : num(c.n, 1, 600) ?? 0);
       if (!d.ring) return null;
       const secs = num(c.do === 'time' ? c.n : 0, 1, 600);
       if (c.do === 'time') {

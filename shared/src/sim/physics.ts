@@ -47,6 +47,8 @@ export interface MoveMods {
   speed?: number;
   jump?: number;
   gravity?: number;
+  /** Never off an edge, as when sneaking, but at a walk (the bridging button). */
+  edge?: boolean;
 }
 const NO_MODS: MoveMods = { inputMul: 1 };
 
@@ -161,11 +163,11 @@ export function fluidAt(w: World, m: Pick<Mover, 'x' | 'y' | 'z' | 'sneaking'>):
 }
 
 /** Entity.move with step-up and sneak edge back-off. Returns the movement actually made. */
-export function moveWithCollision(w: World, m: Mover, dx: number, dy: number, dz: number): [number, number, number] {
+export function moveWithCollision(w: World, m: Mover, dx: number, dy: number, dz: number, edge = m.sneaking): [number, number, number] {
   const h = height(m);
   const b = boxAt(m.x, m.y, m.z, h);
   // Edge sneaking (Player.maybeBackOffFromEdge): never walk off a ledge while sneaking on the ground.
-  if (m.sneaking && m.onGround && dy <= 0) {
+  if (edge && m.onGround && dy <= 0) {
     const step = MOVE.sneakEdgeStep, down = -BODY.stepHeight;
     const shrink = (v: number) => (Math.abs(v) < step ? 0 : v - Math.sign(v) * step);
     while (dx !== 0 && noCollision(w, offset(b, dx, down, 0))) dx = shrink(dx);
@@ -210,6 +212,8 @@ export interface StepResult {
   jumped: boolean;
   /** Landed in water this tick (any fall is forgiven). */
   splashed: boolean;
+  /** A jump pad or wind spot threw them off (control.ts). */
+  launched?: boolean;
 }
 
 /** Fall damage for a fall of `dist` blocks (current Java: floor(dist - 3), docs/stage3/COMBAT.md). */
@@ -306,7 +310,7 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
   }
 
   const y0 = m.y;
-  const [mx, my, mz] = moveWithCollision(w, m, m.vx, m.vy, m.vz);
+  const [mx, my, mz] = moveWithCollision(w, m, m.vx, m.vy, m.vz, m.sneaking || !!mods.edge);
   // Entity.move compares with Mth.equal (1e-5): sliding along a wall is not running into it.
   const hx = Math.abs(mx - m.vx) >= EPS, hz = Math.abs(mz - m.vz) >= EPS;
   m.hCollision = hx || hz;

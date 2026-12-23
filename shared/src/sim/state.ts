@@ -24,6 +24,8 @@ export interface DuelInput extends MoveInput {
   /** The newest server tick the client had, as ticks past `viewTick` plus 1 (0 or none: not told). A shield is shown
    *  from the newest tick, without the wait that keeps the other player's walk smooth. */
   ahead?: number;
+  /** The bridging button is held (BedWars, section 13): blocks go under your feet as you walk, and you can not fall. */
+  bridge?: boolean;
 }
 
 export const IDLE: DuelInput = {
