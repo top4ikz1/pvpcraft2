@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (stage 6): Team Fight and Last One Standing (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release stage6-2026-12-23)
+## 2026-12-23 (stage 6): Team Fight and Last One Standing (live 2026-12-23: server 29202d15, site 6f4d53d8, game file, GitHub page, pvpcraft2.pages.dev, release stage6-2026-12-23)
 
 Started after your "Yes, go on". docs/stage6/PLAN.md has every rule of the prompt for it as a ticked line.
 
