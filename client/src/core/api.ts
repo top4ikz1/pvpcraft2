@@ -46,7 +46,8 @@ export function setAuthLostHandler(f: (msg: string) => void): void {
   onAuthLost = f;
 }
 
-export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, timeoutMs = 12_000): Promise<T> {
+/** `last`: the page is closing; the browser still finishes sending this (it allows that up to 64 KB). */
+export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, timeoutMs = 12_000, last = false): Promise<T> {
   if (OFFLINE_ONLY) throw new ApiError('This copy of PvPCraft 2 plays on this computer only.', 0, 'network');
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -56,7 +57,8 @@ export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 
     const token = getToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    res = await fetch(API_BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal });
+    const text = body === undefined ? undefined : JSON.stringify(body);
+    res = await fetch(API_BASE + path, { method, headers, body: text, signal: ctl.signal, keepalive: last && (text?.length ?? 0) < 60_000 });
   } catch (e) {
     clearTimeout(timer);
     if ((e as Error).name === 'AbortError') throw new ApiError('The server took too long to answer. Check your connection and try again.', 0, 'timeout');

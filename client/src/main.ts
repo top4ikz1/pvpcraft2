@@ -190,7 +190,7 @@ addEventListener('click', (e) => {
 installHints();
 
 // Save settings before the page closes.
-addEventListener('pagehide', () => void settings.flush());
+addEventListener('pagehide', () => void settings.flush(true));
 
 // ---------------------------------------------------------------- start
 async function start(): Promise<void> {

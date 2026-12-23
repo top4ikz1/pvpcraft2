@@ -12,7 +12,7 @@
 .dot.on { background: var(--good); } .dot.wait { background: var(--gold); } .dot.game { background: var(--qd); }
 .pbtns { display: flex; align-items: center; gap: 6px; flex: none; }
 .icobtn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--fillc) 78%, #fff), var(--fillc) 52%, color-mix(in srgb, var(--fillc) 86%, #000)); }
-.icobtn.watch { background: linear-gradient(180deg, #46d2f2, #1a6fd0); }
+.icobtn.watch { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); }
 .icobtn.done { opacity: .55; } .icobtn.good { background: linear-gradient(180deg, #6fd87a, #2b8f41); }
 .hc-slate { --hc: var(--c-slate); }
 .icobtn.primary:hover, .icobtn.watch:hover { filter: brightness(1.12); }
@@ -298,7 +298,7 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 .dlist { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
 .dmsg { display: flex; align-items: flex-start; gap: 7px; max-width: 100%; padding: 5px 10px 6px 7px; background: rgba(12, 13, 22, 0.78); box-shadow: inset 3px 0 0 var(--them, var(--c-red)), inset 0 0 0 1px rgba(255, 255, 255, 0.07); font: 500 14px/1.35 var(--body); color: #fff; }
 .dmsg.byme { box-shadow: inset 3px 0 0 var(--you, var(--qd)), inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
-.dmsg .hh { flex: none; width: 20px; height: 20px; image-rendering: pixelated; } .dtx { min-width: 0; overflow-wrap: anywhere; } .dtx .nm { margin-right: 7px; font: 600 14px/1.35 var(--head); }
+.dmsg .hh { flex: none; width: 20px; height: 20px; image-rendering: pixelated; } .dtx { min-width: 0; overflow-wrap: anywhere; } .dtx .nm, .dtx .bot { margin-right: 7px; } .dtx .nm { font: 600 14px/1.35 var(--head); }
 .dmsg.old { opacity: 0; transition: opacity .6s; } .dchat:not(.open) .dmsg.old { max-height: 40px; animation: dgone .1s .6s both; } @keyframes dgone { to { display: none; max-height: 0; padding: 0; margin: -4px 0 0; } }
 .dchat.open .dlist { max-height: 230px; overflow-y: auto; pointer-events: auto; scrollbar-width: thin; } .dchat.open .dmsg.old { opacity: 1; animation: none; }
 .dform { width: 100%; display: flex; flex-direction: column; gap: 4px; } .dform[hidden] { display: none; }

@@ -5,6 +5,7 @@
  */
 import { api } from '../core/api.ts';
 import { account } from '../core/account.ts';
+import { settings } from '../core/settings.ts';
 import { toast } from '../core/ui.ts';
 import { lobby, type OnlineEntry } from './lobby.ts';
 import type {
@@ -365,6 +366,7 @@ class Social {
         void account.refresh();
         this.tell({ t: 'gift', item: String(m['item']), name: String(m['name']) });
         break;
+      case 'taken': void account.refresh().then(() => settings.onlyEarned()); break;
       case 'board': this.takeBoard(m['board'] as Board, true); break;
       default: return;
     }

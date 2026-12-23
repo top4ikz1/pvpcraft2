@@ -2,14 +2,15 @@
  * The chat inside a duel (spec sections 10 and 29): what the other player and you write stands at the bottom left for
  * a few seconds; Enter opens a line to write in. While it is open the game keeps running and your player stands still,
  * so the keys go to the message. Settings, Friends and chat, "Chat" in a duel hides what others write.
+ * In a bot duel the bot answers (shared/src/bot/talk.ts), and nothing of it leaves this page.
  */
-import { h, clear, headImg, icon, kbd } from '../core/dom.ts';
+import { h, botTag, clear, headImg, icon, kbd } from '../core/dom.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
 import { social } from '../net/social.ts';
 import { lobby } from '../net/lobby.ts';
-import { CHAT, cleanChat, type ChatMsg } from '../../../shared/src/social/social.ts';
+import { CHAT, cleanChat, type Person } from '../../../shared/src/social/social.ts';
 import { nameEl } from './people.ts';
 
 const STAY = 9000, KEPT = 40, SHOWN = 7;
@@ -27,18 +28,24 @@ export class DuelChat {
   private timers = new Set<ReturnType<typeof setTimeout>>();
 
   /** `to`: who reads it, for the empty line ("Message to Nova"). */
-  constructor(private to: () => string) {
+  constructor(private to: () => string, private bot: { who: () => Person; me: () => Person; answer: (text: string) => string } | null = null) {
     this.form = h('form', { class: 'dform', hidden: true }, h('div', { class: 'dwrap' }, icon('chat', 's'), this.input), this.hint);
     this.el.append(this.list, this.form);
-    social.clearMatchChat();
-    this.off.push(social.look('match'), social.when((e) => {
-      if (e.t === 'chat' && e.m.ch === 'match' && (e.mine || settings.s.duelChat)) this.add(e.m, e.mine);
-    }), social.on(() => this.open && this.drawHint()));
+    if (!bot) {
+      social.clearMatchChat();
+      this.off.push(social.look('match'), social.when((e) => {
+        if (e.t === 'chat' && e.m.ch === 'match' && (e.mine || settings.s.duelChat)) this.add(e.m.from, e.m.text, e.mine);
+      }), social.on(() => this.open && this.drawHint()));
+    }
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
       const text = cleanChat(this.input.value);
       if (!text) return this.close();
-      if (!social.say('match', text)) return this.drawHint();
+      if (bot) {
+        this.add(bot.me(), text, true);
+        // It "types" for a moment; a second message before that gets its own answer.
+        this.later(() => settings.s.botChat && this.add(bot.who(), bot.answer(text), false), 700 + Math.random() * 700);
+      } else if (!social.say('match', text)) return this.drawHint();
       sound.ui('click');
       this.input.value = '';
       this.close();
@@ -53,14 +60,19 @@ export class DuelChat {
   }
 
   show(): void {
-    if (this.open || !account.user) return;
+    if (this.open || (!this.bot && !account.user) || (this.bot && !settings.s.botChat)) return;
     this.open = true;
     this.form.hidden = false;
     this.el.classList.add('open');
-    this.input.placeholder = lobby.connected ? `Message to ${this.to()}` : 'Not connected to the chat right now';
+    this.input.placeholder = this.bot || lobby.connected ? `Message to ${this.to()}` : 'Not connected to the chat right now';
     this.drawHint();
     this.input.focus({ preventScroll: true });
     this.onOpen(true);
+  }
+
+  /** The bot says something on its own. */
+  line(text: string): void {
+    if (this.bot && settings.s.botChat) this.add(this.bot.who(), text, false, true);
   }
 
   close(): void {
@@ -74,7 +86,7 @@ export class DuelChat {
 
   private drawHint(): void {
     clear(this.hint);
-    const wait = Math.ceil((social.slowUntil - Date.now()) / 1000);
+    const wait = this.bot ? 0 : Math.ceil((social.slowUntil - Date.now()) / 1000);
     if (wait > 0) {
       this.hint.append(`Too many messages. Wait ${wait} s.`);
       this.later(() => this.open && this.drawHint(), 500);
@@ -88,14 +100,14 @@ export class DuelChat {
     this.timers.add(t);
   }
 
-  private add(m: ChatMsg, mine: boolean): void {
-    const row = h('div', { class: `dmsg${mine ? ' byme' : ''}` }, headImg(m.from.skin, 0, 'hh'), h('span', { class: 'dtx' }, nameEl(m.from), h('span', null, m.text)));
+  private add(from: Person, text: string, mine: boolean, quiet = false): void {
+    const row = h('div', { class: `dmsg${mine ? ' byme' : ''}` }, headImg(from.skin, 0, 'hh'), h('span', { class: 'dtx' }, nameEl(from), this.bot && !mine ? botTag() : null, h('span', null, text)));
     this.list.append(row);
     while (this.list.children.length > KEPT) this.list.firstElementChild!.remove();
     // Only the newest few stand over the game; the rest come back while the line is open.
     [...this.list.children].slice(0, -SHOWN).forEach((r) => r.classList.add('old'));
     this.list.scrollTop = this.list.scrollHeight;
-    if (!mine) sound.ui('toggle');
+    if (!mine && !quiet) sound.ui('toggle');
     this.later(() => row.classList.add('old'), STAY);
   }
 

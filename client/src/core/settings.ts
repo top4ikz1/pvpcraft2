@@ -426,6 +426,8 @@ export const DEFS: Def[] = [
 ];
 
 const LS_KEY = 'pvp2.settings';
+/** When the last change was made that the account may not have yet ("sent" while the page closed, or not at all). */
+const LATE_KEY = 'pvp2.late';
 type Listener = (s: Settings, changed: (keyof Settings)[]) => void;
 
 class SettingsStore {
@@ -433,6 +435,8 @@ class SettingsStore {
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending = false;
+  /** Whether this browser could keep the last change. */
+  private kept = true;
   /** The rare items you have earned (set by core/account.ts). */
   earned: () => ReadonlySet<string> = () => new Set();
 
@@ -447,7 +451,10 @@ class SettingsStore {
 
   /** Settings from the account win over this browser's copy (they follow the player to any computer). */
   fromServer(remote: Record<string, unknown>): void {
-    if (remote && Object.keys(remote).length) {
+    if (this.late()) {
+      // Changed here a moment ago (then reloaded), or while the server could not be reached: this copy is the newer one.
+      this.push();
+    } else if (remote && Object.keys(remote).length) {
       this.s = merge(remote as Partial<Settings>);
       this.saveLocal();
       this.emit(Object.keys(this.s) as (keyof Settings)[]);
@@ -474,8 +481,15 @@ class SettingsStore {
     for (const d of DEFS) if (d.tab !== 'hud' && d.tab !== 'social') next[d.key] = now[d.key];
     for (const k of ['keys', 'accent', 'menuMap', 'menuTime', 'pointer', 'pointerC']) next[k] = now[k];
     this.s = next as unknown as Settings;
+    this.mark('');
     this.saveLocal();
     this.emit(Object.keys(this.s) as (keyof Settings)[]);
+  }
+
+  /** The owner took an item back: it comes off, if you wear it. */
+  onlyEarned(): void {
+    const e = this.earned();
+    this.patch({ gear: cleanGearCode(this.s.gear, e), ...(this.s.skin ? { skin: cleanSkinCode(this.s.skin, 's1', e) } : {}) });
   }
 
   set<K extends keyof Settings>(k: K, v: Settings[K]): void {
@@ -518,8 +532,9 @@ class SettingsStore {
   private saveLocal(): void {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(this.s));
+      this.kept = true;
     } catch {
-      /* storage full or blocked: the account copy still works */
+      this.kept = false; // storage full or blocked: the account copy still works
     }
   }
 
@@ -527,17 +542,39 @@ class SettingsStore {
   private push(): void {
     if (!getToken()) return;
     this.pending = true;
+    if (this.kept) this.mark('open');
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 1500);
   }
 
-  async flush(): Promise<void> {
+  /** `last`: the page is closing. */
+  async flush(last = false): Promise<void> {
     if (!this.pending || !getToken()) return;
     this.pending = false;
+    if (last) this.mark('sent');
     try {
-      await api('PUT', '/api/settings', { settings: this.s });
+      await api('PUT', '/api/settings', { settings: this.s }, 12_000, last);
+      if (!this.pending) this.mark('');
     } catch {
       this.pending = true; // try again with the next change
+    }
+  }
+
+  private mark(how: '' | 'open' | 'sent'): void {
+    try {
+      if (how) localStorage.setItem(LATE_KEY, `${how} ${Date.now()}`);
+      else localStorage.removeItem(LATE_KEY);
+    } catch {
+      /* storage blocked: the account copy counts */
+    }
+  }
+  /** Is this browser's copy newer than the account's? Not for long: you may have played on another computer since. */
+  private late(): boolean {
+    try {
+      const [how, at] = (localStorage.getItem(LATE_KEY) ?? '').split(' ');
+      return !!at && Date.now() - Number(at) < (how === 'sent' ? 15_000 : 3_600_000);
+    } catch {
+      return false;
     }
   }
 }

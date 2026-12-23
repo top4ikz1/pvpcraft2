@@ -69,8 +69,6 @@ export class Hud {
   private recapEl = h('div', { class: 'recap' });
   private noticeEl = h('div', { class: 'notice', role: 'status' });
   /** A named bot's short line (section 34), bottom left like a chat line; muted with Settings, Bot chat. */
-  private sayEl = h('div', { class: 'botsay', role: 'log', 'aria-live': 'polite' });
-  private sayTimer: ReturnType<typeof setTimeout> | null = null;
   /** Emotes (section 21): the wheel while its key is held, and a short line when someone emotes. */
   private wheelEl = h('div', { class: 'ewheel', 'aria-hidden': 'true' });
   private emoEl = h('div', { class: 'botsay emo', role: 'status' });
@@ -112,7 +110,7 @@ export class Hud {
     const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, this.targetHearts);
     this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
     this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
-    const chat = h('div', { class: 'chatbox' }, this.emoEl, this.sayEl);
+    const chat = h('div', { class: 'chatbox' }, this.emoEl);
     this.parts = { score, target, ping: this.pingEl, charge: this.chargeEl, combo: this.comboEl, hearts: this.hearts, hotbar: this.bottomEl, chat };
     for (const [id, el] of Object.entries(this.parts)) el.dataset['hud'] = id;
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
@@ -222,8 +220,7 @@ export class Hud {
   sample(who: Who): void {
     this.root.classList.add('sample');
     this.comboEl.replaceChildren(...comboParts(settings.s.hudStyle.combo, 4));
-    clear(this.sayEl);
-    this.sayEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, 'Nice block!'));
+    this.parts.chat.prepend(h('div', { class: 'dmsg' }, headImg(who.skin, 0, 'hh'), h('span', { class: 'dtx' }, h('b', { class: 'nm' }, who.nick), botTag(), h('span', null, 'Nice block!'))));
     clear(this.emoEl);
     this.emoEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, 'waves'));
   }
@@ -453,16 +450,6 @@ export class Hud {
     this.recapEl.classList.add('on');
   }
 
-  /** Show what the bot said for a few seconds, with its head, name and the BOT tag. */
-  say(who: Who, text: string): void {
-    if (!settings.s.botChat) return;
-    clear(this.sayEl);
-    this.sayEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, text));
-    this.sayEl.classList.add('on');
-    if (this.sayTimer) clearTimeout(this.sayTimer);
-    this.sayTimer = setTimeout(() => this.sayEl.classList.remove('on'), 4500);
-  }
-
   /**
    * The wheel: four emotes at the top, right, bottom and left (1 to 4), and online four quick reactions between them.
    * The one pointed at is lit; null hides it.
@@ -558,7 +545,7 @@ export class Hud {
 
   dispose(): void {
     this.unsub();
-    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.sayTimer, this.emoTimer]) if (t) clearTimeout(t);
+    for (const t of [this.bannerTimer, this.hitmTimer, this.comboTimer, this.itemNameTimer, this.emoTimer]) if (t) clearTimeout(t);
     this.root.remove();
   }
 }

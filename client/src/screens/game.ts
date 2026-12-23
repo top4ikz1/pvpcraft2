@@ -56,6 +56,7 @@ import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
 import { LinePicker, botById, botsAtLevel, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
+import { BotTalk } from '../../../shared/src/bot/talk.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
 type GameMode = ResultData['kind'] | 'tutorial' | 'lesson';
@@ -261,8 +262,11 @@ register({
     root.prepend(catcher);
     input.attach(catcher);
 
-    // Chat with the other player (section 10: Enter). Bot duels and lessons have nobody to read it.
-    const chat = online ? new DuelChat(() => host.who[host.opp]!.nick) : null;
+    // Chat with the other player (section 10: Enter). A bot answers too, and always says it is one (section 34); lessons
+    // have nobody to read it.
+    const talk = mode === 'bot' && host instanceof LocalHost ? new BotTalk(host.named) : null;
+    const face = (i: number) => ({ username: '', nick: host.who[i]!.nick, skin: host.who[i]!.skin });
+    const chat = online || talk ? new DuelChat(() => host.who[host.opp]!.nick, talk && { who: () => face(host.opp), me: () => face(host.me), answer: (t) => talk.answer(t) }) : null;
     if (chat) {
       hud.partEl('chat').prepend(chat.el);
       input.onChat = () => finalState === 'none' && chat.show();
@@ -295,7 +299,7 @@ register({
     let greeted = false, saidCombo = false, saidLow = false;
     const botSay = (kind: LineKind, chance = 1, force = false) => {
       const text = lines?.pick(kind, performance.now(), chance, force);
-      if (text) hud.say(host.who[host.opp]!, text);
+      if (text) chat?.line(text);
     };
 
     // Start the camera at my spawn, looking where the spawn faces.
@@ -1118,7 +1122,7 @@ register({
         has('healing_potion') ? row('Throw a potion at your feet', keyName(k.potion)) : null,
         row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot6)}`),
         row('Scoreboard', keyName(k.scoreboard)), learning ? null : row(online ? 'Emotes, reactions' : 'Emote wheel', keyName(k.emote)),
-        online ? row('Chat', keyName(k.chat)) : null, row('Menu', 'Esc'));
+        chat && (online || settings.s.botChat) ? row('Chat', keyName(k.chat)) : null, row('Menu', 'Esc'));
     }
 
     /** Every card in a match wears its mode's colour in the header, like the mode cards on Home: Quick Duel blue,

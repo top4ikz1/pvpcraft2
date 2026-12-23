@@ -291,11 +291,17 @@ function menuFrame(): HTMLElement {
   };
   fill();
   statusFill = fill;
-  const top = h('header', { class: 'mtop' },
-    brand,
-    h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem)),
-    h('div', { class: 'grow' }),
-    h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f()), me));
+  const tabs = h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem));
+  const right = h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f()), me);
+  const top = h('header', { class: 'mtop' }, brand, tabs, h('div', { class: 'grow' }), right);
+  // The bar measures itself: a long name, a lobby or the owner's tab need more room than the window's width can tell.
+  // One step at a time (f1 to f4 in ds.css) the small things go, the words on the tabs last.
+  const fit = () => {
+    for (let i = 1; i <= 4; i++) top.classList.remove(`f${i}`);
+    for (let i = 1; i <= 4 && tabs.scrollWidth > tabs.clientWidth; i++) top.classList.add(`f${i}`);
+  };
+  const size = new ResizeObserver(fit);
+  for (const el of [top, right]) size.observe(el);
   const bar = h('footer', { class: 'mbar' });
   return h('div', { class: 'app' }, top, h('main', { class: 'main' }), bar);
 }

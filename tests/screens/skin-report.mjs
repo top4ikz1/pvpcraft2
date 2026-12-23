@@ -4,11 +4,13 @@
  *  - B sees the pink skin, opens the menu, hides it: A's character shows normal clothes at once, only for B.
  *  - After A leaves, B's result screen shows it again, then reports it. The server takes one report per player.
  *  - Settings counts hidden skins and shows them again; "Others' custom skins" off hides them all.
- *  - A bot opponent and a ready-made skin have no such button. Only the owner may read reports or remove a skin; the
- *    owner's list itself is checked with made-up answers, because no account is the owner before stage 5.
- * Needs the dev API (8790) and client (5190). Run: node tests/screens/skin-report.mjs   Pictures: out/skinrep-*.png
+ *  - A bot opponent and a ready-made skin have no such button. Only the owner may read reports or remove a skin: they
+ *    do it in the owner panel, and A gets normal clothes back.
+ * Needs the dev API (8790) and client (5190).
+ * Run: node --experimental-transform-types tests/screens/skin-report.mjs   Pictures: out/skinrep-*.png
  */
 import { chromium } from './browser.mjs';
+import { openPage, theOwner } from './crowd.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190', OUT = 'tests/screens/out';
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const fails = [];
@@ -47,6 +49,9 @@ const id = await A.page.evaluate(async () => {
   const g = c.getContext('2d');
   g.fillStyle = '#ff2ad4';
   g.fillRect(0, 0, 64, 64);
+  // One pixel nobody sees is different in every run: a removed picture can not be uploaded again.
+  g.fillStyle = `rgb(${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join()})`;
+  g.fillRect(0, 0, 1, 1);
   const r = await fetch('http://127.0.0.1:8790/api/skins', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${localStorage.getItem('pvp2.token')}` }, body: JSON.stringify({ png: c.toDataURL('image/png').split(',')[1], slim: true }) });
   const j = await r.json();
   const mod = await import(performance.getEntriesByType('resource').find((e) => /cosmetics\/look\.ts/.test(e.name)).name);
@@ -117,21 +122,24 @@ await B.page.screenshot({ path: `${OUT}/skinrep-settings.png` });
 await click(B, '.skinrep.note .btn');
 check((await B.page.evaluate(() => window.__pvp.settings.s.hiddenSkins.length)) === 0 && (await B.page.isHidden('.skinrep.note')), 'Show again clears the list');
 
-// The owner's list, with made-up answers.
-let removed = null;
-await B.page.route('**/api/owner/skins', (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: true, skins: [{ id, reports: 2, by: A.username, last: Date.now() - 300000 }] }) }));
-await B.page.route('**/api/owner/skins/remove', (r) => { if (r.request().method() === 'POST') removed = r.request().postDataJSON().id; return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: '{"ok":true}' }); });
+// The owner reads the report in the owner panel and removes the skin.
 await B.page.evaluate(() => window.__pvp.nav.go('settings', { tab: 'account' }));
 await B.page.waitForTimeout(300);
-check(!(await B.page.isVisible('.repskin')), 'a player has no "Reported skins"');
-await B.page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.account.user.owner = true; window.__pvp.nav.go('settings', { tab: 'account' }); });
-await B.page.waitForSelector('.repskin');
-await B.page.locator('.repskin').scrollIntoViewIfNeeded();
-await B.page.waitForTimeout(300);
-await B.page.screenshot({ path: `${OUT}/skinrep-owner.png` });
-await click(B, '.repskin .btn');
-await click(B, '.pop .acts .btn', 'Remove');
-check(await wait(B, () => !document.querySelector('.repskin')) && removed === id, 'the owner removes a reported skin');
+check((await B.page.locator('.repskin, .ownerbtn:not([hidden])').count()) === 0, 'a player has no reported skins and no owner panel');
+const own = { page: await openPage(browser, await theOwner('Kestrel')) };
+await own.page.click('.ownerbtn');
+await own.page.click('.otabs [data-tab="reports"]');
+const mine = own.page.locator(`.repskin:has(img[src*="${id}"])`);
+await mine.waitFor({ timeout: 8000 });
+await mine.scrollIntoViewIfNeeded();
+await own.page.waitForTimeout(300);
+await own.page.screenshot({ path: `${OUT}/skinrep-owner.png` });
+await mine.locator('.btn').first().click();
+await click(own, '.pop .acts .btn', 'Remove');
+await mine.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+check((await mine.count()) === 0, 'the owner removes a reported skin');
+check((await fetch(`${API}/api/skins/${id}`)).status !== 200, 'the picture is gone from the server');
+await own.page.close();
 
 // Nothing to report on a bot.
 await B.page.evaluate(() => window.__pvp.nav.go('game', { mode: 'bot', level: 0, kit: 'sword' }));

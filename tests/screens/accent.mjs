@@ -35,8 +35,9 @@ const scan = () => page.evaluate(() => {
     if (cs.visibility === 'hidden' || cs.display === 'none') continue;
     if (el.closest('svg[aria-label="PvPCraft 2"]')) continue; // the game logo keeps its own colours (the brand, not a button)
     // Fixed colours on purpose: the big Updates button is purple so everybody sees it (owner 2026-12-17: "the button is
-    // big and everybody can see the button"), and the CASUAL tag marks casual kits (a label, not a button).
-    if (el.closest('.newsbtn, .cas')) continue;
+    // big and everybody can see the button"), the CASUAL tag marks casual kits (a label, not a button), and each game
+    // mode has its own colour, like the kits (Custom Lobby is purple).
+    if (el.closest('.newsbtn, .cas, .mode.m-custom')) continue;
     for (const p of ['color', 'background-color', 'background-image', 'border-top-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'box-shadow', 'text-shadow', 'fill', 'stroke']) {
       const v = cs.getPropertyValue(p);
       if (p.startsWith('border') && parseFloat(cs.getPropertyValue(p.replace('color', 'width'))) === 0) continue;

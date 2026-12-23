@@ -146,7 +146,7 @@ export class Owner {
         if (action === 'give' ? !earned.has(key) : earned.has(key)) o[to] = [...new Set([...o[to], key])].slice(0, 500);
         this.sql.exec('UPDATE users SET items = ? WHERE id = ?', JSON.stringify(o), u!.id);
         this.social.push(u!.id);
-        if (action === 'give') this.h.later(this.lobby().tell(u!.id, { t: 'gift', item: key, name: item.name, cat }));
+        this.h.later(this.lobby().tell(u!.id, { t: action === 'give' ? 'gift' : 'taken', item: key, name: item.name, cat }));
         this.log(me, action, `${key} ${action === 'give' ? 'to' : 'from'} ${u!.username}`);
         return { ok: true, player: this.player(this.h.userById(u!.id)!) };
       }

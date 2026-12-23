@@ -69,7 +69,7 @@ while (Date.now() - t0 < 150_000) {
     const dist = Math.hypot(dx, dz);
     g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
     g.input.pitch = (-Math.atan2(dy, Math.max(0.1, dist)) * 180) / Math.PI;
-    const say = document.querySelector('.botsay.on');
+    const say = document.querySelector('.dmsg:not(.byme)');
     return { done: false, phase: d.phase, dist, ticker: me.attackTicker, say: say ? say.textContent : null };
   });
   if (st.done) break;

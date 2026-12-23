@@ -130,13 +130,12 @@ img.ico.l { width: 48px; height: 48px; }
 .topbar .ttl img.ico { width: 32px; height: 32px; }
 .key, .kbd { display: inline-grid; white-space: nowrap; flex: none; place-items: center; min-width: 22px; height: 21px; padding: 0 6px 1px; font: 600 12px/1 var(--head); text-transform: uppercase; color: #dfe2ee;
   background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-/* The region's name and the word Search go first on a narrower screen: they ran over the Settings tab at 1280. */
-@media (max-width: 1380px) { .search span:not(.key) { display: none; } .mpill.region .rn { display: none; } }
-@media (max-width: 1180px) {
-  .nav span, .search span, .mechip .w, .mpill .ms, .brand .wm { display: none; }
-  .nav { padding: 0 10px; }
-  .mechip b { max-width: 90px; }
-}
+/* Less room in the top bar, one step at a time (core/ui.ts measures it): the word Search and the region's name, then
+   tighter tabs and a shorter name, then the game's name beside its icon, and the words on the tabs last. */
+.mtop.f1 .search span, .mtop.f1 .region .rn { display: none; }
+.mtop.f2 { gap: 10px; } .mtop.f2 .tabsbar { gap: 0; margin-left: 4px; } .mtop.f2 .nav { padding: 3px 11px 0; gap: 7px; } .mtop.f2 .mechip b { max-width: 104px; }
+.mtop.f3 .brand .wm { display: none; }
+.mtop.f4 .nav span, .mtop.f4 .mechip .w, .mtop.f4 .region .ms { display: none; } .mtop.f4 .mechip b { max-width: 90px; }
 @media (max-width: 760px) { .mbar .hk:nth-of-type(n+3) { display: none; } .mpill.region { display: none; } }
 
 /* ------------------------------------------------------------------ buttons */
