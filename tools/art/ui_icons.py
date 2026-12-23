@@ -1195,6 +1195,10 @@ def swords(sprite):
 
 
 def build(sword_sprite=None):
+    # A bed and a flag for every team (red is the plain one).
+    for team, to in (('blue', 'buU'), ('green', 'lvV'), ('yellow', 'YyO')):
+        for k in ('bed', 'flag'):
+            G[f'{k}-{team}'] = [ln.translate(str.maketrans('Rrm', to)) for ln in G[k]]
     icons = {k: outline(from_grid(v)) for k, v in G.items()}
     icons.update({k: outline(f()) for k, f in (('target', target), ('clock', clock), ('gear', gear),
                                                ('search', search), ('signal', signal), ('plus', plus),

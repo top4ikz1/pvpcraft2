@@ -27,9 +27,11 @@ import { ModMenu } from './mod-menu.ts';
 import { OnlineHost, type Pose, type Table, type Who } from '../game/hosts.ts';
 import { CrowdHud } from '../game/crowd-hud.ts';
 import { ArenaExtras } from '../game/arena-extras.ts';
+import { GoalTop } from '../game/goal-hud.ts';
+import { teamName } from '../game/teams.ts';
 import { Chase } from '../game/chase.ts';
 import { crowdTable } from './crowd-result.ts';
-import { MODES, TEAM_NAMES, mvpPoints } from '../../../shared/src/config/modes.ts';
+import { MODES, mvpPoints } from '../../../shared/src/config/modes.ts';
 import { heartRow } from '../game/hud-art.ts';
 import { fxProfile } from '../game/fx-pack.ts';
 import { playFinalKill } from '../game/replay.ts';
@@ -41,7 +43,7 @@ import { nameEl, openPerson } from './people.ts';
 import { charge, weaponOf, type DuelEvent, type PlayerState } from '../../../shared/src/sim/duel.ts';
 import { lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBlock } from '../../../shared/src/sim/ray.ts';
-import { BODY, ITEMS, KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { BODY, ITEMS, KITS, anyKit, type KitId } from '../../../shared/src/config/game.ts';
 import { HOME_MAP, MAPS } from '../../../shared/src/world/maps.ts';
 import { emoteVerb } from '../../../shared/src/cosmetics/catalog.ts';
 import { REACTIONS, type LiveMatch, type Person } from '../../../shared/src/social/social.ts';
@@ -79,7 +81,7 @@ register({
     engine.showWorld = true;
 
     // ------------------------------------------------------------------ the duel
-    const kit0: KitId = isKit(p['kit']) ? p['kit'] : 'sword';
+    const kit0: KitId = anyKit(p['kit']) ? p['kit'] : 'sword', goal = MODES[table?.mode ?? 'duel'].goal ?? null;
     const who0: Who[] = (table?.sides ?? [0, 1]).map((_, i) => ({ nick: people[i]?.nick ?? `Player ${i + 1}`, username: people[i]?.username ?? '', skin: people[i]?.skin ?? 's1', gear: '', bot: !!people[i]?.bot, connected: true }));
     const host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who0, known ? String(p['map']) : HOME_MAP, kit0, { code: String(p['code'] ?? ''), watch: true, ...(table ? { table } : {}) });
     const big = host.crowd, N = host.who.length;
@@ -90,7 +92,7 @@ register({
       const first = !asked;
       asked = true;
       if (first) loading.show({ map: host.duel.map.id, mode: 'Watching', kit: host.duel.kit, tone: 'qd' });
-      void engine.setMap(host.duel.map.id, host.duel.map, first ? (f) => loading.progress(f * 0.6, 'Building the arena') : undefined).then(async () => {
+      void engine.setMap(host.duel.map.id, host.duel.map, first ? (f) => loading.progress(f * 0.6, 'Building the arena') : undefined, host.duel.goal?.bases).then(async () => {
         if (!first || ctx.gone) return;
         await engine.warm((f) => loading.progress(0.6 + f * 0.24, 'Preparing the arena'));
         built = true;
@@ -183,23 +185,24 @@ register({
     // ------------------------------------------------------------------ the display
     const flip = (i: number, ...els: (Node | null)[]) => (i ? els.reverse() : els);
     /** Which side a player's card stands on: in last one standing they share both sides out. */
-    const wing = (i: number) => (host.team ? host.duel.sides[i]! : big ? (i < N / 2 ? 0 : 1) : i);
+    const wing = (i: number) => (goal ? (host.duel.sides[i]! < Math.ceil(host.duel.score.length / 2) ? 0 : 1) : host.team ? host.duel.sides[i]! : big ? (i < N / 2 ? 0 : 1) : i);
     const cards = host.who.map((_, i) => {
       const w = wing(i);
       const face = h('span', { class: 'wface' }), name = h('b', { class: 'wname' }), hearts = h('div', { class: 'ohearts', role: 'img' }), bar = h('div', { class: 'wslots' });
-      const el = h('button', { class: `wp s${big && !host.team ? 1 : w}${big ? ` small w${w}` : ''}`, type: 'button', 'data-side': i }, ...flip(w, face, h('span', { class: 'wbody' }, h('span', { class: 'wline' }, ...flip(w, name, i < 9 ? kbd(String(i + 1)) : null)), hearts, big ? null : bar)));
+      const el = h('button', { class: `wp s${big && !host.team ? 1 : w}${big ? ` small w${w}` : ''}${goal ? ` t${host.duel.sides[i]}` : ''}`, type: 'button', 'data-side': i }, ...flip(w, face, h('span', { class: 'wbody' }, h('span', { class: 'wline' }, ...flip(w, name, i < 9 ? kbd(String(i + 1)) : null)), hearts, big ? null : bar)));
       el.addEventListener('click', () => setCam(mode === 'fly' ? 'behind' : mode, i));
       return { el, face, name, hearts, bar, key: '', hp: '', slots: '' };
     });
     const score = h('div', { class: 'wscore' }), pips = h('div', { class: 'pips' }), roundEl = h('span', { class: 'rt' });
-    const mid = h('div', { class: 'wmid' }, roundEl, score, pips);
+    const gtop = goal ? new GoalTop(host, -1) : null;
+    const mid = gtop ? h('div', { class: 'score gscore' }, ...gtop.el) : h('div', { class: 'wmid' }, roundEl, score, pips);
     const top = big ? h('div', { class: 'wtop big' }, mid) : h('div', { class: 'wtop' }, cards[0]!.el, mid, cards[1]!.el);
     const wings = big ? [0, 1].map((w) => h('div', { class: `wwing w${w}` }, ...cards.filter((_, i) => wing(i) === w).map((c) => c.el))) : [];
     const seen = h('span', { class: 'wseen' }), sig = h('span', { class: 'wsig' }), kitPic = h('span', { class: 'itile' }), what = h('b'), where = h('span', { class: 'wwhere' }), rules = h('span', { class: 'wrules' });
     const info = h('div', { class: 'winfo' }, kitPic, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('span', { class: 'wline' }, h('span', { class: 'livetag' }, 'LIVE'), what), where, rules, h('span', { class: 'wline wsmall' }, seen, sig)));
     const plates = host.who.map((_, i) => {
       const hearts = h('div', { class: 'ohearts' }), nm = h('div', { class: 'nm' });
-      return { el: h('div', { class: `plate s${big && !host.team ? 1 : wing(i)}` }, hearts, nm), hearts, nm };
+      return { el: h('div', { class: `plate s${big && !host.team ? 1 : wing(i)}`, ...(goal ? { 'data-team': host.duel.sides[i]! } : {}) }, hearts, nm), hearts, nm };
     });
     const banner = h('div', { class: 'hbanner', role: 'status', 'aria-live': 'polite' }), notice = h('div', { class: 'notice', role: 'status' }), modEl = h('div', { class: 'modtag', role: 'status' });
     const cross = h('div', { class: 'cross' });
@@ -246,7 +249,7 @@ register({
       if (news) crowd?.who();
       const k = KITS[host.duel.kit];
       kitPic.replaceChildren(item(ITEMS[k.hotbar[0]![0]].sprite, 'ico'));
-      what.textContent = big ? `${MODES[host.duel.mode].name}, ${k.name}` : k.name;
+      what.textContent = goal ? MODES[host.duel.mode].name : big ? `${MODES[host.duel.mode].name}, ${k.name}` : k.name;
       where.textContent = mapInfo(host.duel.map.id).name;
       const r = ruleWords(host.duel.rules);
       rules.textContent = r.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
@@ -304,14 +307,16 @@ register({
         seen.replaceChildren(icon('eye', 's'), `${host.watchers} watching`);
         sig.replaceChildren(icon('signal', 's'), host.ping ? `${host.ping} ms` : '...');
       }
+      gtop?.frame();
       if (d.phase === 'countdown') {
         const n = Math.ceil(d.phaseTicks / 20);
         if (n !== lastCount) {
           lastCount = n;
           if (n <= 3 && n > 0) {
-            say(String(n), `Round ${d.round}`, 'count', 900);
+            say(String(n), goal ? '' : `Round ${d.round}`, 'count', 900);
             sound.play('count', 'combat', { vol: 0.6 });
-          } else if (n > 3) say(`Round ${d.round}`, d.round === 1 || d.mode === 'last' ? `First to ${d.rules.firstTo}` : `${d.score[0]} - ${d.score[1]}`, 'count', 0);
+          } else if (n > 3 && goal) say(MODES[d.mode].name.toUpperCase(), goal === 'bed' ? 'Last team standing' : `First to ${d.rules.firstTo} flags`, 'count', 0);
+          else if (n > 3) say(`Round ${d.round}`, d.round === 1 || d.mode === 'last' ? `First to ${d.rules.firstTo}` : `${d.score[0]} - ${d.score[1]}`, 'count', 0);
         }
       }
       const gone = host.who.findIndex((w) => !w.connected), till = host.away[gone];
@@ -352,8 +357,14 @@ register({
         say('FIGHT', '', 'fight', 900);
         sound.play('fight', 'combat', { vol: 0.7 });
       }
+      if (e.t === 'late') {
+        say(goal === 'bed' ? 'SUDDEN DEATH' : 'OVERTIME', goal === 'bed' ? 'All beds are gone' : 'The next flag wins', 'count', 3000);
+        sound.play('fight', 'combat', { vol: 0.8 });
+      }
+      if (e.t === 'flag' && e.what === 'captured' && Math.max(...host.duel.score) < host.duel.rules.firstTo && !host.duel.goal?.late) say(`${teamName(host.duel.sides[e.p]!).toUpperCase()} SCORES`, `${host.who[e.p]!.nick} brought the flag home`, 'count', 2200);
+      if (e.t === 'bed') say(`${teamName(e.side).toUpperCase()} LOSES ITS BED`, e.by >= 0 ? `${host.who[e.by]!.nick} broke it` : '', 'count', 2200);
       if (e.t === 'round') {
-        const w = e.winner, last = w >= 0 && Math.max(...e.score) >= host.duel.rules.firstTo;
+        const w = e.winner, last = w >= 0 && (!!goal || Math.max(...e.score) >= host.duel.rules.firstTo);
         sound.play('round-win', 'combat', { vol: 0.7 });
         if (last) return finalKill(w, e.score);
         const pts = host.duel.mode === 'last' ? '' : `${e.score[0]} - ${e.score[1]}`;
@@ -361,13 +372,13 @@ register({
       }
     };
     /** A side by name: the player, or the team's color. */
-    const sideName = (w: number) => (host.team ? `${TEAM_NAMES[w === 1 ? 1 : 0]} team` : host.who[w]!.nick);
-    const winText = (w: number, s: number[]) => say(`${sideName(w).toUpperCase()} WINS`, host.duel.mode === 'last' ? `${s[w]} rounds` : `${s[0]} - ${s[1]}`, w === 0 ? 'win' : 'lose', 0);
+    const sideName = (w: number) => (host.team ? `${teamName(w)} team` : host.who[w]!.nick);
+    const winText = (w: number, s: number[]) => say(`${sideName(w).toUpperCase()} WINS`, goal === 'bed' ? 'The last team standing' : host.duel.mode === 'last' ? `${s[w]} rounds` : `${s[0]} - ${s[1]}`, w === 0 ? 'win' : 'lose', 0);
 
     /** The final kill (section 21), as the two players see it: slowed, then the winner's pose. */
     function finalKill(w: number, s: number[]): void {
       if (final || finalDone) return;
-      const skip = h('div', { class: 'finalbar', role: 'button', tabindex: '0', 'aria-label': 'Skip the final kill' }, h('div', { class: 'lb top' }), h('div', { class: 'lb bot' }, h('span', { class: 'fk' }, 'Final kill'), h('span', { class: 'skip' }, 'Skip', kbd('Space'))));
+      const skip = h('div', { class: 'finalbar', role: 'button', tabindex: '0', 'aria-label': 'Skip the final kill' }, h('div', { class: 'lb top' }), h('div', { class: 'lb bot' }, h('span', { class: 'fk' }, goal === 'flag' ? 'The last flag' : 'Final kill'), h('span', { class: 'skip' }, 'Skip', kbd('Space'))));
       setTimeout(() => {
         if (ctx.gone) return;
         cinema = true;
@@ -378,19 +389,20 @@ register({
         vm.visible = false;
         vm.render(0, nobob, 0, 0, 1);
         // The winner's pose; in a team, whoever ended it.
-        const team = host.who.map((_, i) => i).filter((i) => host.duel.sides[i] === w), end = out.rec.lastDeath();
+        const team = host.who.map((_, i) => i).filter((i) => host.duel.sides[i] === w), flag = goal === 'flag' ? out.rec.lastFlag() : null;
+        const end = goal === 'flag' ? (flag && performance.now() - flag.t < 1800 ? flag : null) : out.rec.lastDeath();
         const hero = end && team.includes(end.by) ? end.by : team.reduce((a, b) => (mvpPoints(host.duel.stats[b]!) > mvpPoints(host.duel.stats[a]!) ? b : a));
         cam.fov = 55;
         cam.updateProjectionMatrix();
         final = playFinalKill({
-          rec: out.rec, who: host.who, me: -1, winner: hero, fx, camera: cam, models: out.models,
+          rec: out.rec, moment: end, who: host.who, me: -1, winner: hero, fx, camera: cam, models: out.models,
           slow: fxProfile().slowMo, still: settings.s.reducedMotion, solid: (x, y, z) => host.duel.world.solid(x, y, z),
           onPose: () => {
             winText(w, s);
             sound.play('victory', 'combat', { vol: 0.8 });
           },
           onMark: (m, rate) => {
-            if (m.kind !== 'swing') sound.play(m.kind === 'death' ? 'death' : m.strong ? 'hit-strong' : 'hit', 'combat', { vol: 0.7, rate });
+            if (m.kind === 'death' || m.kind === 'hit') sound.play(m.kind === 'death' ? 'death' : m.strong ? 'hit-strong' : 'hit', 'combat', { vol: 0.7, rate });
           },
           onEnd: () => {
             skip.remove();
@@ -445,7 +457,7 @@ register({
       clear(card);
       card.className = 'wres on card hc-gold big';
       card.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('trophy')), h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', null, r.winner < 0 ? 'NOBODY WINS' : `${sideName(r.winner).toUpperCase()} WINS`), h('span', { class: 'phsub' }, `${MODES[host.duel.mode].name} on ${mapInfo(host.duel.map.id).name}, ${fmtTime(r.durationS)}`))),
-        crowdTable({ who: host.who, sides: host.duel.sides, mode: host.duel.mode, score: r.score, stats: r.stats, winner: r.winner, me: -1 }),
+        crowdTable({ who: host.who, sides: host.duel.sides, mode: host.duel.mode, score: r.score, stats: r.stats, winner: r.winner, me: -1, ...(r.places ? { places: r.places } : {}) }),
         h('div', { class: 'wrnote' }, votes.length ? icon('redo', 's') : icon('clock', 's'), votes.length ? `${votes.join(', ')} want${votes.length > 1 ? '' : 's'} a rematch` : inLobby() ? 'The next match of this lobby opens here by itself' : 'If they play again, you see that match too'));
     }
 
@@ -540,7 +552,7 @@ register({
       if (!fx.holding) out.frame(dt);
       vm.visible = out.inside >= 0;
       vm.render(host.alpha, nobob, o[side]!.yaw, o[side]!.pitch, innerWidth / Math.max(1, innerHeight));
-      extras?.frame(host.duel, dt, performance.now() / 1000);
+      extras?.frame(host.duel, dt, performance.now() / 1000, { me: -1, pose: (i) => o[i] ?? host.pose(i) });
       crowd?.frame({ x: 0, z: 0, yaw: 0 });
       cross.classList.toggle('on', out.inside >= 0);
       props.update(host.props(), host.alpha, cam, performance.now() / 1000);

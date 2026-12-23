@@ -8,6 +8,7 @@ import './styles/app.css';
 import './styles/materials.css';
 import './styles/social.css';
 import './styles/crowd.css';
+import './styles/goal.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';

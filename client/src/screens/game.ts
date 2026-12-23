@@ -32,6 +32,9 @@ import { cosItem, emoteVerb, type CosItem } from '../../../shared/src/cosmetics/
 import { Props } from '../game/props.ts';
 import { Hud } from '../game/hud.ts';
 import { CrowdHud } from '../game/crowd-hud.ts';
+import { GoalHud } from '../game/goal-hud.ts';
+import { ShopPanel } from '../game/shop-panel.ts';
+import { TEAM_HEX, cloth, teamName } from '../game/teams.ts';
 import { ArenaExtras } from '../game/arena-extras.ts';
 import { Chase } from '../game/chase.ts';
 import { Input } from '../game/input.ts';
@@ -60,7 +63,8 @@ import { ARENAS, HOME_MAP, MAPS, mapsFor } from '../../../shared/src/world/maps.
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
-import { MODES, isMode, mvpPoints } from '../../../shared/src/config/modes.ts';
+import { MODES, cleanShape, isMode, mvpPoints, type Shape } from '../../../shared/src/config/modes.ts';
+import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { LinePicker, botById, botsAtLevel, pickBots, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
 import { BotTalk } from '../../../shared/src/bot/talk.ts';
 
@@ -79,6 +83,10 @@ export interface ResultData {
   who: Who[];
   /** A match of more than two (stage 6). */
   table?: Table;
+  /** Which place each side came in (matches with a goal). */
+  places?: number[];
+  /** I was out for good and left before it was over. */
+  early?: boolean;
   stats: MatchResult['stats'];
   rounds: RoundRow[];
   durationS: number;
@@ -182,12 +190,14 @@ register({
     engine.showWorld = true;
 
     // ------------------------------------------------------------------ host
-    const kit: KitId = lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
+    const crowdMode = isMode(p['crowd']) && p['crowd'] !== 'duel' ? p['crowd'] : null, table = p['table'] as Table | undefined;
+    /** Flags or beds: one long match in which you come back. */
+    const goal = MODES[crowdMode ?? table?.mode ?? 'duel'].goal ?? null;
+    const kit: KitId = goal === 'bed' ? 'bed' : lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
       : isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit;
     let host: Host;
     let coach: Coach | null = null;
-    /** More than two: with bots on this computer (`crowd`), or on the server (`table`). */
-    const crowdMode = isMode(p['crowd']) && p['crowd'] !== 'duel' ? p['crowd'] : null, table = p['table'] as Table | undefined;
+    // More than two: with bots on this computer (`crowd`), or on the server (`table`).
     if (mode === 'online') {
       const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string } | undefined;
       const seats = Array.isArray(p['players']) ? (p['players'] as Partial<Who>[]) : null;
@@ -205,8 +215,9 @@ register({
     } else if (crowdMode) {
       // The same bots again for a rematch, else new ones about as good as the level.
       const m = MODES[crowdMode], again = (Array.isArray(p['bots']) ? p['bots'] : []).flatMap((id) => botById(id) ?? []);
-      const n = Math.max(m.min, Math.min(m.max, Number(p['size']) || (crowdMode === 'last' ? 8 : m.max))) - 1;
-      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', mapsFor(crowdMode)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner });
+      const shape: Shape | null = goal ? cleanShape(crowdMode, p['shape']) : null;
+      const n = (shape ? shape.teams * shape.per : Math.max(m.min, Math.min(m.max, Number(p['size']) || (crowdMode === 'last' ? 8 : m.max)))) - 1;
+      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', mapsFor(crowdMode)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner, ...(shape ? { teams: shape.teams } : {}), ...(p['pickups'] === true ? { pickups: true } : {}) });
       if (p['tools']) host.duel.modded = true; // the owner's own match: it counts for nothing
       host.paused = true;
     } else {
@@ -215,7 +226,7 @@ register({
     }
     const online = host instanceof OnlineHost ? host : null;
     /** "First to 3 rounds", and what else is different in a custom duel. */
-    const firstTo = () => `First to ${host.duel.rules.firstTo} round${host.duel.rules.firstTo > 1 ? 's' : ''}`;
+    const firstTo = () => (goal === 'bed' ? 'Last team standing' : `First to ${host.duel.rules.firstTo} ${goal ? 'flag' : 'round'}${host.duel.rules.firstTo > 1 ? 's' : ''}`);
     const extraRules = () => ruleWords({ ...host.duel.rules, firstTo: 3 }).map((w) => w.toLowerCase());
     // Training shows the bow's draw meter and arc (section 8); the tutorial and lessons are training too.
     const training = mode === 'training' || learning;
@@ -228,7 +239,7 @@ register({
     const showWorld = (again = false) => {
       if (again === true) engine.dropMap(); // the same arena, whole again after it had sunk
       const first = !built;
-      void engine.setMap(host.duel.map.id, host.duel.map, first ? (f) => loading.progress(f * 0.6, 'Building the arena') : undefined)
+      void engine.setMap(host.duel.map.id, host.duel.map, first ? (f) => loading.progress(f * 0.6, 'Building the arena') : undefined, host.duel.goal?.bases)
         .then(async () => {
           if (!first || ctx.gone) return;
           const end = online ? 0.84 : 0.99;
@@ -249,6 +260,8 @@ register({
     root.append(layer);
     const hud = new Hud(root, host, !!online);
     const crowd = host.crowd ? new CrowdHud(hud.root, host) : null, extras = host.crowd ? new ArenaExtras() : null, chase = new Chase();
+    const myTeam = () => host.duel.sides[host.me]!;
+    const ghud = goal ? new GoalHud(hud.root, hud.partEl('score'), host) : null;
     const fx = new Effects(layer);
     const vm = new ViewModel(me.skin);
     const removeView = engine.addView({ scene: vm.scene, camera: vm.camera, el: root });
@@ -261,8 +274,10 @@ register({
       while (bodies.length > seats.length) dropBody(bodies.pop()!);
       seats.forEach((i, k) => {
         const skin = host.who[i]!.skin, b = bodies[k];
+        if (goal) b?.model.setTeam(host.duel.sides[i]!);
         if (!b) {
           const model = new PlayerModel(skin, null, false, true);
+          if (goal) model.setTeam(host.duel.sides[i]!);
           engine.dynamic.add(model.root, model.shadow);
           bodies.push({ i, model, skin, walk: 0, next: 1, last: { x: 0, y: 0, z: 0 }, use: { using: 'none', ticks: 0 }, act: null });
           return;
@@ -287,6 +302,9 @@ register({
     arc.frustumCulled = false;
     arc.visible = false;
     engine.dynamic.add(arc);
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe8c8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    ringM.visible = false;
+    engine.dynamic.add(ringM);
     ctx.cleanup(settings.on((_, ch) => { if (ch.includes('hiddenSkins') || ch.includes('showCustomSkins')) for (const b of bodies) b.model.redrawSkin(); }));
     // The last seconds as drawn, for the final-kill replay (section 21). Drawing only: the duel never sees it.
     const rec = new Recorder();
@@ -316,6 +334,10 @@ register({
       };
     }
     const input = new Input();
+    if (goal) hud.cloth = vm.team = cloth(myTeam());
+    /** The shop in BedWars, the kits in Capture the Flag. */
+    const shop = goal ? new ShopPanel(root, host, input, (k) => settings.set('lastKit', k)) : null;
+    input.onShop = () => finalState === 'none' && !ended && shop?.toggle();
     const catcher = h('div', { class: 'catcher', 'aria-hidden': 'true' });
     root.prepend(catcher);
     input.attach(catcher);
@@ -327,7 +349,10 @@ register({
     const chat = online || talk ? new DuelChat(() => (host.crowd ? (talk ? 'the bots' : 'everybody') : host.who[host.opp]!.nick), talk && { who: () => face(host.opp), me: () => face(host.me), answer: (t) => talk.answer(t) }, host.team && !talk) : null;
     if (chat) {
       hud.partEl('chat').prepend(chat.el);
-      input.onChat = () => finalState === 'none' && chat.show();
+      input.onChat = () => {
+        shop?.close(true);
+        if (finalState === 'none') chat.show();
+      };
       chat.onOpen = (on) => { input.typing = on; };
     }
 
@@ -369,7 +394,11 @@ register({
     // ------------------------------------------------------------------ knocked out: following somebody who is still in
     let outAt = 0, follow = -1, outBy = '';
     /** Whom I may watch: my team mates (section 13), or in last one standing everybody left. */
-    const watchable = () => host.who.flatMap((_, i) => (i !== host.me && host.duel.players[i]!.alive && (!host.team || host.mate(i)) ? [i] : []));
+    const watchable = () => {
+      // With my whole team out for good there is no team mate left to watch: then anybody.
+      const back = host.duel.goal?.back, all = !host.team || (!!back && back.every((b, i) => b === -1 || !host.mate(i)));
+      return host.who.flatMap((_, i) => (i !== host.me && host.duel.players[i]!.alive && (all || host.mate(i)) ? [i] : []));
+    };
     const nextFollow = (step = 1) => {
       const l = watchable();
       if (!l.length) return void (follow = -1);
@@ -388,7 +417,7 @@ register({
 
     // ------------------------------------------------------------------ controls -> inputs
     /** The kit's slot at hotbar position `i`: the saved order only rearranges the hotbar (section 22). */
-    const slotAt = (i: number) => orderOf(settings.s.slotOrder, host.duel.kit)[i] ?? i;
+    const slotAt = (i: number) => orderOf(settings.s.slotOrder, host.kit)[i] ?? i;
     /** The weapon in the slot the controls point at (a new slot takes effect on this tick). */
     function heldWeapon(self: PlayerState) {
       const st = self.inv[slotAt(input.slot)];
@@ -515,6 +544,13 @@ register({
       return !(m && kinds.includes(ITEMS[m].use));
     }
 
+    /** The color of the bits when a block is set or broken: planks, or the wool of whoever builds (-1: any). */
+    function crumb(i: number): [number, number, number] {
+      if (goal !== 'bed') return [0.66, 0.52, 0.32];
+      const c = i < 0 ? 0xd8dce6 : TEAM_HEX[host.duel.sides[i]!] ?? 0xd8dce6;
+      return [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+    }
+
     // ------------------------------------------------------------------ swing trails
     /** The arc of a swing in front of a player (from upper right to lower left, as Minecraft's arm swings). */
     function swingArc(x: number, y: number, z: number, yaw: number, pitch: number): [number, number, number][] {
@@ -556,6 +592,7 @@ register({
       const meI = host.me, mine = host.duel.sides[meI]!;
       coach?.event(e);
       crowd?.event(e);
+      ghud?.event(e);
       if (!learning && !host.crowd) eventTips(e);
       switch (e.t) {
         case 'swing': {
@@ -690,14 +727,30 @@ register({
               if (!mine) fx.crumbs(e.x, e.y, e.z);
               break;
             }
+            case 'pearl':
+              playAt('throw', e.x, e.y, e.z, 0.8);
+              if (mine) vm.swingHand(useHand(s, ['pearl']));
+              break;
+            case 'landed':
+              playAt('stagger', e.x, e.y, e.z, 0.9);
+              fx.poof(e.x, e.y, e.z);
+              break;
+            case 'tnt':
+              playAt('place', e.x, e.y, e.z, 0.9);
+              if (mine) vm.swingHand(useHand(s, ['tnt']));
+              break;
+            case 'pad':
+              playAt('wind-burst', e.x, e.y, e.z, mine ? 0.7 : 0.5);
+              fx.windBurst(e.x, e.y, e.z);
+              break;
             case 'place':
               playAt('place', e.x, e.y, e.z, 0.8);
-              fx.bits(e.x, e.y, e.z, [0.66, 0.52, 0.32], 6);
+              fx.bits(e.x, e.y, e.z, crumb(e.p), 6);
               if (mine) vm.swingHand(useHand(s, ['place']));
               break;
             case 'break':
               playAt('break', e.x, e.y, e.z, 0.8);
-              fx.bits(e.x, e.y, e.z, [0.66, 0.52, 0.32], 16);
+              fx.bits(e.x, e.y, e.z, crumb(-1), 16);
               break;
             case 'bucket':
               playAt('bucket', e.x, e.y, e.z, 0.9);
@@ -733,6 +786,55 @@ register({
           if (e.p === meI) hud.gain(e.kind === 'heal' ? `+${PICKUPS.heal} health` : e.kind === 'apple' ? 'Golden Apple' : `${PICKUPS.wind} Wind Charges`, e.kind === 'heal' ? 'healing-potion' : e.kind === 'apple' ? 'golden-apple' : 'wind-charge');
           break;
         }
+        case 'back': {
+          fx.heal(host.duel.players[e.p]!.x, host.duel.players[e.p]!.y, host.duel.players[e.p]!.z);
+          if (e.p !== meI) break;
+          backIn();
+          input.yaw = e.yaw;
+          input.pitch = 0;
+          sound.play('round-win', 'combat', { vol: 0.45, rate: 1.3 });
+          break;
+        }
+        case 'flag': {
+          if (online && e.p >= 0 && e.what === 'captured') host.duel.stats[e.p]!.caps++;
+          if (online && e.p >= 0 && e.what === 'returned') host.duel.stats[e.p]!.returns++;
+          if (e.what !== 'captured') break;
+          const o = host.pose(e.p), won = host.duel.sides[e.p] === mine;
+          rec.mark({ t: performance.now(), kind: 'flag', p: e.p, x: o.x, y: o.y, z: o.z });
+          fx.killFx(effectLook(gearOf(host.who[e.p]!.gear), 'kill'), o.x, o.y + 1, o.z);
+          // The last flag ends the match, and that says it louder.
+          if (Math.max(...host.duel.score) >= host.duel.rules.firstTo || host.duel.goal?.late) break;
+          hud.banner(won ? 'YOUR FLAG POINT' : `${teamName(host.duel.sides[e.p]!).toUpperCase()} SCORES`, `${e.p === meI ? 'You' : host.who[e.p]!.nick} brought it home`, won ? 'win' : 'lose', 2400);
+          sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
+          break;
+        }
+        case 'bed': {
+          if (online && e.by >= 0) host.duel.stats[e.by]!.beds++;
+          const b = host.duel.goal?.bases[e.side]?.bed;
+          if (b) {
+            playAt('break', b.x + 0.5, b.y + 0.5, b.z + 0.5, 1);
+            fx.poof(b.x + 0.5, b.y, b.z + 0.5);
+          }
+          if (e.side === mine) {
+            hud.banner('YOUR BED IS GONE', `${e.by >= 0 ? host.who[e.by]!.nick : 'Somebody'} broke it. You do not come back any more`, 'lose', 3600);
+            sound.play('round-lose', 'combat', { vol: 1 });
+          } else {
+            ghud?.say(`${e.by === meI ? 'You' : e.by >= 0 ? host.who[e.by]!.nick : 'Somebody'} broke the ${teamName(e.side)} bed`, 'good', 'bed', e.side);
+            sound.play('round-win', 'combat', { vol: 0.7 });
+          }
+          break;
+        }
+        case 'gem':
+          playAt('heal', e.x, e.y + 1, e.z, 0.5);
+          if (e.p === meI) hud.gain('+1 gem', '', 'gem');
+          break;
+        case 'bought':
+          if (e.p === meI) sound.play('ui-pluck-click', 'combat', { vol: 0.8, rate: 1.15 });
+          break;
+        case 'late':
+          hud.banner(goal === 'bed' ? 'SUDDEN DEATH' : 'OVERTIME', goal === 'bed' ? 'All beds are gone. Nobody comes back now' : 'The next flag wins, and yours does not have to be home', 'count', 3600);
+          sound.play('fight', 'combat', { vol: 0.9 });
+          break;
         case 'blocks':
           if (e.whole) showWorld(true);
           engine.worldChanged(e.list.map(([x, y, z]) => [x, y, z] as [number, number, number]));
@@ -746,12 +848,14 @@ register({
           if (by >= 0) fx.killFx(effectLook(gearOf(host.who[by]!.gear), 'kill'), o.x, o.y, o.z);
           rec.mark({ t: performance.now(), kind: 'death', p: e.p, by: e.by, x: o.x, y: o.y, z: o.z });
           if (online && e.by >= 0 && e.by !== e.p) host.duel.stats[e.by]!.kills++;
+          if (online && goal) host.duel.stats[e.p]!.deaths++;
+          if (online && e.final && e.by >= 0) host.duel.stats[e.by]!.finals++;
           if (host.crowd && e.p === meI) {
             outAt = performance.now();
             outBy = e.by >= 0 && e.by !== meI ? `${host.who[e.by]!.nick} knocked you out` : "You're out";
             follow = e.by >= 0 && !host.team ? e.by - 1 : -1;
             sound.play('round-lose', 'combat', { vol: 0.6 });
-          } else if (host.crowd && e.by === meI) hud.gain(`${host.who[e.p]!.nick} is out`, '', 'swords');
+          } else if (host.crowd && e.by === meI) hud.gain(`${host.who[e.p]!.nick} is out${e.final ? ' for good' : ''}`, '', 'swords');
           break;
         }
         case 'phase':
@@ -779,13 +883,15 @@ register({
         case 'round': {
           const won = e.winner === mine, [a, b] = hud.rounds(host.duel);
           // The round that wins the match goes straight to the final kill, whose pose scene says VICTORY or DEFEAT.
-          const matchPoint = e.winner >= 0 && Math.max(...e.score) >= host.duel.rules.firstTo;
+          const matchPoint = e.winner >= 0 && (!!goal || Math.max(...e.score) >= host.duel.rules.firstTo);
+          shop?.close(true);
           if (!matchPoint) holdNotes(false);
           if (matchPoint && !learning) startFinal(e.winner);
+          else if (goal) hud.banner('DRAW', scoreLine(), 'count', 2600);
           else hud.banner(e.winner === -1 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST', host.duel.mode === 'last' && !won && e.winner >= 0 ? `${host.who[e.winner]!.nick} takes it` : `${a} - ${b}`, won ? 'win' : 'lose', 2600);
           sound.play(won ? 'round-win' : 'round-lose', 'combat', { vol: 0.8 });
           const how: RoundRecap = e.recap[meI]!;
-          if (how.cause) hud.recap(how, how.killedBy >= 0 ? host.who[how.killedBy]!.nick : 'Your opponent');
+          if (how.cause && !goal) hud.recap(how, how.killedBy >= 0 ? host.who[how.killedBy]!.nick : 'Your opponent');
           rounds.push({ winner: e.winner, secs: Math.max(0, (host.duel.tick - roundStartTick) / 20), hpLeft: Math.max(0, host.duel.players[meI]!.health) });
           saidLow = false;
           if (named && e.winner >= 0 && Math.max(...e.score) < host.duel.rules.firstTo) botSay(e.winner !== mine ? 'roundWon' : 'roundLost', 0.6);
@@ -804,10 +910,12 @@ register({
 
     // ------------------------------------------------------------------ the end of the match
     /** "3 - 1": my side's rounds and the other's (in last one standing, the best of the others). */
-    const scoreLine = () => hud.rounds(host.duel).join(' - ');
-    function finish(winner: number): void {
+    const scoreLine = () => (goal === 'bed' ? `${teamName(host.duel.winner >= 0 ? host.duel.winner : host.duel.goal!.bases.findIndex((_, s) => host.duel.places()[s] === 1))} is the last team standing` : hud.rounds(host.duel).join(' - '));
+    /** `early`: I am out for good and go now, while the others play on. */
+    function finish(winner: number, early = false): void {
       if (ended) return;
       ended = true;
+      shop?.close(true);
       if (view === 'mods') {
         view = 'none';
         drawOverlay();
@@ -816,11 +924,12 @@ register({
       hud.recap(null, '');
       crowd?.following(null);
       // With the final kill playing, its pose scene shows the banner and the result waits for the scene to end.
-      if (finalState === 'none') {
-        hud.banner(won ? 'VICTORY' : 'DEFEAT', scoreLine(), won ? 'win' : 'lose', 0);
+      if (finalState === 'none' && !early) {
+        hud.banner(won ? 'VICTORY' : winner < 0 ? 'DRAW' : 'DEFEAT', scoreLine(), won ? 'win' : 'lose', 0);
         sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
       }
       const after = (next: () => void) => {
+        if (early) return next();
         if (finalState === 'running') afterFinal = next;
         else setTimeout(next, finalState === 'done' ? 600 : 2400);
       };
@@ -834,14 +943,15 @@ register({
           if (!r) return void setTimeout(go, 300);
           holdMatch(online);
           handedOff = true;
-          nav.replace('result', { data: resultData(r.winner, r.score, r.stats, r.durationS, r.forfeit) });
+          nav.replace('result', { data: { ...resultData(r.winner, r.score, r.stats, r.durationS, r.forfeit), ...(r.places ? { places: r.places } : {}) } });
         };
         after(go);
         return;
       }
       const local = host as LocalHost;
       const d = host.duel;
-      const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, kills: s.kills, deaths: s.deaths, assists: s.assists }));
+      const stats = d.stats.map((s) => ({ swings: s.swings, hits: s.hits, damageDealt: s.damageDealt, damageTaken: s.damageTaken, crits: s.crits, sprintHits: s.sprintHits, longestCombo: s.longestCombo, roundsWon: s.roundsWon, blocked: s.blocked, broken: s.broken, smashes: s.smashes, arrows: s.arrows, blasts: s.blasts, kills: s.kills, deaths: s.deaths, assists: s.assists, ...(goal ? { caps: s.caps, returns: s.returns, beds: s.beds, finals: s.finals } : {}) }));
+      const places = goal ? d.places() : null;
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
       // With the owner's tools it counts for nothing: no record against the bot, no goals, no history (section 42).
       if (named && !host.modded) {
@@ -851,12 +961,12 @@ register({
         settings.set('botRecord', rec);
       }
       if (mode === 'bot' && account.user && !host.modded) {
-        const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.duel.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}) };
+        const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}), ...(places ? { teams: places.length, places } : {}) };
         api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
       }
       after(() => {
         if (ctx.gone) return;
-        nav.replace('result', { data: resultData(winner, [...score], stats, durationS, false) });
+        nav.replace('result', { data: { ...resultData(winner, [...score], stats, durationS, false), ...(places ? { places } : {}), ...(early ? { early } : {}) } });
       });
     }
 
@@ -867,7 +977,9 @@ register({
       finalState = 'running';
       const won = winner === host.duel.sides[host.me];
       // Who strikes the pose: the winner; in a team whoever ended it, else who did the most of those still standing.
-      const team = host.who.map((_, i) => i).filter((i) => host.duel.sides[i] === winner), end = rec.lastDeath();
+      const team = host.who.map((_, i) => i).filter((i) => host.duel.sides[i] === winner);
+      // Capture the Flag ends with a flag, or with the clock: then there is only the pose.
+      const flag = goal === 'flag' ? rec.lastFlag() : null, end = goal === 'flag' ? (flag && performance.now() - flag.t < 1500 ? flag : null) : rec.lastDeath();
       const hero = team.length === 1 ? team[0]! : end && team.includes(end.by) ? end.by : team.reduce((a, b) => (value(b) > value(a) ? b : a));
       let shown = false;
       const banner = () => {
@@ -876,7 +988,7 @@ register({
         hud.banner(won ? 'VICTORY' : 'DEFEAT', scoreLine(), won ? 'win' : 'lose', 0);
         sound.play(won ? 'victory' : 'defeat', 'combat', { vol: 0.9 });
       };
-      const label = h('span', { class: 'fk' }, 'Final kill');
+      const label = h('span', { class: 'fk' }, goal === 'flag' ? 'The last flag' : 'Final kill');
       const bar = h('div', { class: 'finalbar', role: 'button', tabindex: '0', 'aria-label': 'Skip the final kill' },
         h('div', { class: 'lb top' }), h('div', { class: 'lb bot' }, label, h('span', { class: 'skip' }, 'Skip', kbd('Space'))));
       const onKey = (ev: KeyboardEvent) => {
@@ -899,7 +1011,7 @@ register({
         addEventListener('keydown', onKey);
         bar.addEventListener('click', () => finalScene?.skip());
         finalScene = playFinalKill({
-          rec, who: host.who, me: host.me, winner: hero, fx, camera: cam, models: host.who.map((_, i) => bodyOf(i)?.model ?? null),
+          rec, moment: end, who: host.who, me: host.me, winner: hero, fx, camera: cam, models: host.who.map((_, i) => bodyOf(i)?.model ?? null),
           slow: fxProfile().slowMo, still: settings.s.reducedMotion, accent: accentHex(),
           solid: (x, y, z) => host.duel.world.solid(x, y, z),
           onPose: () => {
@@ -932,9 +1044,9 @@ register({
     const value = (i: number) => mvpPoints(host.duel.stats[i]!);
     function resultData(winner: number, score: number[], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
       return {
-        kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides] } } : {}), stats, rounds, durationS, forfeit,
+        kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides], ...(host.duel.withPickups && !MODES[host.duel.mode].pickups ? { pickups: true } : {}) } } : {}), stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
-        kit: host.duel.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
+        kit: host.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
         ...(online && (online.code || p['rules']) ? { rules: host.duel.rules, code: online.code } : {}),
       };
     }
@@ -1011,11 +1123,13 @@ register({
       vm.render(a, bobM, yaw, pitch, innerWidth / Math.max(1, innerHeight));
       props.update(host.props(), host instanceof LocalHost && host.paused ? 0 : a, cam, performance.now() / 1000);
       drawArc(s);
+      ghud?.frame(outBy, !!shop?.open);
+      shop?.frame();
 
       // The others.
       const shown = bodies.map((b) => host.pose(b.i));
       if (!fx.holding) bodies.forEach((b, k) => drawBody(b, shown[k]!, dt, a));
-      extras?.frame(host.duel, dt, performance.now() / 1000);
+      extras?.frame(host.duel, dt, performance.now() / 1000, { me: host.me, pose: (i) => host.pose(i) });
       fx.frame(dt, cam);
       tools?.frame(dt);
 
@@ -1034,7 +1148,7 @@ register({
       crowd?.frame({ x: pos.x, z: pos.z, yaw });
 
       // HUD.
-      hud.order = orderOf(settings.s.slotOrder, host.duel.kit);
+      hud.order = orderOf(settings.s.slotOrder, host.kit);
       if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y, online ? QUICK : []);
       if (online) hud.watching = online.watchers;
       const w = weaponOf(s);
@@ -1051,9 +1165,10 @@ register({
         if (n !== lastCount) {
           lastCount = n;
           if (n <= 3 && n > 0) {
-            hud.banner(String(n), `Round ${d.round}`, 'count', 900);
+            hud.banner(String(n), goal ? firstTo() : `Round ${d.round}`, 'count', 900);
             sound.play('count', 'combat', { vol: 0.7 });
-          } else if (n > 3) hud.banner(`Round ${d.round}`, d.round === 1 ? [firstTo(), ...extraRules()].join(', ') : scoreLine(), 'count', 0);
+          } else if (n > 3 && goal) hud.banner(MODES[d.mode].name.toUpperCase(), `You are ${teamName(myTeam())}. ${goal === 'flag' ? `${keyName(settings.s.keys.shop)} changes your kit` : `${keyName(settings.s.keys.shop)} opens the shop at your base`}`, 'count', 0);
+          else if (n > 3) hud.banner(`Round ${d.round}`, d.round === 1 ? [firstTo(), ...extraRules()].join(', ') : scoreLine(), 'count', 0);
         }
       }
       drawNotice();
@@ -1090,32 +1205,52 @@ register({
       useFeedback(b.use, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false);
     }
 
-    /** The arrow's path for the bow being drawn (training only): Minecraft's arrow flight, until it meets a block. */
+    /** The arrow's path for the bow being drawn (training only): Minecraft's arrow flight, until it meets a block. And the
+     *  ender pearl's while you hold one (section 15: "ender pearl with an aim arc preview"), with a ring where it lands. */
     function drawArc(s: PlayerState): void {
-      const show = training && s.using === 'bow' && s.alive;
+      const pearl = goal === 'bed' && mainItem(s) === 'pearl' && s.alive && !shop?.open;
+      const show = pearl || (training && s.using === 'bow' && s.alive);
+      ringM.visible = pearl;
       arc.visible = show;
       if (!show) return;
-      const power = Math.max(BOW.minPower, bowPower(s.useTicks));
+      const power = Math.max(BOW.minPower, bowPower(s.useTicks)), v0 = pearl ? PEARL.speed : BOW.speed * power, drag = pearl ? PEARL.drag : BOW.arrowDrag, fall = pearl ? PEARL.gravity : BOW.arrowGravity;
+      (arc.material as THREE.LineDashedMaterial).color.setHex(pearl ? 0x5fe8c8 : 0xffffff);
       const [dx, dy, dz] = lookVector(input.yaw, input.pitch);
       const pos = host.myPos();
       let x = pos.x, y = pos.y + eyeHeight(s) - 0.1, z = pos.z;
-      let vx = dx * BOW.speed * power, vy = dy * BOW.speed * power, vz = dz * BOW.speed * power;
+      let vx = dx * v0, vy = dy * v0, vz = dz * v0;
       const w = host.duel.world;
       let n = 0;
       for (; n < 64; n++) {
         arcPos[n * 3] = x;
         arcPos[n * 3 + 1] = y;
         arcPos[n * 3 + 2] = z;
-        if (w.solid(Math.floor(x), Math.floor(y), Math.floor(z)) || y < host.duel.map.voidY) {
+        // A tick covers up to three blocks: look between, so the line ends at the block and not behind it.
+        const len = Math.hypot(vx, vy, vz), hit = rayBlock(w, x, y, z, vx / len, vy / len, vz / len, len);
+        if (hit < len) {
+          n++;
+          x += (vx / len) * hit;
+          y += (vy / len) * hit;
+          z += (vz / len) * hit;
+          if (n < 64) arcPos.set([x, y, z], n++ * 3);
+          break;
+        }
+        if (y < host.duel.map.voidY) {
           n++;
           break;
         }
         x += vx;
         y += vy;
         z += vz;
-        vx *= BOW.arrowDrag;
-        vy = vy * BOW.arrowDrag - BOW.arrowGravity;
-        vz *= BOW.arrowDrag;
+        vx *= drag;
+        vy = vy * drag - fall;
+        vz *= drag;
+      }
+      if (pearl) {
+        // Green where you would stand, red over nothing.
+        const ok = y > host.duel.map.voidY + 1 && n < 64;
+        ringM.visible = ok;
+        ringM.position.set(x, y + 0.06, z);
       }
       arcGeo.setDrawRange(1, Math.max(0, n - 1));
       (arcGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -1212,6 +1347,7 @@ register({
 
     input.onLock = (st) => {
       chat?.close();
+      shop?.close(true);
       if (st === 'locked') {
         started = true;
         view = 'none';
@@ -1252,7 +1388,7 @@ register({
 
     function controlsList(): HTMLElement {
       const k = settings.s.keys;
-      const kd = KITS[host.duel.kit];
+      const kd = KITS[host.kit];
       const has = (id: ItemId) => kd.hotbar.some((x) => x?.[0] === id) || kd.offhand?.[0] === id;
       const usable = kd.offhand || kd.hotbar.some((x) => x && ITEMS[x[0]].use !== 'none');
       const useWhat = has('shield') ? 'Block with the shield' : has('crystal') ? 'Place a crystal' : has('golden_apple') ? 'Use (eat, throw)' : 'Use';
@@ -1264,6 +1400,7 @@ register({
         usable ? row(useWhat, keyName(k.use)) : null,
         kd.offhand ? row('Swap with off-hand', keyName(k.swap)) : null,
         has('healing_potion') ? row('Throw a potion at your feet', keyName(k.potion)) : null,
+        goal ? row(goal === 'bed' ? 'Shop, at your base' : 'Another kit', keyName(k.shop)) : null, goal === 'bed' ? row('Bridge: hold it and walk', keyName(k.bridge)) : null,
         row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot6)}`),
         row('Scoreboard', keyName(k.scoreboard)), learning ? null : row(online ? 'Emotes, reactions' : 'Emote wheel', keyName(k.emote)),
         chat && (online || settings.s.botChat) ? row('Chat', keyName(k.chat)) : null, row('Menu', 'Esc'));
@@ -1318,11 +1455,12 @@ register({
       }
       if (view === 'start') {
         const cm = host.crowd ? MODES[host.duel.mode] : null, foes = host.who.filter((_, i) => !host.mate(i)).length;
-        const what = cm ? (host.team ? `You and ${host.who.filter((_, i) => i !== host.me && host.mate(i)).map((w) => w.nick).join(' and ')}` : `You against ${foes} others`) : mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
-        const kd = KITS[host.duel.kit];
+        const what = goal ? `You are ${teamName(myTeam())}` : cm ? (host.team ? `You and ${host.who.filter((_, i) => i !== host.me && host.mate(i)).map((w) => w.nick).join(' and ')}` : `You against ${foes} others`) : mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
+        const kd = KITS[host.kit];
         overlay.append(h('div', { class: `gcard card start ${modeHc}` },
-          gHead(h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
-          h('div', { class: 'small muted' }, cm ? `${cm.rule}. ${host.team ? 'You can not hurt your own team. Whoever is out watches until the round is over.' : 'Outside the ring you lose health.'} Kit: ${kd.name}.` : kd.rule),
+          gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
+          h('div', { class: 'small muted' }, goal === 'flag' ? 'Take the flag from their stand and carry it to yours. Your own flag has to be at home for it to count. You are back 5 seconds after a knockout, with any kit you like.'
+            : goal === 'bed' ? `Money comes by itself: spend it in the shop. While your bed stands you are back 5 seconds after a knockout. Break the other beds, and be the last team left.` : cm ? `${cm.rule}. ${host.team ? 'You can not hurt your own team. Whoever is out watches until the round is over.' : 'Outside the ring you lose health.'} Kit: ${kd.name}.` : kd.rule),
           extraRules().length ? h('div', { class: 'grules' }, icon('gear', 's'), `Rules: ${extraRules().join(', ')}`) : null,
           controlsList(),
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
@@ -1353,7 +1491,7 @@ register({
         body = h('div', { class: 'col', style: 'gap:10px' },
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
           h('div', { class: 'small muted' }, online ? `The ${word} keeps running while this menu is open.` : `The ${word} is paused.`),
-          btn(mode === 'warmup' ? 'Leave warm-up' : `Leave ${word}`, { cls: 'danger', onClick: () => void askLeave() }),
+          btn(mode === 'warmup' ? 'Leave warm-up' : amOut() ? 'Leave, it still counts' : `Leave ${word}`, { cls: amOut() ? 'ghost' : 'danger', onClick: () => (amOut() ? leaveOut() : void askLeave()) }),
           tools ? btn('Mod menu', { icon: 'hammer', key: keyName(settings.s.modMenu.key), onClick: () => tools.p.toggle() }) : null,
           online && !host.crowd ? skinButton(host.who[host.opp]!.skin, host.who[host.opp]!.nick) : null);
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
@@ -1421,6 +1559,15 @@ register({
 
     function restartLesson(): void {
       if (lesson) nav.replace('game', { mode: 'lesson', lesson: lesson.id });
+    }
+
+    /** Out for good while the others play on: leaving costs nothing then, the match counts as I played it. */
+    const amOut = () => goal === 'bed' && !ended && host.duel.goal?.back[host.me] === -1;
+    function leaveOut(): void {
+      if (!online) return finish(-1, true);
+      online.leave();
+      toast('You were out already, so the match counts as you played it.', 'info');
+      leaveTo('home');
     }
 
     async function askLeave(): Promise<void> {
@@ -1561,7 +1708,11 @@ register({
       hud.dispose();
       fx.dispose();
       props.dispose();
-      engine.dynamic.remove(arc);
+      engine.dynamic.remove(arc, ringM);
+      ringM.geometry.dispose();
+      (ringM.material as THREE.Material).dispose();
+      shop?.dispose();
+      ghud?.dispose();
       arcGeo.dispose();
       (arc.material as THREE.Material).dispose();
       vm.dispose();

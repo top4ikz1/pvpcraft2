@@ -9,6 +9,7 @@ import { heartRow } from './hud-art.ts';
 import type { Host } from './hosts.ts';
 import type { DuelEvent } from '../../../shared/src/sim/duel.ts';
 import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
+import { teamIcon, teamName } from './teams.ts';
 import { sound } from '../core/sound.ts';
 
 const FEED_MS = 6500, FEED_MAX = 5;
@@ -47,6 +48,7 @@ export class CrowdHud {
   }
   /** Blue for my side (watching: the first), red for the other; everybody else in last one standing is red. */
   private side(i: number): string {
+    if (this.host.duel.goal) return `t${this.host.duel.sides[i]}`;
     return this.watching ? (this.host.duel.sides[i] === 0 || !this.host.team ? 's0' : 's1') : this.host.mate(i) ? 's0' : 's1';
   }
 
@@ -60,7 +62,11 @@ export class CrowdHud {
       return (this.chips[i] = h('span', { class: `cchip ${this.side(i)}${i === host.me && !this.watching ? ' me' : ''}`, title: w.nick, 'data-i': i }, headImg(w.skin, 0, 'hh')));
     };
     const all = Array.from({ length: n }, (_, i) => i), first = this.watching ? 0 : host.duel.sides[host.me]!;
-    if (host.team) {
+    if (host.duel.goal) {
+      // Up to four teams, mine first.
+      const teams = Array.from({ length: Math.max(...host.duel.sides) + 1 }, (_, s) => s).sort((a, b) => Number(b === first) - Number(a === first));
+      teams.forEach((s, k) => this.roster.append(...(k && teams.length === 2 ? [h('i', { class: 'cvs' }, 'VS')] : []), h('div', { class: 'cside' }, ...all.filter((i) => host.duel.sides[i] === s).map(chip))));
+    } else if (host.team) {
       this.roster.append(h('div', { class: 'cside' }, ...all.filter((i) => host.duel.sides[i] === first).map(chip)), h('i', { class: 'cvs' }, 'VS'), h('div', { class: 'cside' }, ...all.filter((i) => host.duel.sides[i] !== first).map(chip)));
     } else this.roster.append(h('div', { class: 'cside' }, ...all.map(chip)), h('b', { class: 'cleft' }));
     clear(this.mates);
@@ -75,10 +81,16 @@ export class CrowdHud {
   /** A knockout: "Kestrel, sword, Bramble", or what else happened to them. */
   event(e: DuelEvent): void {
     if (e.t === 'phase' && e.phase === 'countdown') clear(this.feed);
-    if (e.t !== 'death') return;
     const name = (i: number) => h('b', { class: `${this.side(i)}${i === this.host.me && !this.watching ? ' me' : ''}` }, this.host.who[i]!.nick);
-    const row = h('div', { class: 'cko' }, ...(e.by >= 0 && e.by !== e.p ? [name(e.by), picOf(e.cause, e.weapon), name(e.p)] : [picOf(e.cause, e.weapon), name(e.p), h('span', null, HOW[e.cause] ?? 'is out')]));
-    if (!this.watching && (e.by === this.host.me || e.p === this.host.me)) row.classList.add('mine');
+    const team = (s: number) => h('b', { class: `t${s}` }, teamName(s)), mark = (pic: 'bed' | 'flag', s: number) => h('span', { class: `cpic t${s}` }, icon(teamIcon(pic, s), 's'));
+    let row: HTMLElement;
+    if (e.t === 'death') {
+      row = h('div', { class: 'cko' }, ...(e.by >= 0 && e.by !== e.p ? [name(e.by), picOf(e.cause, e.weapon), name(e.p)] : [picOf(e.cause, e.weapon), name(e.p), h('span', null, HOW[e.cause] ?? 'is out')]), e.final ? h('em', { class: 'cfin' }, 'OUT') : null);
+      if (!this.watching && (e.by === this.host.me || e.p === this.host.me)) row.classList.add('mine');
+    } else if (e.t === 'flag' && (e.what === 'taken' || e.what === 'returned' || e.what === 'captured') && e.p >= 0) {
+      row = h('div', { class: 'cko big' }, name(e.p), mark('flag', e.side), h('span', null, e.what === 'taken' ? 'took the flag of' : e.what === 'returned' ? 'brought back the flag of' : 'scored with the flag of'), team(e.side));
+    } else if (e.t === 'bed') row = h('div', { class: 'cko big' }, ...(e.by >= 0 ? [name(e.by), mark('bed', e.side), h('span', null, 'broke the bed of')] : [mark('bed', e.side), h('span', null, 'The bed is gone of')]), team(e.side));
+    else return;
     this.feed.append(row);
     while (this.feed.children.length > FEED_MAX) this.feed.firstElementChild!.remove();
     setTimeout(() => row.classList.add('old'), FEED_MS);
@@ -89,8 +101,13 @@ export class CrowdHud {
   frame(look: { x: number; z: number; yaw: number }): void {
     const { host } = this, d = host.duel, ring = d.ring;
     const alive = d.players.map((p) => p.alive);
-    if (this.set('alive', alive.join())) {
-      alive.forEach((a, i) => this.chips[i]?.classList.toggle('dead', !a));
+    if (this.set('alive', `${alive}${d.goal?.back.map((b) => b < 0)}`)) {
+      alive.forEach((a, i) => {
+        // Where you come back, a knockout is only a pause: no cross on it.
+        const back = d.goal?.back[i] ?? -1;
+        this.chips[i]?.classList.toggle('dead', !a && back === -1);
+        this.chips[i]?.classList.toggle('wait', !a && back !== -1);
+      });
       const left = this.roster.querySelector('.cleft');
       if (left) left.textContent = `${alive.filter(Boolean).length} left`;
     }
@@ -110,7 +127,7 @@ export class CrowdHud {
     if (ring && d.phase === 'fight') {
       const s = Math.ceil(ring.wait / 20);
       if (ring.closing) { text = 'The ring closes'; kind = 'end'; }
-      else if (ring.wait > 0) { if (s <= 30 || !host.team) { text = `${ring.step ? 'It closes for good' : 'The arena shrinks'} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; kind = s <= 5 ? 'soon' : 'wait'; } }
+      else if (ring.wait > 0) { if (s <= 30 || !host.team || (d.goal?.late && s <= 60)) { text = `${ring.step ? 'It closes for good' : 'The arena shrinks'} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; kind = s <= 5 ? 'soon' : 'wait'; } }
       else { text = 'The arena is shrinking'; kind = 'move'; }
     }
     if (this.set('ring', text)) {

@@ -15,8 +15,11 @@ export interface Display { rot: [number, number, number]; tr: [number, number, n
 
 export type HeldKind = 'handheld' | 'generated' | 'bow' | 'block' | 'shield';
 
+/** Items that are a small cube in the hand. */
+const isCube = (id: ItemId): boolean => id === 'planks' || id === 'wool' || id === 'tough' || id === 'tnt';
+
 export function heldKind(id: ItemId): HeldKind {
-  if (id === 'planks') return 'block';
+  if (isCube(id)) return 'block';
   if (id === 'shield') return 'shield';
   if (id === 'bow') return 'bow';
   return ITEMS[id].weapon ? 'handheld' : 'generated';
@@ -96,22 +99,47 @@ export function heldLook(g: Gear, id: ItemId): string {
   return kind ? weaponLook(g, kind) : '';
 }
 
-let block: Promise<THREE.BufferGeometry> | null = null;
+const blocks = new Map<string, Promise<THREE.BufferGeometry>>();
 
-/** The 3D shape of an item; `look` is a weapon look for weapons and a design for the shield (item-looks.ts). */
+/** The 3D shape of an item; `look` is a weapon look for weapons, a design for the shield (item-looks.ts), and the team's
+ *  color for wool. */
 export function heldGeometry(id: ItemId, look = ''): Promise<THREE.BufferGeometry> {
-  return id === 'planks' ? (block ??= blockGeometry('planks')) : itemGeometry(ITEMS[id].sprite, 0.6, look);
+  if (!isCube(id)) return itemGeometry(ITEMS[id].sprite, 0.6, look);
+  const tile = id === 'tough' ? 'stone_bricks' : id === 'wool' ? `wool_${look || 'white'}` : id;
+  let p = blocks.get(tile);
+  if (!p) blocks.set(tile, (p = id === 'tnt' ? tntPixels().then(cube) : atlasPixels(tile).then((px) => cube([px, px, px]))));
+  return p;
 }
 
-/** A 16-pixel cube coloured pixel by pixel from one atlas tile (one material for every held item). */
-async function blockGeometry(tile: string): Promise<THREE.BufferGeometry> {
+/** TNT: red sticks with a pale band round them, and the fuse on top. */
+async function tntPixels(): Promise<Uint8ClampedArray[]> {
+  const face = (f: (x: number, y: number) => number) => {
+    const out = new Uint8ClampedArray(16 * 16 * 4);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const c = f(x, y);
+      out.set([c >> 16, (c >> 8) & 255, c & 255, 255], (y * 16 + x) * 4);
+    }
+    return out;
+  };
+  const stick = (x: number) => [0x8f2018, 0xd8402f, 0xe85a45, 0xc23325][x % 4]!;
+  const side = face((x, y) => (y > 5 && y < 10 ? (y === 6 || y === 9 ? 0xb9a98a : 0xe9dcc0) : y === 0 || y === 15 ? 0x7d1a14 : stick(x)));
+  const end = (fuse: boolean) => face((x, y) => (fuse && x > 6 && x < 9 && y > 6 && y < 9 ? 0x2b2b2f : (x % 4 === 0 || y % 4 === 0) ? 0x9c271d : 0xd8402f));
+  return [end(true), side, end(false)];
+}
+
+/** The pixels of one tile of the block textures. */
+async function atlasPixels(tile: string): Promise<Uint8ClampedArray> {
   const [im, meta] = await Promise.all([loadImage('/assets/atlas.png'), fetch('/assets/atlas.json').then((r) => r.json() as Promise<{ cols: number; tiles: string[] }>)]);
   const c = document.createElement('canvas');
   c.width = c.height = 16;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   const i = Math.max(0, meta.tiles.indexOf(tile));
   g.drawImage(im, (i % meta.cols) * 16, Math.floor(i / meta.cols) * 16, 16, 16, 0, 0, 16, 16);
-  const px = g.getImageData(0, 0, 16, 16).data;
+  return g.getImageData(0, 0, 16, 16).data;
+}
+
+/** A 16-pixel cube coloured pixel by pixel (one material for every held item): its top, its sides and its bottom. */
+function cube([top, side, bottom]: Uint8ClampedArray[]): THREE.BufferGeometry {
   const lin = (v: number) => Math.pow(v / 255, 2.2);
   const pos: number[] = [], col: number[] = [], nrm: number[] = [];
   // Each face: origin corner, the u and v directions across it (16 pixels each), and its normal.
@@ -124,6 +152,7 @@ async function blockGeometry(tile: string): Promise<THREE.BufferGeometry> {
     [[-8, 8, -8], [0, 0, 1], [0, -1, 0], [-1, 0, 0]], // left
   ];
   for (const [o, u, v, n] of faces) {
+    const px = (n[1]! > 0 ? top : n[1]! < 0 ? bottom : side)!;
     // Wind each pixel's two triangles so they face along the normal (u x v points in or out depending on the face).
     const cr = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
     const out = cr[0]! * n[0]! + cr[1]! * n[1]! + cr[2]! * n[2]! > 0;

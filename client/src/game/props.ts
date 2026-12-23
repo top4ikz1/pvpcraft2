@@ -1,6 +1,6 @@
 /**
  * Things in flight and on the ground: arrows (pointing along their flight, stuck where they land), wind charges
- * (a spinning puff) and Crystal Lite's crystals. A crystal looks like a simple end crystal (owner 2026-12-09: "like
+ * (a spinning puff), ender pearls, TNT that blinks until it goes off and Crystal Lite's crystals. A crystal looks like a simple end crystal (owner 2026-12-09: "like
  * real crystal but simplified but not like right now like its a C4"): a pink core turning inside two glass cube
  * frames, floating and bobbing over a small obsidian base, with a soft pink glow. No timer and no warning ring: the
  * crystal itself, standing there, is the warning, and it stays until a hit pops it.
@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { itemGeometry } from './textures.ts';
+import { heldGeometry } from './held.ts';
+import { TNT } from '../../../shared/src/config/bedwars.ts';
 import type { Crystal, Projectile } from '../../../shared/src/sim/duel.ts';
 
 const D = Math.PI / 180;
@@ -73,6 +75,9 @@ export class Props {
   private geo: Record<string, THREE.BufferGeometry | null> = { arrow: null, wind: null };
   private arrows = new Map<number, THREE.Mesh>();
   private winds = new Map<number, THREE.Mesh>();
+  private tnts = new Map<number, THREE.Mesh>();
+  /** TNT turns white as it is about to go off (its own copy of the color, for every piece alike by its age). */
+  private hotMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.55 });
   private crystals = new Map<number, CrystalView>();
   private seen = new Set<number>();
   // The crystal's parts, shared by every crystal.
@@ -96,6 +101,8 @@ export class Props {
     engine.dynamic.add(this.group);
     void itemGeometry('arrow').then((g) => (this.geo['arrow'] = g));
     void itemGeometry('wind-charge').then((g) => (this.geo['wind'] = g));
+    void itemGeometry('pearl').then((g) => (this.geo['pearl'] = g));
+    void heldGeometry('tnt').then((g) => (this.geo['tnt'] = g));
   }
 
   /** Per frame. `alpha` is how far into the next tick the picture is. */
@@ -103,12 +110,12 @@ export class Props {
     this.seen.clear();
     for (const p of list.projectiles) {
       this.seen.add(p.id);
-      const geo = this.geo[p.kind === 'arrow' ? 'arrow' : 'wind'];
+      const geo = this.geo[p.kind];
       if (!geo) continue;
-      const map = p.kind === 'arrow' ? this.arrows : this.winds;
+      const map = p.kind === 'arrow' ? this.arrows : p.kind === 'tnt' ? this.tnts : this.winds;
       let m = map.get(p.id);
       if (!m) {
-        m = new THREE.Mesh(geo, p.kind === 'arrow' ? this.mat : this.glowMat);
+        m = new THREE.Mesh(geo, p.kind === 'wind' ? this.glowMat : this.mat);
         m.matrixAutoUpdate = false;
         map.set(p.id, m);
         this.group.add(m);
@@ -126,17 +133,23 @@ export class Props {
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
         mat.multiply(new THREE.Matrix4().makeRotationZ(-45 * D));
         mat.multiply(new THREE.Matrix4().makeScale(0.7 / 22.6, 0.7 / 22.6, 0.7 / 22.6));
+      } else if (p.kind === 'tnt') {
+        // It blinks, faster and faster, and swells just before it goes off.
+        const left = TNT.fuse - p.age - alpha, beat = left > 20 ? 10 : 4, size = 0.98 + Math.max(0, 1 - left / 8) * 0.22;
+        m.material = Math.floor(left / beat) % 2 === 0 ? this.hotMat : this.mat;
+        mat.multiply(new THREE.Matrix4().makeTranslation(0, 0.49, 0)).multiply(new THREE.Matrix4().makeScale(size / 16, size / 16, size / 16));
       } else {
-        // A wind charge faces the camera and spins.
+        // A wind charge and a pearl face the camera and spin.
         const q = camera.quaternion.clone();
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
         mat.multiply(new THREE.Matrix4().makeRotationZ(time * 8));
-        mat.multiply(new THREE.Matrix4().makeScale(0.45 / 16, 0.45 / 16, 0.45 / 16));
+        const size = p.kind === 'pearl' ? 0.38 : 0.45;
+        mat.multiply(new THREE.Matrix4().makeScale(size / 16, size / 16, size / 16));
       }
       m.matrix.copy(mat);
       m.matrixWorldNeedsUpdate = true;
     }
-    for (const map of [this.arrows, this.winds]) {
+    for (const map of [this.arrows, this.winds, this.tnts]) {
       for (const [id, m] of map) {
         if (this.seen.has(id)) continue;
         this.group.remove(m);
@@ -210,6 +223,7 @@ export class Props {
     for (const e of this.crystals.values()) e.glow.material.dispose();
     this.mat.dispose();
     this.glowMat.dispose();
+    this.hotMat.dispose();
     const k = this.cr;
     for (const g of [k.baseGeo, k.rimGeo, k.outerGeo, k.innerGeo, k.paneGeo, k.coreGeo]) g.dispose();
     for (const m of [k.baseMat, k.rimMat, k.outerMat, k.innerMat, k.paneMat, k.coreMat]) m.dispose();

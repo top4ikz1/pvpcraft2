@@ -2,7 +2,8 @@
  * Home and Play in one screen (2026-12-17 rework; the owner: "something just feels weird in the game when u like
  * choose the gamemodes", and picked the mix of docs/aaa/rework/direction-ab-*.png). My character large on the left
  * with my numbers, who is online and the latest duels; the ways to play as coloured cards on the right (against people
- * large: Quick Duel, Team Fight, Last One Standing; below them Bot duel, Training, Custom lobby; keys 1 to 6), the options
+ * large: Quick Duel, Team Fight, Last One Standing, Capture the Flag, BedWars; below them Bot duel, Training, Custom lobby;
+ * keys 1 to 8), the options
  * of the one picked under them, and a PLAY button in its colour (Enter). A tick in the corner of another large card looks
  * for that at the same time, and the first that fills wins (section 19).
  *
@@ -16,7 +17,7 @@ import { register, nav, errorBox, toast, popup, addSearch, type Ctx } from '../c
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
-import { lobby, queueKits, queueModes, type FeedItem, type OnlineEntry } from '../net/lobby.ts';
+import { PEOPLE_MODES, isPeopleMode as isPeople, lobby, modesOf as behind, queueKits, queueModes, type FeedItem, type OnlineEntry, type PeopleMode } from '../net/lobby.ts';
 import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
@@ -29,7 +30,9 @@ import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
-import { ARENAS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, mapsFor } from '../../../shared/src/world/maps.ts';
+import { ARMORS, GROUP_NAMES, SWORDS, waresOf, type WareId } from '../../../shared/src/config/bedwars.ts';
+import { warePic } from '../game/shop-panel.ts';
 import { STYLE_NAMES, botById, botsAtLevel } from '../../../shared/src/bot/roster.ts';
 import { sound } from '../core/sound.ts';
 import { newsButton } from '../core/updates.ts';
@@ -41,12 +44,9 @@ import { accentHex } from '../core/theme.ts';
 
 export { KIT_ART };
 
-type Mode = 'quick' | 'team' | 'last' | 'custom' | 'bot' | 'train';
-/** The ways to play against people: they can be looked for at the same time. */
-const PEOPLE = ['quick', 'team', 'last'] as const;
-type PeopleMode = (typeof PEOPLE)[number];
-const isPeople = (m: Mode): m is PeopleMode => (PEOPLE as readonly string[]).includes(m);
-
+/** The ways to play against people (net/lobby.ts) can be looked for at the same time; the others are one click. */
+type Mode = PeopleMode | 'custom' | 'bot' | 'train';
+const MODES_HERE: Mode[] = [...PEOPLE_MODES, 'bot', 'train', 'custom'];
 
 const LEVEL_COLOR = ['#43b84f', '#d8b32a', '#f07a1e', '#e0313d'];
 
@@ -106,7 +106,7 @@ function render(ctx: Ctx): void {
   const st = u.stats;
   const p = ctx.params;
   if (p['training']) settings.set('homeMode', 'train');
-  else if (['quick', 'team', 'last', 'custom', 'bot', 'train'].includes(p['mode'] as string)) settings.set('homeMode', p['mode'] as Mode);
+  else if ((MODES_HERE as string[]).includes(p['mode'] as string)) settings.set('homeMode', p['mode'] as Mode);
   let mode: Mode = settings.s.homeMode;
   let kit: KitId = settings.s.lastKit;
   let level = Math.max(0, Math.min(3, settings.s.botLevel));
@@ -193,7 +193,7 @@ function render(ctx: Ctx): void {
   const playBtn = h('button', { class: 'bigplay', type: 'button' });
   const waitingHere = () => lobby.online.filter((o) => o.state === 'queue' && o.username !== u.username);
   /** The modes of the way picked, and how many people wait for them. */
-  const modesOf = (m: Mode): ModeId[] => (m === 'team' ? settings.s.teamSizes : m === 'last' ? ['last'] : ['duel']);
+  const modesOf = (m: Mode): ModeId[] => (isPeople(m) ? behind(m) : ['duel']);
   const waitFor = (m: PeopleMode) => (m === 'quick' ? waitingHere().filter((o) => !o.modes || o.modes.includes('duel')) : waitingHere().filter((o) => modesOf(m).some((x) => o.modes?.includes(x)))).length;
 
   /** The line under each card's name, by mode: it changes in place while people come and go. */
@@ -205,10 +205,12 @@ function render(ctx: Ctx): void {
     const now = (text: string) => h('span', { class: 'mlive' }, h('i'), text);
     const wait = (m: PeopleMode) => (lobby.connected && waitFor(m) ? now(`${waitFor(m)} waiting`) : undefined);
     const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; now?: Node }[] = [
-      { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-petal_garden.jpg', sub: '1v1 vs a player',
+      { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-petal_garden.jpg', sub: '1v1',
         now: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mlive off' }, h('i'), 'Offline') : wait('quick') },
       { id: 'team', title: ['Team', 'Fight'], ico: 'people', map: '/assets/map-kickoff.jpg', sub: '2v2 and 3v3', now: wait('team') },
-      { id: 'last', title: ['Last One', 'Standing'], ico: 'crown', map: '/assets/map-krakens_cove.jpg', sub: 'Up to 12, it shrinks', now: wait('last') },
+      { id: 'last', title: ['Last One', 'Standing'], ico: 'crown', map: '/assets/map-krakens_cove.jpg', sub: 'Up to 12', now: wait('last') },
+      { id: 'ctf', title: ['Capture', 'the Flag'], ico: 'flag', map: '/assets/map-twin_castles.jpg', sub: 'First to 3', now: wait('ctf') },
+      { id: 'bed', title: ['BedWars'], ico: 'bed', map: '/assets/map-bath_time.jpg', sub: 'Up to 4 teams', now: wait('bed') },
       { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: '12 bots' },
       { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-stonewatch.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
       { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-sugar_rush.jpg', sub: 'Your own rules',
@@ -330,10 +332,11 @@ function render(ctx: Ctx): void {
   /** Room left in the panel shows arenas (none of it on a small screen): a look at them, and for a bot duel the pick. */
   const mapStrip = (forBot: boolean) => {
     const cur = settings.s.botMap;
-    const ids = [...(forBot && ARENAS.includes(cur) ? [cur] : []), ...mapsInOrder().filter((m) => !forBot || m !== cur)].slice(0, 6);
+    const own = MODES[modesOf(mode)[0]!].goal && !forBot ? mapsFor(modesOf(mode)[0]!) : null;
+    const ids = own ?? [...(forBot && ARENAS.includes(cur) ? [cur] : []), ...mapsInOrder().filter((m) => !forBot || m !== cur)].slice(0, 6);
     return h('div', { class: 'mstrip' }, h('div', { class: 'msin' },
-      h('div', { class: 'sublbl' }, forBot ? 'Arena' : mode === 'quick' ? 'Arenas you vote on' : 'Arenas: three of them to vote on'),
-      h('div', { class: 'msgrid' }, ...ids.map((id) => {
+      h('div', { class: 'sublbl' }, forBot ? 'Arena' : mode === 'quick' || own ? 'Arenas you vote on' : 'Arenas: three of them to vote on'),
+      h('div', { class: `msgrid${own ? ' two' : ''}` }, ...ids.map((id) => {
         const m = mapInfo(id), on = forBot && cur === id;
         const c = h('button', { class: `mapcard${on ? ' on' : ''}`, type: 'button', style: `background-image:url(${m.img})`, title: m.blurb }, h('span', { class: 't' }, h('b', null, m.name)));
         c.addEventListener('click', () => {
@@ -355,7 +358,8 @@ function render(ctx: Ctx): void {
         r.addEventListener('click', () => { settings.set('botMap', 'random'); sound.ui('toggle'); draw(); drawAll(); });
         grid.append(r);
       }
-      for (const id of mapsInOrder()) {
+      const own = MODES[modesOf(mode)[0]!].goal && !forBot ? mapsFor(modesOf(mode)[0]!) : null;
+      for (const id of own ?? mapsInOrder()) {
         const m = mapInfo(id);
         const fav = isFav(id);
         const on = forBot && settings.s.botMap === id;
@@ -409,7 +413,7 @@ function render(ctx: Ctx): void {
   }));
   /** Team Fight and Last One Standing: the size, the kits to vote on, who comes along, and the bots that fill up. */
   const drawCrowd = () => {
-    const team = mode === 'team', party = social.party, sizes = settings.s.teamSizes;
+    const team = mode === 'team', sizes = settings.s.teamSizes;
     const size = (id: 'team2' | 'team3') => {
       const on = sizes.includes(id), m = MODES[id];
       const b = h('button', { class: `szb${on ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(on), title: on ? `Looking for ${m.short}` : `Also look for ${m.short}` }, h('b', null, m.short), h('span', { class: 'szh', 'aria-hidden': 'true' }, ...Array.from({ length: m.perSide }, () => h('i')), h('em'), ...Array.from({ length: m.perSide }, () => h('i', { class: 'r' }))));
@@ -422,15 +426,59 @@ function render(ctx: Ctx): void {
       });
       return b;
     };
-    const lead = party && party.members.length > 1 ? party.members.find((x) => x.username === party.leader) : undefined, leads = lead?.username === u.username;
     panel.append(
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(team ? 'people' : 'crown')), h('h3', null, team ? 'Team Fight' : 'Last One Standing'), h('span', { class: 'meta' }, team ? 'First to 3 rounds' : 'First to 2 rounds')),
       h('div', { class: 'crow' }, team ? h('div', { class: 'szs', role: 'group', 'aria-label': 'Team size' }, size('team2'), size('team3')) : null,
         h('span', { class: 'crule' }, team ? 'No coming back within a round, and you can not hurt your own team. After 3 minutes the arena shrinks.' : `Everybody for themselves. The arena shrinks, things to pick up lie on it. 4 people start it, bots fill it to ${LAST_FILL}.`)),
-      ...(lead ? [h('div', { class: 'cparty' }, h('span', { class: 'heads' }, ...party!.members.map((x) => headImg(x.skin, 0))), leads ? `Your party of ${party!.members.length} comes along${team ? ', on your side' : ''}` : `${lead.nick} leads your party and starts it`)] : []),
+      ...partyLine(team),
       h('div', { class: 'sublbl' }, 'Kits you want in the vote'), kitSlots(true), kitInfo(),
-      h('div', { class: 'prow' }, h('span', { class: 'sublbl', style: 'margin:0' }, 'Bots'), fillLevels(),
-        h('button', { class: 'optbtn', type: 'button', style: 'margin-left:auto', title: 'Starts at once on this computer', onclick: () => { sound.ui('click'); queue.cancel(); queue.solo(modesOf(mode)[0]!); } }, icon('bot', 's'), 'Only bots, now')),
+      h('div', { class: 'prow' }, h('span', { class: 'sublbl', style: 'margin:0' }, 'Bots'), fillLevels(), onlyBots()),
+      qline, mapStrip(false));
+    drawQline();
+  };
+  /** My party, and whether I am the one who starts. */
+  const partyLine = (side: boolean): HTMLElement[] => {
+    const party = social.party, lead = party && party.members.length > 1 ? party.members.find((x) => x.username === party.leader) : undefined;
+    return lead ? [h('div', { class: 'cparty' }, h('span', { class: 'heads' }, ...party!.members.map((x) => headImg(x.skin, 0))), lead.username === u.username ? `Your party of ${party!.members.length} comes along${side ? ', on your side' : ''}` : `${lead.nick} leads your party and starts it`)] : [];
+  };
+  const onlyBots = () => h('button', { class: 'optbtn', type: 'button', style: 'margin-left:auto', title: 'Starts at once on this computer', onclick: () => { sound.ui('click'); queue.cancel(); queue.solo(modesOf(mode)[0]!); } }, icon('bot', 's'), 'Only bots, now');
+  /** Capture the Flag: how it goes, and the kit you start with (everybody has their own). */
+  const drawFlags = () => {
+    const step = (pic: string, t: string, what: string) => h('div', { class: 'gstep' }, h('span', { class: 'itile' }, icon(pic)), h('span', null, h('b', null, t), h('i', null, what)));
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('flag')), h('h3', null, 'Capture the Flag'), h('span', { class: 'meta' }, 'First to 3, or 8 minutes')),
+      h('div', { class: 'gsteps' }, step('flag', 'Take their flag', 'Everybody sees who has it'), step('flag-blue', 'Bring it home', 'While yours is there'), step('undo', 'Back in 5 seconds', 'With any kit you like')),
+      ...partyLine(true),
+      h('div', { class: 'sublbl' }, 'The kit you start with'), kitSlots(false), kitInfo(),
+      h('div', { class: 'prow' }, h('span', { class: 'sublbl', style: 'margin:0' }, 'Bots'), fillLevels(), onlyBots()),
+      qline, mapStrip(false));
+    drawQline();
+  };
+  /** BedWars: the small shop or the big one (or both), and what is in it. */
+  const drawBeds = () => {
+    const kinds = settings.s.bedKinds;
+    const box = (id: 'bedquick' | 'bedfull', name: string, time: string, what: string) => {
+      const on = kinds.includes(id);
+      const b = h('button', { class: `bedk${on ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(on), 'data-kind': id, title: on ? `Looking for ${MODES[id].name}` : `Also look for ${MODES[id].name}` }, h('span', { class: `ktick${on ? ' on' : ''}`, 'aria-hidden': 'true' }), h('b', null, name), h('em', null, icon('clock', 's'), time), h('i', null, what));
+      b.addEventListener('click', () => {
+        if (on && kinds.length === 1) return void toast('Keep at least one of the two.', 'info');
+        settings.set('bedKinds', on ? kinds.filter((x) => x !== id) : id === 'bedquick' ? ['bedquick', 'bedfull'] : [...kinds, id]);
+        requeue();
+        sound.ui('toggle');
+        drawAll();
+      });
+      return b;
+    };
+    const kind = kinds.includes('bedfull') ? 'full' : 'quick', all = waresOf(kind);
+    const wares = (id: WareId, name: string) => h('span', { class: 'hs', title: name }, h('img', { class: 'px', src: `/assets/${warePic(id)}.png`, alt: name }));
+    panel.append(
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('bed')), h('h3', null, 'BedWars'), h('span', { class: 'meta' }, 'Last team standing')),
+      h('div', { class: 'bedks', role: 'group', 'aria-label': 'Which BedWars' }, box('bedquick', 'Quick', 'about 8 min', 'A small shop with 8 things'), box('bedfull', 'Full', 'about 15 min', 'Traps, base upgrades, pearls')),
+      h('div', { class: 'crow' }, h('span', { class: 'crule' }, 'Break their beds and guard yours: while it stands, you come back after 5 seconds. Money comes by itself, gems lie in the middle.')),
+      ...partyLine(true),
+      h('div', { class: 'sublbl wsh' }, `In the ${kind === 'full' ? 'big' : 'small'} shop`),
+      h('div', { class: 'wshow' }, ...(['gear', 'trap', 'base'] as const).flatMap((g) => { const l = all.filter((w) => w.group === g); return l.length ? [h('div', { class: 'wsg' }, h('span', { class: 'khot' }, ...l.map((w) => wares(w.id, w.id === 'sword' ? `${SWORDS[kind].length - 1} better swords` : w.id === 'armor' ? `${ARMORS[kind].length - 1} better armors` : w.name))), h('span', { class: 'tiny dim' }, GROUP_NAMES[g]))] : []; })),
+      h('div', { class: 'prow' }, h('span', { class: 'sublbl', style: 'margin:0' }, 'Bots'), fillLevels(), onlyBots()),
       qline, mapStrip(false));
     drawQline();
   };
@@ -583,7 +631,7 @@ function render(ctx: Ctx): void {
     let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
     if (isPeople(mode)) {
       const ticked = queueKits(), looks = queue.state === 'idle' ? queueModes() : queue.modes, party = social.party;
-      ico = mode === 'team' ? 'people' : mode === 'last' ? 'crown' : 'swords';
+      ico = ({ quick: 'swords', team: 'people', last: 'crown', ctf: 'flag', bed: 'bed' } as const)[mode];
       sub = looks.length === 1 && looks[0] === 'duel' ? `Quick Duel: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}` : looks.map((m) => MODES[m].short).join(' + ');
       if (queue.state === 'queued') {
         label = 'SEARCHING';
@@ -668,6 +716,8 @@ function render(ctx: Ctx): void {
     drawCustom = null;
     if (mode === 'quick') drawQuick();
     else if (mode === 'team' || mode === 'last') drawCrowd();
+    else if (mode === 'ctf') drawFlags();
+    else if (mode === 'bed') drawBeds();
     else if (mode === 'custom') drawCustom = customPanel(panel);
     else if (mode === 'bot') drawBot();
     else drawTrain();
@@ -686,7 +736,7 @@ function render(ctx: Ctx): void {
     drawQline();
     drawCustom?.();
     drawPlay();
-    const k = `${lobby.connected} ${lobby.connecting} ${PEOPLE.map(waitFor).join()} ${lobby.rooms.length} ${social.room?.code}`;
+    const k = `${lobby.connected} ${lobby.connecting} ${PEOPLE_MODES.map(waitFor).join()} ${lobby.rooms.length} ${social.room?.code}`;
     if (k !== cardKey) {
       cardKey = k;
       refreshCards();
@@ -694,7 +744,7 @@ function render(ctx: Ctx): void {
     const pk = JSON.stringify([social.party?.leader, social.party?.members.map((x) => [x.username, x.online])]);
     if (pk !== partyKey) {
       partyKey = pk;
-      if (mode === 'team' || mode === 'last') drawAll();
+      if (isPeople(mode) && mode !== 'quick') drawAll();
     }
   };
   ctx.cleanup(lobby.on(live));
@@ -754,7 +804,7 @@ function onKey(e: KeyboardEvent): boolean {
     startFn?.();
     return true;
   }
-  const m = ({ '1': 'quick', '2': 'team', '3': 'last', '4': 'bot', '5': 'train', '6': 'custom' } as const)[e.key as '1'];
+  const m = MODES_HERE[Number(e.key) - 1];
   if (m && pickFn) {
     pickFn(m);
     return true;
@@ -762,7 +812,7 @@ function onKey(e: KeyboardEvent): boolean {
   return false;
 }
 
-const HINTS: [string, string][] = [['Enter', 'Play'], ['1 to 6', 'Mode']];
+const HINTS: [string, string][] = [['Enter', 'Play'], ['1 to 8', 'Mode']];
 // Home is the Play tab; "play" is the same screen (other screens and links open it by that name).
 register({ id: 'home', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
 register({ id: 'play', title: 'Play', layout: 'menu', nav: 'play', root: true, auth: true, icon: 'swords', hints: HINTS, render, onKey });
@@ -772,6 +822,8 @@ addSearch(() => account.user ? [
   { label: 'Quick Duel', hint: 'Find a person to duel, first to 3', icon: 'swords', keywords: 'play queue match sword axe shield mace spear uhc pot smp crystal nethop kit 1v1 pvp', run: () => nav.reset('home', { mode: 'quick', autoQueue: true }) },
   { label: 'Team Fight', hint: '2v2 or 3v3, first to 3 rounds', icon: 'people', keywords: 'team 2v2 3v3 squad friends party match pvp', run: () => nav.reset('home', { mode: 'team' }) },
   { label: 'Last One Standing', hint: 'Up to 12, everybody for themselves', icon: 'crown', keywords: 'ffa free for all battle royale shrinking last', run: () => nav.reset('home', { mode: 'last' }) },
+  { label: 'Capture the Flag', hint: 'Bring their flag home, first to 3', icon: 'flag', keywords: 'ctf flags teams capture party match', run: () => nav.reset('home', { mode: 'ctf' }) },
+  { label: 'BedWars', hint: 'Quick or Full: a shop, bridges and beds', icon: 'bed', keywords: 'bedwars bed wars shop bridge gems teams party match', run: () => nav.reset('home', { mode: 'bed' }) },
   ...BOT_LEVELS.map((l, i) => ({ label: `Bot duel: ${l.name}`, hint: `Against a computer player, ${KITS[settings.s.lastKit].name}`, icon: 'target', keywords: 'bot training practice', run: () => nav.go('game', { mode: 'bot', level: i, kit: settings.s.lastKit, map: settings.s.botMap }) })),
   { label: 'Tutorial', hint: 'The basics in under 3 minutes', icon: 'star', keywords: 'learn help how to play training lesson', run: () => nav.go('game', { mode: 'tutorial' }) },
   { label: 'Lessons', hint: 'One skill per kit, with a goal', icon: 'star', keywords: 'learn training practice lesson drill', run: () => nav.reset('home', { mode: 'train' }) },

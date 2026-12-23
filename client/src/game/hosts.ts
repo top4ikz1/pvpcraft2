@@ -15,19 +15,24 @@ import { Bot, type BotStyle } from '../../../shared/src/bot/bot.ts';
 import { Dummy } from '../../../shared/src/bot/dummy.ts';
 import type { NamedBot } from '../../../shared/src/bot/roster.ts';
 import { MAPS, mapOf } from '../../../shared/src/world/maps.ts';
-import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
+import { BOT_LEVELS, NET, TICK_MS, anyKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
   C2S, S2C, Reader, Writer, jsonMsg, readJson, readSnap, writeInputs,
   type EmoteMsg, type InfoMsg, type MatchResult, type ModsMsg, type SeqInput, type Snapshot, type Welcome,
 } from '../../../shared/src/net/protocol.ts';
 import { modsOn, type ModCmd } from '../../../shared/src/sim/mods.ts';
-import { MODES, balance, isTeam, type ModeId } from '../../../shared/src/config/modes.ts';
+import { MODES, balance, isTeam, shapeOf, sidesOf, type ModeId } from '../../../shared/src/config/modes.ts';
+import { Flags } from '../../../shared/src/sim/flags.ts';
+import { Beds } from '../../../shared/src/sim/beds.ts';
+import type { Act } from '../../../shared/src/sim/goal.ts';
+import type { WareId } from '../../../shared/src/config/bedwars.ts';
 import { NORMAL_RULES, REACTIONS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
 import { socketUrl, ApiError } from '../core/api.ts';
 import { note } from '../core/errors.ts';
 
-/** A match of more than two (stage 6): which mode, and the side of each player. */
-export interface Table { mode: ModeId; sides: number[] }
+/** A match of more than two (stage 6): which mode, and the side of each player. `pickups`: things lie on the arena although
+ *  the mode has none of its own. */
+export interface Table { mode: ModeId; sides: number[]; pickups?: boolean }
 
 /** A player in the match. `gear`: weapon look, shield, trail, hit particles, kill effect and pose (cosmetics/gear.ts). */
 export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean }
@@ -60,7 +65,7 @@ export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
 function makeDuel(map: string, kits: readonly KitId[], seed = 1, rules?: DuelRules, table?: Table): Duel {
-  return new Duel(mapOf(map), kits, seed, rules, table ? { mode: table.mode, sides: [...table.sides] } : {});
+  return new Duel(mapOf(map), kits, seed, rules, table ? { mode: table.mode, sides: [...table.sides], ...(table.pickups ? { pickups: true } : {}) } : {});
 }
 
 /** The same controls and movement the server applies to player `i` in Duel.step, with the duel's rules and tools. */
@@ -110,9 +115,24 @@ export abstract class Host {
   /** Everything the duel says, as it says it: my own swings too, which `onEvent` leaves out online (the hit log). */
   onDuel: ((list: DuelEvent[]) => void) | null = null;
 
-  constructor(who: Who[], map: string, kit: KitId, seed = 1, rules?: DuelRules, table?: Table) {
+  constructor(who: Who[], map: string, kit: KitId | KitId[], seed = 1, rules?: DuelRules, table?: Table) {
     this.who = who;
-    this.duel = this.adopt(makeDuel(map, who.map(() => kit), seed, rules, table));
+    this.duel = this.adopt(makeDuel(map, who.map((_, i) => (typeof kit === 'string' ? kit : kit[i] ?? 'sword')), seed, rules, table));
+  }
+  /** The kit I play right now (in Capture the Flag everybody has their own, and can change it). */
+  get kit(): KitId {
+    return this.self().kit;
+  }
+  /** Flags or beds: the match has a goal instead of rounds, and you come back after being knocked out. */
+  get flags(): Flags | null {
+    return this.duel.goal instanceof Flags ? this.duel.goal : null;
+  }
+  get beds(): Beds | null {
+    return this.duel.goal instanceof Beds ? this.duel.goal : null;
+  }
+  /** Ask for another kit or buy something. Returns why it can not be done, or ''. */
+  act(a: Act): string {
+    return this.duel.act(this.me, a);
   }
   protected adopt(d: Duel): Duel {
     d.onSink = (cells) => this.onSink(cells.map((i) => d.world.coords(i)));
@@ -204,15 +224,16 @@ export class LocalHost extends Host {
    * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
    * training) the bot is the level's plain one, called "<Level> bot". `crowd`: a match of more than two with these bots.
    */
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean }) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean; teams?: number; pickups?: boolean }) {
     if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
     const who: Who = named
       ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
       : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
-    const seated = crowd ? seat(crowd.mode, crowd.bots) : [];
-    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, kit, seed, undefined, crowd ? { mode: crowd.mode, sides: isTeam(crowd.mode) ? [me, ...seated].map((_, i) => (i < MODES[crowd.mode].perSide ? 0 : 1)) : [me, ...seated].map((_, i) => (crowd.versus ? Math.min(1, i) : i)) } : undefined);
+    const seated = crowd ? seat(crowd.mode, crowd.bots, crowd.teams) : [], goal = crowd && MODES[crowd.mode].goal;
+    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, goal === 'bed' ? 'bed' : goal === 'flag' ? [kit, ...seated.map((b) => b.kit)] : kit, seed, undefined,
+      crowd ? { mode: crowd.mode, sides: crowd.versus && !isTeam(crowd.mode) ? [me, ...seated].map((_, i) => Math.min(1, i)) : sidesOf(crowd.mode, seated.length + 1, crowd.teams), ...(crowd.pickups ? { pickups: true } : {}) } : undefined);
     this.kind = kind;
     this.level = level;
     this.botLevel = level;
@@ -298,6 +319,13 @@ export class LocalHost extends Host {
     this.snapPrev();
     const mine = this.sample();
     this.duel.step(this.bots.map((b, i) => (!b ? mine : (i === 1 ? this.opponent?.(this.duel) : null) ?? (this.drive === 'bot' ? b.think(this.duel) : this.driven(mine, i)))));
+    // Back in play, or gone with a pearl: they stand there at once, without gliding over the arena.
+    this.duel.players.forEach((p, i) => {
+      const q = this.prev[i]!;
+      if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 3.5) return;
+      this.prev[i] = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
+      if (i === 0) Object.assign(this.prevMe, { x: p.x, y: p.y, z: p.z });
+    });
     let swung = false;
     const list = this.duel.drain();
     this.onDuel?.(list);
@@ -335,12 +363,12 @@ export class LocalHost extends Host {
 }
 
 const botWho = (b: NamedBot): Who => ({ nick: b.name, username: 'bot', skin: b.skin, gear: b.gear ?? '', bot: true, connected: true });
-/** The bots in seat order after me: in a team fight shared out so that both teams are about as strong. */
-function seat(mode: ModeId, bots: NamedBot[]): NamedBot[] {
+/** The bots in seat order after me: in teams shared out so that all teams are about as strong. */
+function seat(mode: ModeId, bots: NamedBot[], teams = shapeOf(mode).teams): NamedBot[] {
   if (!isTeam(mode)) return bots;
-  const per = MODES[mode].perSide, all = balance<NamedBot | null>([{ list: [null], power: 1.5 }, ...bots.map((b) => ({ list: [b], power: b.level }))], per);
-  const sides = [all.slice(0, per), all.slice(per)], mine = sides[0]!.includes(null) ? 0 : 1;
-  return [...sides[mine]!, ...sides[1 - mine]!].filter((b): b is NamedBot => !!b);
+  const per = Math.ceil((bots.length + 1) / teams), all = balance<NamedBot | null>([{ list: [null], power: 1.5 }, ...bots.map((b) => ({ list: [b], power: b.level }))], per, teams);
+  const sides = Array.from({ length: teams }, (_, s) => all.slice(s * per, (s + 1) * per)), mine = sides.findIndex((s) => s.includes(null));
+  return [...sides[mine]!, ...sides.filter((_, s) => s !== mine).flat()].filter((b): b is NamedBot => !!b);
 }
 
 function lerpAngle(a: number, b: number, t: number): number {
@@ -512,10 +540,12 @@ export class OnlineHost extends Host {
         this.region = w.region;
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
         // changed since the round began.
-        const kits = w.players.map((_, i) => (isKit(w.kits?.[i]) ? w.kits[i]! : this.duel.kits[i] ?? this.duel.kits[0]));
-        const table: Table | undefined = w.sides && w.mode ? { mode: w.mode, sides: w.sides } : undefined, d = this.duel;
+        const kits = w.players.map((_, i) => (anyKit(w.kits?.[i]) ? w.kits[i]! : this.duel.kits[i] ?? this.duel.kits[0]));
+        const table: Table | undefined = w.sides && w.mode ? { mode: w.mode, sides: w.sides, ...(w.pickups ? { pickups: true } : {}) } : undefined, d = this.duel;
         const rules = w.rules ? cleanRules(w.rules) : { ...NORMAL_RULES, firstTo: MODES[table?.mode ?? 'duel'].firstTo as DuelRules['firstTo'] };
-        if (w.map !== d.map.id || kits.join() !== d.kits.join() || (table?.mode ?? 'duel') !== d.mode) this.duel = this.adopt(makeDuel(MAPS[w.map] ? w.map : d.map.id, kits, 1, rules, table));
+        // Everybody's own kit in Capture the Flag comes with the players themselves: no need for a new arena.
+        if (d.goal) kits.forEach((k, i) => { d.kits[i] = k; });
+        if (w.map !== d.map.id || kits.join() !== d.kits.join() || (table?.mode ?? 'duel') !== d.mode || table?.pickups !== (d.withPickups && !MODES[d.mode].pickups || undefined) || (!!d.goal && table?.sides.join() !== d.sides.join())) this.duel = this.adopt(makeDuel(MAPS[w.map] ? w.map : d.map.id, kits, 1, rules, table));
         // The owner may have swapped the teams.
         table?.sides.forEach((s, i) => { this.duel.sides[i] = s; });
         this.duel.rules = rules;
@@ -822,6 +852,13 @@ export class OnlineHost extends Host {
   /** Play an emote for the other player (the server checks it and passes it on). */
   emote(id: string): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Emote, { id }));
+  }
+
+  /** Checked here first, so a purchase that can not work says why at once; the server decides. */
+  override act(a: Act): string {
+    const no = a.do === 'buy' ? this.beds?.whyNot(this.me, a.id as WareId) ?? 'Not in this match.' : '';
+    if (!no && this.ws?.readyState === WebSocket.OPEN) this.ws.send(jsonMsg(C2S.Act, a));
+    return no;
   }
 
   /** A quick reaction (GG...), by its place in the list: the words never travel. */

@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { settings, type Quality } from '../core/settings.ts';
 import type { MenuTime } from '../core/custom.ts';
 import { mapOf } from '../../../shared/src/world/maps.ts';
-import type { Backdrop, MapDef } from '../../../shared/src/world/world.ts';
+import type { Backdrop, Base, MapDef } from '../../../shared/src/world/world.ts';
+import { GoalThings } from './goal-things.ts';
 import { buildWorldAsync, type WorldMeshes } from './world-mesh.ts';
 import { loadAtlas, loadImage, type Atlas } from './textures.ts';
 import { Post, SmoothViews, fancyClouds, fxUniforms, patchSea, sunHalo, worldFxOpts } from './gfx.ts';
@@ -262,6 +263,7 @@ class Engine {
         this.cloud3d.position.x = base + (this.cloud3d.userData['off'] as number);
         this.cloud3d.position.z = Math.floor(this.camera.position.z / span) * span + span / 2;
       }
+      if (this.world?.own && this.showWorld) this.things?.still(now / 1000);
       if (this.sky) this.sky.position.copy(this.camera.position);
       if (this.sun) this.sun.position.copy(this.camera.position).addScaledVector(this.sunDir, this.time === 'sunset' ? 290 : 272);
       if (this.halo) this.halo.position.copy(this.sun?.position ?? this.camera.position);
@@ -481,7 +483,10 @@ class Engine {
     this.stale = true;
   }
   private stale = false;
-  async setMap(id: string, given?: MapDef, onProgress?: (f: number) => void): Promise<MapDef> {
+  /** Flags, beds and gems of the shown arena; the match moves them (frame), in the menus they stand in their places. */
+  things: GoalThings | null = null;
+  /** `bases`: the ones in play, for a match of two teams on an arena for four. */
+  async setMap(id: string, given?: MapDef, onProgress?: (f: number) => void, bases?: Base[]): Promise<MapDef> {
     if (!this.stale && (given ? this.world?.map === given : this.world?.id === id && this.world.own)) {
       onProgress?.(1);
       return this.world!.map;
@@ -511,6 +516,13 @@ class Engine {
     }
     this.world = { id: map.id, mesh, map, own: !given };
     this.worldGroup.add(still(mesh.group));
+    // Flags, beds and gems, in the arenas that have them.
+    this.things?.dispose();
+    this.things = map.bases ? new GoalThings(map, bases ?? map.bases) : null;
+    if (this.things) {
+      this.things.still(0);
+      this.dynamic.add(this.things.group);
+    }
     this.buildSky(map);
     void this.showScenery(map, atlas);
     return map;

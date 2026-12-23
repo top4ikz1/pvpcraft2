@@ -36,14 +36,21 @@ export class Outside {
   constructor(private host: Host, private fx: Effects, private cam: THREE.PerspectiveCamera) {
     this.models = host.who.map((w) => new PlayerModel(w.skin, null, false, true));
     for (const m of this.models) engine.dynamic.add(m.root, m.shadow);
+    this.models.forEach((_, i) => this.dress(i));
     this.pose = host.who.map((_, i) => host.pose(i));
     this.side = host.who.map((w, i) => ({ skin: w.skin, x: this.pose[i]!.x, y: this.pose[i]!.y, z: this.pose[i]!.z, walk: 0, next: 1, using: 'none' as UseKind, ticks: 0, act: null }));
+  }
+
+  /** Shoulders and blocks in the team's color, where teams have one. */
+  private dress(i: number): void {
+    if (this.host.duel.goal) this.models[i]!.setTeam(this.host.duel.sides[i]!);
   }
 
   /** Names and skins came from the server, or changed. */
   setWho(): void {
     this.side.forEach((x, i) => {
       const s = this.host.who[i]?.skin;
+      this.dress(i);
       if (!s || s === x.skin) return;
       x.skin = s;
       this.models[i]!.setSkin(s);
@@ -134,6 +141,7 @@ export class Outside {
 
   /** Sounds and effects of what happened. Rounds, the countdown and the end are the screen's own business. */
   event(e: DuelEvent): void {
+    const crumb: [number, number, number] = this.host.beds ? [0.85, 0.86, 0.9] : [0.66, 0.52, 0.32];
     const { fx, host } = this, near = (x: number, y: number, z: number) => Math.hypot(this.cam.position.x - x, this.cam.position.y - y, this.cam.position.z - z);
     switch (e.t) {
       case 'swing': {
@@ -185,11 +193,14 @@ export class Outside {
       case 'use':
         switch (e.what) {
           case 'shoot': this.at('bow-shoot', e.x, e.y, e.z, 0.9); break;
-          case 'wind': this.at('throw', e.x, e.y, e.z, 0.8); break;
+          case 'wind': case 'pearl': this.at('throw', e.x, e.y, e.z, 0.8); break;
+          case 'landed': this.at('stagger', e.x, e.y, e.z, 0.9); fx.poof(e.x, e.y, e.z); break;
+          case 'tnt': this.at('place', e.x, e.y, e.z, 0.9); break;
+          case 'pad': this.at('wind-burst', e.x, e.y, e.z, 0.5); fx.windBurst(e.x, e.y, e.z); break;
           case 'potion': this.at('potion', e.x, e.y, e.z, 0.9); fx.splash(e.x, e.y, e.z); break;
           case 'eat': this.at('eat', e.x, e.y, e.z, 0.8); fx.crumbs(e.x, e.y, e.z); break;
-          case 'place': this.at('place', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, [0.66, 0.52, 0.32], 6); break;
-          case 'break': this.at('break', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, [0.66, 0.52, 0.32], 16); break;
+          case 'place': this.at('place', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumb, 6); break;
+          case 'break': this.at('break', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumb, 16); break;
           case 'bucket': this.at('bucket', e.x, e.y, e.z, 0.9); fx.water(e.x, e.y, e.z); break;
           case 'crystal': this.at('crystal-place', e.x, e.y, e.z, 0.9); break;
           case 'stagger': this.at('stagger', e.x, e.y, e.z, 0.9); fx.stagger(e.x, e.y, e.z); break;
@@ -209,6 +220,28 @@ export class Outside {
       case 'blocks':
         if (e.whole) host.onWorld();
         engine.worldChanged(e.list.map(([x, y, z]) => [x, y, z] as [number, number, number]));
+        break;
+      case 'back': {
+        const o = host.duel.players[e.p]!;
+        fx.heal(o.x, o.y, o.z);
+        break;
+      }
+      case 'flag': {
+        if (e.what !== 'captured') break;
+        const o = host.pose(e.p);
+        this.rec.mark({ t: performance.now(), kind: 'flag', p: e.p, x: o.x, y: o.y, z: o.z });
+        fx.killFx(effectLook(gearOf(host.who[e.p]!.gear), 'kill'), o.x, o.y + 1, o.z);
+        break;
+      }
+      case 'bed': {
+        const b = host.duel.goal?.bases[e.side]?.bed;
+        if (!b) break;
+        this.at('break', b.x + 0.5, b.y + 0.5, b.z + 0.5);
+        fx.poof(b.x + 0.5, b.y, b.z + 0.5);
+        break;
+      }
+      case 'gem':
+        this.at('heal', e.x, e.y + 1, e.z, 0.4);
         break;
       case 'pick':
         this.at('heal', e.x, e.y + 1, e.z, 0.5);

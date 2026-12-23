@@ -1,12 +1,16 @@
 /**
  * What only stands on the arena in a match of more than two (spec sections 9, 13, 14): the wall of the closing ring, and
- * the things to pick up. Drawing only: where they are and what they do is the duel's business (sim/ring.ts, sim/spots.ts).
+ * the things to pick up; and it tells the flags, beds and gems (goal-things.ts) how the match stands. Drawing only: where
+ * they are and what they do is the duel's business (sim/ring.ts, sim/spots.ts, sim/flags.ts, sim/beds.ts).
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { itemGeometry } from './textures.ts';
 import type { Duel } from '../../../shared/src/sim/duel.ts';
 import type { PickupKind } from '../../../shared/src/config/modes.ts';
+import { Flags } from '../../../shared/src/sim/flags.ts';
+import { Beds } from '../../../shared/src/sim/beds.ts';
+import type { At } from './goal-things.ts';
 
 const HIGH = 42;
 const CALM = new THREE.Color(0x7fc4ff), MOVING = new THREE.Color(0xffa24d), CLOSING = new THREE.Color(0xff5a4d);
@@ -82,8 +86,10 @@ export class ArenaExtras {
     });
   }
 
-  /** Per frame. */
-  frame(d: Duel, dt: number, time: number): void {
+  /** Per frame. `eyes`: whose screen this is (`me` -1: somebody watching) and where each player is drawn, for the flags. */
+  frame(d: Duel, dt: number, time: number, eyes: { me: number; pose: (i: number) => At }): void {
+    const g = d.goal, flags = g instanceof Flags ? g : null, beds = g instanceof Beds ? g : null;
+    if (g) engine.things?.frame({ flags: flags?.flags, beds: beds?.beds, gems: beds?.gems, me: eyes.me, side: d.sides[eyes.me] ?? -1, carrying: eyes.me < 0 ? -1 : flags?.carries(eyes.me) ?? -1, pose: eyes.pose }, time);
     if (this.made !== d || this.things.length !== d.pickups.length) this.make(d);
     const ring = d.ring;
     this.wall.visible = !!ring;

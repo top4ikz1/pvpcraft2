@@ -19,10 +19,10 @@ export interface FeedItem { at: number; kind: 'duel'; mode?: ModeId; winner: { n
 /** `rules` and `code`: a challenge or a duel in a custom lobby. `how` then also says 'picked' or 'random' (no vote). */
 export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string };
   /** A match of more than two: everybody in seat order, and which one is you. */
-  mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string }
+  mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string; pickups?: boolean }
 export interface Seat { username: string; nick: string; skin: string; gear?: string; bot?: boolean }
 /** The vote before a match of more than two (sections 14 and 16): one of three arenas and one of three kits. */
-export interface GroupVote { id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string }
+export interface GroupVote { /** Your own kit so far, in the modes where everybody picks their own (Capture the Flag). */ kit?: KitId; id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string }
 export interface Offer { nick: string; username: string; skin: string }
 /** Two players found each other: each votes for a map (section 16, a vote since 2026-12-21). */
 export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string }; rules?: DuelRules }
@@ -32,10 +32,18 @@ export function queueKits(): KitId[] {
   const ticked = KIT_ORDER.filter((k) => settings.s.queueKits.includes(k));
   return ticked.length ? ticked : [settings.s.lastKit];
 }
+/** The ways to play people on Home (a card each), and the modes behind each card. */
+export type PeopleMode = 'quick' | 'team' | 'last' | 'ctf' | 'bed';
+export const PEOPLE_MODES: PeopleMode[] = ['quick', 'team', 'last', 'ctf', 'bed'];
+export const isPeopleMode = (m: string): m is PeopleMode => (PEOPLE_MODES as string[]).includes(m);
+export function modesOf(m: PeopleMode): ModeId[] {
+  return m === 'team' ? settings.s.teamSizes : m === 'bed' ? settings.s.bedKinds : m === 'quick' ? ['duel'] : [m];
+}
+/** The card a mode belongs to. */
+export const cardOf = (m: ModeId): PeopleMode => (m === 'duel' ? 'quick' : m === 'team2' || m === 'team3' ? 'team' : m === 'bedquick' || m === 'bedfull' ? 'bed' : m);
 /** The ways to play this player looks for: the one picked on Home and the others ticked there (section 19). */
 export function queueModes(): ModeId[] {
-  const { homeMode, teamSizes, alsoModes } = settings.s, own = (m: string): ModeId[] => (m === 'team' ? teamSizes : m === 'last' ? ['last'] : ['duel']);
-  const pick = homeMode === 'team' || homeMode === 'last' ? homeMode : 'quick', all = new Set([...own(pick), ...alsoModes.flatMap(own)]);
+  const { homeMode, alsoModes } = settings.s, pick = isPeopleMode(homeMode) ? homeMode : 'quick', all = new Set([...modesOf(pick), ...alsoModes.flatMap(modesOf)]);
   return MODE_ORDER.filter((m) => all.has(m));
 }
 

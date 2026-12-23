@@ -7,7 +7,7 @@
 import { lobby, queueKits, queueModes, type Matched } from './lobby.ts';
 import { closeGroupVote, groupVoted, settleGroupVote, showGroupVote } from '../screens/group-vote.ts';
 import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
-import { DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { DUEL_MAPS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { nav, toast } from '../core/ui.ts';
 import { showVote, opponentVoted, settleVote, closeVote } from '../screens/vote.ts';
 import { mapInfo } from '../game/map-info.ts';
@@ -22,7 +22,7 @@ type Listener = () => void;
 export function gameParams(m: Matched): Record<string, unknown> {
   return {
     mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map, ...(m.rules ? { rules: m.rules, code: m.code ?? '' } : {}),
-    ...(m.sides && m.mode ? { table: { mode: m.mode, sides: m.sides }, players: m.players, you: m.you ?? 0 } : {}),
+    ...(m.sides && m.mode ? { table: { mode: m.mode, sides: m.sides, ...(m.pickups ? { pickups: true } : {}) }, players: m.players, you: m.you ?? 0 } : {}),
   };
 }
 
@@ -159,9 +159,10 @@ class Queue {
   }
   /** A match of more than two with bots only. */
   solo(mode: ModeId): void {
-    const kits = queueKits(), kit = kits.includes(settings.s.lastKit) ? settings.s.lastKit : kits[0]!;
+    const kits = queueKits(), kit = MODES[mode].goal || kits.includes(settings.s.lastKit) ? settings.s.lastKit : kits[0]!;
     // Another arena than last time.
-    const last = settings.s.lastMap, pool = DUEL_MAPS.filter((m) => m !== last), map = mode === 'last' ? 'random' : pool[Math.floor(Math.random() * pool.length)]!;
+    const last = settings.s.lastMap, pool = (MODES[mode].goal ? mapsFor(mode) : DUEL_MAPS).filter((m) => m !== last), map = mode === 'last' ? 'random' : pool[Math.floor(Math.random() * pool.length)]!;
+    settings.set('lastMap', map === 'random' ? last : map);
     nav.go('game', { mode: 'bot', crowd: mode, level: settings.s.botLevel, kit, map });
   }
 

@@ -119,6 +119,8 @@ export const WARES: Ware[] = [
 export const wareOf = (id: unknown): Ware | undefined => WARES.find((w) => w.id === id);
 export const waresOf = (kind: BedKind): Ware[] => WARES.filter((w) => kind === 'full' || w.quick);
 export const GROUP_NAMES: Record<WareGroup, string> = { gear: 'For you', trap: 'Traps', base: 'For your team' };
+/** The first row of the shop until you star your own. */
+export const SHOP_FAVS: WareId[] = ['wool', 'sword', 'armor', 'apple', 'bow', 'tnt'];
 /** What "Sharper swords" and "Stronger armor" add. */
 export const TEAM = { sharp: 1, guard: 0.05 } as const;
 

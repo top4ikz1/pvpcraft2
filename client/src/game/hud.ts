@@ -12,6 +12,7 @@
 import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { changedFight } from '../../../shared/src/social/social.ts';
 import { MODES } from '../../../shared/src/config/modes.ts';
 import type { Duel, PlayerState, RoundRecap } from '../../../shared/src/sim/duel.ts';
@@ -28,6 +29,7 @@ function cooldownOf(p: PlayerState, id: ItemId | null): number {
   switch (id) {
     case 'wind_charge': return p.windCd / WIND.cooldownTicks;
     case 'healing_potion': return p.potionCd / POTION.cooldownTicks;
+    case 'pearl': return p.windCd / PEARL.cooldown;
     case 'crystal': return CRYSTAL.cooldownTicks ? p.crystalCd / CRYSTAL.cooldownTicks : 0; // no reload since 2026-12-15
     case 'shield': return p.shieldCd / SHIELD.axeDisableTicks;
     default: return 0;
@@ -89,6 +91,8 @@ export class Hud {
   private hbrowEl!: HTMLElement;
   /** The kit's hotbar order: position i shows slot order[i] (section 22). Rearranges only. */
   order = [0, 1, 2, 3, 4, 5];
+  /** The color of my team's wool, in the modes that have it. */
+  cloth = '';
   /** A layout being edited (the HUD editor); null uses the saved one. */
   editLayout: HudLayout | null = null;
   /** How many people are watching this duel (section 34). */
@@ -104,7 +108,7 @@ export class Hud {
 
   private who: Who[];
   private me: number;
-  constructor(parent: HTMLElement, private host: Pick<Host, 'who' | 'me' | 'opp' | 'crowd' | 'team' | 'mate'>, private online: boolean) {
+  constructor(parent: HTMLElement, private host: Pick<Host, 'who' | 'me' | 'opp' | 'crowd' | 'team' | 'mate'> & { duel?: Duel }, private online: boolean) {
     this.who = host.who;
     this.me = host.me;
     const who = host.who, opp = host.opp;
@@ -160,6 +164,8 @@ export class Hud {
       p.nm.replaceChildren(w.nick, w.bot ? botTag() : '');
       p.el.classList.toggle('mate', this.host.crowd && this.host.mate(i));
       p.el.classList.toggle('foe', this.host.crowd && !this.host.mate(i));
+      const d = this.host.duel;
+      if (d?.goal) p.el.dataset['team'] = String(d.sides[i]);
     });
   }
 
@@ -269,12 +275,12 @@ export class Hud {
 
   /** One slot's picture, count and cooldown sweep. */
   private fillSlot(sl: SlotEl, id: ItemId | null, label: string, cd: number, sel: boolean): void {
-    const look = id ? myLook(id) : '';
-    const key = `${id}:${look}:${label}:${sel}`;
+    const look = id ? myLook(id) : '', sprite = id === 'wool' && this.cloth ? `wool-${this.cloth}` : id ? ITEMS[id].sprite : '';
+    const key = `${sprite}:${look}:${label}:${sel}`;
     if (sl.key !== key) {
       sl.key = key;
       if (id) {
-        sl.img.src = lookIcon(ITEMS[id].sprite, look) ?? `/assets/items/${ITEMS[id].sprite}.png`;
+        sl.img.src = lookIcon(sprite, look) ?? `/assets/items/${sprite}.png`;
         if (look && !lookIcon(ITEMS[id].sprite, look)) {
           void makeLookIcon(ITEMS[id].sprite, look).then((url) => {
             if (sl.key === key) sl.img.src = url;
@@ -564,12 +570,12 @@ export class Hud {
       return this.online ? (v ? `${v} ms` : '...') : '-';
     };
     // Me first, then my team, then the others by rounds won.
-    const crowd = this.host.crowd, last = d.mode === 'last', list = this.who.map((_, i) => i);
-    const rank = (i: number) => (i === this.me ? -9 : this.host.mate(i) ? -5 : 0) - (last ? d.score[d.sides[i]!]! / 10 : 0);
+    const crowd = this.host.crowd, last = d.mode === 'last', goal = MODES[d.mode].goal, list = this.who.map((_, i) => i);
+    const rank = (i: number) => (i === this.me ? -9 : this.host.mate(i) ? -5 : goal ? d.sides[i]! : 0) - (last ? d.score[d.sides[i]!]! / 10 : 0);
     list.sort((a, b) => rank(a) - rank(b) || a - b);
     const vals = list.map((i) => {
       const s = d.stats[i]!;
-      return [crowd && !last ? s.kills : d.score[d.sides[i]!], s.hits, s.swings ? Math.round((s.hits / s.swings) * 100) : 0, s.damageDealt.toFixed(1), pingOf(i), s.kills, d.players[i]!.alive] as const;
+      return [goal === 'flag' ? s.caps : goal ? s.beds : crowd && !last ? s.kills : d.score[d.sides[i]!], s.hits, s.swings ? Math.round((s.hits / s.swings) * 100) : 0, s.damageDealt.toFixed(1), pingOf(i), s.kills, d.players[i]!.alive] as const;
     });
     const key = JSON.stringify(vals) + this.who.map((w) => w.nick + w.skin).join('|');
     if (key === this.boardKey) return;
@@ -578,15 +584,15 @@ export class Hud {
     clear(this.boardEl);
     const rows = list.map((i, k) => {
       const w = this.who[i]!, [score, hits, acc, dmg, pg, kos, up] = vals[k]!;
-      return h('tr', { class: `${i === this.me ? 'you' : ''}${crowd ? (this.host.mate(i) ? ' s0' : ' s1') : ''}${up ? '' : ' down'}` },
+      return h('tr', { class: `${i === this.me ? 'you' : ''}${goal ? ` t${d.sides[i]}` : crowd ? (this.host.mate(i) ? ' s0' : ' s1') : ''}${up ? '' : ' down'}` },
         h('td', null, h('span', { class: 'row', style: 'gap:8px' }, this.boardHeads![i]!, w.nick, w.bot ? botTag() : null)),
-        h('td', { class: 'num' }, String(score)), last ? h('td', { class: 'num' }, String(kos)) : null, h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
+        h('td', { class: 'num' }, String(score)), last || goal ? h('td', { class: 'num' }, String(kos)) : null, h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
         h('td', { class: 'num' }, dmg), h('td', { class: 'num' }, pg));
     });
     this.boardEl.append(h('table', null,
-      h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, crowd && !last ? 'Knockouts' : 'Rounds'), last ? h('th', null, 'Knockouts') : null, h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
+      h('thead', null, h('tr', null, h('th', null, 'Player'), h('th', null, goal === 'flag' ? 'Flags' : goal ? 'Beds' : crowd && !last ? 'Knockouts' : 'Rounds'), last || goal ? h('th', null, 'Knockouts') : null, h('th', null, 'Hits'), h('th', null, 'Accuracy'), h('th', null, 'Damage'), h('th', null, 'Ping'))),
       h('tbody', null, ...rows)),
-      changedFight(d.rules) || d.rules.firstTo !== MODES[d.mode].firstTo ? h('div', { class: 'brules' }, icon('gear', 's'), this.rulesText) : '',
+      changedFight(d.rules) || (goal !== 'bed' && d.rules.firstTo !== MODES[d.mode].firstTo) ? h('div', { class: 'brules' }, icon('gear', 's'), this.rulesText) : '',
       h('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Release ', kbd(keyName(settings.s.keys.scoreboard)), ' to close'));
   }
 

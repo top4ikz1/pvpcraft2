@@ -11,6 +11,7 @@ import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/loo
 import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
 import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
+import { TEAM_HEX, cloth } from './teams.ts';
 import { SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
@@ -288,6 +289,10 @@ const shadowTex = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
+let padGeo: THREE.BoxGeometry | null = null;
+const teamMats: THREE.MeshLambertMaterial[] = [];
+const teamMat = (side: number): THREE.MeshLambertMaterial => (teamMats[side] ??= new THREE.MeshLambertMaterial({ color: TEAM_HEX[side] ?? TEAM_HEX[0] }));
+
 export class PlayerModel {
   readonly root = new THREE.Group();
   readonly shadow: THREE.Mesh;
@@ -466,7 +471,25 @@ export class PlayerModel {
   }
 
   private lookFor(id: ItemId): string {
-    return heldLook(this.gear, id);
+    return id === 'wool' && this.team >= 0 ? cloth(this.team) : heldLook(this.gear, id);
+  }
+
+  /** In a match of teams with colors (stage 7): shoulders in the team's color, and blocks in it. -1: none. */
+  private team = -1;
+  private pads: THREE.Mesh[] = [];
+  setTeam(side: number): void {
+    if (side === this.team) return;
+    this.team = side;
+    for (const m of this.pads) m.parent?.remove(m);
+    this.pads = side < 0 ? [] : (['rarm', 'larm'] as const).map((k) => {
+      const m = new THREE.Mesh((padGeo ??= new THREE.BoxGeometry(4.9, 3.6, 4.9)), teamMat(side));
+      m.position.set(k === 'rarm' ? -0.75 : 0.75, 0.55, 0);
+      this.parts[k]!.add(m);
+      return m;
+    });
+    const [a, b] = [this.items[0].id, this.items[1].id];
+    this.items[0].id = this.items[1].id = null;
+    this.setItems(a, b);
   }
 
   /** What the player holds in the main (right) and off (left) hand. */

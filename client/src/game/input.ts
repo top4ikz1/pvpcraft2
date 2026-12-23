@@ -37,6 +37,11 @@ export class Input {
   onScroll: ((dir: 1 | -1) => boolean) | null = null;
   /** The chat key (Enter) was pressed. */
   onChat: (() => void) | null = null;
+  /** The shop key: the BedWars shop, or the kits in Capture the Flag. */
+  onShop: (() => void) | null = null;
+  /** A panel over the match has the mouse (the shop): it moves this pointer and clicks there, and the view holds still.
+   *  Walking still works, and the number keys go to the panel. */
+  panel: { move: (dx: number, dy: number) => void; click: (right: boolean) => void; digit: (n: number) => void } | null = null;
   private typed = false;
   /** Writing in the chat: the keys and the mouse belong to the chat line, and the player stands still. */
   get typing(): boolean {
@@ -134,6 +139,12 @@ export class Input {
       if (down) this.release();
       return;
     }
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (this.panel && digit) {
+      e.preventDefault();
+      if (down && !e.repeat) this.panel.digit(Number(digit[1]));
+      return;
+    }
     const a = this.bound(e.code);
     // Keep the page from scrolling or moving focus while playing.
     if (a || e.code === 'Tab' || e.code === 'Space') e.preventDefault();
@@ -146,6 +157,12 @@ export class Input {
     if (this.typed) {
       // A click must not take the keyboard away from the chat line.
       e.preventDefault();
+      return;
+    }
+    if (this.panel) {
+      e.preventDefault();
+      this.held.delete(`Mouse${e.button}`);
+      if (down) this.panel.click(e.button === 2);
       return;
     }
     const code = `Mouse${e.button}`;
@@ -185,6 +202,7 @@ export class Input {
     else if (a === 'sneak' && settings.s.toggleSneak) this.sneakOn = !this.sneakOn;
     else if (a === 'scoreboard') this.onScoreboard?.(true);
     else if (a === 'chat') this.onChat?.();
+    else if (a === 'shop') this.onShop?.();
     else if (a === 'emote' && this.onWheel) {
       this.wheel = { x: 0, y: 0 };
       this.onWheel('open');
@@ -208,6 +226,7 @@ export class Input {
     const k = f * f * f * 8 * 0.15;
     // Some browsers report one huge jump right after locking; ignore it.
     if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+    if (this.panel) return this.panel.move(e.movementX, e.movementY);
     if (this.wheel) {
       // Point at an emote: the view holds still while the wheel is open.
       const w = this.wheel;
@@ -260,6 +279,7 @@ export class Input {
       sneak: this.enabled && sneak, sprintKey: this.enabled && sprintKey, yaw: this.yaw, pitch: this.pitch, slot: this.slot,
       attack: this.enabled && attack, attackHeld: this.enabled && this.down('attack'),
       use: this.enabled && (tapped || this.down('use') || this.down('useAlt')), swap: this.enabled && swap, potion: this.enabled && potion,
+      ...(this.enabled && this.down('bridge') ? { bridge: true } : {}),
     };
   }
 

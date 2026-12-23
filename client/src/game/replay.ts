@@ -23,7 +23,9 @@ export type Mark =
   | { t: number; kind: 'swing'; p: number }
   | { t: number; kind: 'hit'; a: number; v: number; x: number; y: number; z: number; dmg: number; crit: boolean; strong: boolean }
   /** `by`: who knocked them out, -1 for nobody. */
-  | { t: number; kind: 'death'; p: number; by: number; x: number; y: number; z: number };
+  | { t: number; kind: 'death'; p: number; by: number; x: number; y: number; z: number }
+  /** A flag brought home. */
+  | { t: number; kind: 'flag'; p: number; x: number; y: number; z: number };
 
 const KEEP_MS = 6000;
 
@@ -49,6 +51,12 @@ export class Recorder {
       if (m.kind === 'death') return m;
     }
     return null;
+  }
+
+  /** The last flag brought home, as something to look back at like a knockout. */
+  lastFlag(): Extract<Mark, { kind: 'death' }> | null {
+    const m = [...this.marks].reverse().find((x) => x.kind === 'flag');
+    return m && m.kind === 'flag' ? { ...m, kind: 'death', by: m.p } : null;
   }
 
   get first(): number {
@@ -82,6 +90,8 @@ export interface FinalKillOpts {
   /** The players' models by seat, already in the world: the replay drives them, then hands them back. Where there is none
    *  (me, seen from my own eyes until now) one is made for the scene. */
   models: (PlayerModel | null)[];
+  /** What ended it: the last knockout, the last flag, or nothing (the clock ran out) and only the pose shows. */
+  moment: Extract<Mark, { kind: 'death' }> | null;
   /** 0..1 from the Final-kill slow motion slider; 0 skips the replay and goes straight to the pose. */
   slow: number;
   /** Reduce motion: the camera holds still. */
@@ -102,7 +112,7 @@ export const REPLAY_SECONDS = 3;
 
 /** Play the replay, then the winner's pose. Returns skip(). */
 export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
-  const death = o.rec.lastDeath();
+  const death = o.moment;
   const made: PlayerModel[] = [];
   const models = o.who.map((w, i) => {
     const given = o.models[i];

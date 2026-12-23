@@ -228,11 +228,14 @@ export class ViewModel {
     for (const [i, h] of [[0, main], [1, off]] as const) this.load(h, i === 1 ? this.offRoot : this.mainRoot);
   }
 
+  /** The color of my team's wool, in the modes that have it. */
+  team = '';
+
   /** Make sure the mesh for the shown item is in its hand (geometry loads once per item). */
   private load(h: Hand, root: THREE.Group): void {
     const id = h.shown;
     // My own weapon looks and shield design (Customize).
-    const look = id ? heldLook(this.gear ?? myGear(), id) : '';
+    const look = !id ? '' : id === 'wool' && this.team ? this.team : heldLook(this.gear ?? myGear(), id);
     const want = id ? `${id}:${look}` : null;
     if (h.loading === want && (h.mesh || !id)) return;
     h.loading = want;

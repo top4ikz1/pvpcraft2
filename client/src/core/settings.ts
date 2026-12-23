@@ -9,6 +9,8 @@ import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
 import { ARENAS, DUEL_MAPS, mapsFor, HOME_MAP } from '../../../shared/src/world/maps.ts';
+import { isMode, type ModeId } from '../../../shared/src/config/modes.ts';
+import { SHOP_FAVS, wareOf, type WareId } from '../../../shared/src/config/bedwars.ts';
 import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_CAMS, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
@@ -19,7 +21,7 @@ import { cleanModPrefs, modPrefs, type ModPrefs } from '../game/mod-list.ts';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
-  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'scoreboard' | 'emote' | 'chat';
+  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'shop' | 'bridge' | 'scoreboard' | 'emote' | 'chat';
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'forward', label: 'Walk forward (double-tap to sprint)' },
@@ -40,6 +42,8 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'slot4', label: 'Hotbar slot 4' },
   { id: 'slot5', label: 'Hotbar slot 5' },
   { id: 'slot6', label: 'Hotbar slot 6' },
+  { id: 'shop', label: 'Shop (BedWars), or another kit (Capture the Flag)' },
+  { id: 'bridge', label: 'Bridging help (BedWars): hold it and walk' },
   { id: 'scoreboard', label: 'Scoreboard (hold)' },
   { id: 'emote', label: 'Emotes and reactions (hold, point, let go)' },
   { id: 'chat', label: 'Chat' },
@@ -48,8 +52,10 @@ export const ACTIONS: { id: Action; label: string }[] = [
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sneak: 'ShiftLeft', sprint: '',
   attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
-  scoreboard: 'Tab', emote: 'KeyB', chat: 'Enter',
+  shop: 'KeyE', bridge: 'KeyC', scoreboard: 'Tab', emote: 'KeyB', chat: 'Enter',
 };
+/** Keys for an action that is newer than your saved keys, when its own is taken already. */
+const SPARE_KEYS = ['KeyQ', 'KeyG', 'KeyX', 'KeyV', 'KeyZ', 'KeyT', 'KeyH', 'KeyJ'];
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITIES: Quality[] = ['low', 'medium', 'high', 'ultra'];
@@ -108,10 +114,14 @@ export interface Settings {
   setupStep: number;
   lastMode: 'quickduel' | 'bot';
   /** The way to play picked on Home: Quick Duel, Bot duel, Training or a custom lobby (2026-12-17 rework). */
-  homeMode: 'quick' | 'team' | 'last' | 'bot' | 'train' | 'custom';
+  homeMode: 'quick' | 'team' | 'last' | 'ctf' | 'bed' | 'bot' | 'train' | 'custom';
   /** Team Fight sizes looked for, and the other ways to play ticked to look for at the same time (section 19). */
   teamSizes: ('team2' | 'team3')[];
-  alsoModes: ('quick' | 'team' | 'last')[];
+  alsoModes: ('quick' | 'team' | 'last' | 'ctf' | 'bed')[];
+  /** Which BedWars is looked for: Quick, Full, or both (section 13: the player picks). */
+  bedKinds: ('bedquick' | 'bedfull')[];
+  /** The starred things in the BedWars shop: its first row, on the keys 1 to 6 (section 15). */
+  shopFavs: WareId[];
   /** Kit, map and rules of your last challenge or custom lobby, and whether that lobby was public. */
   duelSetup: DuelSetup;
   lobbyOpen: boolean;
@@ -282,7 +292,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }, DUEL_MAPS), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -584,6 +594,12 @@ class SettingsStore {
   }
 }
 
+/** Which way to play a saved lobby setup is for: its arenas are that mode's. */
+function setupMode(v: unknown): ModeId {
+  const m = (v as { mode?: unknown } | undefined)?.mode;
+  return isMode(m) ? m : 'duel';
+}
+
 function merge(p: Partial<Settings>): Settings {
   const d = defaults();
   const out = { ...d } as Record<string, unknown>;
@@ -591,7 +607,11 @@ function merge(p: Partial<Settings>): Settings {
     const v = p[k];
     if (v !== undefined && typeof v === typeof d[k]) out[k] = v;
   }
-  out['keys'] = { ...DEFAULT_KEYS, ...((p.keys as Record<string, string> | undefined) ?? {}) };
+  const keys = (p.keys as Record<string, string> | undefined) ?? {}, all = (out['keys'] = { ...DEFAULT_KEYS, ...keys }) as Record<string, string>;
+  for (const a of ['shop', 'bridge']) {
+    const used = Object.entries(all).filter(([k]) => k !== a).map(([, c]) => c);
+    if (p.keys && !(a in keys) && used.includes(all[a]!)) all[a] = SPARE_KEYS.find((k) => !used.includes(k)) ?? '';
+  }
   if (!isKit(out['lastKit'])) out['lastKit'] = 'sword';
   if (!['clean', 'sharp', 'minimal', 'heavy'].includes(out['fxPack'] as string)) out['fxPack'] = 'clean';
   if (!QUALITIES.includes(out['quality'] as Quality)) out['quality'] = d.quality;
@@ -609,15 +629,18 @@ function merge(p: Partial<Settings>): Settings {
   out['soften'] = Math.max(0, Math.min(1, Number(out['soften']) || 0));
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
-  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, mapsFor((p.duelSetup as { mode?: unknown } | undefined)?.mode === 'last' ? 'last' : 'duel'));
+  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, mapsFor(setupMode(p.duelSetup)));
   out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });
   const some = <T extends string>(v: unknown, of: readonly T[]) => of.filter((x) => Array.isArray(v) && v.includes(x));
   out['teamSizes'] = some(p.teamSizes ?? d.teamSizes, ['team2', 'team3'] as const);
   if (!(out['teamSizes'] as string[]).length) out['teamSizes'] = ['team2'];
-  out['alsoModes'] = some(p.alsoModes, ['quick', 'team', 'last'] as const);
-  if (!['quick', 'team', 'last', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
+  out['alsoModes'] = some(p.alsoModes, ['quick', 'team', 'last', 'ctf', 'bed'] as const);
+  out['bedKinds'] = some(p.bedKinds ?? d.bedKinds, ['bedquick', 'bedfull'] as const);
+  if (!(out['bedKinds'] as string[]).length) out['bedKinds'] = ['bedquick'];
+  out['shopFavs'] = pickList(p.shopFavs ?? d.shopFavs, (id) => !!wareOf(id), 6) as WareId[];
+  if (!['quick', 'team', 'last', 'ctf', 'bed', 'bot', 'train', 'custom'].includes(out['homeMode'] as string)) out['homeMode'] = out['lastMode'] === 'bot' ? 'bot' : 'quick';
   if (typeof out['homeLesson'] !== 'string') out['homeLesson'] = '';
   if (!['standard', 'soft', 'crisp', 'glass', 'wood', 'pluck'].includes(out['uiSound'] as string)) out['uiSound'] = 'standard';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';

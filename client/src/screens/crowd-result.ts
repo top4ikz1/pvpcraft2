@@ -19,6 +19,7 @@ import { mapInfo } from '../game/map-info.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
+import { teamName } from '../game/teams.ts';
 import { MODES, MVP, isTeam, mvpPoints, type ModeId } from '../../../shared/src/config/modes.ts';
 import { REACTIONS, REACTION_GAP_MS, countsFor } from '../../../shared/src/social/social.ts';
 import type { MatchResult } from '../../../shared/src/net/protocol.ts';
@@ -28,7 +29,7 @@ import { openPerson } from './people.ts';
 import { rewardsPanel } from './unlock-show.ts';
 import type { ResultData } from './game.ts';
 
-export interface CrowdNumbers { who: Who[]; sides: number[]; mode: ModeId; score: number[]; stats: MatchResult['stats']; winner: number; me: number }
+export interface CrowdNumbers { who: Who[]; sides: number[]; mode: ModeId; score: number[]; stats: MatchResult['stats']; winner: number; me: number; places?: number[] }
 
 /** Who did the most, by points. */
 export function mvpOf(d: CrowdNumbers): number {
@@ -37,17 +38,23 @@ export function mvpOf(d: CrowdNumbers): number {
 
 /** Everybody's numbers, one side after the other, the most points first. */
 export function crowdTable(d: CrowdNumbers): HTMLElement {
-  const team = isTeam(d.mode), best = mvpOf(d), mine = d.sides[d.me], first = team ? (mine ?? 0) : -1;
-  const list = d.who.map((_, i) => i).sort((a, b) => (team ? Number(d.sides[a] !== first) - Number(d.sides[b] !== first) : d.score[d.sides[b]!]! - d.score[d.sides[a]!]!) || mvpPoints(d.stats[b]!) - mvpPoints(d.stats[a]!));
-  const row = (i: number) => {
-    const w = d.who[i]!, s = d.stats[i]!;
+  const team = isTeam(d.mode), best = mvpOf(d), mine = d.sides[d.me], first = team ? (mine ?? 0) : -1, goal = MODES[d.mode].goal;
+  // With flags and beds the best team stands first; otherwise mine.
+  const place = (i: number) => (d.places?.[d.sides[i]!] ?? (d.sides[i] === d.winner ? 0 : 1)) * 10 + d.sides[i]!;
+  const list = d.who.map((_, i) => i).sort((a, b) => (goal ? place(a) - place(b) : team ? Number(d.sides[a] !== first) - Number(d.sides[b] !== first) : d.score[d.sides[b]!]! - d.score[d.sides[a]!]!) || mvpPoints(d.stats[b]!) - mvpPoints(d.stats[a]!));
+  const num = (n: number | undefined) => h('td', { class: 'num' }, String(n ?? 0));
+  const row = (i: number, k: number) => {
+    const w = d.who[i]!, s = d.stats[i]!, top = goal && k > 0 && d.sides[list[k - 1]!] !== d.sides[i];
     const name = h(w.bot || !w.username || i === d.me ? 'span' : 'button', { class: 'ctn', type: 'button' }, head(w.skin, 26), h('b', null, w.nick), w.bot ? botTag() : null, i === best ? h('em', { class: 'mvpt' }, 'MVP') : null);
     if (name instanceof HTMLButtonElement) name.addEventListener('click', () => { sound.ui('click'); openPerson({ username: w.username, nick: w.nick, skin: w.skin, gear: w.gear }); });
+    if (goal) return h('tr', { class: `${i === d.me ? 'you ' : ''}t${d.sides[i]}${top ? ' top' : ''}` }, h('td', null, name), num(goal === 'flag' ? s.caps : s.beds), num(goal === 'flag' ? s.returns : s.finals), num(s.kills), num(s.deaths), num(s.assists), h('td', { class: 'num' }, s.damageDealt.toFixed(0)), h('td', { class: 'num pts' }, String(mvpPoints(s))));
     return h('tr', { class: `${i === d.me ? 'you ' : ''}${team ? `s${d.sides[i] === first ? 0 : 1}` : d.sides[i] === d.winner ? 'won' : ''}` }, h('td', null, name),
       team ? null : h('td', { class: 'num' }, String(d.score[d.sides[i]!])), h('td', { class: 'num' }, String(s.kills ?? 0)), h('td', { class: 'num' }, String(s.deaths ?? 0)), team ? h('td', { class: 'num' }, String(s.assists ?? 0)) : null,
       h('td', { class: 'num' }, s.damageDealt.toFixed(0)), h('td', { class: 'num' }, `${s.swings ? Math.round((s.hits / s.swings) * 100) : 0}%`), h('td', { class: 'num pts' }, String(mvpPoints(s))));
   };
   const th = (t: string, full = t) => h('th', { title: full }, t);
+  const heads = goal === 'flag' ? [th('Flags', 'Flags brought home'), th('Returns', 'Own flag brought back')] : [th('Beds', 'Beds broken'), th('Last KOs', 'Knocked out for good')];
+  if (goal) return h('div', { class: `ctable goal${d.who.length > 8 ? ' many' : ''}` }, h('table', null, h('thead', null, h('tr', null, th('Player'), ...heads, th('KOs', 'Knockouts'), th('Out', 'Times knocked out'), th('Assists', 'Helped with a knockout'), th('Damage', 'Damage dealt'), th('Points'))), h('tbody', null, ...list.map(row))));
   return h('div', { class: 'ctable' }, h('table', null, h('thead', null, h('tr', null, th('Player'), team ? null : th('Rounds', 'Rounds won'), th('KOs', 'Knockouts'), th('Out', 'Times knocked out'), team ? th('Assists', 'Helped with a knockout') : null, th('Damage', 'Damage dealt'), th('Accuracy'), th('Points'))),
     h('tbody', null, ...list.map(row))));
 }
@@ -55,21 +62,25 @@ export function crowdTable(d: CrowdNumbers): HTMLElement {
 /** The formula with this player's numbers in it (section 21: "based on a visible formula"). */
 function formula(s: MatchResult['stats'][number]): HTMLElement {
   const part = (n: number, what: string, each: number) => h('span', null, h('b', { class: 'num' }, String(Math.round(n * each))), ` ${what}`);
-  return h('div', { class: 'mvpf' }, part(s.damageDealt, 'damage', MVP.damage), ' + ', part(s.kills ?? 0, `for ${s.kills ?? 0} knockout${s.kills === 1 ? '' : 's'}`, MVP.kill), ...(s.assists ? [' + ', part(s.assists, `for ${s.assists} assist${s.assists === 1 ? '' : 's'}`, MVP.assist)] : []));
+  return h('div', { class: 'mvpf' }, part(s.damageDealt, 'damage', MVP.damage), ' + ', part(s.kills ?? 0, `for ${s.kills ?? 0} knockout${s.kills === 1 ? '' : 's'}`, MVP.kill), ...(s.assists ? [' + ', part(s.assists, `for ${s.assists} assist${s.assists === 1 ? '' : 's'}`, MVP.assist)] : []),
+    ...([['caps', 'flag', MVP.cap], ['returns', 'return', MVP.ret], ['beds', 'bed', MVP.bed], ['finals', 'last knockout', MVP.final]] as const).flatMap(([k, what, each]) => (s[k] ? [' + ', part(s[k]!, `for ${s[k]} ${what}${s[k] === 1 ? '' : 's'}`, each)] : [])));
 }
 
 export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   void showMenuWorld();
   if (engine.renderer) engine.showWorld = true;
   const { mode, sides } = d.table!, M = MODES[mode], team = isTeam(mode), me = d.me, won = d.winner === sides[me], online = d.kind === 'online' ? heldMatch() : null;
-  const nums: CrowdNumbers = { who: d.who, sides, mode, score: d.score, stats: d.stats, winner: d.winner, me }, best = mvpOf(nums);
+  const nums: CrowdNumbers = { who: d.who, sides, mode, score: d.score, stats: d.stats, winner: d.winner, me, ...(d.places ? { places: d.places } : {}) }, best = mvpOf(nums);
+  const goal = M.goal, teams = Math.max(...sides) + 1, myPlace = d.places?.[sides[me]!] ?? 0, nth = (n: number) => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`;
   const other = Math.max(...d.score.filter((_, i) => i !== sides[me])), winner = d.who[sides.indexOf(d.winner)];
   // Rounds first, then points.
   const rank = (i: number) => d.score[sides[i]!]! * 1e5 + mvpPoints(d.stats[i]!), place = team ? 0 : 1 + d.who.filter((_, i) => rank(i) > rank(me)).length;
 
   const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` }, h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
-    h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${M.name}, ${KITS[d.kit].name} on ${mapInfo(d.map).name}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
+    h('div', null, h('div', { class: 'sub' }, goal === 'bed' ? icon('bed', 's') : item(KIT_ART[d.kit]), `${M.name}${goal === 'bed' ? '' : `, ${KITS[d.kit].name}`} on ${mapInfo(d.map).name}`), h('div', { class: 'big' }, won ? 'VICTORY' : d.winner < 0 && !d.early ? 'DRAW' : 'DEFEAT'),
+      goal && !won ? h('div', { class: 'small', style: 'color:#ffd0d2' }, d.early ? `You left when your team was out: ${nth(myPlace)} of ${teams}.` : d.winner < 0 ? 'Nobody did more than the other.' : `${teamName(d.winner)} won.${teams > 2 ? ` Your team came ${nth(myPlace)} of ${teams}.` : ''}`) : null,
       !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${place}${['', 'st', 'nd', 'rd'][place] ?? 'th'} of ${d.who.length}.`) : null),
+    goal === 'bed' ? h('div', { class: 'rplace' }, ...Array.from({ length: teams }, (_, s) => s).sort((a, b) => (d.places?.[a] ?? 9) - (d.places?.[b] ?? 9)).map((s) => h('span', { class: `rpl t${s}${s === sides[me] ? ' me' : ''}` }, h('i', { class: 'num' }, String(d.places?.[s] ?? '-')), teamName(s)))) :
     h('div', { class: 'rscore' }, h('div', { class: 'score' }, h('span', { class: 'n' }, String(d.score[sides[me]!])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'), h('span', { class: 'n', style: 'color:var(--text-2)' }, String(other)))),
     d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
       : d.rules && !countsFor(d.rules, mode) ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, 'Own rules', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
@@ -78,7 +89,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   // ------------------------------------------------------------------ the MVP
   const star = d.who[best]!, s = d.stats[best]!, stage = h('div', { class: 'mvpstage', role: 'img', 'aria-label': `${star.nick}, the MVP` });
   const mvp = h('div', { class: `card mvp hc-gold${best === me ? ' mine' : ''}` }, h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('crown')), h('h3', null, 'MVP'), h('span', { class: 'meta num' }, `${mvpPoints(s)} points`)),
-    stage, h('div', { class: 'mvpn' }, h('b', null, best === me ? `${star.nick} (you)` : star.nick), star.bot ? botTag() : null), formula(s), h('div', { class: 'tiny dim' }, `Points: damage dealt, ${MVP.kill} for each knockout, ${MVP.assist} for each assist.`));
+    stage, h('div', { class: 'mvpn' }, h('b', null, best === me ? `${star.nick} (you)` : star.nick), star.bot ? botTag() : null), formula(s), h('div', { class: 'tiny dim' }, `Points: damage dealt, ${MVP.kill} for each knockout, ${MVP.assist} for each assist${goal === 'flag' ? `, ${MVP.cap} for a flag brought home, ${MVP.ret} for bringing your own back` : goal ? `, ${MVP.bed} for a bed, ${MVP.final} more for a last knockout` : ''}.`));
   const view = characterView(stage, star.skin, { yaw: 18, plinth: true });
   const g = gearOf(star.gear);
   view?.model.setGear(star.gear);
@@ -86,7 +97,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   ctx.cleanup(() => { clearTimeout(pose); clearInterval(again); view?.dispose(); });
 
   // ------------------------------------------------------------------ rounds
-  const rounds = h('div', { class: 'crounds' }, ...d.rounds.map((r, i) => {
+  const rounds = goal ? null : h('div', { class: 'crounds' }, ...d.rounds.map((r, i) => {
     const mineW = r.winner === sides[me], w = r.winner < 0 ? 'Draw' : mineW ? (team ? 'Your team' : 'You') : team ? 'Their team' : d.who[sides.indexOf(r.winner)]?.nick ?? '';
     return h('span', { class: `crd ${r.winner < 0 ? '' : mineW ? 'w' : 'l'}`, title: `Round ${i + 1}: ${w}, ${fmtTime(r.secs)}` }, h('i', null, String(i + 1)), h('b', null, w), h('span', null, fmtTime(r.secs)));
   }));
@@ -97,7 +108,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   let firstVote = 0, leftForGame = false;
   /** People other than me who are still here. */
   const others = () => (online ? online.who.flatMap((w, i) => (i !== online.me && !w.bot && w.connected ? [i] : [])) : []);
-  const solo = () => nav.replace('game', { mode: 'bot', crowd: mode, level: d.level ?? settings.s.botLevel, kit: d.kit, map: d.next ?? d.map, size: d.who.length, bots: d.who.slice(1).map((w) => ROSTER.find((b) => b.name === w.nick)?.id ?? '') });
+  const solo = () => nav.replace('game', { mode: 'bot', crowd: mode, level: d.level ?? settings.s.botLevel, kit: d.kit, map: d.next ?? d.map, size: d.who.length, ...(goal ? { shape: { teams, per: Math.round(d.who.length / teams) } } : {}), ...(d.table!.pickups ? { pickups: true } : {}), bots: d.who.slice(1).map((w) => ROSTER.find((b) => b.name === w.nick)?.id ?? '') });
   const drawRem = () => {
     clear(remLabel);
     if (!online || !online.connected || !others().length) return void remLabel.append(d.kind === 'online' ? 'With bots: the others have left' : 'Same bots');
@@ -124,7 +135,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
       if (ctx.gone) return;
       if (m.kind === 'rematch' && m.next) {
         leftForGame = true;
-        const table = { mode, sides: [...sides] };
+        const table = { mode, sides: [...sides], ...(d.table!.pickups ? { pickups: true } : {}) };
         holdMatch(null);
         nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', kit: d.kit, map: d.map, table, players: online.who, you: me, ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
         return;
@@ -175,7 +186,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   }
 
   ctx.root.append(h('div', { class: 'rwrap' }, h('div', { class: 'res cres' }, banner, mvp,
-    h('div', { class: 'col', style: 'gap:12px;min-width:0' }, h('div', { class: 'card cnums' }, h('div', { class: 'ph hc-blue' }, h('span', { class: 'itile' }, icon('bars')), h('h3', null, team ? 'Both teams' : 'Everybody'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)), crowdTable(nums), rounds)),
+    h('div', { class: 'col', style: 'gap:12px;min-width:0' }, h('div', { class: 'card cnums' }, h('div', { class: 'ph hc-blue' }, h('span', { class: 'itile' }, icon('bars')), h('h3', null, goal && teams > 2 ? 'All teams' : team ? 'Both teams' : 'Everybody'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)), crowdTable(nums), rounds)),
     h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), lob ?? more, menu),
     talk ? h('div', { class: 'rbelow' }, talk, rewards?.el ?? null) : rewards?.el ?? null)));
   ctx.cleanup(() => {

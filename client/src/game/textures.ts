@@ -147,7 +147,7 @@ export function loadAtlas(): Promise<Atlas> {
 
 /** Pixels of a 16x16 sprite as RGBA bytes, with a weapon look or shield design applied (item-looks.ts). */
 export async function spritePixels(name: string, look = ''): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
-  const im = await loadImage(`/assets/items/${name}.png`);
+  const im = await loadImage(name.startsWith('ui/') ? `/assets/${name}.png` : `/assets/items/${name}.png`);
   const c = document.createElement('canvas');
   c.width = im.width;
   c.height = im.height;
