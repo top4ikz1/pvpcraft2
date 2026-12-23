@@ -679,6 +679,15 @@ export class Hall {
     if (!l) return;
     this.sql.exec('UPDATE live SET data = ? WHERE id = ?', JSON.stringify({ ...l, score, watchers }), id);
   }
+  /** A bot plays on for someone who left (`p`), or they are back (null): the live list says who is really in it. */
+  standIn(id: string, i: number, uid: number, p: Person | null): void {
+    const l = this.live(id);
+    if (!l) return;
+    const bot = -100 - i;
+    l.uids[i] = p ? bot : uid;
+    l.bots = { ...l.bots, ...(p ? { [bot]: p } : {}) };
+    this.sql.exec('UPDATE live SET data = ? WHERE id = ?', JSON.stringify(l), id);
+  }
   over(id: string): void {
     const l = this.live(id);
     this.sql.exec('DELETE FROM live WHERE id = ?', id);

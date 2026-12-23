@@ -142,6 +142,9 @@ describe('in the match', () => {
     const info = await a.play((x) => x.type === S2C.Info && x.j.kind === 'standin');
     expect(info.j.p).toBe(3);
     expect(info.j.who.nick).toBeTruthy();
+    // The live list shows the bot now, and the one who left can play somewhere else at once: a match of their own.
+    const id = m[0].matchId, live = await a.see((x) => x.t === 'presence' && x.live?.find((l: any) => l.id === id)?.players[3]?.bot);
+    expect(live.live.find((l: any) => l.id === id).players[3].nick).toBe(info.j.who.nick);
     d.bye();
     // The owner's right to end a round is not theirs: they play it out. Two of them give up as well.
     b.match!.send(new Writer(4).u8(C2S.Leave).done());

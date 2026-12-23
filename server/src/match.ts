@@ -14,7 +14,7 @@ import {
   type EmoteMsg, type InfoMsg, type MatchResult, type ModsMsg, type Welcome,
 } from '../../shared/src/net/protocol.ts';
 import type { RingView } from '../../shared/src/sim/ring.ts';
-import { NORMAL_RULES, REACTIONS, REACTION_GAP_MS, type DuelRules } from '../../shared/src/social/social.ts';
+import { NORMAL_RULES, REACTIONS, REACTION_GAP_MS, type DuelRules, type Person } from '../../shared/src/social/social.ts';
 import { MODES, type ModeId } from '../../shared/src/config/modes.ts';
 import { Bot } from '../../shared/src/bot/bot.ts';
 import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
@@ -151,10 +151,15 @@ export class Match extends DurableObject<Env> {
     const msg = jsonMsg(S2C.Info, { kind: 'standin', p: i, who: this.stand.get(i)! } satisfies InfoMsg);
     this.toPlayers(msg);
     this.toWatchers(msg);
+    this.standNews(i, { username: '', nick: b.name, skin: b.skin, gear: b.gear ?? '' });
     if (this.slots.some((x) => !x.bot)) return;
     // Nobody but bots is left: it ends here.
     this.duel!.forfeit(i);
     this.finish(true);
+  }
+  /** The live list shows the bot in that place (or the player again). */
+  private standNews(i: number, p: Person | null): void {
+    this.ctx.waitUntil(this.env.LOBBY.getByName('main').matchStandIn(this.cfg!.id, i, this.cfg!.players[i]!.uid, p).catch(() => undefined));
   }
   /** Who plays on for whom, by seat. */
   private stand = new Map<number, { nick: string; skin: string; gear: string }>();
@@ -188,6 +193,7 @@ export class Match extends DurableObject<Env> {
       slot.standin = false;
       this.stand.delete(idx);
       this.crew();
+      this.standNews(idx, null);
     }
     server.send(jsonMsg(S2C.Welcome, this.welcome(idx)));
     if (this.result) server.send(jsonMsg(S2C.Info, { kind: 'result', result: this.result, votes: this.votes } satisfies InfoMsg));

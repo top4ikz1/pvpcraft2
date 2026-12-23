@@ -251,7 +251,7 @@ export class Lobby extends DurableObject<Env> {
   }
   /** For groups.ts: the window someone plays in, saving what changed, who can not meet, and how long people waited. */
   seat(uid: number): Side | null {
-    return this.main(uid);
+    return this.sockets().find((s) => s.a.uid === uid && s.a.state === 'queue') ?? this.main(uid);
   }
   keep(s: Side): void {
     this.setAtt(s.ws, s.a);
@@ -715,7 +715,8 @@ export class Lobby extends DurableObject<Env> {
     this.countSelf(1);
     this.hall.over(id);
     for (const { ws, a } of this.sockets()) {
-      if (uids.includes(a.uid) && a.state === 'match') {
+      // Someone who left this one early may be in another match by now.
+      if (uids.includes(a.uid) && a.state === 'match' && (!a.match || a.match === id)) {
         a.state = 'menu';
         a.since = Date.now();
         this.setAtt(ws, a);
@@ -735,6 +736,11 @@ export class Lobby extends DurableObject<Env> {
       a.since = Date.now();
       this.setAtt(ws, a);
     }
+    this.broadcast();
+  }
+  matchStandIn(id: string, i: number, uid: number, p: Person | null): void {
+    this.countSelf(1);
+    this.hall.standIn(id, i, uid, p);
     this.broadcast();
   }
   matchScore(id: string, score: number[], watchers: number): void {
