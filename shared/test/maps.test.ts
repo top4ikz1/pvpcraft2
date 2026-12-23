@@ -1,6 +1,6 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, DUEL_MAPS, MAPS, OPEN_MAPS, voteMap } from '../src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, HOME_MAP, MAPS, OPEN_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
 
 /** Cells a player can stand in: solid below, two free cells, no lava. */
@@ -47,6 +47,8 @@ function reachable(w: World, a: [number, number, number], b: [number, number, nu
 const REACH = 16;
 /** Wall tops, pillar tops and crowns right over the floor are part of the arena, not outside it. */
 const PART_OF_ARENA = 3;
+/** So is the middle of something big that has floor on all four sides of it (a giant pumpkin, a ball, a sunshade). */
+const BIG_THING = 6;
 
 /** Horizontal distance from every column to the nearest column a player can walk on. */
 function distanceToFloor(w: World, cells: [number, number, number][]): (x: number, z: number) => number {
@@ -64,6 +66,11 @@ function distanceToFloor(w: World, cells: [number, number, number][]): (x: numbe
 }
 
 describe('duel arenas', () => {
+  it('has none of the eleven deleted on 2026-12-23', () => {
+    for (const id of ['cloudstep', 'frostforge', 'vine_court', 'twin_spires', 'jungle_gates', 'blossom_shrine', 'snowfall_yard', 'meadow_isle', 'moss_hollow', 'highland_isle', 'glacier_flats']) expect(MAPS[id]).toBeUndefined();
+    expect(ARENAS).toHaveLength(22);
+    expect(mapOf('cloudstep').id).toBe(HOME_MAP);
+  });
   it('Quick Duel uses every arena (owner 2026-12-17: "make the big maps usable for 1v1")', () => {
     expect(DUEL_MAPS).toEqual(ARENAS);
     expect(new Set(ARENAS).size).toBe(ARENAS.length);
@@ -117,13 +124,15 @@ describe('duel arenas', () => {
           if (v === undefined) near.set(k, (v = dist(x, z)));
           return v;
         };
+        const cols = new Set(floor.map(([x, , z]) => x * 1000 + z));
+        const between = (x: number, z: number) => ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).every(([dx, dz]) => { for (let k = 1; k < w.sx; k++) if (cols.has((x + dx * k) * 1000 + z + dz * k)) return true; return false; });
         const bad: string[] = [];
         for (let x = 0; x < w.sx; x++) {
           for (let z = 0; z < w.sz; z++) {
             for (let y = Math.max(1, Math.ceil(m.voidY)); y < w.sy - 1; y++) {
               if (!standable(w, x, y, z)) continue;
               const v = d(x, z);
-              if (v > PART_OF_ARENA && v < REACH) bad.push(`${x},${y},${z} (${v.toFixed(1)} away)`);
+              if (v > PART_OF_ARENA && v < REACH && !(v <= BIG_THING && between(x, z))) bad.push(`${x},${y},${z} (${v.toFixed(1)} away)`);
             }
           }
         }
@@ -147,27 +156,27 @@ describe('Quick Duel map vote (owner 2026-12-17: "instead of banning maps u vote
   const r = (v: number) => () => v;
   const rolls = Array.from({ length: 40 }, (_, i) => i / 40);
   it('the same vote is played, even if they just played it', () => {
-    for (const v of rolls) expect(voteMap(['jungle_gates', 'jungle_gates'], ['jungle_gates', ''], r(v))).toEqual({ map: 'jungle_gates', how: 'both' });
+    for (const v of rolls) expect(voteMap(['krakens_cove', 'krakens_cove'], ['krakens_cove', ''], r(v))).toEqual({ map: 'krakens_cove', how: 'both' });
   });
   it('one vote decides when the other takes any map', () => {
     for (const v of rolls) {
-      expect(voteMap(['moss_hollow', null], [], r(v))).toEqual({ map: 'moss_hollow', how: 'one' });
+      expect(voteMap(['frost_fair', null], [], r(v))).toEqual({ map: 'frost_fair', how: 'one' });
       expect(voteMap([null, 'dragons_rest'], [], r(v))).toEqual({ map: 'dragons_rest', how: 'one' });
     }
   });
   it('a draw is one of the two, each as often as the other', () => {
-    const got = rolls.map((v) => voteMap(['meadow_isle', 'twin_spires'], [], r(v)));
+    const got = rolls.map((v) => voteMap(['petal_garden', 'broadside'], [], r(v)));
     expect(got.every((g) => g.how === 'draw')).toBe(true);
-    expect(got.filter((g) => g.map === 'meadow_isle')).toHaveLength(20);
-    expect(got.filter((g) => g.map === 'twin_spires')).toHaveLength(20);
+    expect(got.filter((g) => g.map === 'petal_garden')).toHaveLength(20);
+    expect(got.filter((g) => g.map === 'broadside')).toHaveLength(20);
   });
   it('no votes: any arena, but not the one either just played', () => {
-    const got = rolls.map((v) => voteMap([null, null], ['meadow_isle', 'cloudstep'], r(v)));
+    const got = rolls.map((v) => voteMap([null, null], ['petal_garden', 'sky_dojo'], r(v)));
     expect(got.every((g) => g.how === 'none' && ARENAS.includes(g.map))).toBe(true);
-    expect(got.some((g) => g.map === 'meadow_isle' || g.map === 'cloudstep')).toBe(false);
+    expect(got.some((g) => g.map === 'petal_garden' || g.map === 'sky_dojo')).toBe(false);
     expect(new Set(got.map((g) => g.map)).size).toBe(ARENAS.length - 2);
   });
   it('a vote for something that is no arena counts as any map', () => {
-    expect(voteMap(['nope', 'vine_court'], [], r(0.9))).toEqual({ map: 'vine_court', how: 'one' });
+    expect(voteMap(['nope', 'colosseum'], [], r(0.9))).toEqual({ map: 'colosseum', how: 'one' });
   });
 });

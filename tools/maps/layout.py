@@ -24,6 +24,8 @@ TOP_TILE = {
     'grass': 'grass_top', 'oak_log': 'log_top', 'oak_leaves': 'leaves', 'birch_log': 'birch_top',
     'birch_leaves': 'birch_leaves', 'basalt': 'basalt_top', 'jungle_log': 'jungle_top', 'spruce_log': 'spruce_top',
     'cherry_log': 'cherry_top', 'path': 'path_top', 'cake': 'cake_top', 'bread': 'bread_top',
+    'brick_red': 'brick_red_top', 'brick_yellow': 'brick_yellow_top', 'brick_blue': 'brick_blue_top', 'brick_green': 'brick_green_top',
+    'pumpkin': 'pumpkin_top', 'hay': 'hay_top', 'icing': 'icing_top', 'turf': 'turf_light',
 }
 
 

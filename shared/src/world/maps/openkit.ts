@@ -141,6 +141,16 @@ export function terrain(o: OpenSpec): Terrain {
       lev[i] = Math.round(up + down + n);
     }
   }
+  // Only the piece of ground the spawns stand on: a wobbling outline can cut off a rock where a player could hide.
+  const seen = new Uint8Array(N), todo = [o.spawn, [S - o.spawn[0], S - o.spawn[1]] as const].map(([x, z]) => id(Math.floor(x), Math.floor(z)));
+  while (todo.length) {
+    const i = todo.pop()!;
+    if (seen[i] || !inside[i]) continue;
+    seen[i] = 1;
+    const x = Math.floor(i / S), z = i % S;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (ok(x + dx, z + dz)) todo.push(id(x + dx, z + dz));
+  }
+  inside.set(seen);
   // Level ground round both spawns.
   for (const [sx, sz] of [o.spawn, [S - o.spawn[0], S - o.spawn[1]]] as const) {
     for (let x = Math.floor(sx - 5); x <= sx + 5; x++) {

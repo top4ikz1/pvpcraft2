@@ -17,7 +17,7 @@ import {
 import { Hud } from '../game/hud.ts';
 import type { Who } from '../game/hosts.ts';
 import { Duel } from '../../../shared/src/sim/duel.ts';
-import { MAPS } from '../../../shared/src/world/maps.ts';
+import { HOME_MAP, mapOf } from '../../../shared/src/world/maps.ts';
 import { ITEMS, KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
 import { botById } from '../../../shared/src/bot/roster.ts';
 import { partStyles } from './hud-styles.ts';
@@ -100,7 +100,7 @@ export function sampleHud(parent: HTMLElement, layout?: HudLayout): { hud: Hud; 
   hud.sample(opp);
   hud.plate(0, 0, false);
   // A UHC Lite duel fills the hotbar, so every slot shows.
-  const duel = new Duel(MAPS['cloudstep']!(), 'uhc');
+  const duel = new Duel(mapOf(HOME_MAP), 'uhc');
   duel.score[0] = 2;
   duel.score[1] = 1;
   duel.round = 4;

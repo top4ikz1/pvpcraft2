@@ -14,7 +14,7 @@ import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/
 import { Bot, type BotStyle } from '../../../shared/src/bot/bot.ts';
 import { Dummy } from '../../../shared/src/bot/dummy.ts';
 import type { NamedBot } from '../../../shared/src/bot/roster.ts';
-import { MAPS, cloudstep } from '../../../shared/src/world/maps.ts';
+import { MAPS, mapOf } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, isKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
   C2S, S2C, Reader, Writer, jsonMsg, readJson, readSnap, writeInputs,
@@ -56,7 +56,7 @@ export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
 function makeDuel(map: string, kits: [KitId, KitId], seed = 1, rules: DuelRules = NORMAL_RULES): Duel {
-  return new Duel((MAPS[map] ?? cloudstep)(), kits, seed, rules);
+  return new Duel(mapOf(map), kits, seed, rules);
 }
 
 /** The same controls and movement the server applies to player `i` in Duel.step, with the duel's rules and tools. */

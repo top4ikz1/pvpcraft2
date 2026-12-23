@@ -8,7 +8,7 @@ import { GEAR_CODE_MAX, cleanGearCode, cleanSkinCode, defaultGear, encodeGear } 
 import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
-import { ARENAS, DUEL_MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, HOME_MAP } from '../../../shared/src/world/maps.ts';
 import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
@@ -286,7 +286,7 @@ export function defaults(): Settings {
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
     hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, hudStyle: { ...HUD_STYLE_DEFAULT }, itemSize: 1, itemX: 0, itemY: 0, shieldLow: 0, pointer: 'system', pointerC: '', cross: { ...CROSS_DEFAULT }, slotOrder: {},
-    banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
+    banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: HOME_MAP, menuTime: 'day',
     pvRequests: 'all', pvMessages: 'all', pvInvites: 'all', pvWatch: 'all', pvHidden: false,
     dnd: false, ntOnline: true, ntRequests: true, ntInvites: true, ntChat: true, ntEvents: true, ntItems: true, duelChat: true, duelReact: true,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
@@ -628,7 +628,7 @@ function merge(p: Partial<Settings>): Settings {
   // Locked ones stay in the list (your record may not have loaded yet); the profile shows the ones you have.
   out['badges'] = pickList(p.badges, (id) => !!cosItem('badge', id), BADGES_MAX);
   out['showcase'] = Array.isArray(p.showcase) ? pickList(p.showcase, (id) => SHOWCASE.some((x) => x.id === id), SHOWCASE_MAX) : [...SHOWCASE_DEFAULT];
-  if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = 'cloudstep';
+  if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = HOME_MAP;
   if (!MENU_TIMES.some((t) => t.id === out['menuTime'])) out['menuTime'] = 'day';
   for (const k of ['queueKits', 'favMaps', 'tipsSeen', 'emotes', 'hiddenSkins'] as const) {
     const v = out[k];

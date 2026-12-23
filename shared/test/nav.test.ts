@@ -16,34 +16,33 @@ function cellIn(w: World, x0: number, x1: number, y0: number, y1: number, z0: nu
   throw new Error(`nothing to stand on in ${x0}..${x1}, ${y0}..${y1}, ${z0}..${z1}`);
 }
 
-const G = 34;
-/** Places on Cloudstep a bot must be able to reach from spawn A. */
-const PLACES: [string, (w: World) => Cell][] = [
-  ['the tower deck', (w) => cellIn(w, 64, 68, G + 15, G + 18, 29, 33)],
-  ['the crypt', (w) => cellIn(w, 45, 54, G - 7, G - 5, 45, 54)],
-  ['the cave chamber', (w) => cellIn(w, 63, 66, G, G + 2, 30, 32)],
-  ['the far side island', (w) => cellIn(w, 85, 95, G + 3, G + 5, 48, 58)],
-  ['the hilltop', (w) => cellIn(w, 60, 62, G + 7, G + 9, 26, 30)],
+/** Places a bot must be able to reach from spawn A: up a stair, on a wall, through a gate, up the seats. */
+const PLACES: [string, string, (w: World, C: number, G: number) => Cell][] = [
+  ['playroom', 'the top of the brick stair', (w, C, G) => cellIn(w, C + 22, C + 25, G + 6, G + 6, C - 7, C - 3)],
+  ['playroom', 'the top of the rainbow', (w, C, G) => cellIn(w, C - 3, C + 2, G + 5, G + 6, C - 3, C + 2)],
+  ['sandcastle_bay', 'the wall of the castle', (w, C, G) => cellIn(w, C - 30, C - 28, G + 5, G + 5, C - 20, C - 16)],
+  ['sandcastle_bay', 'the yard of the castle', (w, C, G) => cellIn(w, C - 24, C - 21, G + 1, G + 1, C - 20, C - 17)],
+  ['pinball', 'the end of the ramp', (w, C, G) => cellIn(w, C - 23, C - 22, G + 5, G + 5, C + 6, C + 10)],
+  ['kickoff', 'the top row of seats', (w, C, G) => cellIn(w, C + 34, C + 37, G + 6, G + 8, C - 4, C + 4)],
+  ['krakens_cove', 'the rocky rise', (w, C, G) => cellIn(w, C - 28, C - 24, G + 3, G + 5, C - 26, C - 22)],
 ];
+const groundY = (id: string) => MAPS[id]!().spawns[0].y - 1;
 
-describe('path search on Cloudstep', () => {
-  const m = MAPS['cloudstep']!();
-  const s = m.spawns[0];
-  const a = groundCell(m.world, s.x, s.y, s.z)!;
-  for (const [name, at] of PLACES) {
-    it(`finds a way from spawn A to ${name}`, () => {
-      const p = findPath(m.world, a, at(m.world), 30000);
-      expect(p).not.toBeNull();
+describe('path search', () => {
+  for (const [map, name, at] of PLACES) {
+    it(`${map}: finds a way from spawn A to ${name}`, () => {
+      const m = MAPS[map]!(), s = m.spawns[0], a = groundCell(m.world, s.x, s.y, s.z)!;
+      expect(findPath(m.world, a, at(m.world, m.world.sx / 2, groundY(map)), 30000)).not.toBeNull();
     });
   }
 });
 
 describe('a bot walks there', () => {
-  for (const [name, at] of PLACES) {
-    it(`reaches a player waiting on ${name}`, () => {
-      const d = new Duel(MAPS['cloudstep']!(), 'sword');
+  for (const [map, name, at] of PLACES) {
+    it(`${map}: reaches a player waiting on ${name}`, () => {
+      const d = new Duel(MAPS[map]!(), 'sword');
       const bot = new Bot(0, 2, 7);
-      const goal = at(d.world);
+      const goal = at(d.world, d.world.sx / 2, groundY(map));
       let t = 0;
       while (d.locked && t++ < 400) d.step([IDLE, IDLE]);
       let best = Infinity, ticks = 0;
@@ -55,7 +54,7 @@ describe('a bot walks there', () => {
         const p = d.players[0]!;
         if (p.alive) best = Math.min(best, Math.hypot(p.x - o.x, (p.y - o.y) * 1.5, p.z - o.z));
       }
-      console.log(`${name}: closest ${best.toFixed(1)} blocks after ${(ticks / 20).toFixed(1)} s`);
+      console.log(`${map}, ${name}: closest ${best.toFixed(1)} blocks after ${(ticks / 20).toFixed(1)} s`);
       expect(best).toBeLessThanOrEqual(3);
     });
   }

@@ -44,7 +44,7 @@ const shot = async (name) => {
 };
 
 for (const kit of only ? [only] : ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop']) {
-  const ok = await page.evaluate((k) => { try { window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'meadow_isle' }); return true; } catch { return false; } }, kit);
+  const ok = await page.evaluate((k) => { try { window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'petal_garden' }); return true; } catch { return false; } }, kit);
   if (!ok) continue;
   await page.waitForFunction((k) => window.__game?.host?.duel?.kit === k || !!window.__game, kit, { timeout: 30000 });
   await page.waitForTimeout(1500);

@@ -2,7 +2,7 @@
  * What the menus say about each duel arena (sections 17, 18): its name, theme, a one-line picture of how it plays,
  * and the screenshot used on cards. Favorites (section 16) come first wherever arenas are listed.
  */
-import { ARENAS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, HOME_MAP } from '../../../shared/src/world/maps.ts';
 import { settings } from '../core/settings.ts';
 
 export type MapSize = 'small' | 'medium' | 'large' | 'huge';
@@ -12,17 +12,17 @@ const SIZE_ORDER: MapSize[] = ['small', 'medium', 'large', 'huge'];
 export interface MapInfo { id: string; name: string; theme: string; size: MapSize; blurb: string; img: string }
 
 export const MAP_INFO: Record<string, MapInfo> = {
-  cloudstep: { id: 'cloudstep', name: 'Cloudstep', theme: 'Sky islands', size: 'medium', blurb: 'A ruined shrine with a crypt under it, a hill with a cave and a watchtower, a cherry grove, bridges to side islands. The void is on every side.', img: '/assets/map-cloudstep.jpg' },
-  frostforge: { id: 'frostforge', name: 'Frostforge', theme: 'Ice', size: 'medium', blurb: 'An old forge frozen over. A rift splits the island; cross on the bridges. A glacier with an ice cave on one side, a snowy crag with a frozen waterfall on the other.', img: '/assets/map-frostforge.jpg' },
-  vine_court: { id: 'vine_court', name: 'Vine Court', theme: 'Temple and jungle', size: 'medium', blurb: 'A walled temple yard over the jungle. A stepped pyramid with a crypt, a sunken court with a pool, an overgrown terrace.', img: '/assets/map-vine_court.jpg' },
-  twin_spires: { id: 'twin_spires', name: 'Twin Spires', theme: 'Sky islands', size: 'large', blurb: 'Five islands, a spire on each home island and a high walkway between them over a ruined temple. Many ways round.', img: '/assets/map-twin_spires.jpg' },
-  jungle_gates: { id: 'jungle_gates', name: 'Jungle Gates', theme: 'Temple and jungle', size: 'huge', blurb: 'A gate fort round each spawn, a stilt village, a cave hill with a crystal chamber, a forest of tree houses and a temple with a crypt.', img: '/assets/map-jungle_gates.jpg' },
-  blossom_shrine: { id: 'blossom_shrine', name: 'Blossom Shrine', theme: 'Sky island garden', size: 'small', blurb: 'A garden island: a pavilion in the middle, a pond with an arched bridge, a tea house on a terrace with a grotto under it.', img: '/assets/map-blossom_shrine.jpg' },
-  snowfall_yard: { id: 'snowfall_yard', name: 'Snowfall Yard', theme: 'Snowy village', size: 'small', blurb: 'A snowy village square: a frozen fountain over a cellar, log cabins with a loft, a watchtower and a smithy.', img: '/assets/map-snowfall_yard.jpg' },
-  meadow_isle: { id: 'meadow_isle', name: 'Meadow Isle', theme: 'Sky islands', size: 'small', blurb: 'Open. A meadow island: a broad mound in the middle, a knoll and a pond on each side, a stream off the edge.', img: '/assets/map-meadow_isle.jpg' },
-  moss_hollow: { id: 'moss_hollow', name: 'Moss Hollow', theme: 'Temple and jungle', size: 'medium', blurb: 'Open. A mossy plateau over the jungle: a hollow with an old sun mosaic, ridges along the sides, two pools.', img: '/assets/map-moss_hollow.jpg' },
-  highland_isle: { id: 'highland_isle', name: 'Highland Isle', theme: 'Sky islands', size: 'large', blurb: 'Open. A highland island: a ridge across the middle, a big hill and a small one on each side, ponds, meadows.', img: '/assets/map-highland_isle.jpg' },
-  glacier_flats: { id: 'glacier_flats', name: 'Glacier Flats', theme: 'Ice', size: 'large', blurb: 'Open. Snowfields either side of a stone band in an icy sea: a dome, meltwater streams, frozen lakes, drifts.', img: '/assets/map-glacier_flats.jpg' },
+  petal_garden: { id: 'petal_garden', name: 'Petal Garden', theme: 'Sky islands', size: 'small', blurb: 'Open. A cherry garden in the sky: a koi stream with a low bridge, raked sand, a round red gate.', img: '/assets/map-petal_garden.jpg' },
+  harvest_field: { id: 'harvest_field', name: 'Harvest Field', theme: 'Autumn farm', size: 'medium', blurb: 'Open. A farm on a hilltop: a giant grinning pumpkin, wheat to run through, hay to climb, windmills.', img: '/assets/map-harvest_field.jpg' },
+  frost_fair: { id: 'frost_fair', name: 'Frost Fair', theme: 'Winter fair', size: 'medium', blurb: 'Open. Snow round a frozen pond: striped tents, snowmen, igloos and great decorated firs.', img: '/assets/map-frost_fair.jpg' },
+  moonfall: { id: 'moonfall', name: 'Moonfall', theme: 'The moon', size: 'medium', blurb: 'Open. Pale dust and craters under the stars: landers, rovers, a glass dome and a glowing meteor.', img: '/assets/map-moonfall.jpg' },
+  kickoff: { id: 'kickoff', name: 'Kickoff', theme: 'Stadium', size: 'large', blurb: 'Open and flat. A football pitch with a giant ball on the spot, and seats you can run up. No edge to fall off.', img: '/assets/map-kickoff.jpg' },
+  storybook: { id: 'storybook', name: 'Storybook', theme: 'A pop-up book', size: 'medium', blurb: 'Flat. An open book: a paper castle, a dragon, trees and a ship stand up out of its pages.', img: '/assets/map-storybook.jpg' },
+  sugar_rush: { id: 'sugar_rush', name: 'Sugar Rush', theme: 'Candy land', size: 'medium', blurb: 'An iced cookie in a pink sky: a doughnut to climb, candy canes, gumdrops and a fallen ice cream.', img: '/assets/map-sugar_rush.jpg' },
+  pinball: { id: 'pinball', name: 'Pinball', theme: 'An arcade', size: 'medium', blurb: 'A giant pinball table: bumpers, flippers, kickers and a ramp up the side. No edge to fall off.', img: '/assets/map-pinball.jpg' },
+  playroom: { id: 'playroom', name: 'Playroom', theme: "A child's room", size: 'large', blurb: 'Toy-sized on a play mat: a rainbow of rings to climb, wooden trains, letter blocks, dominoes, a teddy bear.', img: '/assets/map-playroom.jpg' },
+  sandcastle_bay: { id: 'sandcastle_bay', name: 'Sandcastle Bay', theme: "A giant's beach", size: 'large', blurb: "Open sand with a giant child's toys: castles to climb, buckets, sunshades, crabs and beach balls.", img: '/assets/map-sandcastle_bay.jpg' },
+  krakens_cove: { id: 'krakens_cove', name: "Kraken's Cove", theme: 'Stormy sea', size: 'large', blurb: 'A wrecked shore in the grip of a sea monster: run under its arms, fight through the ribs of a ship.', img: '/assets/map-krakens_cove.jpg' },
   sky_dojo: { id: 'sky_dojo', name: 'Sky Dojo', theme: 'Sky islands', size: 'small', blurb: 'Open and flat. A plank court in the sky with a raked garden round it, stone lanterns, red gates and cherry trees.', img: '/assets/map-sky_dojo.jpg' },
   colosseum: { id: 'colosseum', name: 'Colosseum', theme: 'Desert', size: 'medium', blurb: 'Open. A sand floor with a stage and broken pillars; steps lead up into the stands all round.', img: '/assets/map-colosseum.jpg' },
   sunken_oasis: { id: 'sunken_oasis', name: 'Sunken Oasis', theme: 'Desert', size: 'medium', blurb: 'Open. Dunes round a hollow with a pool and palms, on a rock high over the desert.', img: '/assets/map-sunken_oasis.jpg' },
@@ -36,8 +36,15 @@ export const MAP_INFO: Record<string, MapInfo> = {
   dragons_rest: { id: 'dragons_rest', name: "Dragon's Rest", theme: 'Highlands', size: 'large', blurb: 'Open. A green valley with two giant dragon skeletons to run under and their gold in the middle.', img: '/assets/map-dragons_rest.jpg' },
 };
 
+/** Arenas that are gone, by name: old duels in the history still say where they were. */
+const GONE: Record<string, string> = {
+  cloudstep: 'Cloudstep', frostforge: 'Frostforge', vine_court: 'Vine Court', twin_spires: 'Twin Spires', jungle_gates: 'Jungle Gates', blossom_shrine: 'Blossom Shrine',
+  snowfall_yard: 'Snowfall Yard', meadow_isle: 'Meadow Isle', moss_hollow: 'Moss Hollow', highland_isle: 'Highland Isle', glacier_flats: 'Glacier Flats', cinder_knoll: 'Cinder Knoll',
+  neon_crossing: 'Neon Crossing', neon_districts: 'Neon Districts', neon_rooftops: 'Neon Rooftops', neon_park: 'Neon Park',
+};
+
 export function mapInfo(id: string): MapInfo {
-  return MAP_INFO[id] ?? MAP_INFO['cloudstep']!;
+  return MAP_INFO[id] ?? { ...MAP_INFO[HOME_MAP]!, name: GONE[id] ?? 'An old arena' };
 }
 
 export function isFav(id: string): boolean {

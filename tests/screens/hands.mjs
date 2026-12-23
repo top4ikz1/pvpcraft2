@@ -25,7 +25,7 @@ const shots = [
   ['uhc', 'idle', false],
 ];
 for (const [kit, name, block] of shots) {
-  await page.evaluate((kit) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit, map: 'vine_court' }), kit);
+  await page.evaluate((kit) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit, map: 'colosseum' }), kit);
   await page.waitForTimeout(1200);
   await page.click('.gover .resume');
   await page.evaluate(() => {

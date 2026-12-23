@@ -9,10 +9,10 @@ const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const presets = process.argv.slice(2).length ? process.argv.slice(2) : ['low', 'medium', 'high', 'ultra'];
 // [map, view name, x, y, z, yaw, pitch, time]: yaw 0 looks along +z; pitch down is positive.
 const VIEWS = [
-  ['meadow_isle', 'spawn', null, 0, 0, 0, 6, 'day'],
-  ['glacier_flats', 'menu', null, 0, 0, 0, 0, 'day'],
+  ['petal_garden', 'spawn', null, 0, 0, 0, 6, 'day'],
+  ['harvest_field', 'menu', null, 0, 0, 0, 0, 'day'],
   ['grand_chess', 'menu', null, 0, 0, 0, 0, 'sunset'],
-  ['blossom_shrine', 'grove', 46, 34, 40, 200, 25, 'day'],
+  ['sugar_rush', 'grove', 46, 34, 40, 200, 25, 'day'],
   ['crystal_cavern', 'night', null, 0, 0, 0, 0, 'night'],
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

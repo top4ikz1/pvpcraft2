@@ -15,7 +15,7 @@ PvPCraft 2 is a first-person block-style PvP game that runs in the browser, also
 - Bot duel: 12 bots on 4 levels, in every kit and on every map.
 - Training: a short tutorial and lessons for sprint hits, shields, maces, bows, potions and
   crystals.
-- 22 arenas: sky islands, a colosseum, a crystal cave, a giant chess board, two ships side by side, a castle and more.
+- 22 arenas: a football stadium, the moon, a giant chess board, a candy land, a kraken's cove, a room full of toys, a castle and more.
 - Every kit has its own ranked tier.
 - Draw your own skin on the 3D character. Change the crosshair, the colours, the interface and the effects.
 

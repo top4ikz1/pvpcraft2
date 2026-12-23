@@ -53,11 +53,11 @@ describe('items earned by playing', () => {
     // An Easy bot counts for kits and arenas, not for sweeps, flawless wins or combos against people.
     addDuel(st, { kit: 'sword', map: 'colosseum', won: true, bot: 0, forfeit: false, lost: 0 }, s({ longestCombo: 12, damageTaken: 0 }));
     expect(st).toMatchObject({ comboPeople: 7, sweeps: 1, flawless: 1, kitWins: { sword: 2 }, maps: ['colosseum'] });
-    addDuel(st, { kit: 'uhc', map: 'cloudstep', won: true, bot: 3, forfeit: false, lost: 1 }, s({ arrows: 3 }));
-    expect(st).toMatchObject({ expertWins: 1, sweeps: 1, arrows: 3, kitWins: { sword: 2, uhc: 1 }, maps: ['colosseum', 'cloudstep'] });
+    addDuel(st, { kit: 'uhc', map: 'sky_dojo', won: true, bot: 3, forfeit: false, lost: 1 }, s({ arrows: 3 }));
+    expect(st).toMatchObject({ expertWins: 1, sweeps: 1, arrows: 3, kitWins: { sword: 2, uhc: 1 }, maps: ['colosseum', 'sky_dojo'] });
     // A win because the other player left is no sweep; a loss adds counts but no win.
-    addDuel(st, { kit: 'uhc', map: 'cloudstep', won: true, bot: null, forfeit: true, lost: 0 }, s({ damageTaken: 0 }));
-    addDuel(st, { kit: 'uhc', map: 'cloudstep', won: false, bot: null, forfeit: false, lost: 3 }, s({ blocked: 5, broken: 2 }));
+    addDuel(st, { kit: 'uhc', map: 'sky_dojo', won: true, bot: null, forfeit: true, lost: 0 }, s({ damageTaken: 0 }));
+    addDuel(st, { kit: 'uhc', map: 'sky_dojo', won: false, bot: null, forfeit: false, lost: 3 }, s({ blocked: 5, broken: 2 }));
     expect(st).toMatchObject({ sweeps: 1, flawless: 1, kitWins: { sword: 2, uhc: 2 }, blocked: 5, broken: 2 });
   });
 

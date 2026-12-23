@@ -109,7 +109,7 @@ for (const size of only ? [1, 1.3, 0.8].filter((x) => String(x) === only) : [1, 
   }
 }
 if (!only || only === 'pause') {
-await page.evaluate(() => { window.__pvp.settings.set('guiScale', 1); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'glacier_flats' }); });
+await page.evaluate(() => { window.__pvp.settings.set('guiScale', 1); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'harvest_field' }); });
 await page.waitForFunction(() => !!window.__game && !!document.querySelector('.gover .resume'), null, { timeout: 60000 });
 await page.click('.gover .resume');
 await page.evaluate(() => { const g = window.__game; if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); } });

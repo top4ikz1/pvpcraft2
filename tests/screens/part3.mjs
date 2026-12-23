@@ -95,7 +95,7 @@ const aim = () => page.evaluate(() => {
 
 // 1. A hit landing on the bot, and the bot falling and breaking up. The bot stands still on open flat ground 2.6
 // blocks in front of me, facing me (the lessons' hook for driving the other player), so the pictures are clear.
-await start('glacier_flats');
+await start('harvest_field');
 // Put the bot back in front of me before each hit (knockback carries it off), standing still and facing me.
 const pin = () => page.evaluate(() => {
   const g = window.__game, h = g.host, me = h.self(), p = h.duel.players[1];
@@ -182,7 +182,7 @@ await page.keyboard.down('KeyD');
 await page.waitForTimeout(700);
 await page.screenshot({ path: `${OUT}-strafe.png` });
 await page.keyboard.up('KeyD');
-await start('glacier_flats', 'uhc');
+await start('harvest_field', 'uhc');
 await page.evaluate(() => { const g = window.__game; g.input.yaw = g.host.self().yaw; g.input.pitch = 10; });
 await page.waitForTimeout(1200);
 const dayLight = await handLight();

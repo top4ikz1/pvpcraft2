@@ -6,7 +6,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { NET, TICK_MS, isKit, type KitId } from '../../shared/src/config/game.ts';
-import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
+import { mapOf } from '../../shared/src/world/maps.ts';
 import { Duel, IDLE, type DuelInput, type DuelEvent } from '../../shared/src/sim/duel.ts';
 import {
   C2S, EMOTE_GAP_MS, S2C, Reader, Writer, jsonMsg, readInputs, readJson, writeSnap,
@@ -87,7 +87,7 @@ export class Match extends DurableObject<Env> {
   private ensureDuel(): Duel {
     if (!this.duel) {
       const cfg = this.cfg!;
-      this.duel = new Duel((MAPS[cfg.map] ?? cloudstep)(), isKit(cfg.kit) ? cfg.kit : 'sword', 1, cfg.rules ?? NORMAL_RULES);
+      this.duel = new Duel(mapOf(cfg.map), isKit(cfg.kit) ? cfg.kit : 'sword', 1, cfg.rules ?? NORMAL_RULES);
       this.duel.drain();
       this.slots = [this.newSlot(0), this.newSlot(1)];
       for (let i = 0; i < 2; i++) this.slots[i]!.feed.q.last = { ...IDLE, yaw: this.duel.players[i]!.yaw };

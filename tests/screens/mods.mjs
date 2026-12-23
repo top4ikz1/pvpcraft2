@@ -39,7 +39,7 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const spawn = () => duel((d, g) => g.host.mod({ do: 'restart' }));
 
 async function start() {
-  await page.evaluate((bot) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', level: 0, bot, kit: 'smp', map: 'meadow_isle' }); }, 'maple');
+  await page.evaluate((bot) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', level: 0, bot, kit: 'smp', map: 'petal_garden' }); }, 'maple');
   await page.waitForSelector('.gover.on .btn.primary', { timeout: 20000 });
   await page.click('.gover.on .btn.primary');
   await page.waitForFunction(() => window.__game?.host.duel.phase === 'fight', null, { timeout: 25000 });
@@ -165,6 +165,8 @@ const PARTS = {
     await allOff();
   },
   async player() {
+    await close();
+    await wait(() => window.__game.host.duel.phase === 'fight', null, 12000);
     await flip('bots', 'freeze');
     await cat('player');
     await duel((d) => { d.players[0].health = 5; d.players[0].arrows = 0; d.players[0].shieldCd = 80; });

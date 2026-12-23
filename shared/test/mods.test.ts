@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { Duel, type DuelEvent, type DuelInput } from '../src/sim/duel.ts';
 import { IDLE } from '../src/sim/state.ts';
 import { modsOn, newMods, type ModCmd } from '../src/sim/mods.ts';
-import { cloudstep } from '../src/world/maps.ts';
+import { skyDojo } from '../src/world/maps.ts';
 import { Block } from '../src/world/world.ts';
 import { Bot } from '../src/bot/bot.ts';
 
 const inp = (o: Partial<DuelInput> = {}): DuelInput => ({ ...IDLE, ...o });
 function fight(): Duel {
-  const d = new Duel(cloudstep(), 'sword', 5);
+  const d = new Duel(skyDojo(), 'sword', 5);
   for (let i = 0; i < 400 && d.phase !== 'fight'; i++) d.step([inp(), inp()]);
   for (let i = 0; i < 120; i++) d.step([inp(), inp()]); // spawn protection runs out
   d.drain();

@@ -6,7 +6,7 @@
  */
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
-const maps = process.argv.slice(2).length ? process.argv.slice(2) : ['cloudstep', 'frostforge', 'vine_court'];
+const maps = process.argv.slice(2).length ? process.argv.slice(2) : ['sky_dojo', 'stonewatch', 'colosseum'];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'maps' + Date.now().toString(36).slice(-7), password: 'screens-test-pass' }) });
 const user = await res.json();
@@ -16,7 +16,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-await page.evaluate(() => window.__pvp.nav.reset('play'));
+await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quality: 'high', menuTime: 'day' }); window.__pvp.nav.reset('play'); });
 await page.waitForTimeout(1500);
 for (const [id, shot] of maps.flatMap((m) => [[m, 'map'], [m, 'spawn']])) {
   await page.evaluate(async ([id, shot]) => {

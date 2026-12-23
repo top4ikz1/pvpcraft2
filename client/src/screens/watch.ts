@@ -36,7 +36,7 @@ import { charge, weaponOf, type DuelEvent, type PlayerState } from '../../../sha
 import { lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, ITEMS, KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
-import { MAPS } from '../../../shared/src/world/maps.ts';
+import { HOME_MAP, MAPS } from '../../../shared/src/world/maps.ts';
 import { emoteVerb } from '../../../shared/src/cosmetics/catalog.ts';
 import { REACTIONS, type LiveMatch, type Person } from '../../../shared/src/social/social.ts';
 import type { MatchResult } from '../../../shared/src/net/protocol.ts';
@@ -75,7 +75,7 @@ register({
     // ------------------------------------------------------------------ the duel
     const kit0: KitId = isKit(p['kit']) ? p['kit'] : 'sword';
     const who0 = [0, 1].map((i) => ({ nick: people[i]?.nick ?? `Player ${i + 1}`, username: people[i]?.username ?? '', skin: people[i]?.skin ?? 's1', gear: '', bot: false, connected: true })) as [Who, Who];
-    const host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who0, known ? String(p['map']) : 'meadow_isle', kit0, { code: String(p['code'] ?? ''), watch: true });
+    const host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who0, known ? String(p['map']) : HOME_MAP, kit0, { code: String(p['code'] ?? ''), watch: true });
     engine.covered = true;
     let built = false, asked = false;
     const showWorld = () => {

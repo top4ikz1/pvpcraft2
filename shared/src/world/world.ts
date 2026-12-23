@@ -68,6 +68,35 @@ export const Block = {
   RedPlanks: 60,
   Bread: 61,
   WhiteTile: 62,
+  // Candy, toys, a farm, the moon and a book (2026-12-23)
+  WoolYellow: 63,
+  WoolGreen: 64,
+  WoolPink: 65,
+  WoolOrange: 66,
+  WoolPurple: 67,
+  WoolBlack: 68,
+  WoolSky: 69,
+  BrickRed: 70,
+  BrickYellow: 71,
+  BrickBlue: 72,
+  BrickGreen: 73,
+  Pumpkin: 74,
+  Hay: 75,
+  Wheat: 76,
+  Candy: 77,
+  Chocolate: 78,
+  Cookie: 79,
+  Icing: 80,
+  Paper: 81,
+  MoonDust: 82,
+  Turf: 83,
+  TurfDark: 84,
+  LightPlanks: 85,
+  AutumnLeaves: 86,
+  GoldLeaves: 87,
+  Net: 88,
+  ClearGlass: 89,
+  Page: 90,
 } as const;
 export type BlockId = number;
 
@@ -80,6 +109,9 @@ export const BLOCK_NAMES = [
   'cherry_log', 'cherry_leaves', 'spruce_planks', 'path', 'mushroom_red', 'mushroom_brown',
   'bone', 'wool_white', 'wool_red', 'wool_blue', 'concrete', 'glass', 'lit_window', 'metal', 'red_brick',
   'crystal', 'cheese', 'cake', 'lamp', 'red_planks', 'bread', 'white_tile',
+  'wool_yellow', 'wool_green', 'wool_pink', 'wool_orange', 'wool_purple', 'wool_black', 'wool_sky', 'brick_red', 'brick_yellow', 'brick_blue', 'brick_green',
+  'pumpkin', 'hay', 'wheat', 'candy', 'chocolate', 'cookie', 'icing', 'paper', 'moon_dust', 'turf', 'turf_dark', 'light_planks',
+  'autumn_leaves', 'gold_leaves', 'net', 'clear_glass', 'page',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
@@ -91,12 +123,13 @@ export function isFluid(b: number): boolean {
   return b === Block.Water || b === Block.Lava;
 }
 
-/** Blocks rendered with alpha cutout (leaves) or as crossed planes (plants). */
+/** Blocks rendered with alpha cutout (leaves, nets, clear glass) or as crossed planes (plants). */
 export function isCutout(b: number): boolean {
-  return b === Block.OakLeaves || b === Block.BirchLeaves || b === Block.JungleLeaves || b === Block.SpruceLeaves || b === Block.CherryLeaves;
+  return b === Block.OakLeaves || b === Block.BirchLeaves || b === Block.JungleLeaves || b === Block.SpruceLeaves || b === Block.CherryLeaves || b === Block.AutumnLeaves || b === Block.GoldLeaves
+    || b === Block.Net || b === Block.ClearGlass;
 }
 export function isPlant(b: number): boolean {
-  return b === Block.TallGrass || b === Block.FlowerRed || b === Block.FlowerYellow || b === Block.Fern || b === Block.MushroomRed || b === Block.MushroomBrown;
+  return b === Block.TallGrass || b === Block.FlowerRed || b === Block.FlowerYellow || b === Block.Fern || b === Block.MushroomRed || b === Block.MushroomBrown || b === Block.Wheat;
 }
 
 /** Block friction under a player (Minecraft: ice and packed ice 0.98, blue ice 0.989, everything else 0.6). */
@@ -233,6 +266,8 @@ export interface MapDef {
    * crystals, lamps and lit windows round them (client/src/game/night-light.ts).
    */
   night?: boolean;
+  /** In space (Moonfall): stars by day too, and no clouds. */
+  space?: boolean;
   /** An endless flat surface far below, drawn with one block texture: the lava sea, the jungle canopy. */
   plane?: { y: number; tile: string; fill: number };
 }

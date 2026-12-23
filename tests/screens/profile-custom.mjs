@@ -120,7 +120,7 @@ const accent = await s('accent');
 const maps = page.locator('.mbg');
 check((await maps.count()) === 22, 'menu background: all 22 arenas to pick from');
 // A daylight arena (the neon cities are always at night, so the time of day would not show on them).
-await page.locator('.mbg', { hasText: 'Jungle Gates' }).click();
+await page.locator('.mbg', { hasText: "Kraken's Cove" }).click();
 await sleep(300);
 for (const t of ['Night', 'Sunset']) {
   await page.click(`.seg button:text-is("${t}")`);
@@ -130,7 +130,7 @@ for (const t of ['Night', 'Sunset']) {
   check(await s('menuTime') === t.toLowerCase(), `menu background: ${t} picked`);
 }
 const menuMap = await s('menuMap');
-check(menuMap !== 'cloudstep', `menu background: arena ${menuMap} picked`);
+check(menuMap !== 'sky_dojo', `menu background: arena ${menuMap} picked`);
 
 // ------------------------------------------------------------------ saved to the account
 await flush();

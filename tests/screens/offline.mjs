@@ -66,11 +66,11 @@ async function leave(label) {
 
 // A bot duel in Mace and Spear on Frostforge.
 await page.selectOption('.offline select[aria-label="Kit"]', 'mace_spear');
-await page.selectOption('.offline select[aria-label="Map"]', 'frostforge');
+await page.selectOption('.offline select[aria-label="Map"]', 'stonewatch');
 await page.locator('.offline .btn', { hasText: 'Bot duel' }).click();
 const duel = await inGame();
 const kitMap = await page.evaluate(() => window.__game ? { kit: window.__game.host.duel.kit, map: window.__game.host.duel.map.id } : { text: document.querySelector('.gover.on')?.textContent?.slice(0, 160) });
-check(isFile ? /Mace and Spear/.test(JSON.stringify(duel)) && /Frostforge/.test(JSON.stringify(duel)) : kitMap.kit === 'mace_spear' && kitMap.map === 'frostforge', `bot duel starts in the chosen kit and arena (${JSON.stringify(isFile ? duel : kitMap)})`);
+check(isFile ? /Mace and Spear/.test(JSON.stringify(duel)) && /Stonewatch/.test(JSON.stringify(duel)) : kitMap.kit === 'mace_spear' && kitMap.map === 'stonewatch', `bot duel starts in the chosen kit and arena (${JSON.stringify(isFile ? duel : kitMap)})`);
 await page.screenshot({ path: 'tests/screens/out/offline-duel.png' });
 check(await leave(/^Leave/), 'leaving the duel comes back to the offer');
 

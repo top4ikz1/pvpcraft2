@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-23 (night): eleven new arenas (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release maps-2026-12-23)
+
+Your words: "delete those old maps that are like boring", "make some that are like open and yk detailed fun and make others
+that u already made like special like the cake the chess the dinasaur ribs".
+
+- **The eleven arenas of stage 3 are gone.** Eleven new ones took their place, twenty-two in all (docs/stage3/MAPS.md):
+  - Open and detailed: **Petal Garden**, **Harvest Field**, **Frost Fair**, **Moonfall** (the moon, with the Earth in the
+    sky), **Kickoff** (a football stadium).
+  - Special: **Storybook** (a pop-up book), **Sugar Rush** (candy land), **Pinball**, **Playroom** (toys on a rug),
+    **Sandcastle Bay** (a giant's beach), **Kraken's Cove**.
+- Thirty new block textures: toy bricks with studs, sweets, hay, pumpkins, wheat, moon dust, mown turf, paper, clear glass,
+  a net and seven more colors.
+- The menus open on Petal Garden (unless you picked another arena), the tutorial and lessons play on Kickoff, where nobody
+  can fall, and each named bot has a new favorite arena. Favorites and the menu background that pointed at a deleted arena
+  fall back by themselves; old duels in the history keep the arena's name.
+- Bots no longer freeze at the foot of a plank stair or a ramp (they took a step with nothing under it for a drop).
+- New online version (protocol 10): an old downloaded game file has to be downloaded again to play online.
+
 ## 2026-12-23 (evening): the whole character in the menus (live 2026-12-23: site 438c8b6e, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
 
 Your picture, "i want to fully see the thing".

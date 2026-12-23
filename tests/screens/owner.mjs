@@ -179,7 +179,7 @@ const parts = {
 
   async live() {
     const [moss, tide] = await Promise.all([['Moss', 's7'], ['Tidepool', 's5']].map(async ([n, skin]) => (await Person.make(n, { skin, pvWatch: 'none' })).connect()));
-    moss.send({ t: 'invite', kind: 'challenge', to: tide.username, setup: { kit: 'sword', map: 'meadow_isle', rules: {} } });
+    moss.send({ t: 'invite', kind: 'challenge', to: tide.username, setup: { kit: 'sword', map: 'petal_garden', rules: {} } });
     tide.send({ t: 'answer', id: (await tide.see((m) => m.t === 'invite')).invite.id, yes: true });
     const id = (await moss.see((m) => m.t === 'matched')).matchId;
     await Promise.all([moss.duel(id, { fight: true }), tide.duel(id, { fight: true })]);

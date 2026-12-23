@@ -38,7 +38,7 @@ const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textConten
 const wait = (f, a = null, ms = 15000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
 
 try {
-  const id = await challenge(nova, tide, { kit: 'smp', map: 'meadow_isle', rules: rules({ damage: 2 }) }, false);
+  const id = await challenge(nova, tide, { kit: 'smp', map: 'petal_garden', rules: rules({ damage: 2 }) }, false);
   await page.evaluate(() => window.__pvp.nav.go('friends'));
   check(await wait(() => document.querySelector('[data-act="watch"]')), 'a friend in a duel has a Watch button');
   await page.click('[data-act="watch"]');
@@ -122,9 +122,9 @@ try {
   check(await wait(() => window.__pvp.nav.id === 'friends'), 'Esc goes back to Friends');
 
   // Not allowed.
-  const no = await challenge(sol, luna, { kit: 'sword', map: 'meadow_isle', rules: rules() }, false);
+  const no = await challenge(sol, luna, { kit: 'sword', map: 'petal_garden', rules: rules() }, false);
   check(await wait((x) => window.__pvp.lobby.live.some((l) => l.id === x), no), 'their duel is on the list');
-  await page.evaluate((x) => window.__pvp.nav.go('watch', { matchId: x, kit: 'sword', map: 'meadow_isle', players: [] }), no);
+  await page.evaluate((x) => window.__pvp.nav.go('watch', { matchId: x, kit: 'sword', map: 'petal_garden', players: [] }), no);
   check(await wait(() => /not open to watch/.test(document.querySelector('.gover.on')?.textContent ?? '')), `the reason is there ("${await text('.gover.on')}")`);
   await shot('refused');
   await page.keyboard.press('Escape');

@@ -7,7 +7,7 @@
  * until the next task can run. 60 FPS needs it under 16.7 ms on every frame.
  *
  * Needs the dev API (8790) and dev client (5190). Run: node tests/perf/fps.mjs [rates, default 1,4,6] [seconds]
- * Optional: MAP=frostforge (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
+ * Optional: MAP=stonewatch (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
  * draw the scenery around the arena), PACK=heavy (effect pack, default clean).
  */
 import { chromium } from '../screens/browser.mjs';

@@ -355,6 +355,7 @@ def all_textures():
         'flower_red': flower(('b81f1f', 'd92b2b', 'f04a3a'), '3b2a10'),
         'flower_yellow': flower(('d9a514', 'f2c724', 'ffe066'), 'a86d10'),
         **stage3_textures(), **arena_detail_textures(), **arena_extra_textures(), **map_v2_textures(), **city_textures(), **ship_textures(),
+        **fun_textures(),
     }
 
 
@@ -1065,4 +1066,223 @@ def ship_textures():
         'wool_blue': wool(WOOL_BLUE, 681), 'crystal': crystal(), 'cheese': cheese(), 'cake_side': cake_side(),
         'cake_top': cake_top(), 'bread_side': bread(731, False), 'bread_top': bread(741, True),
         'red_planks': planks_of(RED_PLANK, 751, '3a0e0d', '340c0b'),
+    }
+
+
+# ---------------------------------------------------------------- candy, toys, a farm, the moon and a book
+# (2026-12-23, owner: "make some that are like open and yk detailed fun and make others ... special like the cake the
+# chess"): more colours of cloth, toy bricks with studs, sweets, hay, pumpkins, wheat, moon dust, mown turf and paper.
+
+WOOLS = {
+    'yellow': ('a87a12', 'c39219', 'dbab22', 'ecc034', 'f8d75a'), 'green': ('1f5a24', '2a7230', '35893b', '459f4a', '5fb762'),
+    'pink': ('b0557f', 'cc6f98', 'e287ae', 'f0a0c1', 'fbbcd6'), 'orange': ('a14a10', 'bd5a14', 'd66d1c', 'e8812c', 'f59c4a'),
+    'purple': ('45206b', '58298a', '6b35a3', '7f45bb', '975fd0'), 'black': ('101218', '191c24', '22262f', '2c313c', '3a404d'),
+    'sky': ('2f7ea8', '3d95c2', '50abd6', '6bc0e6', '8fd6f3'),
+}
+
+
+def brick_toy(cols, seed, top):
+    """A building brick: glossy plastic with a bevelled rim, and one round stud on top."""
+    pal = ramp(*cols)
+    out = paint(quant(0.8 * tnoise(8, 8, seed) + 0.2 * white(seed + 1), [20, 50, 30]) + 1, pal)
+    out[0, :] = out[:, 0] = pal[4]
+    out[15, :] = out[:, 15] = pal[0]
+    out[14, 1:15] = pal[1]
+    if top:
+        for y in range(S):
+            for x in range(S):
+                d = np.hypot(x - 7.5, y - 7.5)
+                if d < 4.9:
+                    out[y, x] = pal[3]
+                if 3.9 <= d < 4.9:
+                    out[y, x] = pal[4] if x + y < 14 else pal[1]
+                if 4.9 <= d < 5.9 and x + y > 14:
+                    out[y, x] = pal[0]
+    return rgba(out)
+
+
+def pumpkin(seed, top):
+    pal = ramp('8a3d0c', 'a84c0f', 'c66115', 'db7520', 'ea8a32', 'f5a552')
+    out = np.zeros((S, S, 3))
+    v = white(seed)
+    for y in range(S):
+        for x in range(S):
+            if top:
+                a, d = np.arctan2(y - 7.5, x - 7.5), np.hypot(x - 7.5, y - 7.5)
+                k = 3.2 + 1.3 * np.cos(a * 8) - (0.5 if d > 6.5 else 0) + (v[y, x] - 0.5) * 0.9
+            else:
+                k = 3.4 - 1.9 * (x % 4 == 0) + 0.7 * (x % 4 == 2) - 0.09 * y + (v[y, x] - 0.5) * 0.9
+            out[y, x] = pal[int(np.clip(round(k), 0, 5))]
+            if top and max(abs(x - 7.5), abs(y - 7.5)) < 2:
+                out[y, x] = hx('5f7a2c') if v[y, x] > 0.4 else hx('4a6122')
+    return rgba(out)
+
+
+def hay(seed, top):
+    pal = ramp('7d5f14', '9a7a1c', 'b89326', 'cfa933', 'e0be4a', 'efd36c')
+    out = np.zeros((S, S, 3))
+    v = white(seed)
+    for y in range(S):
+        for x in range(S):
+            if top:
+                d = max(abs(x - 7.5), abs(y - 7.5))
+                k = 2.4 + (1.2 if int(d) % 2 else -0.4) + (v[y, x] - 0.5) * 2.2
+            else:
+                k = 2.8 + (1.0 if x % 3 == 0 else 0) - (0.9 if x % 3 == 1 else 0) + (v[y, x] - 0.5) * 2.4
+            out[y, x] = pal[int(np.clip(round(k), 0, 5))]
+            if not top and y in (3, 4, 11, 12):                # two red cords round the bale
+                out[y, x] = hx('a8322a') if y in (3, 11) else hx('7e211d')
+    return rgba(out)
+
+
+def wheat(seed=861):
+    """Ripe wheat: thin stalks with heavy ears, some green left at the foot."""
+    out = np.zeros((S, S, 3))
+    alpha = np.zeros((S, S), bool)
+    r = np.random.default_rng(seed)
+    stalk = ramp('8f8a2c', 'b39a33', 'd0b040')
+    ear = ramp('a87a1c', 'cf9f2c', 'e8bf48', 'f6da7a')
+    for x in range(1, S, 2):
+        h = int(r.integers(1, 5))
+        for y in range(h, S):
+            out[y, x] = stalk[2 if y < 8 else 1 if y < 12 else 0]
+            alpha[y, x] = True
+        for y in range(h, h + 6):
+            out[y, x] = ear[2 + (y + x) % 2]
+            for dx in (-1, 1):
+                if 0 <= x + dx < S and (y + dx) % 2 == 0:
+                    out[y, x + dx] = ear[1 if dx < 0 else 0]
+                    alpha[y, x + dx] = True
+    return rgba(out, alpha)
+
+
+def candy(seed=871):
+    """Candy cane: broad red and white stripes, running round the corners."""
+    out = np.zeros((S, S, 3))
+    red, wht = ramp('9c1420', 'c81f2d', 'e2333f', 'f25a62'), ramp('cfd2d8', 'e6e8ec', 'f6f7f9', 'ffffff')
+    v = white(seed)
+    for y in range(S):
+        for x in range(S):
+            k = (x + y) % 8
+            pal = red if k < 4 else wht
+            out[y, x] = pal[int(np.clip([1, 2, 3, 2][k % 4] + (v[y, x] > 0.82) - (v[y, x] < 0.12), 0, 3))]
+    return rgba(out)
+
+
+def chocolate(seed=881):
+    """A slab of chocolate: four raised squares with bright and dark edges."""
+    pal = ramp('2e170c', '40210f', '532c15', '66391d', '7c4828', '94603a')
+    out = paint(quant(crisp(seed, 0.4), [20, 55, 25]) + 2, pal)
+    for y in range(S):
+        for x in range(S):
+            u, w = x % 8, y % 8
+            if u == 0 or w == 0:
+                out[y, x] = pal[0]
+            elif u == 1 or w == 1:
+                out[y, x] = pal[5]
+            elif u == 7 or w == 7:
+                out[y, x] = pal[1]
+    return rgba(out)
+
+
+def cookie(seed=891):
+    """Cookie: baked dough with dark chips."""
+    out = paint(quant(crisp(seed, 0.6), [10, 26, 36, 20, 8]), ramp('8f5a26', 'ab7032', 'c48741', 'd69b54', 'e6b372'))
+    chip = ramp('2e170c', '4a2814', '6d4024')
+    for cy, cx in ((3, 4), (2, 12), (8, 8), (11, 2), (12, 12), (7, 14)):
+        for dy in range(2):
+            for dx in range(2 + (cx % 3 == 0)):
+                out[(cy + dy) % S, (cx + dx) % S] = chip[1 if dy == 0 else 0]
+        out[cy, cx] = chip[2]
+    return rgba(out)
+
+
+SPRINKLES = ('e2333f', '3d95c2', 'f8d75a', '459f4a', 'ffffff', '7f45bb')
+
+
+def icing_top(seed=901):
+    """Pink icing with sprinkles."""
+    out = paint(quant(0.6 * tnoise(4, 4, seed) + 0.4 * white(seed + 1), [14, 50, 36]), ramp('ea8fb6', 'f3a5c6', 'fabbd6'))
+    r = np.random.default_rng(seed + 2)
+    for i in range(13):
+        y, x, side = int(r.integers(S)), int(r.integers(S)), r.random() < 0.5
+        out[y, x] = out[(y + (not side)) % S, (x + side) % S] = hx(SPRINKLES[i % 6])
+    return rgba(out)
+
+
+def icing_side(seed=911):
+    """Icing running down over cookie."""
+    out, top = cookie(seed)[..., :3].copy(), icing_top()[..., :3]
+    for x, d in enumerate([6, 7, 7, 5, 4, 5, 8, 9, 8, 6, 5, 6, 7, 10, 8, 6]):
+        out[:d, x] = top[:d, x]
+        out[d, x] = hx('c06a92')
+        out[d + 1, x] = out[d + 1, x] * 0.75
+    return rgba(out)
+
+
+def paper(seed=921, blank=False):
+    """A page: warm paper, with faint lines of writing unless it is blank."""
+    out = paint(quant(crisp(seed, 0.4), [12, 50, 38]), ramp('e6dcc2', 'efe6cf', 'f6efdc'))
+    r = np.random.default_rng(seed + 1)
+    for y in () if blank else (2, 6, 10, 14):
+        x = int(r.integers(0, 3))
+        while x < S:
+            n = int(r.integers(2, 5))
+            out[y, x:min(S, x + n)] = hx('8d8371')
+            x += n + 1
+    return rgba(out)
+
+
+def moon_dust(seed=931):
+    """Moon dust: pale grey, with small pits lit from the upper left."""
+    pal = ramp('6d6f76', '83858c', '979aa1', 'a9acb3', 'babdc4', 'cfd2d8')
+    out = paint(quant(crisp(seed, 0.5), [10, 24, 36, 22, 8]) + 1, pal)
+    for cy, cx, n in ((3, 3, 2), (10, 11, 3), (12, 4, 1), (4, 11, 1)):
+        for dy in range(n):
+            for dx in range(n):
+                out[(cy + dy) % S, (cx + dx) % S] = pal[0]
+        for k in range(n):
+            out[(cy + n) % S, (cx + k) % S] = pal[5]
+            out[(cy + k) % S, (cx + n) % S] = pal[5]
+    return rgba(out)
+
+
+def turf(tint, seed):
+    """Mown grass: short even blades, two shades for the stripes of a pitch."""
+    v = 0.7 * white(seed) + 0.3 * tnoise(1, 4, seed + 1)
+    return rgba(paint(quant(v, [10, 26, 38, 26]), tint_ramp(tint, [0.62, 0.72, 0.8, 0.88])))
+
+
+def see_through(kind):
+    """Clear glass (a pale frame and two glints) or a net (a white grid), open everywhere else."""
+    out = np.zeros((S, S, 3))
+    alpha = np.zeros((S, S), bool)
+    for y in range(S):
+        for x in range(S):
+            if kind == 'net':
+                on = x % 4 == 0 or y % 4 == 0
+                out[y, x] = hx('f4f6f8') if (x + y) % 3 else hx('d5dade')
+            else:
+                rim = x in (0, 15) or y in (0, 15)
+                on = rim or (x + y in (9, 10) and 2 < x < 8) or (x + y == 21 and 8 < x < 13)
+                out[y, x] = hx('dff1f7') if not rim else hx('b9d7e2') if (x + y) % 2 else hx('cfe6ee')
+            alpha[y, x] = on
+    return rgba(out, alpha)
+
+
+LIGHT_PLANK = ramp('a8844e', 'bb975c', 'c9a66a', 'd6b579', 'e1c48b', 'ecd3a0')
+
+
+def fun_textures():
+    t = {f'wool_{k}': wool(ramp(*v), 801 + i * 7) for i, (k, v) in enumerate(WOOLS.items())}
+    for i, (k, cols) in enumerate({'red': ('7d1217', 'a5191f', 'c4232a', 'd83a3f', 'f0686a'), 'yellow': ('a87a12', 'cf9a17', 'eab520', 'f6c93a', 'ffe37c'),
+                                   'blue': ('143a86', '1c4ca6', '265fc4', '3a77dc', '6fa2f2'), 'green': ('15602a', '1d7a37', '289546', '3bab58', '6fcf85')}.items()):
+        t[f'brick_{k}_top'], t[f'brick_{k}_side'] = brick_toy(cols, 851 + i, True), brick_toy(cols, 851 + i, False)
+    return {
+        **t, 'pumpkin_top': pumpkin(941, True), 'pumpkin_side': pumpkin(942, False), 'hay_top': hay(951, True), 'hay_side': hay(952, False),
+        'wheat': wheat(), 'candy': candy(), 'chocolate': chocolate(), 'cookie': cookie(), 'icing_top': icing_top(), 'icing_side': icing_side(),
+        'paper': paper(), 'moon_dust': moon_dust(), 'turf_light': turf('8fd15a', 961), 'turf_dark': turf('70b648', 971),
+        'light_planks': planks_of(LIGHT_PLANK, 981, '8a6838', '94713f'),
+        'autumn_leaves': leaves('d9782a', seed=991, holes=0.22), 'gold_leaves': leaves('d8a92c', seed=996, holes=0.24),
+        'net': see_through('net'), 'clear_glass': see_through('glass'), 'page': paper(925, True),
     }

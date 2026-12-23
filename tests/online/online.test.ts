@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, NET } from '../../shared/src/config/game.ts';
-import { MAPS, cloudstep } from '../../shared/src/world/maps.ts';
+import { MAPS, skyDojo } from '../../shared/src/world/maps.ts';
 import { Duel, IDLE, type DuelEvent, type DuelInput } from '../../shared/src/sim/duel.ts';
 import { Bot } from '../../shared/src/bot/bot.ts';
 import {
@@ -89,7 +89,7 @@ const lobbyMsg = (t: string) => (d: any) => {
 /** A socket client that plays with the shared bot AI, predicting nothing: enough to drive a real match. */
 class BotClient {
   ws!: WebSocket;
-  local = new Duel(cloudstep(), 'sword');
+  local = new Duel(skyDojo(), 'sword');
   bot: Bot;
   you = -1;
   seq = 0;
@@ -112,7 +112,7 @@ class BotClient {
     const w = await welcome;
     this.you = w.you;
     // The bot plans on the match's own map (Quick Duel picks one of the open arenas).
-    this.local = new Duel((MAPS[w.map] ?? cloudstep)(), w.kits);
+    this.local = new Duel((MAPS[w.map] ?? skyDojo)(), w.kits);
     this.bot = new Bot(w.you, this.level, this.seed + w.you);
     return w;
   }

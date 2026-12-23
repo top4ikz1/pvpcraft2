@@ -139,7 +139,7 @@ function make(spec: string, me: number, seed: number): Brain {
 
 /** A duel in the fight phase with both players placed on Cloudstep's middle floor, facing each other. */
 function arena(seed: number, gap: number, kit: KitId = 'sword'): Duel {
-  const d = new Duel(MAPS['cloudstep']!(), kit, seed);
+  const d = new Duel(MAPS['sky_dojo']!(), kit, seed);
   const idle = (i: number): DuelInput => ({ ...IDLE, yaw: d.players[i]!.yaw, pitch: 0, slot: 0, viewTick: d.tick });
   while (d.phase !== 'fight') d.step([idle(0), idle(1)]);
   const C = 36, y = d.players[0]!.y;

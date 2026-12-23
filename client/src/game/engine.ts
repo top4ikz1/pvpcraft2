@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { settings, type Quality } from '../core/settings.ts';
 import type { MenuTime } from '../core/custom.ts';
-import { MAPS } from '../../../shared/src/world/maps.ts';
+import { mapOf } from '../../../shared/src/world/maps.ts';
 import type { MapDef } from '../../../shared/src/world/world.ts';
 import { buildWorldAsync, type WorldMeshes } from './world-mesh.ts';
 import { loadAtlas, loadImage, type Atlas } from './textures.ts';
@@ -475,7 +475,7 @@ class Engine {
       return this.world!.map;
     }
     const req = ++this.mapReq;
-    const map = given ?? (MAPS[id] ?? MAPS['cloudstep']!)();
+    const map = given ?? mapOf(id);
     const atlas = await loadAtlas();
     // Another call may have finished while the atlas loaded, or a newer one was made (the newest wins: a menu map
     // still loading must not replace the duel's world).
@@ -605,13 +605,14 @@ class Engine {
       this.post.dispose();
       this.post = null;
     }
-    if (this.clouds) this.clouds.visible = s.clouds === 'flat';
+    const space = !!this.world?.map.space;
+    if (this.clouds) this.clouds.visible = s.clouds === 'flat' && !space;
     if (s.clouds === 'fancy' && !this.cloud3d) {
       this.cloud3d = fancyClouds();
       this.scene.add(this.cloud3d);
       if (this.clouds) this.cloud3d.position.y = this.clouds.position.y;
     }
-    if (this.cloud3d) this.cloud3d.visible = s.clouds === 'fancy';
+    if (this.cloud3d) this.cloud3d.visible = s.clouds === 'fancy' && !space;
     if (s.sunGlow && !this.halo) {
       this.halo = sunHalo();
       this.scene.add(this.halo);
@@ -710,7 +711,7 @@ class Engine {
     if (this.halo) this.halo.material.color.setHex(sunHex).multiplyScalar(this.time === 'night' ? 0.5 : 0.9);
     if (this.cloud3d) (this.cloud3d.material as THREE.MeshBasicMaterial).color.setHex(this.time === 'night' ? 0x58648a : this.time === 'sunset' ? 0xffc8a8 : 0xffffff);
     if (this.clouds) (this.clouds.material as THREE.MeshBasicMaterial).color.setHex(this.time === 'night' ? 0x58648a : this.time === 'sunset' ? 0xffc8a8 : 0xffffff);
-    if (this.stars) this.stars.visible = this.time === 'night';
+    if (this.stars) this.stars.visible = this.time === 'night' || !!this.world?.map.space;
     this.post?.configure(this.time === 'night');
   }
 
@@ -738,7 +739,7 @@ class Engine {
     const g = new THREE.SphereGeometry(300, 24, 12);
     const pos = g.getAttribute('position');
     const cols: number[] = [];
-    const below = hor.clone().lerp(new THREE.Color(map.below === 'lava' ? 0x3a1410 : tod === 'night' ? 0x0a1022 : 0x6f8fc9), 0.6);
+    const below = hor.clone().lerp(new THREE.Color(map.space ? 0x04050d : map.below === 'lava' ? 0x3a1410 : tod === 'night' ? 0x0a1022 : 0x6f8fc9), 0.6);
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) / 300;
       const c = y >= 0 ? hor.clone().lerp(top, Math.pow(y, 0.55)) : hor.clone().lerp(below, Math.min(1, -y * 2.2));
@@ -804,8 +805,11 @@ class Engine {
     while (last >= 0 && w.data[last] === 0) last--;
     const highest = Math.floor(Math.max(0, last) / layer);
     this.clouds.position.set(w.sx / 2, Math.max(62, highest + 14, map.view.y + 10), w.sz / 2);
-    this.clouds.visible = settings.s.clouds === 'flat';
-    if (this.cloud3d) this.cloud3d.position.y = this.clouds.position.y;
+    this.clouds.visible = settings.s.clouds === 'flat' && !map.space;
+    if (this.cloud3d) {
+      this.cloud3d.position.y = this.clouds.position.y;
+      this.cloud3d.visible = settings.s.clouds === 'fancy' && !map.space;
+    }
   }
 }
 

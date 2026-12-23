@@ -22,7 +22,7 @@ import { headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
 
 const me = () => account.user?.username ?? '';
 /** A picture for the map: the arena, or a mix when it is voted on or random. */
-const mapArt = (m: string) => (m === 'vote' || m === 'random' ? '/assets/map-highland_isle.jpg' : mapInfo(m).img);
+const mapArt = (m: string) => (m === 'vote' || m === 'random' ? '/assets/map-dragons_rest.jpg' : mapInfo(m).img);
 const mainItem = (kit: KitId) => KITS[kit].hotbar[0]?.[0] ?? null;
 
 // ------------------------------------------------------------------ the lobby

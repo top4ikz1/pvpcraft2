@@ -1,6 +1,6 @@
 /**
  * The animated 3D scenes behind and inside the menus (section 22: "an animated 3D scene with my character"):
- * the chosen arena (section 22: menu background, Cloudstep by default) at the chosen time of day, seen from the
+ * the chosen arena (section 22: menu background, Petal Garden by default) at the chosen time of day, seen from the
  * menu camera with a slow drift, and the player's own character on a stone block,
  * breathing, looking around and now and then swinging the sword. Drag the character to turn it.
  */

@@ -19,7 +19,7 @@ await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
 await page.evaluate((p) => {
   window.__pvp.settings.patch({ setupDone: true, quality: 'medium', fxPack: p, gear: 'g1.ocean.plain.ember.stars.lightning.flex..sky', hitSound: 'punch', lastKit: 'sword' });
-  window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'cloudstep' });
+  window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'sky_dojo' });
 }, pack);
 await page.waitForTimeout(1500);
 await page.click('.gover .resume');

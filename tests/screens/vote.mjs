@@ -60,52 +60,52 @@ async function result() {
 let r;
 if (run.includes('same')) {
   await meet(CASES.same);
-  await vote(A, 'Jungle Gates');
-  check(await wait(B, () => document.querySelector('.votecard.theirs')?.textContent.includes('Jungle Gates')), "B sees A's vote on the card");
-  await vote(B, 'Jungle Gates');
+  await vote(A, "Kraken's Cove");
+  check(await wait(B, () => document.querySelector('.votecard.theirs')?.textContent.includes("Kraken's Cove")), "B sees A's vote on the card");
+  await vote(B, "Kraken's Cove");
   r = await result();
-  check(r.maps.every((m) => m === 'jungle_gates'), `the same vote, on a huge map: both on ${r.maps.join(' and ')} ("${r.said?.note}")`);
+  check(r.maps.every((m) => m === 'krakens_cove'), `the same vote, on a large map: both on ${r.maps.join(' and ')} ("${r.said?.note}")`);
 }
 if (run.includes('draw')) {
   await meet(CASES.draw);
-  await vote(A, 'Meadow Isle');
+  await vote(A, 'Petal Garden');
   await vote(B, 'Grand Chess');
   r = await result();
-  check(r.maps[0] === r.maps[1] && ['meadow_isle', 'grand_chess'].includes(r.maps[0]), `a draw: one of the two (${r.maps[0]}, "${r.said?.note}")`);
+  check(r.maps[0] === r.maps[1] && ['petal_garden', 'grand_chess'].includes(r.maps[0]), `a draw: one of the two (${r.maps[0]}, "${r.said?.note}")`);
 }
 if (run.includes('one')) {
   await meet(CASES.one);
   await A.page.evaluate(() => [...document.querySelectorAll('.vote .btn')].find((b) => b.textContent.includes('Any map')).click());
   check(await wait(B, () => document.querySelector('.vote [role=status]').textContent.includes('takes any map')), 'B sees that A takes any map');
-  await vote(B, 'Frostforge');
+  await vote(B, 'Stonewatch');
   r = await result();
-  check(r.maps.every((m) => m === 'frostforge'), `one vote: that map (${r.maps[0]}, "${r.said?.note}")`);
+  check(r.maps.every((m) => m === 'stonewatch'), `one vote: that map (${r.maps[0]}, "${r.said?.note}")`);
 }
 if (run.includes('change')) {
   await meet(CASES.change);
   const first = await A.page.evaluate(() => document.querySelector('.votecard .t b').textContent);
   await A.page.keyboard.press('1');
   check(await wait(A, (f) => document.querySelector('.votecard.mine')?.textContent.includes(f), first), `key 1 votes for the first card (${first})`);
-  await vote(A, 'Vine Court');
-  check(await wait(B, () => document.querySelector('.votecard.theirs')?.textContent.includes('Vine Court')), 'B sees the changed vote');
-  await vote(B, 'Vine Court');
+  await vote(A, 'Colosseum');
+  check(await wait(B, () => document.querySelector('.votecard.theirs')?.textContent.includes('Colosseum')), 'B sees the changed vote');
+  await vote(B, 'Colosseum');
   r = await result();
-  check(r.maps.every((m) => m === 'vine_court'), `a changed vote counts (${r.maps[0]})`);
+  check(r.maps.every((m) => m === 'colosseum'), `a changed vote counts (${r.maps[0]})`);
 }
 if (run.includes('none')) {
   // Nobody votes: after 10 s a random map. The look of it and the fit are checked meanwhile.
-  await Promise.all(both.map((p) => p.page.evaluate(() => window.__pvp.settings.set('lastMap', 'vine_court'))));
+  await Promise.all(both.map((p) => p.page.evaluate(() => window.__pvp.settings.set('lastMap', 'colosseum'))));
   await meet(CASES.none);
   const t0 = Date.now();
   const n = await A.page.evaluate(() => ({ cards: document.querySelectorAll('.votecard').length, sizes: [...document.querySelectorAll('.votecard .sz')].map((s) => s.textContent) }));
-  check(n.cards >= 22 && n.sizes.includes('Huge') && n.sizes.includes('Large'), `every arena is offered, big ones too (${n.cards} cards)`);
+  check(n.cards >= 22 && n.sizes.includes('Small') && n.sizes.includes('Large'), `every arena is offered, big ones too (${n.cards} cards)`);
   for (const [p, w] of [[A, 1366], [B, 1024]]) {
     const fit = await p.page.evaluate(() => { const v = document.querySelector('.vote').getBoundingClientRect(), s = document.querySelector('.vote-scrim'); return { over: s.scrollHeight - s.clientHeight, top: v.top, cut: [...document.querySelectorAll('.votecard .t b')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent) }; });
     check(fit.over <= 0 && fit.top >= 0 && !fit.cut.length, `the whole vote fits at ${w} wide${fit.cut.length ? `, cut names: ${fit.cut.join()}` : ''}${fit.over > 0 ? `, ${fit.over} px too tall` : ''}`);
   }
   await A.page.screenshot({ path: `${OUT}/vote-open.png` });
   r = await result();
-  check(r.maps[0] && r.maps[0] === r.maps[1] && r.maps[0] !== 'vine_court', `no votes: a random map after ${((Date.now() - t0) / 1000).toFixed(0)} s (${r.maps[0]}, "${r.said?.note}")`);
+  check(r.maps[0] && r.maps[0] === r.maps[1] && r.maps[0] !== 'colosseum', `no votes: a random map after ${((Date.now() - t0) / 1000).toFixed(0)} s (${r.maps[0]}, "${r.said?.note}")`);
 }
 
 for (const p of both) check(p.errors.length === 0, `no page errors${p.errors.length ? `: ${p.errors[0]}` : ''}`);

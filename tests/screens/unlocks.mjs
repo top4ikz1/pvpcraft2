@@ -22,13 +22,13 @@ await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, quali
 
 const mine = (n) => ({ swings: 40, hits: 26, damageDealt: 71.5, damageTaken: 0, crits: 60, sprintHits: 9, longestCombo: 5, roundsWon: 3, blocked: 0, broken: 0, smashes: 0, arrows: 0, blasts: 0, ...n });
 let k = 0;
-const duel = (o = {}) => post('/api/bot-result', { id: `t${Date.now().toString(36)}${k++}`, level: 3, botName: 'Expert bot', kit: 'sword', map: 'cloudstep', won: true, score: [3, 0], stats: mine(), durationS: 90, ...o }, user.token);
+const duel = (o = {}) => post('/api/bot-result', { id: `t${Date.now().toString(36)}${k++}`, level: 3, botName: 'Expert bot', kit: 'sword', map: 'sky_dojo', won: true, score: [3, 0], stats: mine(), durationS: 90, ...o }, user.token);
 /** Open the result screen the way a finished duel does, with the record from when it started. */
 const result = () => page.evaluate((me) => {
   const p = window.__pvp, before = { ...p.account.progress };
   p.nav.reset('home');
   p.nav.go('result', { data: {
-    kind: 'bot', me: 0, winner: 0, score: [3, 0], level: 3, kit: 'sword', map: 'cloudstep', before,
+    kind: 'bot', me: 0, winner: 0, score: [3, 0], level: 3, kit: 'sword', map: 'sky_dojo', before,
     who: [{ nick: p.account.user.nick, username: 'x', skin: p.account.skin, bot: false, connected: true }, { nick: 'Expert bot', username: 'bot', skin: 's5', bot: true, connected: true }],
     stats: [me, me], rounds: [{ winner: 0, secs: 41, hpLeft: 7 }, { winner: 0, secs: 48, hpLeft: 4 }, { winner: 0, secs: 41, hpLeft: 9 }], durationS: 130, forfeit: false,
   } });

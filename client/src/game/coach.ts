@@ -1,7 +1,7 @@
 /**
  * Learning the game (spec section 12): the playable tutorial (under 3 minutes: move, sprint hit, charge timing,
  * critical, shield, axe disable, win one round) and one advanced lesson per kit with a measurable goal and a saved best,
- * replayable from Training on the Play screen. Both run on this computer on Vine Court (walled, no void inside), against
+ * replayable from Training on the Play screen. Both run on this computer on Kickoff (flat and walled: nowhere to fall), against
  * the training dummy (shared/src/bot/dummy.ts) or a bot. A panel on the left says what to do and counts it.
  */
 import { h, clear, fmtTime, item } from '../core/dom.ts';
@@ -15,7 +15,7 @@ import { COMBAT, KITS, type KitId } from '../../../shared/src/config/game.ts';
 import { KIT_ART } from './kit-art.ts';
 import { LESSON_GOALS } from '../../../shared/src/cosmetics/goals.ts';
 
-export const COACH_MAP = 'vine_court';
+export const COACH_MAP = 'kickoff';
 /** Health comes back below this: one hit does at most 14 (the hard rule), so nobody falls in a safe step. */
 const SAFE_HP = 15;
 

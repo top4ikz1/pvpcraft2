@@ -175,7 +175,7 @@ check(matched && m1[0] && m1[0] === m1[1], `both in the same online match ${((Da
 const info = await Promise.all([A, B].map((p) => p.page.evaluate(() => ({ kit: window.__game.host.duel.kit, map: window.__game.host.duel.map.id, off: window.__game.host.self().off.id }))));
 console.log('  A in', JSON.stringify(info[0]), ' B in', JSON.stringify(info[1]));
 check(info.every((x) => x.kit === 'mace_spear' && x.off === 'wind_charge'), 'both play Mace and Spear with wind charges in the off-hand');
-check(info[0].map === info[1].map && info[0].map === 'meadow_isle', `the one map that got a vote is played (${info[0].map})`);
+check(info[0].map === info[1].map && info[0].map === 'petal_garden', `the one map that got a vote is played (${info[0].map})`);
 
 // ------------------------------------------------------------------ 2. a full first-to-3
 await Promise.all([startPlaying(A), startPlaying(B)]);

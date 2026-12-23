@@ -22,7 +22,7 @@ async function duel(run, skip) {
   await page.evaluate(() => {
     window.__pvp.settings.patch({ setupDone: true, quality: 'medium', gear: 'g1.ocean.plain.ember.stars.lightning.flex..sky', hitSound: 'punch', lastKit: 'sword' });
     window.__pvp.nav.reset('home');
-    window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'cloudstep' });
+    window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'sky_dojo' });
   });
   await page.waitForTimeout(1500);
   await page.click('.gover .resume');

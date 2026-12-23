@@ -10,7 +10,7 @@ import {
 import { normalizeAnswer, normalizeCode, pbkdf2, randomToken, recoveryCode, sameString, sha256 } from './crypto.ts';
 import type { Env } from './env.ts';
 import { BOT_LEVELS, isKit } from '../../shared/src/config/game.ts';
-import { MAPS } from '../../shared/src/world/maps.ts';
+import { HOME_MAP, MAPS } from '../../shared/src/world/maps.ts';
 import { cleanGearCode, cleanSkinCode } from '../../shared/src/cosmetics/gear.ts';
 import {
   RECORD_VERSION, addDuel, earnedFrom, emptyStats, progressOf, type DuelCounts, type ProgressSettings, type UserStats,
@@ -993,7 +993,7 @@ export class Accounts extends DurableObject<Env> {
     };
     const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
     await this.recordMatch({
-      id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : 'cloudstep',
+      id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP,
       players: [{ uid: a.user.id, name: a.user.nick, bot: false }, { uid: 0, name: String(r.botName).slice(0, 24), bot: true }],
       winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600), botLevel: Math.round(clamp(r.level, 3)),
       stats: [stats, { swings: 0, hits: 0, damageDealt: stats.damageTaken, damageTaken: stats.damageDealt, crits: 0, longestCombo: 0 }],

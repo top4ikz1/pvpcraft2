@@ -14,7 +14,7 @@ const b = await chromium.launch({ executablePath: CHROME, headless: true });
 const page = await openPage(b, await Person.make('Kestrel', { skin: 's2', tips: false }));
 const wait = (f, a = null, ms = 6000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
 const start = async () => {
-  await page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', bot: 'maple', kit: 'sword', map: 'meadow_isle' }); });
+  await page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', bot: 'maple', kit: 'sword', map: 'petal_garden' }); });
   await page.waitForSelector('.gover.on .btn.primary', { timeout: 30000 });
   await page.locator('.gover.on .btn.primary').first().click();
   await wait(() => window.__game.host.duel.phase === 'fight', null, 15000);

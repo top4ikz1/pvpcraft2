@@ -57,7 +57,7 @@ const aim = (p) => p.page.evaluate(() => {
 const S = await player('ems');
 await S.page.evaluate(() => {
   window.__pvp.settings.patch({ setupDone: true, emotes: ['wave', 'clap', 'nod', 'cheer'] });
-  window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'cloudstep' });
+  window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'sword', map: 'sky_dojo' });
 });
 await sleep(1500);
 const keyRow = await S.page.evaluate(() => [...document.querySelectorAll('.ckeys .ck')].map((e) => e.textContent).find((t) => t.startsWith('Emote wheel')) ?? null);

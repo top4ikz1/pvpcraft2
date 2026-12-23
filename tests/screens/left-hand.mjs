@@ -35,7 +35,7 @@ const ends = await page.evaluate(async () => {
 });
 for (const [k, d] of Object.entries(ends)) check(d < (k.startsWith('bow, on') ? 6 : 0.5), `${k}: the left hand is the right hand's mirror (${d.toFixed(2)} px off)`);
 
-await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, tutorialDone: true, tips: false, itemSway: false }); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'meadow_isle' }); });
+await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, tutorialDone: true, tips: false, itemSway: false }); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'petal_garden' }); });
 await page.addStyleTag({ content: '.hbanner, .hud .prot, .hud .plate, .chatbox { display: none !important; }' });
 await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
 await page.waitForTimeout(1000);

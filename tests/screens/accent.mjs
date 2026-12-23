@@ -77,7 +77,7 @@ for (look of ['forged']) {
 }
 look = 'forged';
 await screen('game', async () => {
-  await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'training', level: 1, kit: 'sword', map: 'meadow_isle' }));
+  await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'training', level: 1, kit: 'sword', map: 'petal_garden' }));
   await page.waitForSelector('.gover.on .resume', { timeout: 20000 });
 });
 console.log(total ? `${total} places still blue` : 'every place follows the accent');

@@ -47,7 +47,7 @@ await page.evaluate(() => { window.__gaps.max = 0; window.__gaps.last = 0; });
 await page.waitForTimeout(3000);
 await page.evaluate(() => { window.__gaps.max = 0; window.__gaps.last = 0; window.__long = 0; });
 const m0 = Date.now();
-await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'bot', level: 1, map: 'glacier_flats', kit: 'sword' }));
+await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'bot', level: 1, map: 'harvest_field', kit: 'sword' }));
 await page.waitForSelector('.ld', { timeout: 2000 }).catch(() => { console.log('FAIL: no loading screen'); fail++; });
 await page.waitForTimeout(350);
 const mid = await page.evaluate(() => ({ name: document.querySelector('.ld-name')?.textContent, pct: document.querySelector('.ld-row .num')?.textContent, label: document.querySelector('.ld-row span')?.textContent }));
@@ -58,12 +58,12 @@ const matchGap = await page.evaluate(() => Math.round(window.__gaps.max));
 const matchLong = await page.evaluate(() => Math.round(window.__long));
 const world = await page.evaluate(() => window.__pvp.engine.map?.id);
 console.log(`match screen: ${JSON.stringify(mid)}, gone after ${matchMs} ms, world ${world}, longest frame gap ${matchGap} ms, longest page block ${matchLong} ms`);
-if (world !== 'glacier_flats') { console.log('FAIL: the arena was not built'); fail++; }
+if (world !== 'harvest_field') { console.log('FAIL: the arena was not built'); fail++; }
 await page.waitForTimeout(500);
 await page.screenshot({ path: 'tests/screens/out/loading-match-after.png' });
 
 // 3. The screen itself, held at a moment of loading (a headless browser is too slow to catch it mid-load).
-for (const [map, kit, mode, f, label, file] of [['glacier_flats', 'sword', 'Online duel', 0.42, 'Building the arena', 'loading-screen-a'], ['dragons_rest', 'crystal', 'Bot duel', 0.86, 'Joining the duel', 'loading-screen-b']]) {
+for (const [map, kit, mode, f, label, file] of [['harvest_field', 'sword', 'Online duel', 0.42, 'Building the arena', 'loading-screen-a'], ['dragons_rest', 'crystal', 'Bot duel', 0.86, 'Joining the duel', 'loading-screen-b']]) {
   await page.evaluate(async ([map, kit, mode, f, label]) => {
     const { loading } = await import('/src/core/loading.ts');
     loading.show({ map, kit, mode });

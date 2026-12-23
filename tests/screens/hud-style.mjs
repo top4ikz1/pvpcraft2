@@ -138,7 +138,7 @@ for (const id of ['frost', 'royal', 'midnight']) {
   await page.waitForSelector(`.hstiles[data-style=set] .hstile[data-id=${id}]`);
   await page.$eval(`.hstiles[data-style=set] .hstile[data-id=${id}]`, (b) => b.click());
   const st = await S('hudStyle');
-  await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'uhc', map: 'cloudstep' }));
+  await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'uhc', map: 'sky_dojo' }));
   await page.waitForFunction(() => window.__game && document.querySelector('.gover .resume'), null, { timeout: 60000 });
   await page.click('.gover .resume');
   await page.evaluate(() => { const g = window.__game; if (!g.input.locked) { g.input.locked = true; g.input.onLock('locked'); } });

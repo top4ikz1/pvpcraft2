@@ -30,6 +30,12 @@ Changed again 2026-12-22: "delete all the neon maps they are ass and anoying sam
 them with something cooler". The four neon cities and Cinder Knoll are gone, so section 18's neon and volcano themes
 (and its Neon Crossing and Neon Districts) are too. See "Arenas and the map vote" below.
 
+Changed again 2026-12-23: "delete those old maps that are like boring ... make some that are like open and yk detailed fun
+and make others that u already made like special like the cake the chess the dinasaur ribs". The eleven stage 3 arenas are
+gone, and with them the names section 18 lists (Cloudstep, Frostforge, Vine Court, Twin Spires, Jungle Gates). Eleven new
+arenas took their place (docs/stage3/MAPS.md). Section 17's counts hold: far more than three duel arenas, and team and
+last-one-standing maps come from the same set, with two made for Last One Standing in stage 6.
+
 ## Where they fit in the build order (section 46)
 
 | Addition | Stage | What happens there |

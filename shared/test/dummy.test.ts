@@ -13,7 +13,7 @@ import { weaponStats } from '../src/config/game.ts';
 
 /** Vine Court in the Axe and Shield kit with the dummy `ahead` blocks in front of me, fighting already. */
 function setup(ahead: number) {
-  const d = new Duel(MAPS['vine_court']!(), 'axe_shield', 3);
+  const d = new Duel(MAPS['colosseum']!(), 'axe_shield', 3);
   const s = d.map.spawns[0]!;
   Object.assign(d.players[1], spawnPlayer('axe_shield', { x: s.x, y: s.y, z: s.z + ahead, yaw: 180 }), { protectedTicks: 0 });
   d.players[0].protectedTicks = 0;

@@ -15,7 +15,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '', null, { timeout: 45000 });
-await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, tutorialDone: true, tips: false, quality: 'medium', autoLower: true }); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'meadow_isle' }); });
+await page.evaluate(() => { window.__pvp.settings.patch({ setupDone: true, tutorialDone: true, tips: false, quality: 'medium', autoLower: true }); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'petal_garden' }); });
 await page.waitForFunction(() => window.__game && !document.querySelector('.ld'), null, { timeout: 40000 });
 await page.waitForTimeout(1500);
 /** Watch `n` frames; `poke(i)` runs before each. A frame is black when a row of points across the picture all are. */

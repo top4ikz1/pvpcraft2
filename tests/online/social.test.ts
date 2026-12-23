@@ -27,7 +27,7 @@ async function friends(a: Player, b: Player): Promise<void> {
   expect((await b.social('accept', { username: a.name })).status).toBe(200);
   await sleep(150);
 }
-const setup = (over: object = {}) => ({ kit: 'sword', map: 'cloudstep', rules: NORMAL_RULES, ...over });
+const setup = (over: object = {}) => ({ kit: 'sword', map: 'sky_dojo', rules: NORMAL_RULES, ...over });
 
 describe('friends', () => {
   it('ask, accept, see it at once, remove', async () => {
@@ -270,7 +270,7 @@ describe('custom lobbies and challenges', () => {
     await friends(a, b);
     a.send({ t: 'invite', kind: 'challenge', to: b.name, setup: setup({ kit: 'uhc' }) });
     const first = (await b.see((m) => m.t === 'invite')).invite;
-    expect(first.setup).toMatchObject({ kit: 'uhc', map: 'cloudstep' });
+    expect(first.setup).toMatchObject({ kit: 'uhc', map: 'sky_dojo' });
     b.send({ t: 'answer', id: first.id, yes: false });
     expect(await a.see((m) => m.t === 'note' && m.kind === 'declined')).toMatchObject({ what: 'challenge' });
     a.send({ t: 'invite', kind: 'challenge', to: b.name, setup: setup({ kit: 'uhc', map: 'vote' }) });

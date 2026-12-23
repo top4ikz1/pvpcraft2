@@ -53,7 +53,7 @@ it('bots react like people: from someone stepping into reach to the first swing'
   for (let lv = 0; lv < BOT_LEVELS.length; lv++) {
     const times: number[] = [];
     for (let k = 0; k < 16; k++) {
-      const d = new Duel(MAPS['cloudstep']!(), 'sword', 900 + k);
+      const d = new Duel(MAPS['sky_dojo']!(), 'sword', 900 + k);
       while (d.phase !== 'fight') d.step([IDLE, IDLE]), d.drain();
       const bot = new Bot(0, lv, 900 + k);
       const a = d.players[0]!, w = d.players[1]!;

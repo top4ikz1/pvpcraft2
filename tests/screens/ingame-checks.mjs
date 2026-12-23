@@ -15,14 +15,14 @@ page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
 await page.addInitScript((t) => localStorage.setItem('pvp2.token', t), user.token);
 await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
-await page.evaluate(() => window.__pvp.settings.patch({ setupDone: true, quality: 'low', menuMap: 'cloudstep' }));
+await page.evaluate(() => window.__pvp.settings.patch({ setupDone: true, quality: 'low', menuMap: 'sky_dojo' }));
 let fail = 0;
 
 // 1. Home, then straight into a duel in the same moment.
 await page.evaluate(() => {
   const { nav } = window.__pvp;
   nav.reset('home');
-  nav.go('game', { mode: 'bot', level: 0, map: 'meadow_isle', bot: 'none' });
+  nav.go('game', { mode: 'bot', level: 0, map: 'petal_garden', bot: 'none' });
 });
 await page.waitForTimeout(6000);
 const cam = await page.evaluate(() => {
@@ -31,7 +31,7 @@ const cam = await page.evaluate(() => {
 });
 const d = Math.hypot(cam.cam[0] - cam.spawn[0], cam.cam[1] - cam.spawn[1] - 1.6, cam.cam[2] - cam.spawn[2]);
 console.log(`camera ${JSON.stringify(cam)} -> ${d.toFixed(1)} blocks from the player's eye`);
-if (cam.map !== 'meadow_isle' || d > 3) { console.log('FAIL: the camera is not at the player'); fail++; }
+if (cam.map !== 'petal_garden' || d > 3) { console.log('FAIL: the camera is not at the player'); fail++; }
 await page.screenshot({ path: 'tests/screens/out/ingame-rejoin-camera.png' });
 
 // 2. Frame rate with the scoreboard open and closed.

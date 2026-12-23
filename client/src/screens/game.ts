@@ -51,7 +51,7 @@ import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, SHIELD, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
-import { ARENAS, MAPS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, HOME_MAP, MAPS } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
@@ -167,7 +167,7 @@ register({
     if (mode === 'online') {
       const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string } | undefined;
       const who: [Who, Who] = [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', gear: opp?.gear ?? '', bot: false, connected: true }];
-      const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : 'cloudstep';
+      const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : HOME_MAP;
       const custom = p['rules'] ? { rules: cleanRules(p['rules']), code: String(p['code'] ?? '') } : {};
       host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit, custom);
       rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit, ...custom });

@@ -17,7 +17,7 @@ const OUT = 'tests/screens/out', only = process.argv.slice(2), part = (n) => !on
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
-const setup = (o = {}) => ({ kit: 'smp', map: 'meadow_isle', rules: { firstTo: 2, damage: 1, knockback: 1, gravity: 1, speed: 1, ...o } });
+const setup = (o = {}) => ({ kit: 'smp', map: 'petal_garden', rules: { firstTo: 2, damage: 1, knockback: 1, gravity: 1, speed: 1, ...o } });
 
 const owner = await theOwner('Kestrel', { slowMo: 0 });
 const [nova, tide] = await Promise.all([['Nova', { skin: 's3', slowMo: 0 }], ['Tidepool', { skin: 's5' }]].map(([n, o]) => Person.make(n, o)));
@@ -206,7 +206,7 @@ try {
     const page = await openPage(browser, owner), me = tools(page, 'owner', '__watch');
     pages.push(page);
     await me.wait((x) => window.__pvp.lobby.live.some((l) => l.id === x), id);
-    await page.evaluate((x) => window.__pvp.nav.go('watch', { matchId: x, kit: 'smp', map: 'meadow_isle', players: [] }), id);
+    await page.evaluate((x) => window.__pvp.nav.go('watch', { matchId: x, kit: 'smp', map: 'petal_garden', players: [] }), id);
     check(await me.wait(() => window.__watch?.host.state === 'playing'), 'the owner watches two others');
     await me.wait(() => window.__watch.host.duel.phase === 'fight');
     await me.open();

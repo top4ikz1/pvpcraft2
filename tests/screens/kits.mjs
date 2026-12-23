@@ -9,7 +9,7 @@
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
 const ALL = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop'];
-const MAPS = ['cloudstep', 'frostforge', 'vine_court'];
+const MAPS = ['sky_dojo', 'stonewatch', 'colosseum'];
 const kits = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const SECS = Number(process.env.SECS ?? 25);
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

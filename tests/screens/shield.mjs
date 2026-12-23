@@ -38,7 +38,7 @@ async function play(page) {
 // ------------------------------------------------------------------ 1. every tick of the raise
 if (!process.argv.includes('online')) {
   const page = await player('shd');
-  await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'axe_shield', map: 'glacier_flats' }));
+  await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'axe_shield', map: 'harvest_field' }));
   await play(page);
   // Time stands still; the other player 2.6 blocks in front of me, facing me. The left arm's angle tells how far up it is.
   await page.evaluate(() => {

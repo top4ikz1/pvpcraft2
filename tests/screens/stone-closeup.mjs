@@ -16,7 +16,7 @@ await page.goto(APP);
 await page.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
 await page.evaluate(() => {
   window.__pvp.settings.patch({ setupDone: true, quality: 'high' });
-  window.__pvp.nav.go('game', { mode: 'bot', level: 0, kit: 'sword', map: 'cloudstep' });
+  window.__pvp.nav.go('game', { mode: 'bot', level: 0, kit: 'sword', map: 'sky_dojo' });
 });
 await page.waitForTimeout(1500);
 await page.click('.gover .resume');

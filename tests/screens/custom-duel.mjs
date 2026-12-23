@@ -29,7 +29,7 @@ const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textConten
 const wait = (f, a = null, ms = 15000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
 
 try {
-  await page.evaluate(() => window.__pvp.social.roomDo('create', { open: false, setup: { kit: 'sword', map: 'meadow_isle', rules: { firstTo: 2, gravity: 0.5, damage: 2 } } }));
+  await page.evaluate(() => window.__pvp.social.roomDo('create', { open: false, setup: { kit: 'sword', map: 'petal_garden', rules: { firstTo: 2, gravity: 0.5, damage: 2 } } }));
   await wait(() => window.__pvp.nav.id === 'room' && window.__pvp.social.room);
   const code = await page.evaluate(() => window.__pvp.social.room.code);
   for (const p of [nova, tide]) { p.send({ t: 'room', do: 'join', code }); await p.see((m) => m.t === 'room' && m.room?.code === code); }

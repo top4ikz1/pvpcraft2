@@ -64,7 +64,5 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   and load their fonts from Google Fonts. The game itself shows only real data and serves its own fonts.
 - Crystal Lite's rules were answered on 2026-12-05 (the blast hurts the placer, 1.5 s warning, 10 s cooldown, no
   block breaking) and changed on 2026-12-09 (hit to pop, either player, power 2.5, no timer).
-- In Crystal Lite bot duels on Frostforge, bots sometimes die in the lava or the rift after a sword hit, because the
-  kit has no healing (7 of 112 deaths, docs/stage3/BALANCE.md).
 - The crystal in your off-hand sits low at the screen's left edge in first person: Minecraft's usual place for any
   flat item there.

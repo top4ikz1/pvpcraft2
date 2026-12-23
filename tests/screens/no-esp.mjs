@@ -26,7 +26,7 @@ await page.evaluate(() => window.__pvp.settings.patch({ setupDone: true, tutoria
 const problems = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) problems.push(what); };
 
-await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'glacier_flats' }));
+await page.evaluate(() => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'harvest_field' }));
 await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
 await page.waitForTimeout(1200);
 await page.click('.gover .resume').catch(() => {});

@@ -680,7 +680,8 @@ export class Bot {
     const fx = -Math.sin(r), fz = Math.cos(r); // forward
     const sx = Math.cos(r), sz = Math.sin(r); // left (Minecraft's +strafe)
     const groundAt = (x: number, z: number) => {
-      for (let y = Math.floor(p.y) - 1; y >= Math.floor(p.y) - 3; y--) {
+      // From the feet down: a step up is ground too, also one with nothing under it (a ramp, a plank stair; 2026-12-23).
+      for (let y = Math.floor(p.y + 0.01); y >= Math.floor(p.y) - 3; y--) {
         const b = d.world.get(Math.floor(x), y, Math.floor(z));
         if (b === Block.Lava) return false;
         if (isSolidBlock(b) || b === Block.Water) return true;

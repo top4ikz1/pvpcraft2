@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Block, World } from '../src/world/world.ts';
-import { cloudstep } from '../src/world/maps.ts';
+import { skyDojo } from '../src/world/maps.ts';
 import { stepMovement, type Mover, type MoveInput } from '../src/sim/physics.ts';
 import { Duel, IDLE, type DuelInput, type PlayerState } from '../src/sim/duel.ts';
 import { COMBAT, DUEL } from '../src/config/game.ts';
@@ -92,7 +92,7 @@ describe('movement (Minecraft Java numbers)', () => {
 });
 
 function duelInFight(): Duel {
-  const d = new Duel(cloudstep(), 'sword');
+  const d = new Duel(skyDojo(), 'sword');
   while (d.phase !== 'fight') d.step([null, null]);
   return d;
 }
@@ -226,7 +226,7 @@ describe('combat', () => {
   });
 
   it('no attacks or movement during the 5 s countdown', () => {
-    const d = new Duel(cloudstep(), 'sword');
+    const d = new Duel(skyDojo(), 'sword');
     const z0 = d.players[0].z;
     for (let i = 0; i < 20; i++) d.step([{ ...IDLE, forward: 1, attack: true, target: 1 }, null]);
     expect(d.players[0].z).toBeCloseTo(z0, 6);
@@ -265,7 +265,7 @@ describe('rounds', () => {
 
 describe('Cloudstep', () => {
   it('is identical after a 180 degree turn (fair spawns)', () => {
-    const m = cloudstep(), w = m.world;
+    const m = skyDojo(), w = m.world;
     let diff = 0;
     for (let y = 0; y < w.sy; y++) for (let z = 0; z < w.sz; z++) for (let x = 0; x < w.sx; x++) if (w.get(x, y, z) !== w.get(w.sx - 1 - x, y, w.sz - 1 - z)) diff++;
     expect(diff).toBe(0);
@@ -274,7 +274,7 @@ describe('Cloudstep', () => {
     expect(a.z + b.z).toBe(w.sz);
   });
   it('spawns stand on solid ground with head room', () => {
-    const m = cloudstep();
+    const m = skyDojo();
     for (const s of m.spawns) {
       expect(m.world.solid(Math.floor(s.x), s.y - 1, Math.floor(s.z))).toBe(true);
       expect(m.world.solid(Math.floor(s.x), s.y, Math.floor(s.z))).toBe(false);
@@ -285,7 +285,7 @@ describe('Cloudstep', () => {
 
 describe('bots', () => {
   it('two bots finish a duel to 3 without getting stuck', () => {
-    const d = new Duel(cloudstep(), 'sword');
+    const d = new Duel(skyDojo(), 'sword');
     const b0 = new Bot(0, 2, 1), b1 = new Bot(1, 2, 2);
     let t = 0;
     while (d.phase !== 'matchEnd' && t < 20 * 60 * 6) {

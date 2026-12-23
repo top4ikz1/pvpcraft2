@@ -8,7 +8,7 @@ body:not([data-layout="full"]) #app { zoom: var(--gui, 1); }
 canvas.gfx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
 /* Character previews above the page (inside cards) but under popups (z 60+), search and toasts. */
 canvas.gfx-over { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; display: block; pointer-events: none; }
-body.no-gl { background: var(--bg) url(/assets/map-cloudstep.jpg) center / cover; }
+body.no-gl { background: var(--bg) url(/assets/map-petal_garden.jpg) center / cover; }
 body[data-layout="menu"] #app::before, body[data-layout="auth"] #app::before {
   content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background: linear-gradient(90deg, rgba(10,13,20,0.9) 0%, rgba(10,13,20,0.5) 30%, rgba(10,13,20,0.32) 62%, rgba(10,13,20,0.78) 100%); }
@@ -1177,7 +1177,7 @@ body.hud-editing #app { visibility: hidden; }
 /* HUD style (Settings): the real display on a picture of an arena, then a tile for every style. */
 body { --hsh: clamp(200px, calc(100vh / var(--gui, 1) * 0.39), 300px); }
 .main:has(.hsprev) { scroll-padding-top: calc(var(--hsh) + 12px); }
-.hsprev { position: sticky; top: 0; z-index: 5; height: var(--hsh); margin-bottom: 6px; overflow: hidden; background: url(/assets/map-cloudstep.jpg) center 40% / cover; }
+.hsprev { position: sticky; top: 0; z-index: 5; height: var(--hsh); margin-bottom: 6px; overflow: hidden; background: url(/assets/map-petal_garden.jpg) center 40% / cover; }
 .hsprev .hud { z-index: 0; } .hsprev .nums { position: absolute; inset: 0; pointer-events: none; }
 /* The tab's own color (--hc) is not a color you gave a part. */
 .hsprev .hud, .hud.hsmini { --hc: initial; }

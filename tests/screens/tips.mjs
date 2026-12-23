@@ -31,7 +31,7 @@ const tip = () => page.evaluate(() => (document.querySelector('.hud .tipcard.on'
 
 /** A bot duel against the Easy bot on Cloudstep (open ground: this player walks straight ahead), started and fighting. */
 async function duel(kit) {
-  await page.evaluate((k) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'cloudstep' }), kit);
+  await page.evaluate((k) => window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: k, map: 'sky_dojo' }), kit);
   await page.waitForFunction(() => window.__game && document.querySelector('.gover.on .resume'));
   await page.waitForTimeout(400);
   await page.click('.gover .resume');

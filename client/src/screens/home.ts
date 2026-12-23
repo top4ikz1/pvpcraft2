@@ -194,12 +194,12 @@ function render(ctx: Ctx): void {
     // The line under the name says what is going on right now, or what the mode is.
     const now = (text: string) => h('span', { class: 'mlive' }, h('i'), text);
     const defs: { id: Mode; title: string[]; ico: string; map: string; sub: string; now?: Node }[] = [
-      { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-vine_court.jpg', sub: '1v1 vs a player',
+      { id: 'quick', title: ['Quick', 'Duel'], ico: 'swords', map: '/assets/map-petal_garden.jpg', sub: '1v1 vs a player',
         now: !lobby.connected ? lobby.connecting ? undefined : h('span', { class: 'mlive off' }, h('i'), 'Offline')
           : waitingHere().length ? now(`${waitingHere().length} waiting`) : undefined },
       { id: 'bot', title: ['Bot', 'Duel'], ico: 'target', map: '/assets/map-colosseum.jpg', sub: '12 bots' },
-      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-meadow_isle.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
-      { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-blossom_shrine.jpg', sub: 'Your own rules',
+      { id: 'train', title: ['Training'], ico: 'star', map: '/assets/map-kickoff.jpg', sub: tut ? `${lessonsMet} of ${LESSONS.length} lessons` : 'The tutorial' },
+      { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-sugar_rush.jpg', sub: 'Your own rules',
         now: social.room ? now('You are in one') : lobby.connected && lobby.rooms.length ? now(`${lobby.rooms.length} open`) : undefined },
     ];
     defs.forEach((d, i) => {

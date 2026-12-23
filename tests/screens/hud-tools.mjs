@@ -95,7 +95,7 @@ await page.locator('.sorder').scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/tools-slot-order.png` });
 
 // ------------------------------------------------------------------ the duel shows all three
-await page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'uhc', map: 'cloudstep' }); });
+await page.evaluate(() => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', bot: 'jinx', kit: 'uhc', map: 'sky_dojo' }); });
 await sleep(1500);
 await page.click('.gover .resume');
 await sleep(300);

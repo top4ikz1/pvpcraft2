@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-23b', date: 'Dec 23', title: '11 wild new arenas', hc: 'pink', icon: 'picture', items: [
+      ['star', 'Fight on the moon, or in a football stadium'],
+      ['swords', 'Candy land, a pinball table, a pop-up book'],
+      ['fire', 'A kraken has the beach. Run under its arms'],
+      ['trash', 'The 11 old boring ones are gone'],
+    ],
+  },
+  {
     id: '2026-12-23', date: 'Dec 23', title: 'Bring your friends', hc: 'green', icon: 'people', items: [
       ['people', 'Add friends, chat and party up'],
       ['key', 'Custom lobbies: your arena, your rules'],

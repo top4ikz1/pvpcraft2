@@ -50,7 +50,7 @@ await page.locator('.mpanel').screenshot({ path: 'tests/screens/out/bots-play-ro
 }
 
 // ---- A duel against Bastion (Hard): the greeting line shows with the BOT tag; play until the match ends.
-await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'bot', level: 2, bot: 'bastion', kit: 'sword', map: 'cloudstep' }));
+await page.evaluate(() => window.__pvp.nav.go('game', { mode: 'bot', level: 2, bot: 'bastion', kit: 'sword', map: 'sky_dojo' }));
 await page.waitForTimeout(1500);
 await page.click('.gover .resume');
 await page.waitForTimeout(400);
@@ -95,7 +95,7 @@ await page.screenshot({ path: 'tests/screens/out/bots-result-bastion.png' });
 
 // ---- Result screen after a coach bot: the coach's own tip.
 await page.evaluate(() => window.__pvp.nav.replace('result', { data: {
-  kind: 'bot', me: 0, winner: 1, score: [1, 3], level: 1, botId: 'rowan', kit: 'sword', map: 'vine_court',
+  kind: 'bot', me: 0, winner: 1, score: [1, 3], level: 1, botId: 'rowan', kit: 'sword', map: 'colosseum',
   who: [{ nick: 'Tester', username: 'tester', skin: 's2', bot: false, connected: true }, { nick: 'Coach Rowan', username: 'bot', skin: 's8', bot: true, connected: true }],
   stats: [
     { swings: 30, hits: 11, damageDealt: 30, damageTaken: 60, crits: 0, sprintHits: 2, longestCombo: 2, roundsWon: 1, blocked: 0 },
