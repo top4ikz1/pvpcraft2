@@ -91,12 +91,12 @@ function render(ctx: Ctx): void {
         void portrait(m, 4).then((src) => { if (src) pic.setAttribute('src', src); });
         const n = h('button', { class: 'sname', type: 'button' }, m.username === r.host ? icon('crown', 's') : null, nameEl(m));
         n.addEventListener('click', () => m.username !== me() && openPerson(m));
-        return h('div', { class: `gseat ${col}${up ? ' ready' : ''}${m.online ? '' : ' away'}${m.username === me() ? ' me' : ''}`, 'data-seat': i }, pic, h('span', { class: 'gt' }, n, h('span', { class: 'sready' }, !m.online ? 'Away' : m.username === r.host ? 'Host' : m.ready ? 'Ready' : 'Not ready')));
+        return h('div', { class: `gseat ${col}${up ? ' ready' : ''}${m.online ? '' : ' away'}${m.username === me() ? ' me' : ''}`, 'data-seat': i }, pic, h('span', { class: 'gstx' }, n, h('span', { class: 'sready' }, !m.online ? 'Away' : m.username === r.host ? 'Host' : m.ready ? 'Ready' : 'Not ready')));
       }
       if (lv >= 0) {
         const pic = h('img', { class: 'gpic', alt: '' });
         void portrait({ username: '', nick: '', skin: BOT_SKINS[lv]! }, 4).then((src) => { if (src) pic.setAttribute('src', src); });
-        return h('div', { class: `gseat isbot ready ${col}`, 'data-seat': i }, pic, h('span', { class: 'gt' }, h('b', { class: 'sname' }, botTag()), h('span', { class: 'sready' }, BOT_LEVELS[lv]!.name)), host && !r.playing ? botTools(i, lv) : null);
+        return h('div', { class: `gseat isbot ready ${col}`, 'data-seat': i }, pic, h('span', { class: 'gstx' }, h('b', { class: 'sname' }, botTag()), h('span', { class: 'sready' }, BOT_LEVELS[lv]!.name)), host && !r.playing ? botTools(i, lv) : null);
       }
       const free = h('div', { class: `gseat empty ${col}`, 'data-seat': i }, h('span', { class: 'itile' }, icon('plus')));
       if (!r.playing) free.append(h('span', { class: 'gacts' }, mine < 0 ? btn('Sit', { cls: 'sm primary', onClick: () => act('seat', { i }) }) : btn('Move here', { cls: 'sm', onClick: () => act('seat', { i }) }), host ? btn('Bot', { cls: 'sm', icon: 'bot', onClick: () => act('bot', { i, level: settings.s.botLevel }) }) : null));

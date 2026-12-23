@@ -185,7 +185,13 @@ class Lobby {
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.ping(), 15_000);
       // Re-join the queue after a reconnect.
-      if (this.queued) this.sendQueue();
+      if (this.queued && !this.pulled.length) this.sendQueue();
+      else if (this.queued) {
+        // I was waiting as part of a party; the party went on without me.
+        this.queued = false;
+        this.pulled = [];
+        this.onUnqueued?.('You lost the connection and are out of the queue.');
+      }
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;

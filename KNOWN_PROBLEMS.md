@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: stage 5, 2026-12-23).
+Things that are not done, not checked, or only estimated. Updated every stage (last: stage 6, 2026-12-23).
 
 ## Not measured or not tested
 
@@ -18,7 +18,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   no owner until you set your owner code (docs/stage5/CHECKLIST.md, part 5).
 - Chat is deleted after 30 days, party, lobby and duel chat after one day. Tested by making old messages on the test
   server, not by waiting 30 days.
-- Many players at once (load test) is stage 10.
+- Many players at once (load test) is stage 10. One match with twelve connections was tested, all from this PC.
+- Bigger matches were tested with pretend players and bots, not with twelve people. How the ring's speed feels is a guess.
 
 ## Limits of the current build
 
@@ -32,10 +33,14 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 - Hiding an opponent's custom skin works from the pause menu and the result screen, not from the Ideas board.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
-- Mod menu tools that need modes or players the game does not have yet are hidden: several bots at once, swapping teams,
-  adding time, sudden death, shrinking arena, jump pads and wind spots on and off, resetting flags, beds and pickups.
-  Giving coins and ranks comes with stage 8.
-- Team chat comes with the team modes (stage 6), the Clan part of Friends with clans (stage 9).
+- Mod menu tools that need modes the game does not have yet are hidden: jump pads and wind spots on and off, resetting flags
+  and beds (stage 7). Giving coins and ranks comes with stage 8.
+- The Clan part of Friends comes with clans (stage 9).
+- Teams are balanced by everybody's record (wins and duels played), because ratings only come in stage 8. Two new players
+  count as equal.
+- Last One Standing starts as soon as four people wait. More than that meet only when they come at the same moment, or in a
+  custom lobby (up to 12).
+- A player who is knocked out can not chat about where the others are: they can. Team chat stays open while you watch.
 - Watching someone is live. Replays of finished duels are stage 9.
 - The game file (`release/PvPCraft2.html`) plays online by talking to the game's server directly. On a network that
   blocks the server's address (your school blocks Cloudflare addresses) it cannot reach it and offers offline play

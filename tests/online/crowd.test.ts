@@ -259,4 +259,28 @@ describe('custom lobbies with more seats', () => {
     await a!.snapshot((x) => x.phase === 'fight', 12000);
     bye([a!]);
   }, 60000);
+  it('twelve people in one match: everybody gets twenty states a second, small ones', async () => {
+    const all = await many(12), host = all[0]!;
+    host.send({ t: 'room', do: 'create', open: false, setup: { kit: 'smp', map: 'sinking_temple', mode: 'last', rules: { ...NORMAL_RULES, firstTo: 2 } } });
+    const code = (await host.see((m) => m.t === 'room')).room.code;
+    for (const p of all.slice(1)) p.send({ t: 'room', do: 'join', code });
+    await host.see((m) => m.t === 'room' && m.room?.seats.every(Boolean));
+    for (const p of all.slice(1)) p.send({ t: 'room', do: 'ready', on: true });
+    await host.see((m) => m.t === 'room' && m.room?.members.filter((x: any) => x.ready).length === 11);
+    host.send({ t: 'room', do: 'start' });
+    const m = await Promise.all(all.map((p) => p.see((x) => x.t === 'matched')));
+    let bytes = 0;
+    await join(all, m[0]!.matchId);
+    host.match!.addEventListener('message', (e) => (bytes += (e.data as ArrayBuffer).byteLength));
+    await host.snapshot((x) => x.phase === 'fight', 15000);
+    for (const p of all) p.walk();
+    const from = all.map((p) => p.game.filter((x) => x.snap).length), b0 = bytes;
+    await sleep(5000);
+    const rate = all.map((p, i) => (p.game.filter((x) => x.snap).length - from[i]!) / 5);
+    console.log(`12 connections: ${Math.min(...rate).toFixed(1)} to ${Math.max(...rate).toFixed(1)} states a second, ${((bytes - b0) / 5 / 1024).toFixed(1)} KB a second each`);
+    expect(Math.min(...rate)).toBeGreaterThan(18.5);
+    expect((bytes - b0) / 5 / 1024).toBeLessThan(24);
+    expect(host.snap!.players.filter((p) => p.alive).length).toBeGreaterThan(8);
+    bye(all);
+  }, 60000);
 });

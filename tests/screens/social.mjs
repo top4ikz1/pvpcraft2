@@ -155,7 +155,8 @@ const parts = {
     tide.send({ t: 'say', ch: 'lobby', text: `loud ${mark}` });
     await has(B, '.cdrawer .cm p', `loud ${mark}`);
     await B.locator('.cdrawer .cm', { hasText: `loud ${mark}` }).hover();
-    await B.click('.cdrawer .cmtools [aria-label="Mute Tidepool"]');
+    // Earlier runs left messages of other Tidepools here: this one's own button.
+    await B.locator('.cdrawer .cm', { hasText: `loud ${mark}` }).locator('[aria-label="Mute Tidepool"]').click();
     check(await gone(B, '.cdrawer .cm p', `loud ${mark}`), 'muted: what they wrote is hidden');
     tide.send({ t: 'say', ch: 'lobby', text: `again ${mark}` });
     check(await gone(B, '.cdrawer .cm p', `again ${mark}`, 1200) && !(await has(B, '.cdrawer .cm p', `again ${mark}`, 900)), 'and so is what they write next');
@@ -195,12 +196,12 @@ const parts = {
     await B.click('.ptools [aria-label="Take Tidepool out"]');
     check(await gone(A, '.pseat', 'Tidepool') && await has(A, '.fmain .ph .meta', '2 of 6'), 'taken out');
     await noCards(B);
-    await B.click('.btn:has-text("Open a custom lobby together")');
+    await B.click('.btn:has-text("Custom lobby"):not(.mode)');
     check(await wait(A, () => window.__pvp.nav.id === 'room') && await wait(B, () => window.__pvp.nav.id === 'room'), 'the leader brings everyone into one custom lobby');
     check(await wait(A, () => window.__pvp.social.room?.members.length === 2), 'both are in it');
     for (const p of [A, B]) await p.evaluate(() => window.__pvp.social.roomDo('leave'));
     await go(A, 'friends', { tab: 'party' });
-    await A.click('.btn:has-text("Leave the party")');
+    await A.click('.btn.ghost:has-text("Leave")');
     check(await has(A, '.pwrap', 'Play together') && await wait(B, () => !window.__pvp.social.party || window.__pvp.social.party.members.length === 1), 'left');
     await B.evaluate(() => window.__pvp.social.party && window.__pvp.social.partyDo('leave'));
   },

@@ -19,7 +19,7 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
-    id: '2026-12-23c', date: 'Dec 23', title: 'Team up or stand alone', hc: 'teal', icon: 'people', items: [
+    id: '2026-12-23c', date: 'Dec 23', title: 'Team Fight is here', hc: 'teal', icon: 'people', items: [
       ['people', 'Team Fight: 2v2 and 3v3'],
       ['crown', 'Last One Standing: up to 12 players'],
       ['fire', 'Two arenas sink into the sea as you fight'],

@@ -126,6 +126,35 @@ describe('sides', () => {
   });
 });
 
+describe('mace, crystals and potions among many', () => {
+  it('a mace smash throws the other players near by away and up, not a team mate', () => {
+    const d = fight(make('team3', 6, 'mace_spear'));
+    place(d, { 0: [0, 0], 1: [1.6, 2.6], 2: [22, 0], 3: [0, 2], 4: [-1.6, 2.6], 5: [-14, 0] });
+    const mace = d.players[0]!.inv.findIndex((s) => s.id === 'mace');
+    d.step([press(d, 0, -1, { attack: false, slot: mace })]);
+    for (let i = 0; i < 30; i++) d.step([press(d, 0, -1, { attack: false, slot: mace })]);
+    Object.assign(d.players[0]!, { y: d.players[3]!.y + 1.6, fallDistance: 4, onGround: false, vy: -0.6, yaw: 0, pitch: 45, attackTicker: 100 });
+    d.events.length = 0;
+    d.step([press(d, 0, 3, { slot: mace, pitch: 45 })]);
+    expect(d.events.some((e) => e.t === 'hit' && e.smash)).toBe(true);
+    expect(d.players[4]!.vy).toBeGreaterThan(0.2);
+    expect(d.players[4]!.vx).toBeLessThan(-0.1);
+    expect(d.players[1]!.vx).toBe(0);
+    expect(d.players[1]!.health).toBe(20);
+  });
+  it('a crystal hurts the one who set it off and the other team, never a team mate', () => {
+    const d = fight(make('team2', 4, 'crystal'));
+    place(d, { 0: [0, 0], 1: [2, 2], 2: [-2, 2], 3: [16, 16] });
+    const at = d.players[0]!;
+    d.crystals.push({ id: 77, x: at.x, y: at.y, z: at.z + 2, age: 20, owner: 0 } as (typeof d.crystals)[number]);
+    d.step([press(d, 0, -1, { pitch: 20 })]);
+    expect(d.crystals.length).toBe(0);
+    expect(d.players[1]!.health).toBe(20);
+    expect(d.players[2]!.health).toBeLessThan(20);
+    expect(d.players[0]!.health).toBeLessThan(20);
+  });
+});
+
 describe('rounds', () => {
   it('a team fight round ends when a whole team is out; the one who is out stays out until then', () => {
     const d = fight(make('team2', 4));

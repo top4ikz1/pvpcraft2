@@ -5,7 +5,8 @@ edges and where jump pads or wind spots sit."
 
 ## Where things stand (2026-12-23)
 
-Twenty-two arenas, and every one can come up in Quick Duel, in a bot duel and as the menu background:
+Twenty-two arenas for every way to play (Quick Duel, Team Fight, Last One Standing, bot duels, the menu background), and two more
+only for Last One Standing, whose ground sinks:
 
 | Size | Open and detailed | Special |
 |---|---|---|
@@ -22,6 +23,44 @@ yk detailed fun and make others that u already made like special like the cake t
 
 No arena has jump pads or wind spots yet. The three that keep everybody in (nothing to fall off) are Kickoff, Playroom and
 Pinball, besides Crystal Cavern and Stonewatch.
+
+## The two that sink (stage 6, 2026-12-23)
+
+Only for Last One Standing (the vote always has one of them). The ground goes under, column by column, one and a half blocks
+behind the closing ring, and is whole again when the next round starts. Everybody's browser works that out from the size of
+the ring, so nothing extra is sent.
+
+### Sinking Temple (drowned temple)
+
+![Sinking Temple layout](maps/sinking_temple-layout.png)
+
+![Sinking Temple in the game](maps/sinking_temple-tour.jpg)
+
+- Size: 96 x 96 blocks (the round floor 74 across).
+- Spawns: up to twelve on a circle, all the same way from the middle.
+- Hazards: the sea all round (out).
+- On it: a floor laid in rings, two steps up to a golden sun in the middle, eight pillars, some still carrying their lintels,
+  two giant stone faces, fallen columns to jump onto, braziers, trees that broke through the tiles.
+
+### Thin Ice (frozen lake)
+
+It stands in place of the prompt's Molten Ring, a lava arena, because you had the lava maps deleted.
+
+![Thin Ice layout](maps/thin_ice-layout.png)
+
+![Thin Ice in the game](maps/thin_ice-tour.jpg)
+
+- Size: 96 x 96 blocks (the ice 76 across).
+- Spawns: up to twelve on a circle.
+- Hazards: the lake all round (out); slippery where the ice is bare.
+- On it: two mammoths frozen in the lake to run under, cracks that show where it will give, spikes of blue ice, a camp behind
+  a low ice wall, a fishing hole with its flag, penguins.
+
+### Checked (both)
+
+- The same tests as every arena, and places for 4, 5, 8 and 12 players with a free view and no roof
+  (`shared/test/crowd.test.ts`).
+- Matches of eight bots end on both; the ground sinks without a stutter (the slowest picture took 35 ms).
 
 ## The eleven new arenas (2026-12-23)
 

@@ -1520,6 +1520,11 @@ register({
     // Everybody in the duel sees it when the owner's tools are used (section 42).
     let stopped = false;
     host.onMods = () => {
+      // The teams may have been swapped.
+      if (host.crowd) {
+        hud.setWho(host.who);
+        crowd?.who();
+      }
       hud.rulesText = [firstTo(), ...extraRules()].join(', ');
       tools?.changed();
       // A pause of the owner's stands in the middle of everybody's screen until it is over.

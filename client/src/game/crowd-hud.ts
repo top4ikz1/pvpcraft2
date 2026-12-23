@@ -66,7 +66,7 @@ export class CrowdHud {
     clear(this.mates);
     this.mate = this.watching || !host.team ? [] : all.filter((i) => i !== host.me && host.mate(i)).map((i) => {
       const w = host.who[i]!, hearts = h('div', { class: 'ohearts', role: 'img' });
-      const el = h('div', { class: 'cmate' }, headImg(w.skin, 0, 'hh'), h('span', { class: 'cmb' }, h('span', { class: 'nm' }, w.nick, w.bot ? botTag() : null), hearts));
+      const el = h('div', { class: 'cmate' }, headImg(w.skin, 0, 'hh'), h('span', { class: 'cmtx' }, h('span', { class: 'nm' }, w.nick, w.bot ? botTag() : null), hearts));
       this.mates.append(el);
       return { i, el, hearts, key: '' };
     });

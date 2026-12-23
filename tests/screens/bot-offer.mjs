@@ -25,7 +25,10 @@ const r = await page.evaluate(async () => {
   let made = 0, anims = 0;
   const what = new Set();
   const watch = new MutationObserver((ms) => {
-    for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { made++; what.add(n.className || n.tagName); }
+    for (const m of ms) for (const n of m.addedNodes) {
+      // "2 waiting" on a card may change: that is other people.
+      if (n.nodeType === 1 && !n.classList.contains('mlive')) { made++; what.add(n.className || n.tagName); }
+    }
   });
   for (const el of [document.querySelector('.mpanel'), document.querySelector('.bigplay'), document.querySelector('.modes')]) watch.observe(el, { childList: true, subtree: true });
   document.addEventListener('animationstart', (e) => { if (e.target.closest('.lright')) anims++; }, true);

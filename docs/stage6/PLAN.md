@@ -15,49 +15,49 @@ Every spec rule for this stage is a line below with its section. A line is ticke
 ## Build, in this order
 
 ### 1. More than two players in one match (sections 5, 6, 13, 41)
-- [ ] 2v2, 3v3 and 4 to 12 for themselves; hits, arrows, blasts and potions work between any of them; the sword's sweep and
+- [x] 2v2, 3v3 and 4 to 12 for themselves; hits, arrows, blasts and potions work between any of them; the sword's sweep and
       the mace's shockwave now reach the others standing close (Minecraft's rules).
-- [ ] Friendly fire off in teams (section 14).
-- [ ] Rounds: 5 s countdown, no respawn within a round, full reset; team fight first to 3, last one standing first to 2.
-- [ ] Spawn protection ends the moment you attack.
-- [ ] Snapshots stay small with 12 players; the server checks reach, cooldowns and items for everybody.
+- [x] Friendly fire off in teams (section 14).
+- [x] Rounds: 5 s countdown, no respawn within a round, full reset; team fight first to 3, last one standing first to 2.
+- [x] Spawn protection ends the moment you attack.
+- [x] Snapshots stay small with 12 players; the server checks reach, cooldowns and items for everybody.
 
 ### 2. The arena shrinks (sections 13, 14)
-- [ ] Team fight: after 3 minutes. Last one standing: from the start of the round. A ring closes in; outside it you lose
+- [x] Team fight: after 3 minutes. Last one standing: from the start of the round. A ring closes in; outside it you lose
       health. Everybody sees when and how far.
-- [ ] Two arenas made for last one standing, whose ground really goes: Sinking Temple, and one in place of Molten Ring
+- [x] Two arenas made for last one standing, whose ground really goes: Sinking Temple, and one in place of Molten Ring
       (section 18 names it, but it is lava, and you had the lava maps deleted).
-- [ ] Pickups in last one standing: visible, evenly placed, the same for everybody, never random (section 9).
+- [x] Pickups in last one standing: visible, evenly placed, the same for everybody, never random (section 9).
 
 ### 3. Bots that fight in teams and in a crowd (sections 19, 34)
-- [ ] They pick whom to fight, help a teammate, stay inside the ring, fetch pickups. Four levels, all tagged BOT.
+- [x] They pick whom to fight, help a teammate, stay inside the ring, fetch pickups. Four levels, all tagged BOT.
 
 ### 4. Finding a match (sections 16, 19, 20)
-- [ ] Tick several ways to play; the first that fills wins. One queue, one lobby list.
-- [ ] After 15 s: fill up with bots. Matches with bots never change ranks.
-- [ ] Parties queue together and stay on one side.
-- [ ] Teams balanced by strength (by record until ratings come in stage 8).
-- [ ] Vote from three arenas, ties random, 10 s. The kit is voted on too, so players are not split by kit.
-- [ ] Leaving: 30 s to come back, then a bot plays on in your place, so the others can finish.
+- [x] Tick several ways to play; the first that fills wins. One queue, one lobby list.
+- [x] After 15 s: fill up with bots. Matches with bots never change ranks.
+- [x] Parties queue together and stay on one side.
+- [x] Teams balanced by strength (by record until ratings come in stage 8).
+- [x] Vote from three arenas, ties random, 10 s. The kit is voted on too, so players are not split by kit.
+- [x] Leaving: 30 s to come back, then a bot plays on in your place, so the others can finish.
 
 ### 5. Custom lobbies, watching, live list (sections 16, 19, 28, 34)
-- [ ] The host picks the mode, seats for everyone, bots in free seats, arena, kit and rules; up to 12 seats.
-- [ ] Watch team and last-one-standing matches: follow anyone or fly.
-- [ ] Eliminated players watch their teammates (section 13); in last one standing, whoever is left.
+- [x] The host picks the mode, seats for everyone, bots in free seats, arena, kit and rules; up to 12 seats.
+- [x] Watch team and last-one-standing matches: follow anyone or fly.
+- [x] Eliminated players watch their teammates (section 13); in last one standing, whoever is left.
 
 ### 6. Screens (sections 21, 22, 25, 26, 28, 29)
-- [ ] Home: both modes as cards with a picture, a one-line rule, kit and player count. Any mode within 3 clicks.
-- [ ] In the match: teams or players left, the ring, a list of who knocked out whom, teammates' health; names over heads in
+- [x] Home: both modes as cards with a picture, a one-line rule, kit and player count. Any mode within 3 clicks.
+- [x] In the match: teams or players left, the ring, a list of who knocked out whom, teammates' health; names over heads in
       team colors, never through walls.
-- [ ] Team chat (Enter) and a key to write to everybody.
-- [ ] Final kill, then a result with everybody's numbers and an MVP by a formula you can read (section 21).
-- [ ] Rematch, Queue again, Main menu. History, profile and feed show the new modes.
+- [x] Team chat (Enter) and a key to write to everybody.
+- [x] Final kill, then a result with everybody's numbers and an MVP by a formula you can read (section 21).
+- [x] Rematch, Queue again, Main menu. History, profile and feed show the new modes.
 
 ### 7. Owner tools that waited for this (section 42)
-- [ ] Many bots at once, swap teams, add time, sudden death, shrink the arena now; every tool works on any player.
+- [x] Many bots at once, swap teams, add time, sudden death, shrink the arena now; every tool works on any player.
 
 ### 8. Test, speed, deploy, checklist
-- [ ] Unit tests, server tests with real connections, screen tests; frame time with 12 players on a slowed CPU; the free-plan
+- [x] Unit tests, server tests with real connections, screen tests; frame time with 12 players on a slowed CPU; the free-plan
       cost. Then live, with docs/stage6/CHECKLIST.md.
 
 ## Choices (where the spec gives no number)
@@ -70,3 +70,20 @@ Every spec rule for this stage is a line below with its section. A line is ticke
 | Outside the ring | 1 heart a second, more when it closes completely |
 | Pickups | golden apple, healing, wind charges; back after 25 s |
 | MVP | 1 point for each point of damage, 10 for a knockout, 5 for an assist |
+
+## How it was checked
+
+- `shared/test/crowd.test.ts`: 67 tests of places on all 24 arenas for 4 to 12 players, friendly fire, sweep, mace, arrows and
+  crystals among many, rounds, assists, the ring, sinking ground, pickups, the vote and the message size.
+- `tests/online/crowd.test.ts`: real connections against the local server: queue with several modes, a party on one side,
+  the vote with and without votes, someone leaving during the vote and during the match, coming back within 30 s, team chat
+  (also its history), rematch with bots for those who left, lobbies with bots, watching, and twelve people in one match
+  (20 states a second for everybody, 12 KB a second each).
+- `tests/screens/crowds.mjs`: Home, the queue, the vote, a whole match, being out, the ring, the result, watching, lobbies, the
+  owner tools and a reload in the middle, on real pages; nothing cut off at 1366 x 650 and 2560 x 1300.
+- Sixty-six bot matches on all arenas ended; every bot of a match together costs the server under a millisecond a tick.
+- Speed with the processor slowed six times, Low preset, everybody fighting at once in one browser with all bots:
+  12 players 77 pictures a second (11.6 ms of work in the median; 60 needs under 16.7), eight 123, a duel 167.
+- Free plan: a match costs one running object, as a duel does; a player sends the same few messages, so four people cost
+  twice a duel's messages and the same running time.
+- Not checked: twelve real people on their own connections, a real Chromebook, how the speed of the ring feels.

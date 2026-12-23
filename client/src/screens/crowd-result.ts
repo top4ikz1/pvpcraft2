@@ -64,11 +64,12 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   const { mode, sides } = d.table!, M = MODES[mode], team = isTeam(mode), me = d.me, won = d.winner === sides[me], online = d.kind === 'online' ? heldMatch() : null;
   const nums: CrowdNumbers = { who: d.who, sides, mode, score: d.score, stats: d.stats, winner: d.winner, me }, best = mvpOf(nums);
   const other = Math.max(...d.score.filter((_, i) => i !== sides[me])), winner = d.who[sides.indexOf(d.winner)];
-  const place = team ? 0 : 1 + new Set(d.score.filter((x) => x > d.score[sides[me]!]!)).size;
+  // Rounds first, then points.
+  const rank = (i: number) => d.score[sides[i]!]! * 1e5 + mvpPoints(d.stats[i]!), place = team ? 0 : 1 + d.who.filter((_, i) => rank(i) > rank(me)).length;
 
   const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` }, h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
     h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${M.name}, ${KITS[d.kit].name} on ${mapInfo(d.map).name}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
-      !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${place === 1 ? 'level with the best' : `${place}${['', 'st', 'nd', 'rd'][place] ?? 'th'}`}.`) : null),
+      !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${place}${['', 'st', 'nd', 'rd'][place] ?? 'th'} of ${d.who.length}.`) : null),
     h('div', { class: 'rscore' }, h('div', { class: 'score' }, h('span', { class: 'n' }, String(d.score[sides[me]!])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'), h('span', { class: 'n', style: 'color:var(--text-2)' }, String(other)))),
     d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
       : d.rules && !countsFor(d.rules, mode) ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, 'Own rules', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))

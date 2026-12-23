@@ -247,10 +247,10 @@ function render(ctx: Ctx): void {
     const acts = h('div', { class: 'row wrap', style: 'gap:8px' });
     if (p) {
       // The whole party comes along and stays on one side (section 19).
-      if (lead) acts.append(btn('Play a team match', { cls: 'primary', icon: 'people', onClick: () => nav.reset('home', { mode: 'team' }) }));
-      if (lead) acts.append(btn(social.room ? 'Bring everyone to your lobby' : 'Open a custom lobby together', { icon: 'door', onClick: () => social.partyDo('lobby') }));
+      if (lead) acts.append(btn('Team match', { cls: 'primary', icon: 'people', onClick: () => nav.reset('home', { mode: 'team' }) }));
+      if (lead) acts.append(btn(social.room ? 'All to your lobby' : 'Custom lobby', { icon: 'door', onClick: () => social.partyDo('lobby') }));
       if (!lead && social.room) acts.append(btn('Back to the custom lobby', { cls: 'primary', icon: 'door', onClick: () => nav.go('room') }));
-      acts.append(btn('Leave the party', { icon: 'door', cls: 'ghost', onClick: () => social.partyDo('leave') }));
+      acts.append(btn('Leave', { icon: 'door', cls: 'ghost', onClick: () => social.partyDo('leave') }));
     }
     const side = h('div', { class: 'pchat' });
     if (p) {

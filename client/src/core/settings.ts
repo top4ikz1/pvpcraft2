@@ -8,7 +8,7 @@ import { GEAR_CODE_MAX, cleanGearCode, cleanSkinCode, defaultGear, encodeGear } 
 import { LOOK_CODE_MAX } from '../../../shared/src/cosmetics/look.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
-import { ARENAS, DUEL_MAPS, HOME_MAP } from '../../../shared/src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, mapsFor, HOME_MAP } from '../../../shared/src/world/maps.ts';
 import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
@@ -607,7 +607,7 @@ function merge(p: Partial<Settings>): Settings {
   out['soften'] = Math.max(0, Math.min(1, Number(out['soften']) || 0));
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
-  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, DUEL_MAPS);
+  out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup, mapsFor((p.duelSetup as { mode?: unknown } | undefined)?.mode === 'last' ? 'last' : 'duel'));
   out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });

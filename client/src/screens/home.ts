@@ -79,7 +79,7 @@ export function playLast(): void {
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
   return h('li', null, item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
-    f.mode === 'last' ? h('span', { class: 't' }, name(f.winner), ` won against ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
+    f.mode === 'last' ? h('span', { class: 't' }, name(f.winner), ` beat ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
     h('span', { class: 'sc num' }, f.mode === 'last' ? icon('crown', 's') : `${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));
 }
@@ -196,9 +196,9 @@ function render(ctx: Ctx): void {
   const modesOf = (m: Mode): ModeId[] => (m === 'team' ? settings.s.teamSizes : m === 'last' ? ['last'] : ['duel']);
   const waitFor = (m: PeopleMode) => (m === 'quick' ? waitingHere().filter((o) => !o.modes || o.modes.includes('duel')) : waitingHere().filter((o) => modesOf(m).some((x) => o.modes?.includes(x)))).length;
 
-  const drawCards = () => {
-    clear(cards);
-    cards.dataset['on'] = mode;
+  /** The line under each card's name, by mode: it changes in place while people come and go. */
+  const lines = new Map<Mode, HTMLElement>();
+  const cardDefs = () => {
     const tut = settings.s.tutorialDone;
     const lessonsMet = LESSONS.filter((l) => { const b = best(l.id); return b !== null && b >= l.goal; }).length;
     // The line under the name says what is going on right now, or what the mode is.
@@ -214,12 +214,28 @@ function render(ctx: Ctx): void {
       { id: 'custom', title: ['Custom', 'Lobby'], ico: 'door', map: '/assets/map-sugar_rush.jpg', sub: 'Your own rules',
         now: social.room ? now('You are in one') : lobby.connected && lobby.rooms.length ? now(`${lobby.rooms.length} open`) : undefined },
     ];
-    defs.forEach((d, i) => {
+    return defs;
+  };
+  /** Only the lines that say something else now (rebuilding the cards made them flicker). */
+  const refreshCards = () => {
+    for (const d of cardDefs()) {
+      const old = lines.get(d.id), now = d.now as HTMLElement | undefined ?? h('span', null, d.sub);
+      if (!old || (old.textContent === now.textContent && old.className === now.className)) continue;
+      old.replaceWith(now);
+      lines.set(d.id, now);
+    }
+  };
+  const drawCards = () => {
+    clear(cards);
+    cards.dataset['on'] = mode;
+    cardDefs().forEach((d, i) => {
+      const line = d.now as HTMLElement | undefined ?? h('span', null, d.sub);
+      lines.set(d.id, line);
       const on = d.id === mode;
       const big = isPeople(d.id);
       const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}${big ? '' : ' low'}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
         h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)),
-        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), d.now ?? h('span', null, d.sub)));
+        h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), line));
       c.addEventListener('click', () => pick(d.id));
       const cell = h('div', { class: `mcell${big ? '' : ' low'}` }, c);
       // Look for this one too while looking for the one picked.
@@ -673,7 +689,7 @@ function render(ctx: Ctx): void {
     const k = `${lobby.connected} ${lobby.connecting} ${PEOPLE.map(waitFor).join()} ${lobby.rooms.length} ${social.room?.code}`;
     if (k !== cardKey) {
       cardKey = k;
-      drawCards();
+      refreshCards();
     }
     const pk = JSON.stringify([social.party?.leader, social.party?.members.map((x) => [x.username, x.online])]);
     if (pk !== partyKey) {

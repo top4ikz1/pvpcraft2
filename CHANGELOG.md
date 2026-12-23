@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-23 (stage 6): Team Fight and Last One Standing (live 2026-12-23: @@V@@, game file, GitHub page, pvpcraft2.pages.dev, release stage6-2026-12-23)
+
+Started after your "Yes, go on". docs/stage6/PLAN.md has every rule of the prompt for it as a ticked line.
+
+- **Team Fight, 2v2 and 3v3**: rounds to 3, nobody comes back within a round, your own team can not be hurt. Your team mates'
+  hearts stand at the top left. After three minutes a ring closes in, so no round goes on for ever.
+- **Last One Standing, 4 to 12**: rounds to 2, everybody for themselves. A ring closes in from the start, and golden apples,
+  healing and wind charges lie on plates, the same for everybody, never random.
+- **Two arenas made for it whose ground really goes**: **Sinking Temple** and **Thin Ice** (it stands in place of the
+  prompt's Molten Ring, because you had the lava maps deleted).
+- **Out?** You follow a team mate until the round is over (in Last One Standing: anybody who is left). Click for the next one.
+- **Home has six ways to play.** Tick the corner of another one to look for both; the first that fills starts. After 15 s
+  bots fill the free places, for everybody who waits. Alone, the match runs on your own computer.
+- **Everybody votes** for one of three arenas and one of three kits, and sees who voted for what.
+- **Parties** play together on one side. Teams are made as even as they can be from everybody's record.
+- **Who leaves is replaced by a bot**, tagged, so the others can finish. 30 seconds to come back after a lost connection.
+- **Team chat**: Enter writes to your team, Tab turns the line to everybody.
+- **The result has an MVP**, with the points written out: damage, 10 for a knockout, 5 for an assist.
+- **Custom lobbies** hold twelve, with 1v1, 2v2, 3v3 or Last One Standing, and bots in any seat. **Watching** works for all.
+- **Owner tools** that waited for this: many bots at once, swap the teams, shrink the arena, sudden death, more time, reset
+  the pickups; every tool works on any player.
+- **Faster**: the arena's parts are no longer worked out again in every picture, and characters are drawn in half as many
+  pieces. With the processor slowed six times: 12 players at once 57 to 77 pictures a second, eight 60 to 123.
+- New online version (protocol 11): an old downloaded game file has to be downloaded again to play online.
+
 ## 2026-12-23 (night): eleven new arenas (live 2026-12-23: server d9b163d5, site 5b45cdbe, game file, GitHub page, pvpcraft2.pages.dev, release maps-2026-12-23)
 
 Your words: "delete those old maps that are like boring", "make some that are like open and yk detailed fun and make others

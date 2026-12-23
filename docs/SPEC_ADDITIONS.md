@@ -222,3 +222,11 @@ charater is holding the weapon when its in the left hand".
   "Pictures are fine".
 - Taking down a post or deleting an account deletes its pictures. All pictures together may use 200 MB, so the free
   server never fills up.
+
+## Stage 6 choices (2026-12-23)
+
+Where the prompt gives no number or no rule for Team Fight and Last One Standing (docs/stage6/PLAN.md has the table):
+- The kit is voted on together with the arena (three of each), so a small group is never split up by kit.
+- Someone who leaves is replaced by a tagged bot; for the one who left it counts as a loss.
+- Thin Ice stands in place of section 18's Molten Ring, because you had the lava maps deleted.
+- Bigger matches are counted apart from duels: your duel record, streak and win rate do not change.

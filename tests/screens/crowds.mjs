@@ -84,6 +84,10 @@ const parts = {
     await a.keyboard.press('Tab');
     check((await text(a, '.dform .dto')) === 'ALL', 'Tab: to everybody');
     await a.screenshot({ path: `${OUT}/crowds-online.png` });
+    // A reload in the middle: back in the same place of the same match.
+    await a.keyboard.press('Escape');
+    await a.reload();
+    check(await seen(a, (me) => window.__game?.host.state === 'playing' && window.__game.host.me === me && window.__game.host.who.length === 4 && document.querySelectorAll('.cmate').length === 1, me, 30000), 'a reload in the middle: back in the same place');
     others.forEach((o) => { o.leaveDuel?.(); o.ws.close(); });
   },
 
