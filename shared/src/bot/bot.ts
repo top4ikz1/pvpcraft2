@@ -28,11 +28,13 @@ import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type BotLevel, type ItemI
 import type { Crystal, Duel } from '../sim/duel.ts';
 import { aimBlock, charge } from '../sim/control.ts';
 import { eyeHeight, lookVector } from '../sim/physics.ts';
+import { rayBlock } from '../sim/ray.ts';
 import { blocking, countOf, IDLE, mainItem, type DuelInput, type PlayerState } from '../sim/state.ts';
 import { Block, isSolidBlock } from '../world/world.ts';
 import { rng } from '../util/rng.ts';
 import { findPath, groundCell, lineClear, pathLength, type Cell } from './nav.ts';
 import { FlagJob, type Job } from './flag-job.ts';
+import { BedJob } from './bed-job.ts';
 import { Flags } from '../sim/flags.ts';
 
 /** Personalities (section 35). 'plain' is the level's own way of playing. */
@@ -273,6 +275,14 @@ export class Bot {
 
   // ------------------------------------------------------------------ each tick
 
+  /** Is anything between its eyes and this player? Walls and bottles are; somebody behind them is no fight yet. */
+  sees(d: Duel, i: number): boolean {
+    const p = d.players[this.me]!, o = d.players[i];
+    if (!o?.alive) return false;
+    const ex = p.x, ey = p.y + eyeHeight(p), ez = p.z;
+    return [1.5, 0.5].some((h) => { const dx = o.x - ex, dy = o.y + h - ey, dz = o.z - ez, l = Math.hypot(dx, dy, dz) || 1; return rayBlock(d.world, ex, ey, ez, dx / l, dy / l, dz / l, l) >= l; });
+  }
+
   /** What it is after in a match with a goal: flags (flag-job.ts) or beds (bed-job.ts). */
   job: Job | null = null;
 
@@ -299,7 +309,7 @@ export class Bot {
 
   think(d: Duel): DuelInput {
     const L = this.level, S = this.style;
-    if (d.goal && !this.job) this.job = d.goal instanceof Flags ? new FlagJob(this) : null;
+    if (d.goal && !this.job) this.job = d.goal instanceof Flags ? new FlagJob(this) : new BedJob(this);
     const foe = this.pickFoe(d), p = d.players[this.me]!, o = d.players[foe >= 0 ? foe : this.me]!;
     this.t++;
     if (foe !== this.foe) {

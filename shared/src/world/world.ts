@@ -144,9 +144,9 @@ export function frictionOf(b: number): number {
   return b === Block.BlueIce ? 0.989 : b === Block.Ice || b === Block.PackedIce ? 0.98 : 0.6;
 }
 
-/** A block may be placed into this cell (air, plants and flowing water are replaced, as in Minecraft). */
+/** A block may be placed into this cell (air, plants, vines and flowing water are replaced, as in Minecraft). */
 export function isReplaceable(b: number): boolean {
-  return b === Block.Air || isPlant(b) || b === Block.Water;
+  return b === Block.Air || isPlant(b) || b === Block.Water || b === Block.Vines;
 }
 
 export class World {

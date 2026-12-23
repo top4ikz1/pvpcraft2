@@ -78,7 +78,7 @@ export class FlagJob implements Job {
     const own = g.flags[mine]!, other = g.flags[theirs]!, home = g.stand(mine), far = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z);
     if (this.unstick(p, inp)) return inp;
     // Somebody in the way: fight, but not for ever (a guard and whoever hunts the carrier stay on it).
-    const hunts = b.foe >= 0 && own.at === b.foe, near = dist < 5.5;
+    const hunts = b.foe >= 0 && own.at === b.foe, near = dist < 5.5 && b.sees(d, b.foe);
     if (near && b.t > this.past) {
       if (!this.busy) this.busy = b.t;
       // In a big crowd there is always somebody: attackers get through sooner.
