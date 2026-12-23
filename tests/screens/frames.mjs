@@ -79,6 +79,14 @@ async function run(list) {
       // Under a popup or scrolled out of its box: not on show.
       const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (!at || !(el.contains(at) || at.contains(el))) continue;
+      // Half scrolled out of its box: the cut is the scrolling, not a neighbor.
+      let cut = false;
+      for (let p = el.parentElement; p && !cut; p = p.parentElement) {
+        if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+        const b = p.getBoundingClientRect();
+        cut = r.top - to < b.top || r.bottom + to > b.bottom;
+      }
+      if (cut) continue;
       const from = Math.max(0, ...[...sh.matchAll(RING)].map((m) => Number(m[1])).filter((n) => n < to));
       out.push({ what: `${el.className} "${(el.textContent || el.title || el.getAttribute('aria-label') || '').trim().slice(0, 24)}"`, l: r.left, t: r.top, w: r.width, h: r.height, from, to });
     }

@@ -987,6 +987,12 @@ img.art:not([src]) { visibility: hidden; }
 .sw { width: 26px; height: 26px; border: 0; border-radius: 0; cursor: var(--curp, pointer); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 -3px 0 rgba(0,0,0,0.22); transition: transform .12s var(--ease); }
 .sw:hover { transform: translateY(-1px); }
 .sw.on { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }
+/* Custom skins: report, hide, show again; the owner's list of reported ones. */
+.skinrep { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.skinrep.note { padding: 0 0 8px; justify-content: flex-start; }
+.skinrep[hidden] { display: none; }
+.repskin { display: flex; align-items: center; gap: 14px; }
+.repskin img { image-rendering: pixelated; background: rgba(0,0,0,0.35); box-shadow: inset 0 0 0 1px var(--line); }
 /* "Its own color": no color of yours. */
 .sw.own { background: linear-gradient(135deg, transparent 45%, #ff6a5a 45% 55%, transparent 55%), #1c1e2a; }
 .anyw.on { color: #fff; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }

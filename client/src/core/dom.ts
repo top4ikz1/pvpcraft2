@@ -49,7 +49,11 @@ export function head(skin: string, size = 40): HTMLElement {
 export function headImg(skin: string, size = 40, cls = ''): HTMLImageElement {
   const code = skin || 's1';
   const img = h('img', { class: cls || null, src: headUrlNow(code), alt: '', style: size > 0 ? `width:${size}px;height:${size}px` : null, draggable: 'false' });
-  if (appearanceOf(code).upload) void headUrl(code).then((u) => (img.src = u));
+  // Marked, so main.ts can draw it again when a custom skin is hidden or shown.
+  if (appearanceOf(code).upload) {
+    img.dataset['skin'] = code;
+    void headUrl(code).then((u) => (img.src = u));
+  }
   return img;
 }
 

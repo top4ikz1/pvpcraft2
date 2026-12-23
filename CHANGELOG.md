@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-23: stage 4, make everything yours (LIVEVERSIONS)
+
+Built after your "ok continue if u did everything i asked u" (2026-12-22), which I read as the go-ahead to move on from
+stage 3. The full list with counts is docs/stage4/CUSTOMIZE.md.
+
+- **443 items to wear and use** (it was 180): skins, clothes, capes, hats, weapon looks, shields, trails, hit and kill
+  effects, poses, emotes, titles, badges and name colors. Any color on nearly all of them, and axe, mace, spear and bow
+  can each have their own look. 10 saved presets.
+- **Unlock items by playing**: 81 goals ("Land 100 hits.", "Win 10 Sword duels."). Every locked item shows its goal and
+  how far along you are; the result screen, Home and lessons show what you just earned, and an Unlocks tab lists them
+  all. The server keeps the record. Tier and quest items wait for stage 8 and say so.
+- **Styles for the in-game screen** (Settings, HUD style): hearts, hotbar, attack charge, hit marker, damage numbers,
+  combo and score, 8 whole styles, any color. **Draw your own crosshair.** Mouse pointers. Size and place of the items in
+  your hands, and a raised shield that covers less of your view.
+- **First-time setup** (section 27): 14 short steps with a live preview, any step from the bar, Back, Randomize look,
+  Skip. Straight through takes seconds. "Guided setup" in Settings opens it again.
+- **Sliders stay put**: the number beside a slider got wider or narrower while you dragged ("4 up", "26 down") and pushed
+  the slider away under the pointer. Every slider in the game now keeps its place.
+- Menu sounds play the set you just picked, not the one before. Someone else logging in on the same computer starts
+  clean: your look and progress no longer show up on their account.
+
+## 2026-12-22 (late): short updates board, whole gold frames (live 2026-12-22: site 3f7cc1b2, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage3-2026-12-22c replaced)
+
+- **The updates board is short and fun to read** ("short and actually exciting to read about not long and boring"): a
+  title and at most four short lines with an icon each. A test keeps every new entry that short.
+- **The gold frame round a chosen button is whole** on all four sides (your picture of "Capes"): the next button was
+  drawn over its edge. `tests/screens/frames.mjs` checks every screen.
+
 ## 2026-12-22 (night): shields go up on both screens at once (live 2026-12-22: server 4e844e3e, site ce9b2f2e, game file, GitHub page and pvpcraft2.pages.dev rebuilt, release stage3-2026-12-22c)
 
 - **No more delay between the two screens** ("first person puts his shield up and olny after like ... a couple tenths of

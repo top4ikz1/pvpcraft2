@@ -18,6 +18,7 @@ import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
 import { hudTools, openSettingsCode, slotOrderTools } from './settings-tools.ts';
 import { hudStyleTools, pointerTools } from './hud-styles.ts';
+import { hiddenSkinsNote, reportedSkins } from './skin-report.ts';
 import { accentTools, menuBackgroundTools } from './look-tools.ts';
 import { NICK_RULE, PASSWORD_RULE, SECURITY_QUESTIONS, MIN_ANSWER, checkPassword, cleanNick } from '../../../shared/src/account/rules.ts';
 
@@ -266,6 +267,7 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
       if (d.group && d.group !== group) body.append(h('h3', { class: 'kh' }, d.group));
       group = d.group;
       body.append(row(d));
+      if (d.key === 'showCustomSkins') body.append(hiddenSkinsNote());
     }
     if (hidden) body.append(h('div', { class: 'tiny dim more' }, `${hidden} more in Advanced.`));
     if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame), slotOrderTools());
@@ -470,6 +472,7 @@ function accountPanel(): HTMLElement {
     sect('Getting back in', 'Recovery codes and security questions let you set a new password if you forget it.', h('div', { class: 'col', style: 'gap:10px' },
       h('div', { class: 'row wrap', style: 'gap:10px' }, codesBtn, codesInfo),
       h('div', { class: 'row wrap', style: 'gap:10px' }, qBtn, h('span', { class: 'muted small' }, u.hasQuestions ? 'Questions are set.' : 'Not set yet.')))),
+    ...(u.owner ? [sect('Reported skins', 'Only you see this. Players reported these custom skins.', reportedSkins())] : []),
     sect('Account', `@${u.username}, joined ${new Date(u.created).toLocaleDateString()}.`, h('div', { class: 'row wrap', style: 'gap:10px' }, logoutBtn, deleteBtn,
       h('a', { class: 'linkbtn small', href: '#rules', onclick: (e: Event) => { e.preventDefault(); nav.go('rules'); } }, 'Rules and privacy'))),
   );

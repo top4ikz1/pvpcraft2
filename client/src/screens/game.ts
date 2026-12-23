@@ -38,6 +38,7 @@ import { KIT_ART } from '../game/kit-art.ts';
 import { lobby } from '../net/lobby.ts';
 import { queue } from '../net/queue.ts';
 import { settingsPanel } from './settings.ts';
+import { skinButton } from './skin-report.ts';
 import { charge, weaponOf, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
@@ -200,6 +201,7 @@ register({
     arc.visible = false;
     engine.dynamic.add(arc);
     let oppSkin = host.who[host.opp]!.skin;
+    ctx.cleanup(settings.on((_, ch) => (ch.includes('hiddenSkins') || ch.includes('showCustomSkins')) && model.redrawSkin()));
     engine.dynamic.add(model.root, model.shadow);
     // The last seconds as drawn, for the final-kill replay (section 21). Drawing only: the duel never sees it.
     const rec = new Recorder();
@@ -1126,7 +1128,8 @@ register({
         body = h('div', { class: 'col', style: 'gap:10px' },
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
           h('div', { class: 'small muted' }, online ? 'The duel keeps running while this menu is open.' : 'The duel is paused.'),
-          btn(mode === 'warmup' ? 'Leave warm-up' : 'Leave duel', { cls: 'danger', onClick: () => void askLeave() }));
+          btn(mode === 'warmup' ? 'Leave warm-up' : 'Leave duel', { cls: 'danger', onClick: () => void askLeave() }),
+          online ? skinButton(oppSkin, host.who[host.opp]!.nick) : null);
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
       overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? '' : ' wide'}` },
         gHead(icon('gear'), online ? 'Menu' : 'Paused', null, tabs), body));
@@ -1276,7 +1279,7 @@ register({
 
     drawOverlay();
     // Development builds let the automated duel test read the match (never in the released game).
-    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud, vmLight: () => vm.lightNow } });
+    if (import.meta.env.DEV) Object.assign(window, { __game: { host, input, hud, model, vmLight: () => vm.lightNow } });
 
     ctx.cleanup(() => {
       unFrame();

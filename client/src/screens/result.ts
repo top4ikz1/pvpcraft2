@@ -20,6 +20,7 @@ import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
 import { settings } from '../core/settings.ts';
 import { countUp, menusMove } from '../core/count.ts';
 import { rewardsPanel } from './unlock-show.ts';
+import { skinButton } from './skin-report.ts';
 
 /** One tip from the numbers (section 13: "one useful tip"). */
 function tipFor(d: ResultData): string {
@@ -83,7 +84,8 @@ register({
         h('span', { class: 'meta' }, d.who[opp]!.bot ? botTag() : `@${d.who[opp]!.username}`)),
       h('div', { class: 'ph hc-gold', style: 'margin:4px 0 0;padding-bottom:8px' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
       rounds,
-      record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null);
+      record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null,
+      d.kind === 'online' ? skinButton(d.who[opp]!.skin, d.who[opp]!.nick) : null);
 
     const stat = (hc: string, ico: string, k: string, v: string, t: string, isItem = false) => h('div', { class: `card stat hc-${hc}` },
       h('span', { class: 'itile' }, isItem ? item(ico, 'ico') : h('img', { class: 'ico', src: `/assets/ui/${ico}.png`, alt: '' })),

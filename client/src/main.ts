@@ -15,7 +15,7 @@ import { nav, popup, searchOpen, closeSearch, openSearch, switchTab } from './co
 import { lobby } from './net/lobby.ts';
 import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
-import { dropSkinCache, skinRules } from './game/skin-art.ts';
+import { dropSkinCache, headUrl, skinRules } from './game/skin-art.ts';
 import { applyTheme } from './core/theme.ts';
 import { applyPointer } from './core/pointer.ts';
 import './net/queue.ts';
@@ -68,7 +68,9 @@ function applySkinRules(changed: boolean): void {
   skinRules.showCustom = settings.s.showCustomSkins;
   skinRules.hidden = new Set(settings.s.hiddenSkins);
   skinRules.ownCode = account.skin;
-  if (changed) dropSkinCache();
+  if (!changed) return;
+  dropSkinCache();
+  for (const im of document.querySelectorAll<HTMLImageElement>('img[data-skin]')) void headUrl(im.dataset['skin']!).then((u) => (im.src = u));
 }
 applySkinRules(false);
 account.on(() => applySkinRules(false));

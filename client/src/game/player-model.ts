@@ -369,6 +369,13 @@ export class PlayerModel {
     this.setWearables(a);
   }
 
+  /** Draw the same look again (a custom skin was hidden or shown). */
+  redrawSkin(): void {
+    const code = this.code;
+    this.code = '';
+    this.setSkin(code);
+  }
+
   /** Show a texture directly (the skin editor's live drawing), with slim or classic arms. */
   useTexture(tex: THREE.Texture, slim: boolean): void {
     if (this.mat.map !== tex) {
