@@ -16,6 +16,8 @@ import { blastAt } from './explosion.ts';
 import { waterTick } from './water.ts';
 import { blocking, mainItem, spawnPlayer, type DuelInput, type PlayerState } from './state.ts';
 import { rng } from '../util/rng.ts';
+import { modsOn, newMods, runMod, type Mods, type Tweak } from './mods.ts';
+import { NORMAL_RULES, type DuelRules } from '../social/social.ts';
 
 export { IDLE, type DuelInput, type PlayerState, type Stack } from './state.ts';
 export { charge } from './control.ts';
@@ -154,8 +156,11 @@ export class Duel {
   private random: () => number;
   readonly world: World;
   readonly kits: [KitId, KitId];
+  /** The owner's tools (section 42), and whether any was used in this duel: then it counts for nobody's record. */
+  mods: Mods = newMods();
+  modded = false;
 
-  constructor(readonly map: MapDef, kit: KitId | [KitId, KitId], seed = 1) {
+  constructor(readonly map: MapDef, kit: KitId | [KitId, KitId], seed = 1, public rules: DuelRules = NORMAL_RULES) {
     this.world = map.world;
     this.world.seal();
     this.kits = Array.isArray(kit) ? [kit[0], kit[1]] : [kit, kit];
@@ -163,6 +168,36 @@ export class Duel {
     this.players = [this.spawnState(0), this.spawnState(1)];
     this.record();
     this.events.push({ t: 'phase', phase: this.phase, round: this.round, score: [...this.score] });
+  }
+
+  /** One command from the owner's mod menu. Returns what was done, or null when nothing was. */
+  mod(cmd: unknown): string | null {
+    const done = runMod(this, cmd);
+    if (done) this.modded = true;
+    for (let i = 0; done && i < 2; i++) this.touch(i);
+    return done;
+  }
+  get modsOn(): boolean {
+    return modsOn(this.mods);
+  }
+  /** Everything that bends player i's own movement and items (the player's screen predicts with the same). */
+  tweak(i: number): Tweak {
+    const m = this.mods, w = m.who[i]!;
+    return { speed: this.rules.speed * w.speed, jump: w.jump, gravity: this.rules.gravity * m.gravity, fly: w.fly, noclip: w.noclip, endless: w.endless, quick: w.quick, paused: m.paused };
+  }
+  /** End a player's life at once (mod menu). */
+  strike(i: number): void {
+    if (this.phase !== 'fight' || !this.players[i]!.alive) return;
+    this.players[i]!.health = 0;
+    this.kill(i, 'hit', 'Owner');
+  }
+  restartRound(): void {
+    this.resetRound();
+    this.setPhase('countdown', DUEL.countdownTicks);
+  }
+  resetMap(): void {
+    const changed = this.world.restore();
+    if (changed.length) this.events.push({ t: 'blocks', list: changed.map((i) => [...this.world.coords(i), this.world.data[i]!, 0]) });
   }
 
   /** The kit of player 0 (duels always use one kit for both sides). */
@@ -181,8 +216,7 @@ export class Duel {
     for (const s of this.stats) s.combo = 0;
     this.projectiles = [];
     this.crystals = [];
-    const changed = this.world.restore();
-    if (changed.length) this.events.push({ t: 'blocks', list: changed.map((i) => [...this.world.coords(i), this.world.data[i]!, 0]) });
+    this.resetMap();
   }
 
   get locked(): boolean {
@@ -247,7 +281,10 @@ export class Duel {
    */
   private hurt(v: number, raw: number, from: number, useArmor: boolean, cap: number = COMBAT.maxHitDamage): { dealt: number; full: boolean } {
     const t = this.players[v]!;
-    if (!t.alive || raw <= 0) return { dealt: 0, full: false };
+    if (!t.alive || raw <= 0 || this.mods.who[v]!.god) return { dealt: 0, full: false };
+    const byPlayer = from >= 0 && from !== v;
+    if (byPlayer) raw *= this.rules.damage;
+    if (raw <= 0) return { dealt: 0, full: false };
     this.touch(v);
     if (from >= 0 && from !== v && t.protectedTicks > 0) return { dealt: 0, full: false }; // spawn protection
     let amount: number, full: boolean;
@@ -265,6 +302,7 @@ export class Duel {
     }
     if (useArmor) amount *= 1 - ARMOR[t.armor as ArmorId].reduction;
     amount = Math.min(amount, cap, COMBAT.maxHitDamage);
+    if (byPlayer) amount *= this.mods.damage;
     amount = Math.round(amount * 100) / 100;
     // Absorption takes it first (golden apples).
     const soak = Math.min(t.absorption, amount);
@@ -318,6 +356,12 @@ export class Duel {
 
   step(inputs: [DuelInput | null, DuelInput | null]): void {
     if (this.phase === 'matchEnd') return;
+    if (this.mods.paused) {
+      // The owner paused the duel: time passes for the connection only.
+      this.tick++;
+      this.record();
+      return;
+    }
     const locked = this.locked;
     const idle = (i: number): DuelInput => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: this.players[i]!.yaw, pitch: this.players[i]!.pitch, slot: this.players[i]!.slot, attack: false, attackHeld: false, use: false, swap: false, potion: false, target: -1, viewTick: this.tick });
     const inp = [inputs[0] ?? idle(0), inputs[1] ?? idle(1)];
@@ -329,7 +373,7 @@ export class Duel {
     const intents: Intents[] = [noIntents(), noIntents()];
     for (let i = 0; i < 2; i++) {
       const p = this.players[i]!;
-      intents[i] = control(this.world, p, inp[i]!, locked, this.tick, (pp) => this.swingReachesCrystal(pp));
+      intents[i] = control(this.world, p, inp[i]!, locked, this.tick, (pp) => this.swingReachesCrystal(pp), this.tweak(i));
       if (intents[i]!.swing) {
         this.stats[i]!.swings++;
         this.events.push({ t: 'swing', p: i });
@@ -367,7 +411,7 @@ export class Duel {
       if (p.invulnerableTime > 0) p.invulnerableTime--;
       if (p.protectedTicks > 0 && !locked) p.protectedTicks--;
       if (!p.alive) continue;
-      const r = moveSelf(this.world, p, inp[k]!, locked);
+      const r = moveSelf(this.world, p, inp[k]!, locked, this.tweak(k));
       if (r.fallDamage > 0 && !locked) {
         const { dealt } = this.hurt(k, r.fallDamage, -1, false);
         if (dealt > 0) {
@@ -385,6 +429,7 @@ export class Duel {
           if (p.health <= 0) this.kill(k, 'lava', 'Lava');
         }
       }
+      if (p.y < this.map.voidY && this.mods.who[k]!.god) Object.assign(p, this.map.spawns[k]!, { vx: 0, vy: 0, vz: 0, fallDistance: 0 });
       if (p.y < this.map.voidY && p.alive) {
         if (p.voidTicks % COMBAT.voidDamageEveryTicks === 0) {
           // Void damage ignores armor and the immunity window (Minecraft's out_of_world damage).
@@ -431,7 +476,7 @@ export class Duel {
         this.setPhase('roundEnd', DUEL.roundEndTicks);
       }
     } else if (this.phase === 'roundEnd' && this.phaseTicks <= 0) {
-      const done = this.score.findIndex((s) => s >= DUEL.roundsToWin);
+      const done = this.score.findIndex((s) => s >= this.rules.firstTo);
       if (done >= 0) {
         this.winner = done;
         this.setPhase('matchEnd', 0);
@@ -453,13 +498,13 @@ export class Duel {
    * moves them to the next tick's input), and the round's timers do not run.
    */
   catchUp(i: number, inp: DuelInput): void {
-    if (this.phase === 'matchEnd') return;
+    if (this.phase === 'matchEnd' || this.mods.paused) return;
     const locked = this.locked;
     const p = this.players[i]!;
-    const it = control(this.world, p, { ...inp, attack: false, swap: false, potion: false, target: -1 }, locked, this.tick, (pp) => this.swingReachesCrystal(pp));
+    const it = control(this.world, p, { ...inp, attack: false, swap: false, potion: false, target: -1 }, locked, this.tick, (pp) => this.swingReachesCrystal(pp), this.tweak(i));
     this.useItems(i, it);
     if (!p.alive) return;
-    const r = moveSelf(this.world, p, inp, locked);
+    const r = moveSelf(this.world, p, inp, locked, this.tweak(i));
     if (r.fallDamage > 0 && !locked) {
       const { dealt } = this.hurt(i, r.fallDamage, -1, false);
       if (dealt > 0) {
@@ -528,10 +573,11 @@ export class Duel {
       if (smash) this.stagger(a);
       return;
     }
-    if (full) knockback(tgt, COMBAT.baseKnockback, att.x - tgt.x, att.z - tgt.z);
+    const push = this.rules.knockback * this.mods.knockback;
+    if (full) knockback(tgt, COMBAT.baseKnockback * push, att.x - tgt.x, att.z - tgt.z);
     if (sprint) {
       const r = (att.yaw * Math.PI) / 180;
-      knockback(tgt, COMBAT.sprintKnockback, Math.sin(r), -Math.cos(r));
+      knockback(tgt, COMBAT.sprintKnockback * push, Math.sin(r), -Math.cos(r));
       att.sprintServer = false;
     }
     if (smash) {
@@ -588,7 +634,7 @@ export class Duel {
         const s = p.inv[p.slot]!;
         const hand = s.id === 'planks' && s.n > 0 ? s : p.off.id === 'planks' && p.off.n > 0 ? p.off : null;
         if (hand) {
-          hand.n--;
+          if (!this.mods.who[i]!.endless) hand.n--;
           if (hand.n === 0) hand.id = null;
           w.set(c.x, c.y, c.z, Block.Planks);
           w.water[w.idx(c.x, c.y, c.z)] = 0;
@@ -779,7 +825,7 @@ export class Duel {
     }
     const { dealt, full } = this.hurt(v, pr.dmg, pr.owner, true);
     if (dealt <= 0) return;
-    if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback, -pr.vx, -pr.vz);
+    if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
     this.book(pr.owner, v, dealt);
     if (pr.kind === 'arrow' && pr.owner >= 0 && pr.owner !== v) this.stats[pr.owner]!.arrows++;
     this.events.push({ t: 'hit', a: pr.owner, v, dmg: dealt, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z });

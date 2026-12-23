@@ -10,6 +10,8 @@ export interface Env {
   CLIENT_ORIGINS: string;
   /** Maintenance only: set as a secret just for a backup restore, then deleted (docs/DEPLOY.md). Unset = route off. */
   RESTORE_KEY?: string;
+  /** The owner's own code (section 42): set by the owner as a Cloudflare secret, never written down anywhere else. */
+  OWNER_CODE?: string;
   /** Local testing only (.dev.vars): multiplies the per-address rate limits. */
   RATE_SCALE?: string;
 }

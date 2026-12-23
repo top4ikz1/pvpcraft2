@@ -21,6 +21,10 @@ import { baseIsOpaque } from '../../shared/src/cosmetics/skin.ts';
 import { readSkinPng, writeSkinPng } from './png.ts';
 import { PIC_MAX_BYTES, cleanJpeg } from './jpeg.ts';
 
+import { Social } from './social.ts';
+import { Owner, ownedItems, untilText } from './owner.ts';
+import { countsFor, privacyOf, type Board, type DuelRules, type Person, type Relations } from '../../shared/src/social/social.ts';
+
 export type R<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; retryS?: number };
 
 const SKINS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
@@ -51,13 +55,22 @@ export function gearOfSettings(settings: string, earned: ReadonlySet<string>): s
   }
 }
 
-/** The rare items a player has earned, from their record and the lessons, tutorial and named bots in their settings. */
-export function earnedOf(stats: Partial<UserStats>, settings: string): Set<string> {
+/**
+ * The rare items a player has: earned with their record and the lessons, tutorial and named bots in their settings,
+ * plus what the owner gave them, minus what the owner took away.
+ */
+export function earnedOf(stats: Partial<UserStats>, settings: string, items = ''): Set<string> {
   let s: ProgressSettings = {};
   try {
     s = JSON.parse(settings) as ProgressSettings;
   } catch { /* the record alone */ }
-  return earnedFrom(progressOf(stats, s));
+  const out = earnedFrom(progressOf(stats, s));
+  if (items) {
+    const o = ownedItems(items);
+    for (const k of o.give) out.add(k);
+    for (const k of o.take) out.delete(k);
+  }
+  return out;
 }
 
 export interface PublicUser {
@@ -73,6 +86,10 @@ export interface PublicUser {
   gear: string;
   /** Rare emotes this player has earned (a match passes on only free ones and these). */
   emotes: string[];
+  /** Items the owner gave them or took away (category:id). */
+  items: { give: string[]; take: string[] };
+  /** They logged in with a one-time password and must choose their own now (section 40). */
+  mustChange?: boolean;
   stats: UserStats;
 }
 
@@ -91,6 +108,8 @@ export interface HistoryRow {
   accuracy: number;
   longestCombo: number;
   durationS: number;
+  /** false: a duel with changed rules or the owner's tools, which counts for nobody's record. */
+  counts?: boolean;
 }
 
 export interface MatchRecord {
@@ -105,6 +124,9 @@ export interface MatchRecord {
   stats: DuelCounts[];
   /** The bot's level, 0 to 3 (since 2026-12-22). */
   botLevel?: number;
+  /** A custom duel's own rules, and whether the owner's tools were used in it. */
+  rules?: DuelRules;
+  modded?: boolean;
 }
 
 /** The level of a bot in a saved duel from before levels were saved: named bots by name, others say it in theirs. */
@@ -159,6 +181,24 @@ const MIGRATIONS: string[] = [
    CREATE INDEX feedback_pics_post ON feedback_pics(feedback_id, n);
    CREATE INDEX feedback_pics_user ON feedback_pics(user_id, created);
    ALTER TABLE feedback ADD COLUMN pics_ok INTEGER NOT NULL DEFAULT 0;`,
+  // Stage 5: friends, blocks, mutes, reports, head-to-head records, and the owner's bans, mutes, one-time passwords,
+  // given items, announcements and events (sections 28 to 30, 40 to 42).
+  `ALTER TABLE users ADD COLUMN friend_code TEXT NOT NULL DEFAULT '';
+   ALTER TABLE users ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT '';
+   ALTER TABLE users ADD COLUMN hush_until INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN temp_until INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN items TEXT NOT NULL DEFAULT '';
+   CREATE TABLE friends (user_id INTEGER NOT NULL, other_id INTEGER NOT NULL, since INTEGER NOT NULL, PRIMARY KEY (user_id, other_id));
+   CREATE TABLE friend_requests (from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (from_id, to_id));
+   CREATE INDEX friend_requests_to ON friend_requests(to_id);
+   CREATE TABLE blocks (user_id INTEGER NOT NULL, other_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, other_id));
+   CREATE TABLE mutes (user_id INTEGER NOT NULL, other_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, other_id));
+   CREATE TABLE rivals (user_id INTEGER NOT NULL, other_id INTEGER NOT NULL, won INTEGER NOT NULL, lost INTEGER NOT NULL, streak INTEGER NOT NULL, kits TEXT NOT NULL, PRIMARY KEY (user_id, other_id));
+   CREATE TABLE reports (id INTEGER PRIMARY KEY AUTOINCREMENT, by_id INTEGER NOT NULL, about_id INTEGER NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL, proof TEXT NOT NULL, msg INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '');
+   CREATE INDEX reports_about ON reports(about_id, done);
+   CREATE TABLE announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL);
+   CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, icon TEXT NOT NULL, kit TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL);`,
 ];
 
 export type FeedbackKind = 'idea' | 'bug' | 'other';
@@ -175,19 +215,32 @@ const PICS_HIDE_AT = 3;
  */
 const PICS_TOTAL = 200_000_000;
 
-type UserRow = {
+export type UserRow = {
   id: number; username: string; nick: string; pw_hash: string; pw_salt: string; created: number; settings: string;
   q1: string | null; a1: string | null; q2: string | null; a2: string | null; q_salt: string | null; owner: number; deleted: number; stats: string;
+  friend_code: string; banned_until: number; ban_reason: string; hush_until: number; temp_until: number; items: string;
 };
 
 export class Accounts extends DurableObject<Env> {
   private sql: SqlStorage;
   private calls = 0;
+  private social!: Social;
+  private boss!: Owner;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    ctx.blockConcurrencyWhile(async () => this.migrate());
+    ctx.blockConcurrencyWhile(async () => {
+      this.migrate();
+      const host = {
+        sql: this.sql, env, later: (p: Promise<unknown>) => ctx.waitUntil(p.catch((e: unknown) => console.log('to the lobby failed', String(e)))),
+        userByName: (n: string) => this.userByName(n), userById: (id: number) => this.userById(id), person: (u: UserRow) => this.person(u), pub: (u: UserRow) => this.pub(u),
+        limited: (k: string, max: number, ms: number) => this.limited(k, max, ms), tooMany: (s: number) => this.tooMany(s), log: (id: number | null, k: string, d: string) => this.log(id, k, d),
+      };
+      this.social = new Social(host);
+      this.boss = new Owner(host, this.social);
+      await this.ensureAlarm();
+    });
   }
 
   private migrate(): void {
@@ -249,12 +302,23 @@ export class Accounts extends DurableObject<Env> {
     return this.sql.exec<UserRow>('SELECT * FROM users WHERE id = ? AND deleted = 0', id).toArray()[0];
   }
   private pub(u: UserRow): PublicUser {
-    const stats = this.record(u), earned = earnedOf(stats, u.settings);
+    const stats = this.record(u), earned = earnedOf(stats, u.settings, u.items);
     return {
       id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
       hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), gear: gearOfSettings(u.settings, earned), stats,
       emotes: [...earned].filter((k) => k.startsWith('emote:')).map((k) => k.slice(6)),
+      items: ownedItems(u.items), ...(u.temp_until ? { mustChange: true } : {}),
     };
+  }
+  /** A player as the lists show them. */
+  private person(u: UserRow): Person {
+    const earned = earnedOf(JSON.parse(u.stats) as Partial<UserStats>, u.settings, u.items);
+    return { username: u.username, nick: u.nick, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)) };
+  }
+  /** Why this account may not play right now, or null. */
+  private barred(u: UserRow): { ok: false; status: number; error: string } | null {
+    if (u.banned_until > Date.now()) return { ok: false, status: 403, error: `You are banned ${untilText(u.banned_until)}. Reason: ${u.ban_reason}` };
+    return null;
   }
 
   /**
@@ -297,8 +361,8 @@ export class Accounts extends DurableObject<Env> {
     return codes;
   }
 
-  /** Session token → user. Updates last-seen at most once a minute. */
-  async auth(token: string): Promise<R<{ user: PublicUser; sessionHash: string }>> {
+  /** Session token → user. Updates last-seen at most once a minute. `any`: also with a one-time password in use. */
+  async auth(token: string, any = false): Promise<R<{ user: PublicUser; sessionHash: string }>> {
     if (!token || token.length > 100) return { ok: false, status: 401, error: 'Please log in.' };
     const h = await sha256(token);
     const s = this.sql.exec<{ user_id: number; last_seen: number }>('SELECT user_id, last_seen FROM sessions WHERE token_hash = ?', h).toArray()[0];
@@ -308,6 +372,9 @@ export class Accounts extends DurableObject<Env> {
     }
     const u = this.userById(s.user_id);
     if (!u) return { ok: false, status: 401, error: 'Please log in.' };
+    const no = this.barred(u);
+    if (no) return no;
+    if (u.temp_until && !any) return { ok: false, status: 403, error: 'Choose your own password first.' };
     if (Date.now() - s.last_seen > 60_000) this.sql.exec('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', Date.now(), h);
     return { ok: true, user: this.pub(u), sessionHash: h };
   }
@@ -352,6 +419,9 @@ export class Accounts extends DurableObject<Env> {
       return { ok: false, status: 401, error: 'Wrong username or password.' };
     }
     this.clearLimit(key);
+    const no = this.barred(u);
+    if (no) return no;
+    if (u.temp_until && u.temp_until < Date.now()) return { ok: false, status: 401, error: 'That one-time password has run out. Ask the owner for a new one, or use a recovery code.' };
     const token = await this.newSession(u.id, device);
     this.log(u.id, 'login', device.slice(0, 80));
     return { ok: true, token, user: this.pub(u) };
@@ -365,7 +435,7 @@ export class Accounts extends DurableObject<Env> {
 
   async me(token: string): Promise<R<{ user: PublicUser; settings: Record<string, unknown> }>> {
     this.tally();
-    const a = await this.auth(token);
+    const a = await this.auth(token, true);
     if (!a.ok) return a;
     const u = this.userById(a.user.id)!;
     return { ok: true, user: a.user, settings: JSON.parse(u.settings) as Record<string, unknown> };
@@ -379,7 +449,11 @@ export class Accounts extends DurableObject<Env> {
     if (s.length > 16_000) return { ok: false, status: 413, error: 'Settings are too large.' };
     const w = this.limited(`settings:${a.user.id}`, 60, 60_000);
     if (w) return this.tooMany(w);
+    const before = this.userById(a.user.id)!;
     this.sql.exec('UPDATE users SET settings = ? WHERE id = ?', s, a.user.id);
+    const after = this.userById(a.user.id)!;
+    // Others see a new look at once, and new privacy choices count at once.
+    if (JSON.stringify([this.person(before), privacyOf(JSON.parse(before.settings) as Record<string, unknown>)]) !== JSON.stringify([this.person(after), privacyOf(JSON.parse(s) as Record<string, unknown>)])) this.social.push(a.user.id);
     return { ok: true };
   }
 
@@ -393,12 +467,13 @@ export class Accounts extends DurableObject<Env> {
     if (w) return this.tooMany(w);
     this.sql.exec('UPDATE users SET nick = ? WHERE id = ?', n, a.user.id);
     this.log(a.user.id, 'nick', n);
+    this.social.push(a.user.id);
     return { ok: true, user: this.pub(this.userById(a.user.id)!) };
   }
 
   async changePassword(token: string, oldPw: string, newPw: string): Promise<R<object>> {
     this.tally();
-    const a = await this.auth(token);
+    const a = await this.auth(token, true);
     if (!a.ok) return a;
     const u = this.userById(a.user.id)!;
     const w = this.limited(`pw:${u.id}`, 6, 900_000);
@@ -407,7 +482,7 @@ export class Accounts extends DurableObject<Env> {
     const bad = checkPassword(String(newPw ?? ''), u.username);
     if (bad) return { ok: false, status: 400, error: bad };
     const salt = randomToken(16);
-    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ?, temp_until = 0 WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
     this.sql.exec('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', u.id, a.sessionHash);
     this.log(u.id, 'password', 'changed');
     return { ok: true };
@@ -519,8 +594,8 @@ export class Accounts extends DurableObject<Env> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
-    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; pics_ok: number; username: string; nick: string; settings: string; stats: string; reports: number }>(
-      `SELECT f.id AS id, f.pics_ok AS pics_ok, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings, u.stats AS stats,
+    const rows = this.sql.exec<{ id: number; kind: string; text: string; created: number; uid: number; pics_ok: number; username: string; nick: string; settings: string; stats: string; items: string; reports: number }>(
+      `SELECT f.id AS id, f.pics_ok AS pics_ok, f.kind AS kind, f.text AS text, f.created AS created, f.user_id AS uid, u.username AS username, u.nick AS nick, u.settings AS settings, u.stats AS stats, u.items AS items,
               (SELECT COUNT(*) FROM feedback_reports r WHERE r.feedback_id = f.id) AS reports
          FROM feedback f JOIN users u ON u.id = f.user_id
         WHERE f.removed = 0 AND u.deleted = 0 ORDER BY f.created DESC LIMIT 100`).toArray();
@@ -536,7 +611,7 @@ export class Accounts extends DurableObject<Env> {
       posts: rows.map((r) => ({
         pics: hide(r) && !a.user.owner ? [] : pics.get(r.id) ?? [], ...(hide(r) ? { picsHidden: true } : {}),
         id: r.id, kind: (r.kind === 'bug' || r.kind === 'other' ? r.kind : 'idea') as FeedbackKind, text: r.text, at: r.created,
-        username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, earnedOf(JSON.parse(r.stats) as Partial<UserStats>, r.settings), (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
+        username: r.username, nick: r.nick, skin: skinOf(r.uid, r.settings, earnedOf(JSON.parse(r.stats) as Partial<UserStats>, r.settings, r.items), (sid) => this.skinLive(sid)), mine: r.uid === a.user.id,
         // Only the owner sees how often a post was reported (section 41: reports go to the owner).
         ...(a.user.owner ? { reports: Number(r.reports) } : {}),
       })),
@@ -690,6 +765,8 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('DELETE FROM feedback_reports WHERE user_id = ? OR feedback_id IN (SELECT id FROM feedback WHERE user_id = ?)', u.id, u.id);
     this.sql.exec('DELETE FROM feedback_pics WHERE user_id = ?', u.id);
     this.sql.exec('DELETE FROM feedback WHERE user_id = ?', u.id);
+    this.sql.exec("UPDATE users SET owner = 0, friend_code = '', items = '' WHERE id = ?", u.id);
+    this.social.forget(u.id);
     this.log(u.id, 'delete', '');
     return { ok: true };
   }
@@ -751,7 +828,7 @@ export class Accounts extends DurableObject<Env> {
     if (bad) return { ok: false, status: 400, error: bad };
     this.sql.exec('UPDATE recovery SET used = 1 WHERE rowid = ?', row.rowid);
     const salt = randomToken(16);
-    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ?, temp_until = 0 WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
     this.clearLimit(`rec:${username.toLowerCase()}`);
     this.log(u.id, 'recover', 'recovery code');
@@ -784,7 +861,7 @@ export class Accounts extends DurableObject<Env> {
     const bad = checkPassword(String(newPw ?? ''), u.username);
     if (bad) return { ok: false, status: 400, error: bad };
     const salt = randomToken(16);
-    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
+    this.sql.exec('UPDATE users SET pw_hash = ?, pw_salt = ?, temp_until = 0 WHERE id = ?', await pbkdf2(newPw, salt), salt, u.id);
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', u.id);
     this.clearLimit(`recq:${username.toLowerCase()}`);
     this.log(u.id, 'recover', 'security questions');
@@ -804,14 +881,46 @@ export class Accounts extends DurableObject<Env> {
     return { ok: true, ticket: t };
   }
 
-  async redeem(ticket: string): Promise<R<{ user: PublicUser }>> {
+  /** Friends, blocks, reports (server/src/social.ts). */
+  async socialDo(token: string, action: string, b: Record<string, unknown>): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    return this.social.run(a.user, action, b);
+  }
+  /** The owner's tools (server/src/owner.ts): checked here and again there, for every action. */
+  async ownerDo(token: string, action: string, b: Record<string, unknown>, ip: string): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    if (action === 'claim') return this.boss.claim(a.user, String(b['code'] ?? ''), ip);
+    if (!a.user.owner) return { ok: false, status: 403, error: 'Only the owner can do this.' };
+    return this.boss.run(a.user, action, b);
+  }
+  /** Called by a Match: the owner used a tool in it. */
+  async modUsed(uid: number, detail: string): Promise<void> {
+    if (this.userById(uid)?.owner) this.boss.mod(uid, detail);
+  }
+  /** Called by the Lobby for someone it has not seen yet. */
+  async relationsOf(username: string): Promise<{ uid: number; person: Person; rel: Relations } | null> {
+    this.tally();
+    const u = this.userByName(username);
+    return u ? { uid: u.id, person: this.person(u), rel: this.social.relations(u) } : null;
+  }
+  async boardNow(): Promise<Board> {
+    return this.boss.board();
+  }
+
+  async redeem(ticket: string): Promise<R<{ user: PublicUser; rel: Relations }>> {
     this.tally();
     const r = this.sql.exec<{ user_id: number; expires: number }>('SELECT user_id, expires FROM tickets WHERE ticket = ?', String(ticket ?? '')).toArray()[0];
     if (!r || r.expires < Date.now()) return { ok: false, status: 401, error: 'Please log in again.' };
     this.sql.exec('DELETE FROM tickets WHERE ticket = ?', ticket);
     const u = this.userById(r.user_id);
     if (!u) return { ok: false, status: 401, error: 'Please log in again.' };
-    return { ok: true, user: this.pub(u) };
+    const no = this.barred(u);
+    if (no) return no;
+    return { ok: true, user: this.pub(u), rel: this.social.relations(u) };
   }
 
   /** Called by a Match when it ends (and by the browser for its own bot duels via botResult). */
@@ -821,6 +930,9 @@ export class Accounts extends DurableObject<Env> {
     const now = Date.now();
     this.sql.exec('INSERT INTO matches (id, ended, kit, map, data) VALUES (?, ?, ?, ?, ?)', m.id, now, m.kit, m.map, JSON.stringify(m));
     const anyBot = m.players.some((p) => p.bot);
+    // Changed rules or the owner's tools: the duel is in the history, but counts for nobody's record (sections 30, 42).
+    const counts = !m.modded && (!m.rules || countsFor(m.rules));
+    if (counts && !anyBot && (m.winner === 0 || m.winner === 1)) this.social.addRival(m.players[m.winner]!.uid, m.players[1 - m.winner]!.uid, m.kit);
     m.players.forEach((p, i) => {
       if (p.bot || p.uid <= 0) return;
       const u = this.userById(p.uid);
@@ -835,8 +947,10 @@ export class Accounts extends DurableObject<Env> {
         score: i === 0 ? m.score : [m.score[1], m.score[0]], forfeit: m.forfeit,
         dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
         accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
+        ...(counts ? {} : { counts: false }),
       };
       this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
+      if (!counts) return;
       if (anyBot) {
         st.botPlayed++;
         if (won) st.botWins++;
@@ -901,6 +1015,9 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('DELETE FROM tickets WHERE expires < ?', Date.now());
     this.sql.exec('DELETE FROM attempts WHERE window_start < ?', Date.now() - DAY);
     this.sql.exec('DELETE FROM sessions WHERE last_seen < ?', Date.now() - SESSION_IDLE_MS);
+    this.sql.exec('DELETE FROM reports WHERE done > 0 AND done < ?', cut);
+    this.sql.exec('DELETE FROM announcements WHERE until < ?', cut);
+    this.sql.exec('DELETE FROM events WHERE ends < ?', cut);
   }
 
   override async alarm(): Promise<void> {

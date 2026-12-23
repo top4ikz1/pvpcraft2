@@ -3,10 +3,12 @@
  * results) carry a small JSON payload after their type byte.
  */
 import { ITEM_LIST, KITS, KIT_ORDER, type ItemId, type KitId, type UseKind } from '../config/game.ts';
+import type { Mods } from '../sim/mods.ts';
+import type { DuelRules } from '../social/social.ts';
 import type { Crystal, DuelInput, Phase, PlayerState, Projectile, Stack } from '../sim/duel.ts';
 
-export const C2S = { Hello: 1, Inputs: 2, Ping: 3, Leave: 4, Rematch: 5, Emote: 6 } as const;
-export const S2C = { Welcome: 101, Snap: 102, Events: 103, Pong: 104, Info: 105, Error: 106, Emote: 107 } as const;
+export const C2S = { Hello: 1, Inputs: 2, Ping: 3, Leave: 4, Rematch: 5, Emote: 6, Mod: 7, React: 8 } as const;
+export const S2C = { Welcome: 101, Snap: 102, Events: 103, Pong: 104, Info: 105, Error: 106, Emote: 107, Mods: 108, React: 109 } as const;
 
 const PHASES: Phase[] = ['countdown', 'fight', 'roundEnd', 'matchEnd'];
 const enc = new TextEncoder();
@@ -216,7 +218,16 @@ export function readSnap(r: Reader): Snapshot {
 
 /** Sent once when a player joins the match socket. */
 export interface Welcome {
+  /** Your side, or -1 when you are watching. */
   you: number;
+  /** A custom duel's rules (sections 16 and 30), the owner's tools in use, and how many are watching. */
+  rules?: DuelRules;
+  mods?: ModsMsg;
+  watchers?: number;
+  /** The custom lobby this duel was started from. */
+  code?: string;
+  phase?: Phase;
+  score?: [number, number];
   matchId: string;
   map: string;
   /** Each player's kit (a mixed queue can pair two different kits). */
@@ -243,12 +254,18 @@ export interface MatchResult {
 }
 
 export interface InfoMsg {
-  kind: 'opponentLeft' | 'opponentBack' | 'result' | 'rematch' | 'closing' | 'reconnecting';
+  kind: 'opponentLeft' | 'opponentBack' | 'result' | 'rematch' | 'closing' | 'reconnecting' | 'watchers';
+  /** With opponentLeft and opponentBack, for people watching: which player. With watchers: how many there are. */
+  p?: number;
+  n?: number;
   graceS?: number;
   result?: MatchResult;
   votes?: [boolean, boolean];
   next?: string; // new match id after both vote rematch
 }
+
+/** The owner's tools in this duel: what is on, whether any was used (it then counts for nobody's record), and who. */
+export interface ModsMsg { mods: Mods; used: boolean; by: string }
 
 /** An emote (section 21), sent as { id } and passed on to the other player as { p, id }. Drawing only: the duel
  *  never sees it. The server passes on known, unlocked emotes, at most one per EMOTE_GAP_MS. */

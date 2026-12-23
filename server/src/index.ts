@@ -148,6 +148,8 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
       return out(await acc.ownerSkins(token));
     case 'POST /api/owner/skins/remove':
       return out(await acc.ownerRemoveSkin(token, s('id')));
+    case 'GET /api/social':
+      return out(await acc.socialDo(token, 'list', {}));
     case 'GET /api/history':
       return out(await acc.history(token));
     case 'GET /api/feedback':
@@ -177,8 +179,12 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
       }
       return out(r);
     }
-    default:
+    default: {
+      // Friends and the owner's tools: one address per action, all checked inside Accounts.
+      const act = /^\/api\/(social|owner)\/([a-z-]{2,20})$/.exec(url.pathname);
+      if (req.method === 'POST' && act) return out(act[1] === 'social' ? await acc.socialDo(token, act[2]!, b) : await acc.ownerDo(token, act[2]!, b, ip));
       return json({ ok: false, error: 'Not found.' }, 404);
+    }
   }
 }
 
@@ -198,7 +204,9 @@ async function socket(req: Request, url: URL, env: Env): Promise<Response> {
   if (!r.ok) return refuseSocket(4401, r.error);
   const cf = (req as Request & { cf?: { continent?: string; longitude?: string } }).cf;
   const headers = new Headers(req.headers);
-  headers.set('X-User', JSON.stringify(r.user));
+  // Nicknames may hold any letters or emoji, and headers only plain ones.
+  headers.set('X-User', encodeURIComponent(JSON.stringify(r.user)));
+  headers.set('X-Rel', JSON.stringify(r.rel));
   headers.set('X-Cont', cf?.continent ?? '');
   headers.set('X-Lon', String(cf?.longitude ?? 0));
   const fwd = new Request(req.url, { headers, method: 'GET' });

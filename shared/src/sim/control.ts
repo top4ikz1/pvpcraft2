@@ -10,7 +10,8 @@ import {
   type ItemId,
 } from '../config/game.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../world/world.ts';
-import { eyeHeight, lookVector, stepMovement, type StepResult } from './physics.ts';
+import { eyeHeight, lookVector, moveWithCollision, stepMovement, type StepResult } from './physics.ts';
+import { NO_TWEAK, type Tweak } from './mods.ts';
 import { rayCell, type BlockHit } from './ray.ts';
 import { countOf, mainItem, offItem, takeOne, type DuelInput, type PlayerState } from './state.ts';
 
@@ -85,7 +86,18 @@ function stopUsing(p: PlayerState): void {
  * Inputs are already in p.yaw / p.pitch order: the look is taken from the input.
  */
 /** `aimsAtCrystal` says whether the player's look reaches a standing crystal (a swing at it is not a swing at air). */
-export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean = () => false): Intents {
+export function control(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean = () => false, tw: Tweak = NO_TWEAK): Intents {
+  // The owner's tools: no waiting between uses, and items that never run out (what a use takes is put back).
+  if (tw.quick) Object.assign(p, { useDelay: 0, missTime: 0, shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, stagger: 0, mineDelay: 0, attackTicker: 100 });
+  if (!tw.endless) return play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal);
+  const had = [...p.inv, p.off].map((s) => ({ s, id: s.id, n: s.n })), arrows = p.arrows;
+  const out = play(w, p, inp, locked || tw.paused, tick, aimsAtCrystal);
+  for (const { s, id, n } of had) if (id && s.n < n) Object.assign(s, { id, n });
+  p.arrows = Math.max(p.arrows, arrows);
+  return out;
+}
+
+function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: number, aimsAtCrystal: (p: PlayerState) => boolean): Intents {
   const out = noIntents();
   // The attack timer counts every tick; a swing or an item change sets it back to 0 (Player.tick).
   p.attackTicker++;
@@ -302,10 +314,12 @@ function placedSource(w: World) {
 }
 
 /** Movement after the controls, with the slowdowns they cause, and the sprint packet rule. */
-export function moveSelf(w: World, p: PlayerState, inp: DuelInput, locked: boolean): StepResult {
+export function moveSelf(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tw: Tweak = NO_TWEAK): StepResult {
+  if (tw.paused) return { fallDamage: 0, jumped: false, splashed: false };
+  if (tw.fly || tw.noclip) return fly(w, p, inp, tw);
   const mul = p.using !== 'none' ? 0.2 : p.stagger > 0 ? MACE.missMoveMul : 1;
   const x0 = p.x, z0 = p.z;
-  const r = stepMovement(w, p, inp, locked, { inputMul: mul });
+  const r = stepMovement(w, p, inp, locked, { inputMul: mul, speed: tw.speed, jump: tw.jump, gravity: tw.gravity });
   p.moved = Math.hypot(p.x - x0, p.z - z0);
   // The server only hears about a sprint when it starts or stops on the player's side (C-Client): that is why a
   // sprint reset needs W-tapping or S-tapping, and why holding the sprint key alone does not reset it.
@@ -314,6 +328,28 @@ export function moveSelf(w: World, p: PlayerState, inp: DuelInput, locked: boole
     p.sprintServer = p.sprinting;
   }
   return r;
+}
+
+/** Flying (owner's tool): Space up, sneak down, sprint faster; with noclip straight through blocks. */
+function fly(w: World, p: PlayerState, inp: DuelInput, tw: Tweak): StepResult {
+  const r = (p.yaw * Math.PI) / 180, sn = Math.sin(r), cs = Math.cos(r), l = Math.max(1, Math.hypot(inp.forward, inp.strafe));
+  const sp = 0.5 * tw.speed * (inp.sprintKey ? 1.9 : 1), f = (inp.forward / l) * sp, s = (inp.strafe / l) * sp;
+  const up = ((inp.jump ? 1 : 0) - (inp.sneak ? 1 : 0)) * 0.42 * tw.speed;
+  p.vx += (s * cs - f * sn - p.vx) * 0.4;
+  p.vz += (f * cs + s * sn - p.vz) * 0.4;
+  p.vy += (up - p.vy) * 0.5;
+  Object.assign(p, { sneaking: false, onGround: false, sprinting: inp.sprintKey && inp.forward > 0 });
+  const x0 = p.x, z0 = p.z;
+  if (tw.noclip) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.z += p.vz;
+  } else moveWithCollision(w, p, p.vx, p.vy, p.vz);
+  p.x = Math.max(-16, Math.min(w.sx + 16, p.x));
+  p.y = Math.max(-8, Math.min(w.sy + 60, p.y));
+  p.z = Math.max(-16, Math.min(w.sz + 16, p.z));
+  Object.assign(p, { fallDistance: 0, impulseY: NaN, fluid: 0, hCollision: false, moved: Math.hypot(p.x - x0, p.z - z0), sprintServer: p.sprinting, sprintSent: p.sprinting });
+  return { fallDamage: 0, jumped: false, splashed: false };
 }
 
 /** Shield disabled by an axe (section 6: 3 s). */

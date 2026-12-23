@@ -1,6 +1,7 @@
 /**
  * Lobby Durable Object: one shared list of who is online and what they are doing, the Quick Duel queue, the
  * "a human is ready, switch?" offer, the activity feed and the daily usage counter (spec sections 19, 20, 34, 41).
+ * Chat, parties, custom lobbies, challenges and the live list are in hall.ts, on the same object.
  * It uses hibernating WebSockets, so people sitting in menus cost nothing while nothing changes.
  */
 import { DurableObject } from 'cloudflare:workers';
@@ -8,6 +9,9 @@ import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { KIT_ORDER, QUEUE, isKit, type KitId } from '../../shared/src/config/game.ts';
 import { DUEL_MAPS, voteMap } from '../../shared/src/world/maps.ts';
+import { NORMAL_RULES, changedFight, countsFor, type Board, type DuelRules, type DuelSetup, type Relations } from '../../shared/src/social/social.ts';
+import { Hall, type Someone } from './hall.ts';
+import type { MatchConfig } from './match.ts';
 
 export interface LobbyUser {
   uid: number;
@@ -17,7 +21,10 @@ export interface LobbyUser {
   gear: string;
   /** Rare emotes they have earned. */
   emotes?: string[];
-  state: 'menu' | 'queue' | 'vote' | 'bot' | 'match' | 'warmup' | 'training';
+  state: 'menu' | 'queue' | 'vote' | 'bot' | 'match' | 'warmup' | 'training' | 'watch';
+  /** The duel they are in, or the one they are watching. */
+  match?: string;
+  watch?: string;
   /** The kit shown to others (the first ticked kit while queued). */
   kit: string;
   /** Kits ticked for the queue (section 20: one or more). */
@@ -62,8 +69,12 @@ interface Pending {
   region: string;
   players: { uid: number; username: string; nick: string; skin: string; gear: string; emotes?: string[] }[];
   waits: number[];
+  /** A challenge or a duel in a custom lobby (its code, or ''), with its own rules. */
+  custom?: { code: string; rules: DuelRules };
 }
+interface Side { ws: WebSocket; a: LobbyUser }
 
+const DAY = 86_400_000;
 const FREE_REQUESTS = 100_000;
 const FREE_GBS = 13_000;
 const MATCH_GB = 0.128;
@@ -97,6 +108,8 @@ export class Lobby extends DurableObject<Env> {
   private waits: number[] = [];
   /** Messages per connection in the current second (section 41: everything rate-limited). */
   private flood = new Map<WebSocket, { at: number; n: number }>();
+  private hall: Hall;
+  private alarms: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -104,6 +117,7 @@ export class Lobby extends DurableObject<Env> {
     this.sql.exec('CREATE TABLE IF NOT EXISTS feed (at INTEGER NOT NULL, item TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, requests REAL NOT NULL, gbs REAL NOT NULL, matches INTEGER NOT NULL, match_seconds REAL NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS waits (at INTEGER NOT NULL, ms INTEGER NOT NULL)');
+    this.hall = new Hall(this, this.sql);
     // Keep-alive pings are answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -148,8 +162,10 @@ export class Lobby extends DurableObject<Env> {
   override async fetch(req: Request): Promise<Response> {
     this.countSelf(1);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
-    const user = JSON.parse(req.headers.get('X-User') ?? 'null') as PublicUser | null;
-    if (!user) return new Response('Unauthorized', { status: 401 });
+    const user = JSON.parse(decodeURIComponent(req.headers.get('X-User') ?? 'null')) as PublicUser | null;
+    const rel = JSON.parse(req.headers.get('X-Rel') ?? 'null') as Relations | null;
+    if (!user || !rel) return new Response('Unauthorized', { status: 401 });
+    this.hall.remember({ uid: user.id, person: { username: user.username, nick: user.nick, skin: user.skin }, rel });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
@@ -159,8 +175,9 @@ export class Lobby extends DurableObject<Env> {
     };
     server.serializeAttachment(att);
     const region = regionFor(att.cont, att.lon);
-    server.send(JSON.stringify({ t: 'hello', you: att, region, regionName: REGION_NAMES[region], feed: this.feed(), online: this.online(), waiting: this.waiting(), est: this.estimate() }));
+    server.send(JSON.stringify({ t: 'hello', you: att, region, regionName: REGION_NAMES[region], feed: this.feed(), ...this.now(rel.owner), ...this.hall.welcome(user.id), board: await this.board() }));
     this.broadcast();
+    void this.wake(Date.now() + DAY);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -175,8 +192,8 @@ export class Lobby extends DurableObject<Env> {
     ws.serializeAttachment(a);
   }
 
-  private sockets(): { ws: WebSocket; a: LobbyUser }[] {
-    const out: { ws: WebSocket; a: LobbyUser }[] = [];
+  sockets(): Side[] {
+    const out: Side[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.att(ws);
       if (a && ws.readyState === WebSocket.OPEN) out.push({ ws, a });
@@ -184,10 +201,60 @@ export class Lobby extends DurableObject<Env> {
     return out;
   }
 
+  accounts() {
+    return this.env.ACCOUNTS.getByName('main');
+  }
+  /** Send to every window a player has open; how many got it. */
+  toUser(uid: number, m: object): number {
+    const text = JSON.stringify(m), to = this.sockets().filter((s) => s.a.uid === uid);
+    for (const { ws } of to) ws.send(text);
+    return to.length;
+  }
+  toAll(m: object): void {
+    const text = JSON.stringify(m);
+    for (const { ws } of this.sockets()) ws.send(text);
+  }
+  online(uid: number): boolean {
+    return this.sockets().some((s) => s.a.uid === uid);
+  }
+  /** In a duel or picking its map. */
+  busy(uid: number): boolean {
+    return this.sockets().some((s) => s.a.uid === uid && (s.a.state === 'match' || s.a.state === 'vote'));
+  }
+  unqueue(uid: number): void {
+    for (const { ws, a } of this.sockets()) {
+      if (a.uid !== uid || a.state !== 'queue') continue;
+      a.state = 'menu';
+      a.since = Date.now();
+      this.setAtt(ws, a);
+      ws.send(JSON.stringify({ t: 'unqueued' }));
+    }
+  }
+  /** Make sure the object wakes up at this time at the latest. */
+  wake(at: number): Promise<void> {
+    return (this.alarms = this.alarms.then(async () => {
+      const cur = await this.ctx.storage.getAlarm();
+      if (cur === null || cur > at) await this.ctx.storage.setAlarm(at);
+    }));
+  }
+  private async board(): Promise<Board> {
+    const b = await this.ctx.storage.get<Board>('board');
+    if (b) return b;
+    const fresh = await this.accounts().boardNow();
+    await this.ctx.storage.put('board', fresh);
+    return fresh;
+  }
+
+  /** What everybody sees at this moment. The owner also sees people who appear offline. */
+  private now(owner: boolean): object {
+    return { online: this.present(owner), waiting: this.waiting(), est: this.estimate(), rooms: this.hall.publicRooms(), live: this.hall.lives(owner) };
+  }
+
   /** One entry per person (several tabs count once). Bots are never listed: they are not online humans. */
-  private online(): Pick<LobbyUser, 'username' | 'nick' | 'skin' | 'state' | 'kit' | 'since'>[] {
+  private present(owner: boolean): Pick<LobbyUser, 'username' | 'nick' | 'skin' | 'state' | 'kit' | 'since'>[] {
     const seen = new Map<number, LobbyUser>();
     for (const { a } of this.sockets()) {
+      if (!owner && this.hall.rel(a.uid).privacy.hidden) continue;
       const prev = seen.get(a.uid);
       if (!prev || (prev.state === 'menu' && a.state !== 'menu')) seen.set(a.uid, a);
     }
@@ -217,8 +284,11 @@ export class Lobby extends DurableObject<Env> {
   }
 
   private broadcast(): void {
-    const msg = JSON.stringify({ t: 'presence', online: this.online(), waiting: this.waiting(), est: this.estimate() });
-    for (const { ws } of this.sockets()) ws.send(msg);
+    let all = '', boss = '';
+    for (const { ws, a } of this.sockets()) {
+      const owner = this.hall.rel(a.uid).owner;
+      ws.send(owner ? (boss ||= JSON.stringify({ t: 'presence', ...this.now(true) })) : (all ||= JSON.stringify({ t: 'presence', ...this.now(false) })));
+    }
   }
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -241,6 +311,10 @@ export class Lobby extends DurableObject<Env> {
     }
     const a = this.att(ws);
     if (!a) return;
+    if (await this.hall.on(ws, a, m as Record<string, unknown>)) {
+      if (m.t !== 'say' && m.t !== 'history' && m.t !== 'read') this.broadcast();
+      return;
+    }
     switch (m.t) {
       case 'queue': {
         const list = Array.isArray(m.kits) ? m.kits : [m.kit];
@@ -248,6 +322,7 @@ export class Lobby extends DurableObject<Env> {
         if (!kits.length) kits.push('sword');
         // Changing the kits ticked while waiting keeps your place (section 20). During a map vote it changes nothing.
         if (a.state === 'vote') break;
+        this.hall.leaveRoom(a.uid);
         if (a.state !== 'queue') a.since = Date.now();
         a.state = 'queue';
         a.kits = kits;
@@ -267,7 +342,9 @@ export class Lobby extends DurableObject<Env> {
         break;
       case 'state': {
         const s = m.s as LobbyUser['state'];
-        if (['menu', 'bot', 'match', 'warmup', 'training'].includes(s)) {
+        if (['menu', 'bot', 'match', 'warmup', 'training', 'watch'].includes(s)) {
+          a.match = s === 'match' ? (this.hall.liveOf(a.uid)?.id ?? '') : '';
+          a.watch = s === 'watch' && this.hall.live(String(m.id ?? '')) ? String(m.id) : '';
           // Warm-up keeps your place in the queue (section 20).
           if (!(s === 'warmup' && a.state === 'queue')) {
             a.state = s;
@@ -284,7 +361,7 @@ export class Lobby extends DurableObject<Env> {
         if (a.switchable && typeof m.kit === 'string' && (KIT_ORDER as string[]).includes(m.kit)) a.kit = m.kit as KitId;
         this.setAtt(ws, a);
         if (a.switchable) {
-          const other = this.sockets().find((s) => s.a.state === 'queue' && s.a.uid !== a.uid && (s.a.kits ?? [s.a.kit]).includes(a.kit as KitId));
+          const other = this.sockets().find((s) => s.a.state === 'queue' && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && (s.a.kits ?? [s.a.kit]).includes(a.kit as KitId));
           if (other) this.offer(ws, other.ws);
         }
         break;
@@ -315,7 +392,7 @@ export class Lobby extends DurableObject<Env> {
   private async tryMatch(ws: WebSocket, a: LobbyUser): Promise<void> {
     const mine = a.kits ?? [a.kit as KitId];
     const other = this.sockets()
-      .filter((s) => s.ws !== ws && s.a.state === 'queue' && s.a.uid !== a.uid && (s.a.kits ?? [s.a.kit]).some((k) => mine.includes(k as KitId)))
+      .filter((s) => s.ws !== ws && s.a.state === 'queue' && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && (s.a.kits ?? [s.a.kit]).some((k) => mine.includes(k as KitId)))
       .sort((x, y) => x.a.since - y.a.since)[0];
     if (other) {
       // The kit both ticked; if several, the one the player who waited longer listed first.
@@ -325,7 +402,7 @@ export class Lobby extends DurableObject<Env> {
       return;
     }
     // Someone playing a bot whose round 1 has not started can switch to this human (section 20).
-    const sw = this.sockets().find((s) => s.a.switchable && s.a.uid !== a.uid && mine.includes(s.a.kit as KitId));
+    const sw = this.sockets().find((s) => s.a.switchable && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && mine.includes(s.a.kit as KitId));
     if (sw) this.offer(sw.ws, ws);
   }
 
@@ -344,7 +421,7 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** Two players found each other: each may vote for one map within 10 s. */
-  private async startVote(pair: [WebSocket, WebSocket], kit: KitId): Promise<void> {
+  private async startVote(pair: [WebSocket, WebSocket], kit: KitId, custom?: Pending['custom']): Promise<void> {
     const [aw, bw] = pair;
     const a = this.att(aw), b = this.att(bw);
     if (!a || !b) return;
@@ -354,12 +431,11 @@ export class Lobby extends DurableObject<Env> {
       id, kit, uids: [a.uid, b.uid], votes: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
       deadline: now + QUEUE.voteMs, region: regionFor(a.cont, a.lon),
       players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear, emotes: a.emotes }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear, emotes: b.emotes }],
-      waits: [a, b].map((x) => (x.state === 'queue' ? now - x.since : -1)),
+      waits: [a, b].map((x) => (x.state === 'queue' && !custom ? now - x.since : -1)), ...(custom ? { custom } : {}),
     };
     this.pending.set(id, p);
     await this.ctx.storage.put(`vote:${id}`, p);
-    const alarm = await this.ctx.storage.getAlarm();
-    if (!alarm || alarm > p.deadline) await this.ctx.storage.setAlarm(p.deadline);
+    await this.wake(p.deadline);
     for (const [ws, me, opp] of [[aw, a, b], [bw, b, a]] as const) {
       me.state = 'vote';
       me.pend = id;
@@ -369,7 +445,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(ws, me);
       ws.send(JSON.stringify({
         t: 'vote', id, kit, maps: DUEL_MAPS, ms: QUEUE.voteMs, last: me.last ?? '',
-        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
+        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear }, ...(custom ? { rules: custom.rules } : {}),
       }));
     }
   }
@@ -400,6 +476,13 @@ export class Lobby extends DurableObject<Env> {
     if (!sides[0] || !sides[1]) {
       for (const s of sides) {
         if (!s) continue;
+        if (p.custom) {
+          s.a.state = 'menu';
+          s.a.pend = '';
+          this.setAtt(s.ws, s.a);
+          s.ws.send(JSON.stringify({ t: 'voteover', reason: 'Your opponent left during the map vote.' }));
+          continue;
+        }
         s.a.state = 'queue';
         s.a.pend = '';
         this.setAtt(s.ws, s.a);
@@ -411,47 +494,81 @@ export class Lobby extends DurableObject<Env> {
     }
     const now = Date.now();
     for (const ms of p.waits) if (ms >= 0) this.sql.exec('INSERT INTO waits (at, ms) VALUES (?, ?)', now, ms);
-    this.sql.exec('DELETE FROM waits WHERE at < ?', now - 86_400_000);
-    const id = crypto.randomUUID();
-    const stub = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: p.region as DurableObjectLocationHint });
-    try {
-      await stub.init({ id, kit: p.kit, map, region: p.region, players: p.players });
-    } catch (e) {
-      for (const s of sides) {
-        s!.a.state = 'queue';
-        s!.a.pend = '';
-        this.setAtt(s!.ws, s!.a);
-        s!.ws.send(JSON.stringify({ t: 'error', error: 'Could not start the match. You are still in the queue.' }));
-      }
-      console.log('match init failed', String(e));
-      return;
+    this.sql.exec('DELETE FROM waits WHERE at < ?', now - DAY);
+    if (await this.launch([sides[0], sides[1]], { kit: p.kit, map, region: p.region, players: p.players, votes: p.votes, how, custom: p.custom })) return;
+    for (const s of sides) {
+      s!.a.state = p.custom ? 'menu' : 'queue';
+      s!.a.pend = '';
+      this.setAtt(s!.ws, s!.a);
+      s!.ws.send(JSON.stringify(p.custom ? { t: 'voteover', reason: 'Could not start the duel. Try again.' } : { t: 'error', error: 'Could not start the match. You are still in the queue.' }));
     }
+  }
+
+  /** Make the room for a duel and send both players there. */
+  private async launch(sides: [Side, Side], p: { kit: KitId; map: string; region: string; players: MatchConfig['players']; votes: [string | null, string | null]; how: string; custom?: Pending['custom'] }): Promise<boolean> {
+    const id = crypto.randomUUID(), now = Date.now();
+    const cfg: MatchConfig = { id, kit: p.kit, map: p.map, region: p.region, players: p.players, ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}) };
+    try {
+      await this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: p.region as DurableObjectLocationHint }).init(cfg);
+    } catch (e) {
+      console.log('match init failed', String(e));
+      return false;
+    }
+    this.hall.started(cfg, p.custom?.rules ?? NORMAL_RULES, !!p.custom);
     for (let i = 0; i < 2; i++) {
       const me = sides[i]!, opp = p.players[1 - i]!;
       me.a.state = 'match';
+      me.a.match = id;
+      me.a.watch = '';
       me.a.pend = '';
-      me.a.last = map;
+      me.a.last = p.map;
       me.a.since = now;
       this.setAtt(me.ws, me.a);
       me.ws.send(JSON.stringify({
-        t: 'matched', matchId: id, kit: p.kit, map, how, votes: [p.votes[i], p.votes[1 - i]], region: p.region, regionName: REGION_NAMES[p.region],
-        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear },
+        t: 'matched', matchId: id, kit: p.kit, map: p.map, how: p.how, votes: [p.votes[i], p.votes[1 - i]], region: p.region, regionName: REGION_NAMES[p.region],
+        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear }, ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}),
       }));
     }
     this.broadcast();
+    return true;
+  }
+
+  /** The window a player is most free in. */
+  private main(uid: number): Side | null {
+    const all = this.sockets().filter((s) => s.a.uid === uid);
+    return all.find((s) => s.a.state === 'menu' || s.a.state === 'queue') ?? all[0] ?? null;
+  }
+
+  /** A challenge or a duel in a custom lobby (sections 16, 28, 30): '' when it is on, or why not. */
+  async duel(uids: [number, number], setup: DuelSetup, from: { code: string; last: string }): Promise<string> {
+    if (uids.some((u) => this.busy(u))) return 'One of you is in another duel.';
+    const a = this.main(uids[0]), b = this.main(uids[1]);
+    if (!a || !b) return 'Your opponent is not online any more.';
+    const custom = { code: from.code, rules: setup.rules };
+    if (setup.map === 'vote') {
+      await this.startVote([a.ws, b.ws], setup.kit, custom);
+      return '';
+    }
+    const map = setup.map === 'random' ? voteMap([null, null], [from.last || a.a.last, from.last || b.a.last], Math.random).map : setup.map;
+    const player = ({ a: x }: Side) => ({ uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes });
+    a.a.kit = b.a.kit = setup.kit;
+    const ok = await this.launch([a, b], { kit: setup.kit, map, region: regionFor(a.a.cont, a.a.lon), players: [player(a), player(b)], votes: [null, null], how: setup.map === 'random' ? 'random' : 'picked', custom });
+    return ok ? '' : 'Could not start the duel. Try again.';
   }
 
   /** Vote timers that ran out: no vote counts as "any map" (section 16: default random). */
   override async alarm(): Promise<void> {
     const now = Date.now();
+    const again = this.hall.tidy(now);
     const all = await this.ctx.storage.list<Pending>({ prefix: 'vote:' });
-    let next = Infinity;
+    let next = Math.min(again, now + DAY);
     for (const p of all.values()) {
       this.pending.set(p.id, this.pending.get(p.id) ?? p);
       if (p.deadline <= now + 50) await this.resolveVote(this.pending.get(p.id)!);
       else next = Math.min(next, p.deadline);
     }
-    if (next < Infinity) await this.ctx.storage.setAlarm(next);
+    await this.wake(next);
+    if (again < Infinity) this.broadcast();
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
@@ -461,8 +578,7 @@ export class Lobby extends DurableObject<Env> {
     } catch {
       /* already closed */
     }
-    this.offers.delete(ws);
-    this.flood.delete(ws);
+    this.left(ws);
     if (this.pendingRequests > 0) {
       this.addUsage({ requests: this.pendingRequests });
       this.pendingRequests = 0;
@@ -471,9 +587,14 @@ export class Lobby extends DurableObject<Env> {
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
+    this.left(ws);
+    this.broadcast();
+  }
+  private left(ws: WebSocket): void {
     this.offers.delete(ws);
     this.flood.delete(ws);
-    this.broadcast();
+    const a = this.att(ws);
+    if (a && !this.sockets().some((s) => s.ws !== ws && s.a.uid === a.uid)) this.hall.gone(a.uid);
   }
 
   // ------------------------------------------------------------ called by matches and the Worker
@@ -486,8 +607,10 @@ export class Lobby extends DurableObject<Env> {
     for (const { ws } of this.sockets()) ws.send(msg);
   }
 
-  /** A match ended: everyone in it goes back to the menu state. */
-  matchOver(uids: number[]): void {
+  /** A match ended: everyone in it goes back to the menu state. They can still write to each other until they leave. */
+  matchOver(id: string, uids: number[]): void {
+    this.countSelf(1);
+    this.hall.over(id);
     for (const { ws, a } of this.sockets()) {
       if (uids.includes(a.uid) && a.state === 'match') {
         a.state = 'menu';
@@ -496,5 +619,72 @@ export class Lobby extends DurableObject<Env> {
       }
     }
     this.broadcast();
+  }
+  /** Both pressed Rematch: the same two in a new room. */
+  matchStarted(cfg: MatchConfig): void {
+    this.countSelf(1);
+    this.hall.started(cfg, cfg.rules ?? NORMAL_RULES, !!cfg.rules);
+    for (const { ws, a } of this.sockets()) {
+      if (!cfg.players.some((p) => p.uid === a.uid)) continue;
+      a.state = 'match';
+      a.match = cfg.id;
+      a.since = Date.now();
+      this.setAtt(ws, a);
+    }
+    this.broadcast();
+  }
+  matchScore(id: string, score: [number, number], watchers: number): void {
+    this.countSelf(1);
+    this.hall.score(id, score, watchers);
+    this.broadcast();
+  }
+  mayWatch(uid: number, id: string): string {
+    this.countSelf(1);
+    return this.hall.mayWatch(uid, id);
+  }
+
+  /** From Accounts: changed names, looks, friends, blocks or privacy choices. */
+  setPeople(list: (Someone & { gear: string; emotes: string[] })[]): void {
+    this.countSelf(1);
+    for (const p of list) {
+      this.hall.remember({ uid: p.uid, person: p.person, rel: p.rel });
+      for (const { ws, a } of this.sockets()) {
+        if (a.uid !== p.uid) continue;
+        this.setAtt(ws, { ...a, nick: p.person.nick, skin: p.person.skin, gear: p.gear, emotes: p.emotes });
+      }
+    }
+    this.broadcast();
+  }
+  tell(uid: number, m: object): void {
+    this.countSelf(1);
+    this.toUser(uid, m);
+  }
+  forget(uid: number): void {
+    this.hall.forget(uid);
+    this.broadcast();
+  }
+  chatFor(uid: number, id: number): { uid: number; ch: string; text: string } | null {
+    return this.hall.proof(uid, id);
+  }
+  chatRemove(id: number): { name: string; ch: string; text: string } | null {
+    return this.hall.remove(id);
+  }
+  async setBoard(b: Board): Promise<void> {
+    await this.ctx.storage.put('board', b);
+    this.toAll({ t: 'board', board: b });
+  }
+  /** The owner disconnects someone, or banned them: every window closes with the reason, and a duel they are in is lost. */
+  async kick(uid: number, reason: string, ban: boolean): Promise<boolean> {
+    const mine = this.sockets().filter((s) => s.a.uid === uid), l = this.hall.liveOf(uid);
+    if (l) await this.env.MATCH.get(this.env.MATCH.idFromName(l.id)).kick(uid).catch((e: unknown) => console.log('kick from match failed', String(e)));
+    if (ban) {
+      this.hall.leaveParty(uid);
+      this.hall.leaveRoom(uid);
+    }
+    for (const { ws } of mine) {
+      ws.send(JSON.stringify({ t: 'kicked', reason, ban }));
+      ws.close(4403, 'Disconnected by the owner');
+    }
+    return mine.length > 0 || !!l;
   }
 }

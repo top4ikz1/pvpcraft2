@@ -354,12 +354,16 @@ describe('online duel', () => {
     expect((await cl).code).toBe(4008);
   });
 
-  it('a player who is not in the match cannot join it', async () => {
+  it('a player who is not in the match only watches it, and an unknown match is refused', async () => {
     const { matchId, la, lb } = await queuePair();
     const c = await newUser('intruder');
+    // Watching is open unless a player closed it (stage 5; the privacy rules are tested in social.test.ts).
     const ws = await open(`${WS}/ws/match/${matchId}?ticket=${await ticket(c.token)}&v=${PROTOCOL_VERSION}`);
-    const cl = await closed(ws);
-    expect(cl.code).toBe(4404);
+    const w = await waitFor(ws, (d) => (d instanceof ArrayBuffer && new Uint8Array(d)[0] === S2C.Welcome ? readJson<Welcome>(new Reader(d).skip()) : undefined));
+    expect(w.you).toBe(-1);
+    ws.close();
+    const none = await open(`${WS}/ws/match/no-such-match?ticket=${await ticket(c.token)}&v=${PROTOCOL_VERSION}`);
+    expect((await closed(none)).code).toBe(4404);
     la.close();
     lb.close();
   });

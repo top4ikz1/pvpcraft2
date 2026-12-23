@@ -43,6 +43,10 @@ export interface Mover {
 /** What else changes movement this tick: using an item (x0.2) or being off balance after a missed smash. */
 export interface MoveMods {
   inputMul: number;
+  /** Custom rules and the owner's tools (sim/mods.ts); 1 each in a normal duel. */
+  speed?: number;
+  jump?: number;
+  gravity?: number;
 }
 const NO_MODS: MoveMods = { inputMul: 1 };
 
@@ -266,7 +270,7 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
     if (m.fluid) {
       m.vy += MOVE.fluidSwimUp;
     } else if (m.onGround && m.jumpDelay === 0) {
-      m.vy = MOVE.jumpVelocity;
+      m.vy = MOVE.jumpVelocity * (mods.jump ?? 1);
       if (m.sprinting) {
         const r = m.yaw * D2R;
         m.vx -= Math.sin(r) * MOVE.sprintJumpBoost;
@@ -293,8 +297,8 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
       ix /= l;
       iz /= l;
     }
-    ix *= speed;
-    iz *= speed;
+    ix *= speed * (mods.speed ?? 1);
+    iz *= speed * (mods.speed ?? 1);
     const r = m.yaw * D2R;
     const sn = Math.sin(r), cs = Math.cos(r);
     m.vx += ix * cs - iz * sn;
@@ -344,7 +348,7 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
     m.vy = m.vy * (fluid === 2 ? MOVE.lavaDrag : 0.8) - MOVE.fluidGravity;
     if (m.hCollision && noCollision(w, boxAt(m.x, y0 + 0.6 + m.vy, m.z, height(m)))) m.vy = 0.3;
   } else {
-    m.vy = (m.vy - MOVE.gravity) * MOVE.verticalDrag;
+    m.vy = (m.vy - MOVE.gravity * (mods.gravity ?? 1)) * MOVE.verticalDrag;
     m.vx *= slip;
     m.vz *= slip;
   }

@@ -5,7 +5,7 @@
  */
 import { KIT_ORDER, type KitId } from '../config/game.ts';
 
-export const SOCIAL = { maxFriends: 200, maxRequests: 50, partySize: 6, roomSize: 8, codeLen: 6, inviteMs: 60_000, challengeMs: 30_000, awayMs: 5 * 60_000 } as const;
+export const SOCIAL = { maxFriends: 200, maxRequests: 50, partySize: 6, roomSize: 8, codeLen: 6, inviteMs: 60_000, challengeMs: 30_000, awayKeepMs: 60_000 } as const;
 export const CHAT = { maxLen: 200, burst: 5, windowMs: 6000, page: 40, keepDays: 30 } as const;
 
 /** Letters that are never mistaken for one another (no 0 O 1 I L). */
@@ -136,7 +136,9 @@ export function cleanSetup(v: unknown, maps: readonly string[]): DuelSetup {
   return { kit, map, rules: cleanRules(o['rules']) };
 }
 
-export interface PartyView { id: string; leader: string; members: (Person & { online: boolean; state: string })[] }
+export type InviteKind = 'party' | 'room' | 'challenge';
+export interface Invite { id: string; kind: InviteKind; from: Person; until: number; setup?: DuelSetup; code?: string }
+export interface PartyView { id: string; leader: string; members: (Person & { online: boolean })[] }
 export interface RoomMember extends Person { ready: boolean; online: boolean }
 export interface RoomView {
   code: string;
@@ -149,7 +151,19 @@ export interface RoomView {
   playing: string | null;
 }
 export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; players: number; seatsFree: number; playing: boolean }
-export interface LiveMatch { id: string; kit: string; map: string; players: Person[]; score: [number, number]; since: number; watchers: number; custom: boolean; canWatch: boolean }
+export interface LiveMatch { id: string; kit: string; map: string; players: Person[]; score: [number, number]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
+/** One private conversation in the list: the other player, the last message and how many are new. */
+export interface Talk { with: Person; last: ChatMsg; unread: number }
+/** What Accounts tells the Lobby about a player: who may reach them, and who may not. */
+export interface Relations {
+  friends: number[];
+  blocks: number[];
+  mutes: number[];
+  privacy: Privacy;
+  /** Muted by the owner until this time (0: not muted). */
+  hush: number;
+  owner: boolean;
+}
 
 // ------------------------------------------------------------------ from the owner to everybody
 export interface Announcement { id: number; text: string; at: number; until: number }
