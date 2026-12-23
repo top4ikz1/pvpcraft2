@@ -2,7 +2,7 @@
 import { expect } from 'vitest';
 import { PROTOCOL_VERSION } from '../../shared/src/config/game.ts';
 import { IDLE } from '../../shared/src/sim/duel.ts';
-import { C2S, Reader, S2C, Writer, jsonMsg, readJson, readSnap, writeInputs, type Snapshot } from '../../shared/src/net/protocol.ts';
+import { C2S, Reader, S2C, Writer, jsonMsg, readJson, readSnap, writeInputs, type Snapshot, type Welcome } from '../../shared/src/net/protocol.ts';
 
 export const BASE = process.env.BASE ?? 'http://127.0.0.1:8790';
 const WS = BASE.replace(/^http/, 'ws');
@@ -18,6 +18,10 @@ export class Player {
   log: Record<string, any>[] = [];
   game: { type: number; j?: any; snap?: Snapshot }[] = [];
   closed: { code: number; reason: string } | null = null;
+  /** The same connection as `duel`, for tests of bigger matches. */
+  get match(): WebSocket | null {
+    return this.duel;
+  }
   gameClosed: { code: number; reason: string } | null = null;
   constructor(readonly name: string, readonly password: string, readonly token: string) {}
 
@@ -81,7 +85,13 @@ export class Player {
       this.game.push(type === S2C.Snap ? { type, snap: readSnap(r) } : type === S2C.Pong ? { type } : { type, j: readJson(r) });
     });
     this.duel.addEventListener('close', (e) => (this.gameClosed = { code: e.code, reason: e.reason }));
-    return (await this.play((m) => m.type === S2C.Welcome)).j;
+    return (this.welcome = (await this.play((m) => m.type === S2C.Welcome)).j as Welcome);
+  }
+  /** What the match said when this player joined it last. */
+  welcome: Welcome | null = null;
+  /** Wait for a state of the match like this. */
+  async snapshot(pick: (s: Snapshot) => boolean, ms = 12000): Promise<Snapshot> {
+    return (await this.play((m) => !!m.snap && pick(m.snap), ms)).snap!;
   }
   async play(pick: (m: { type: number; j?: any; snap?: Snapshot }) => boolean, ms = 12000): Promise<{ type: number; j?: any; snap?: Snapshot }> {
     const end = Date.now() + ms;

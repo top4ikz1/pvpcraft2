@@ -5,7 +5,7 @@ import { GOAL_ITEMS, addDuel, earnedFrom, emptyStats, goalProgress, goalRows, ne
 import { PREMADE_IDS, PREMADE_WEAR, defaultAppearance, premadeOf, wearPremade } from '../src/cosmetics/look.ts';
 import { ROSTER } from '../src/bot/roster.ts';
 import { KITS } from '../src/config/game.ts';
-import { MAPS } from '../src/world/maps.ts';
+import { ARENAS, MAPS } from '../src/world/maps.ts';
 
 const s = (o: Partial<DuelCounts> = {}): DuelCounts => ({ swings: 20, hits: 10, damageDealt: 60, damageTaken: 20, crits: 2, longestCombo: 3, ...o });
 
@@ -28,9 +28,9 @@ describe('items earned by playing', () => {
       expect(c.unlock!.how).toBe(goalText(stat, n));
     }
     expect(GOAL_ITEMS.length).toBeGreaterThan(70);
-    // "All" goals mean all: every named bot, every arena, every lesson.
+    // "All" goals mean all: every named bot, every arena of a duel (the two that sink come on top), every lesson.
     expect(ROSTER.length).toBe(12);
-    expect(GOAL_ITEMS.find((c) => c.id === 'traveler')!.unlock!.need!.n).toBe(Object.keys(MAPS).length);
+    expect(GOAL_ITEMS.find((c) => c.id === 'traveler')!.unlock!.need!.n).toBe(ARENAS.length);
   });
 
   it('earns an item exactly when its number is reached', () => {

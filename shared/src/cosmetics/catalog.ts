@@ -421,7 +421,7 @@ export const CATALOG: CosItem[] = [
     ['mace', 'Smasher', 'Landed 50 mace smashes.', goal('smashes', 50)],
     ['arrow', 'Marksman', 'Hit with 50 arrows.', goal('arrows', 50)],
     ['blast', 'Blaster', 'Hit with 25 crystal blasts.', goal('blasts', 25)],
-    ['maps', 'Traveler', 'Played on every arena.', goal('maps', 22)],
+    ['maps', 'Traveler', 'Played on 22 different arenas.', goal('maps', 22)],
     ['bots', 'Bot collector', 'Beat every named bot.', goal('bots', 12)],
   ]),
   ...([

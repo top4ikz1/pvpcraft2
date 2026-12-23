@@ -76,7 +76,7 @@ export class Person {
     });
     this.timer = setInterval(() => {
       if (ws.readyState !== 1 || !this.snap || this.welcome?.you < 0) return;
-      const me = this.snap.players[this.welcome.you], them = this.snap.players[1 - this.welcome.you];
+      const me = this.snap.players[this.welcome.you], sides = this.welcome.sides ?? [0, 1], them = this.snap.players.find((p, i) => sides[i] !== sides[this.welcome.you] && p.alive) ?? this.snap.players[sides.findIndex((s) => s !== sides[this.welcome.you])];
       const dx = them.x - me.x, dz = them.z - me.z, d = Math.hypot(dx, dz), yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
       const swing = this.fighting && this.snap.phase === 'fight' && d < 2.8 && --wait <= 0;
       if (swing) wait = 14;

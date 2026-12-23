@@ -555,7 +555,7 @@ export class Match extends DurableObject<Env> {
     if (!this.cfg || this.moved) return;
     this.moved = true;
     const id = crypto.randomUUID(), cfg = this.cfg;
-    const inn = cfg.players.filter((p, i) => !p.bot && this.votes[i] && this.slots[i]?.ws);
+    const inn = cfg.players.filter((p, i) => !p.bot && this.votes[i] && this.here(i));
     const spare = pickBots(cfg.players.length, 1, Date.now(), cfg.players.flatMap((p) => p.bot ?? []));
     const players = this.crowd ? cfg.players.map((p, i) => {
       if (p.bot || inn.includes(p)) return p;

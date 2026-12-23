@@ -8,7 +8,7 @@ import { circleSpots, floorReach, pickupSpots, teamSpots } from '../src/sim/spot
 import { Ring } from '../src/sim/ring.ts';
 import { Reader, readSnap, writeSnap, S2C, type Snapshot } from '../src/net/protocol.ts';
 import type { DuelInput } from '../src/sim/duel.ts';
-import type { KitId } from '../src/config/kits.ts';
+import type { KitId } from '../src/config/game.ts';
 
 const IDS: string[] = [...ARENAS, ...SINKING_MAPS];
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
