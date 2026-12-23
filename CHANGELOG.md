@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (later): kit pictures and the lobby's arena (live 2026-12-23: site , game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
+## 2026-12-23 (later): kit pictures and the lobby's arena (live 2026-12-23: site c083c2a7, game file, GitHub page and pvpcraft2.pages.dev rebuilt, file of release stage5-2026-12-23 replaced)
 
 Your picture of the custom lobby, "fix this".
 
