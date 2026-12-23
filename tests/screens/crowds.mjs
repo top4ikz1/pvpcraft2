@@ -1,6 +1,6 @@
 /**
  * Stage 6 on screen: Team Fight and Last One Standing with real pages and pretend players. Parts (all by default):
- *   home    the six ways to play, ticks, sizes, the queue with its counts, "Fill with bots"
+ *   home    the ways to play (stage 7 added two: goals.mjs), ticks, sizes, the queue with its counts, "Fill with bots"
  *   vote    three pages' worth of players vote for an arena and a kit, and the match opens for everybody
  *   play    a match with bots: hearts of team mates, knockouts, the ring, being out and following a team mate, the result
  *   watch   somebody watches a team fight, follows the players, sees the result
@@ -32,7 +32,6 @@ const pickMode = (p, m) => p.click(`.mode.m-${m}`);
 const parts = {
   async home() {
     const p = await open('Kestrel', { fillBotNow: true });
-    check((await p.locator('.mode').count()) === 6, 'six ways to play');
     await pickMode(p, 'team');
     check(/Team Fight/.test(await text(p, '.mpanel .ph')) && (await p.locator('.szb.on').count()) === 1, 'Team Fight: 2v2 is ticked');
     await p.click('.szb >> nth=1');
@@ -175,7 +174,7 @@ const parts = {
     await sleep(400);
     await p.click('.bigplay');
     await p.waitForSelector('.rmodes', { timeout: 10000 });
-    await p.click('.rmodes [data-mode=team2]');
+    await p.click('.rmodes [data-mode=team]');
     check(await seen(p, () => document.querySelectorAll('.gseat').length === 4), '2v2: four seats');
     await p.click('.gseat.empty .btn:has-text("Bot")');
     check(await seen(p, () => document.querySelectorAll('.gseat.isbot').length === 1), 'a bot sits down');

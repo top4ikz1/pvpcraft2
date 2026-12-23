@@ -108,7 +108,7 @@ export class Groups {
     const shape = shapeOf(mode, sides.length), size = m.goal ? shape.teams * shape.per : isTeam(mode) ? m.max : Math.max(m.min, LAST_FILL, sides.length);
     const bots = this.bots(size - sides.length, level);
     const blocks = [
-      ...units.map((u) => ({ list: u.uids.flatMap((x) => sides.filter((s) => s.a.uid === x).map((s) => this.player(s.a))), power: u.power })),
+      ...units.map((u) => ({ list: u.uids.flatMap((x) => sides.filter((s) => s.a.uid === x).map((s) => this.player(s.a))), power: u.power, people: u.uids.length })),
       ...bots.map(({ power, ...b }) => ({ list: [b as Player], power })),
     ];
     const players = isTeam(mode) ? balance(blocks, shape.per, shape.teams) : blocks.flatMap((b) => b.list);

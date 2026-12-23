@@ -131,30 +131,34 @@ export const TEAM_NAMES = ['Blue', 'Red', 'Green', 'Yellow'] as const;
 
 /**
  * Share blocks out over `teams` sides of `per` so all are as strong as each other; a block stays together unless it is
- * bigger than a side. Returns the members in seat order.
+ * bigger than a side. `people`: how many of a block are no bots; they are shared out too, so four people and four bots do
+ * not become people against bots. Returns the members in seat order.
  */
-export function balance<T>(units: { list: T[]; power: number }[], per: number, teams = 2): T[] {
-  const parts = units.flatMap((u) => (u.list.length > per ? u.list.map((x) => ({ list: [x], power: u.power / u.list.length })) : [u]));
+interface Unit<T> { list: T[]; power: number; people?: number }
+export function balance<T>(units: Unit<T>[], per: number, teams = 2): T[] {
+  const parts = units.flatMap((u): Unit<T>[] => (u.list.length > per ? u.list.map((x) => ({ list: [x], power: u.power / u.list.length, people: (u.people ?? 0) / u.list.length })) : [u]));
   if (teams !== 2 || parts.length > 12) return spread(parts, per, teams);
   let best: T[] | null = null, low = Infinity;
   for (let mask = 0; mask < 1 << parts.length; mask++) {
     const a: T[] = [], b: T[] = [];
-    let diff = 0;
+    let diff = 0, folk = 0;
     parts.forEach((p, i) => {
       (mask & (1 << i) ? b : a).push(...p.list);
       diff += mask & (1 << i) ? -p.power : p.power;
+      folk += (mask & (1 << i) ? -1 : 1) * (p.people ?? 0);
     });
-    if (a.length !== per || b.length !== per || Math.abs(diff) >= low - 1e-9) continue;
-    low = Math.abs(diff);
+    const cost = Math.abs(diff) + Math.abs(folk) * 0.75;
+    if (a.length !== per || b.length !== per || cost >= low - 1e-9) continue;
+    low = cost;
     best = [...a, ...b];
   }
   return best ?? parts.flatMap((p) => p.list);
 }
 
 /** More than two sides: the biggest and strongest blocks first, each to the weakest side with room for it. */
-function spread<T>(parts: { list: T[]; power: number }[], per: number, teams: number): T[] {
+function spread<T>(parts: Unit<T>[], per: number, teams: number): T[] {
   const sides = Array.from({ length: teams }, () => ({ list: [] as T[], power: 0 }));
-  for (const p of [...parts].sort((a, b) => b.list.length - a.list.length || b.power - a.power)) {
+  for (const p of [...parts].sort((a, b) => b.list.length - a.list.length || (b.people ?? 0) - (a.people ?? 0) || b.power - a.power)) {
     const to = sides.filter((x) => x.list.length + p.list.length <= per).sort((a, b) => a.power - b.power)[0];
     // No side has room for the whole block: it is split up over the ones that have.
     if (to) {

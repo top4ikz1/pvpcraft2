@@ -251,7 +251,7 @@ register({
       kitPic.replaceChildren(item(ITEMS[k.hotbar[0]![0]].sprite, 'ico'));
       what.textContent = goal ? MODES[host.duel.mode].name : big ? `${MODES[host.duel.mode].name}, ${k.name}` : k.name;
       where.textContent = mapInfo(host.duel.map.id).name;
-      const r = ruleWords(host.duel.rules);
+      const r = ruleWords(host.duel.rules, host.duel.mode);
       rules.textContent = r.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
       rules.hidden = !r.length;
     }
