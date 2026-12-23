@@ -435,7 +435,7 @@ button.mapcard { cursor: pointer; }
 .chipbtn { padding: 6px 10px 4px; border: 0; cursor: pointer; font: 12px/1 var(--pix); color: var(--text-2); text-shadow: 2px 2px 0 #000;
   background: linear-gradient(#2c2f42, #1f2130); box-shadow: var(--bev-s), var(--ol-s); }
 .chipbtn:hover { color: #fff; }
-.chipbtn.on { color: #fff; background: linear-gradient(var(--sel-1), var(--sel-2)); box-shadow: var(--bev-s), 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }
+.chipbtn.on { z-index: 1; color: #fff; background: linear-gradient(var(--sel-1), var(--sel-2)); box-shadow: var(--bev-s), 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }
 
 @media (max-width: 1240px) { .lobby { grid-template-columns: minmax(0, 1fr) 480px; } .lleft { grid-template-columns: 220px minmax(0, 1fr); } }
 @media (max-width: 1080px) {
