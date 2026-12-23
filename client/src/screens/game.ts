@@ -323,19 +323,6 @@ register({
       return { ...base, slot: slotAt(base.slot), target, viewTick: host.viewTick(), ahead: host.ahead() };
     };
 
-    /**
-     * Held items in world light (Settings, Effects): the light where you stand for the items in your hands. The time of
-     * day sets it; a block anywhere above your head (a roof, a tree) shades it, as the sky light does in Minecraft.
-     */
-    const DAY_LIGHT = { day: [1, 0xffffff], sunset: [0.86, 0xffd9c0], night: [0.62, 0xaebde6] } as const;
-    function handLight(s: PlayerState): void {
-      const [level, tint] = DAY_LIGHT[engine.dayTime];
-      const w = host.duel.world, x = Math.floor(s.x), z = Math.floor(s.z), y0 = Math.floor(s.y + eyeHeight(s)) + 1;
-      let roof = false;
-      for (let y = y0; y < y0 + 24 && !roof; y++) roof = w.solid(x, y, z);
-      vm.setLight(level * (roof ? 0.72 : 1), tint);
-    }
-
     /** True when no solid block is between the camera and a point (the opponent's name plate needs this). */
     function canSee(from: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
       const dx = x - from.x, dy = y - from.y, dz = z - from.z;
@@ -360,7 +347,7 @@ register({
       const s = host.self();
       const w = weaponOf(s);
       vm.tick({ charge: Math.min(1, (s.attackTicker + 1) / w.cooldownTicks), swung, yaw: input.yaw, pitch: input.pitch, main: mainItem(s), off: offItem(s), using: s.using, useOff: s.useOff, useTicks: s.useTicks, pos: [s.x, s.y, s.z], onGround: s.onGround });
-      handLight(s);
+      vm.lightFrom(host.duel.world, s.x, s.y + eyeHeight(s), s.z);
       // Breaking a placed block swings the arm every 5 ticks, as in Minecraft.
       if (s.mineProg > 0 && age % 5 === 0) vm.swingHand(false);
       if (swung && online) host.duel.stats[host.me]!.swings++;

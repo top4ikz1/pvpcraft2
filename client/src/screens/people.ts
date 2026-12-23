@@ -71,7 +71,7 @@ export function watchDuel(l: LiveMatch): void {
   if (l.players.some((p) => p.username === account.user?.username)) return;
   popup.closeAll();
   queue.cancel();
-  nav.go('game', { mode: 'watch', matchId: l.id, kit: l.kit, map: l.map, players: l.players, region: lobby.region });
+  nav.go('watch', { matchId: l.id, kit: l.kit, map: l.map, players: l.players, region: lobby.region, code: social.room?.playing === l.id ? social.room.code : '' });
 }
 
 /** One click: the kit, map and rules of your last challenge (section 19). "Own rules" changes them first. */

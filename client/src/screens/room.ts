@@ -229,7 +229,7 @@ function render(ctx: Ctx): void {
   const watch = (r: RoomView) => {
     const l = lobby.live.find((x) => x.id === r.playing);
     const p = r.seats.map((u) => r.members.find((m) => m.username === u)).filter((x): x is RoomMember => !!x);
-    if (r.playing) watchDuel(l ?? { id: r.playing, kit: r.setup.kit, map: 'meadow_isle', players: p, score: [0, 0], since: Date.now(), watchers: 0, custom: true, watch: 'all' });
+    if (r.playing) watchDuel(l ?? { id: r.playing, kit: r.setup.kit, map: '', players: p, score: [0, 0], since: Date.now(), watchers: 0, custom: true, watch: 'all' });
   };
 
   // ---------------------------------------------------------------- live

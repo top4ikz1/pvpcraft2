@@ -225,6 +225,11 @@ export class Input {
     this.turnY += dy;
   }
 
+  /** Is this action's key held right now (flying while watching). */
+  holds(a: Action): boolean {
+    return this.down(a);
+  }
+
   private down(a: Action): boolean {
     const c = settings.s.keys[a];
     return !!c && this.held.has(c);

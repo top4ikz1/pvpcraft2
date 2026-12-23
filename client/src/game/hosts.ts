@@ -340,7 +340,7 @@ export class OnlineHost extends Host {
       this.reconnectUntil = now + NET.reconnectGraceMs;
     }
     if (!this.welcomed && this.tries >= 5) return this.fail("Couldn't connect to the match. The server may be busy.");
-    if (now > this.reconnectUntil) return this.fail('Lost the connection to the match for more than 30 seconds.');
+    if (now > this.reconnectUntil) return this.fail(this.watching ? 'Lost the connection to this duel.' : 'Lost the connection to the match for more than 30 seconds.');
     this.onChange();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => void this.connect(), Math.min(3000, 600 * this.tries));
@@ -447,7 +447,7 @@ export class OnlineHost extends Host {
           if (m.votes) this.votes = m.votes;
           if (m.next) this.next = m.next;
         } else if (m.kind === 'closing') {
-          this.fail('Your opponent did not join, so the match was called off. Nothing was counted.');
+          this.fail(this.watching ? 'One of the players did not join, so the duel was called off.' : 'Your opponent did not join, so the match was called off. Nothing was counted.');
         }
         this.onInfo(m);
         this.onChange();

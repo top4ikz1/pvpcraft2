@@ -34,6 +34,7 @@ import './screens/customize.ts';
 import './screens/news.ts';
 import './screens/friends.ts';
 import './screens/room.ts';
+import './screens/watch.ts';
 import './screens/corner.ts';
 import { loading } from './core/loading.ts';
 import { firstScreen } from './screens/auth.ts';

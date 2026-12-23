@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { APPLE, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
+import { engine } from './engine.ts';
 
 let gearCode = '', gearNow = gearOf('');
 /** My gear, parsed once per change (the hands ask every frame). */
@@ -30,6 +31,7 @@ import { armGeometry } from './player-model.ts';
 import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 
 const D = Math.PI / 180;
+const DAY_LIGHT = { day: [1, 0xffffff], sunset: [0.86, 0xffd9c0], night: [0.62, 0xaebde6] } as const;
 const SWING_TICKS = 6;
 /**
  * Held items in first person are drawn smaller than Minecraft's size (the owner asked for smaller items on screen,
@@ -94,7 +96,10 @@ export class ViewModel {
   private tint = new THREE.Color(1, 1, 1);
   private tintWant = new THREE.Color(1, 1, 1);
 
-  constructor(skin: string) {
+  /** Someone else's gear while their view is watched; null is my own from Customize. */
+  private gear: ReturnType<typeof gearOf> | null = null;
+
+  constructor(skin: string, private own = true) {
     for (const r of [this.mainRoot, this.offRoot]) {
       r.matrixAutoUpdate = false;
       this.scene.add(r);
@@ -116,10 +121,14 @@ export class ViewModel {
 
   setSkin(skin: string): void {
     // Your own look (an edited or uploaded skin always shows to you); classic or slim arm.
-    const e = skinEntry(skin || 's1', true);
+    const e = skinEntry(skin || 's1', this.own);
     this.skinMat.map = e.tex;
     this.skinMat.needsUpdate = true;
     this.arm.geometry = armGeometry(appearanceOf(skin).look.arms !== 'classic');
+  }
+
+  setGear(code: string): void {
+    this.gear = gearOf(code);
   }
 
   /** The light on the hands now (for the screen tests). */
@@ -139,6 +148,17 @@ export class ViewModel {
   }
 
   /** Held item weight, once a tick: the hands trail your movement on a spring and dip when you land. */
+  /**
+   * Held items in world light (Settings, Effects): the light where the eyes are. The time of day sets it; a block
+   * anywhere above the head (a roof, a tree) shades it, as the sky light does in Minecraft.
+   */
+  lightFrom(world: { solid(x: number, y: number, z: number): boolean }, x: number, eyeY: number, z: number): void {
+    const [level, tint] = DAY_LIGHT[engine.dayTime], bx = Math.floor(x), bz = Math.floor(z), y0 = Math.floor(eyeY) + 1;
+    let roof = false;
+    for (let y = y0; y < y0 + 24 && !roof; y++) roof = world.solid(bx, y, bz);
+    this.setLight(level * (roof ? 0.72 : 1), tint);
+  }
+
   private swayTick(o: HandState): void {
     this.oSway = { ...this.sway };
     this.age++;
@@ -212,7 +232,7 @@ export class ViewModel {
   private load(h: Hand, root: THREE.Group): void {
     const id = h.shown;
     // My own weapon looks and shield design (Customize).
-    const look = id ? heldLook(myGear(), id) : '';
+    const look = id ? heldLook(this.gear ?? myGear(), id) : '';
     const want = id ? `${id}:${look}` : null;
     if (h.loading === want && (h.mesh || !id)) return;
     h.loading = want;

@@ -154,16 +154,23 @@ export class Match extends DurableObject<Env> {
   }
   /** Someone who is not in the duel: the Lobby knows whether they may see it (privacy, blocks, custom lobby, owner). */
   private async watch(user: PublicUser): Promise<Response> {
-    if (this.ended) return new Response('That duel is over.', { status: 410 });
+    if (this.ended) return this.refuse('That duel is over.');
     const no = await this.env.LOBBY.getByName('main').mayWatch(user.id, this.cfg!.id);
-    if (no) return new Response(no, { status: 403 });
+    if (no) return this.refuse(no);
     for (const w of this.ctx.getWebSockets(`u${user.id}`)) w.close(4000, 'Opened in another tab');
-    if (this.watchers().length >= MAX_WATCHERS && !user.owner) return new Response(`${MAX_WATCHERS} people are watching this duel already.`, { status: 409 });
+    if (this.watchers().length >= MAX_WATCHERS && !user.owner) return this.refuse(`${MAX_WATCHERS} people are watching this duel already.`);
     this.ensureDuel();
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], ['w', `u${user.id}`, ...(user.owner ? ['o'] : [])]);
     pair[1].send(jsonMsg(S2C.Welcome, this.welcome(-1)));
     this.countWatchers();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  /** A page cannot read why a connection was turned down, so it is opened and closed again with the reason. */
+  private refuse(why: string): Response {
+    const pair = new WebSocketPair();
+    pair[1].accept();
+    pair[1].close(4403, why);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   /** Both players see how many are watching (section 34), and so does the live list. */
@@ -433,6 +440,7 @@ export class Match extends DurableObject<Env> {
     await this.ctx.storage.put('votes', this.votes);
     const info = jsonMsg(S2C.Info, { kind: 'rematch', votes: this.votes } satisfies InfoMsg);
     for (let i = 0; i < 2; i++) this.sendTo(i, info);
+    this.toWatchers(info);
     if (!this.votes[0] || !this.votes[1]) return;
     const id = crypto.randomUUID();
     const next: MatchConfig = { ...this.cfg, id };
