@@ -34,6 +34,8 @@ export const MAP_INFO: Record<string, MapInfo> = {
   grand_chess: { id: 'grand_chess', name: 'Grand Chess', theme: 'Dream', size: 'medium', blurb: 'Open and flat. A giant chess board in the sky with a game under way: huge pieces to fight round.', img: '/assets/map-grand_chess.jpg' },
   broadside: { id: 'broadside', name: 'Broadside', theme: 'Open sea', size: 'large', blurb: 'Two galleons side by side, joined by boarding planks. Clear decks, raised sterns, the sea between.', img: '/assets/map-broadside.jpg' },
   dragons_rest: { id: 'dragons_rest', name: "Dragon's Rest", theme: 'Highlands', size: 'large', blurb: 'Open. A green valley with two giant dragon skeletons to run under and their gold in the middle.', img: '/assets/map-dragons_rest.jpg' },
+  sinking_temple: { id: 'sinking_temple', name: 'Sinking Temple', theme: 'Drowned temple', size: 'medium', blurb: 'Only for Last One Standing. A round temple in the sea: the floor goes under behind the ring, down to the golden sun.', img: '/assets/map-sinking_temple.jpg' },
+  thin_ice: { id: 'thin_ice', name: 'Thin Ice', theme: 'Frozen lake', size: 'medium', blurb: 'Only for Last One Standing. A frozen lake with two mammoths in it: the ice breaks away behind the ring.', img: '/assets/map-thin_ice.jpg' },
 };
 
 /** Arenas that are gone, by name: old duels in the history still say where they were. */

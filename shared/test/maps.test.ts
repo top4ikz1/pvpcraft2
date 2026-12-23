@@ -1,6 +1,6 @@
 /** Duel arenas (spec sections 16 to 18): fair, no spawn traps, and the Quick Duel map pick. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, DUEL_MAPS, HOME_MAP, MAPS, OPEN_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
+import { ARENAS, DUEL_MAPS, HOME_MAP, MAPS, OPEN_MAPS, SINKING_MAPS, mapOf, voteMap } from '../src/world/maps.ts';
 import { Block, isPlant, isSolidBlock, type World } from '../src/world/world.ts';
 
 /** Cells a player can stand in: solid below, two free cells, no lava. */
@@ -75,10 +75,10 @@ describe('duel arenas', () => {
     expect(DUEL_MAPS).toEqual(ARENAS);
     expect(new Set(ARENAS).size).toBe(ARENAS.length);
     expect(ARENAS.slice(0, OPEN_MAPS.length)).toEqual(OPEN_MAPS);
-    for (const id of ARENAS) expect(MAPS[id]!().id).toBe(id);
+    for (const id of [...ARENAS, ...SINKING_MAPS]) expect(MAPS[id]!().id).toBe(id);
   });
   it('the two players start near enough to meet within about 6 seconds, on the big maps too', () => {
-    for (const id of ARENAS) {
+    for (const id of [...ARENAS, ...SINKING_MAPS]) {
       const [a, b] = MAPS[id]!().spawns;
       const d = Math.hypot(a.x - b.x, a.z - b.z);
       expect(d, id).toBeGreaterThanOrEqual(24);
@@ -86,7 +86,7 @@ describe('duel arenas', () => {
     }
   });
 
-  for (const id of ARENAS) {
+  for (const id of [...ARENAS, ...SINKING_MAPS]) {
     describe(id, () => {
       const m = MAPS[id]!();
       const w = m.world;

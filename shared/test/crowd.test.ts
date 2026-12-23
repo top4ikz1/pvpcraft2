@@ -1,6 +1,6 @@
 /** Matches of more than two (stage 6): places, sides, rounds, the ring, pickups, what goes over the net. */
 import { describe, expect, it } from 'vitest';
-import { ARENAS, mapOf } from '../src/world/maps.ts';
+import { ARENAS, SINKING_MAPS, groupMaps, mapOf, mostVotes } from '../src/world/maps.ts';
 import { isSolidBlock } from '../src/world/world.ts';
 import { Duel, type DuelEvent } from '../src/sim/duel.ts';
 import { MODES, PICKUPS, RING, mvpPoints, sidesOf, type ModeId } from '../src/config/modes.ts';
@@ -10,7 +10,7 @@ import { Reader, readSnap, writeSnap, S2C, type Snapshot } from '../src/net/prot
 import type { DuelInput } from '../src/sim/duel.ts';
 import type { KitId } from '../src/config/kits.ts';
 
-const IDS: string[] = [...ARENAS];
+const IDS: string[] = [...ARENAS, ...SINKING_MAPS];
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const make = (mode: ModeId, n: number, kit: KitId = 'sword', map = 'kickoff') => new Duel(mapOf(map), kit, 7, undefined, { mode, sides: sidesOf(mode, n) });
 /** Let the ring come in to `r` blocks with nobody dying of it. */
@@ -67,6 +67,22 @@ describe('where everybody starts', () => {
       expect(far(a!, c)).toBeCloseTo(far(b!, c), 5);
     }
     expect(floorReach(m)).toBeGreaterThan(18);
+  });
+});
+
+describe('the vote', () => {
+  it('offers three different arenas, none just played, and one that sinks for last one standing only', () => {
+    for (let k = 0; k < 40; k++) {
+      const team = groupMaps('team2', ['kickoff', 'pinball'], Math.random), last = groupMaps('last', ['kickoff'], Math.random);
+      for (const l of [team, last]) expect(new Set(l).size).toBe(3);
+      expect(team.some((m) => SINKING_MAPS.includes(m) || m === 'kickoff' || m === 'pinball')).toBe(false);
+      expect(last.filter((m) => SINKING_MAPS.includes(m)).length).toBe(1);
+    }
+  });
+  it('most votes win, a tie is settled among the tied, no votes: any of them', () => {
+    expect(mostVotes(['a', 'b', 'b', null], ['a', 'b', 'c'], Math.random)).toEqual({ pick: 'b', how: 'most' });
+    for (let k = 0; k < 20; k++) expect(['a', 'c']).toContain(mostVotes(['a', 'c'], ['a', 'b', 'c'], Math.random).pick);
+    expect(mostVotes([null, null], ['a', 'b', 'c'], () => 0.99)).toEqual({ pick: 'c', how: 'none' });
   });
 });
 

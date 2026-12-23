@@ -33,6 +33,8 @@ import { playroom } from './maps/playroom.ts';
 import { storybook } from './maps/storybook.ts';
 import { pinball } from './maps/pinball.ts';
 import { krakensCove } from './maps/krakenscove.ts';
+import { sinkingTemple } from './maps/sinkingtemple.ts';
+import { thinIce } from './maps/thinice.ts';
 import type { ModeId } from '../config/modes.ts';
 
 export { skyDojo, colosseum, sunkenOasis, crystalCavern, stonewatch };
@@ -76,7 +78,7 @@ export function mostVotes(votes: readonly (string | null)[], options: readonly s
   return { pick: best[Math.min(best.length - 1, Math.floor(random() * best.length))]!, how: top === 0 ? 'none' : best.length > 1 ? 'draw' : 'most' };
 }
 /** Arenas only for Last One Standing: their ground sinks behind the ring. */
-export const SINKING_MAPS: string[] = [];
+export const SINKING_MAPS: string[] = ['sinking_temple', 'thin_ice'];
 /** Every arena this mode can be played on. */
 export const mapsFor = (mode: ModeId): string[] => (mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : ARENAS);
 /** Three arenas to vote on, none that anybody here just played; in Last One Standing one that sinks is always among them. */
@@ -95,6 +97,7 @@ export const MAPS: Record<string, () => MapDef> = {
   playroom, storybook, pinball, krakens_cove: krakensCove,
   sky_dojo: skyDojo, colosseum, sunken_oasis: sunkenOasis, crystal_cavern: crystalCavern, stonewatch, clockface, great_stump: greatStump,
   giants_table: giantsTable, grand_chess: grandChess, broadside, dragons_rest: dragonsRest,
+  sinking_temple: sinkingTemple, thin_ice: thinIce,
 };
 /** A map by id, or the garden when there is none by that name. */
 export const mapOf = (id: string): MapDef => (MAPS[id] ?? petalGarden)();

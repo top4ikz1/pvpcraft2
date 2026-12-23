@@ -138,6 +138,11 @@ export function playFinalKill(o: FinalKillOpts): { skip: () => void } {
     if (!p || !q) return;
     aim.set((p.x + q.x) / 2, Math.min(p.y, q.y), (p.z + q.z) / 2);
     spread = Math.hypot(p.x - q.x, p.z - q.z);
+    // Far apart (an arrow, or nobody did it): the one who falls is what there is to see.
+    if (spread > 9) {
+      aim.set(p.x, p.y, p.z);
+      spread = 3;
+    }
   };
   if (death) {
     middle(t0);
