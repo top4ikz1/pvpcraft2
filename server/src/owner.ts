@@ -93,7 +93,7 @@ export class Owner {
       if (u.id === me.id && ['ban', 'kick', 'mute', 'password'].includes(action)) return bad('That is you.');
     }
     switch (action) {
-      case 'players': return { ok: true, players: this.players(s('q')) };
+      case 'players': return { ok: true, players: this.players(s('q'), s('show'), Array.isArray(b['names']) ? b['names'].map(String).slice(0, 60) : null) };
       case 'player': return { ok: true, player: this.player(u!) };
       case 'ban': case 'mute': {
         const hours = Number(b['hours']);
@@ -197,11 +197,15 @@ export class Owner {
 
   // ---------------------------------------------------------------- what the lists show
 
-  private players(q: string): object[] {
-    const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  /** Players whose name has `q` in it, last seen first: all, the reported ones, the banned and muted ones, or just these names. */
+  private players(q: string, show: string, names: string[] | null): object[] {
+    const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`, now = Date.now();
+    const only = show === 'banned' ? `AND (banned_until > ${now} OR hush_until > ${now})`
+      : show === 'reported' ? 'AND EXISTS (SELECT 1 FROM reports WHERE about_id = users.id AND done = 0)'
+        : names ? `AND username IN (${names.map(() => '?').join(', ')})` : '';
     const rows = this.sql.exec<UserRow>(
-      `SELECT * FROM users WHERE deleted = 0 AND (username LIKE ? ESCAPE '\\' OR nick LIKE ? ESCAPE '\\')
-        ORDER BY (SELECT MAX(last_seen) FROM sessions WHERE user_id = users.id) DESC LIMIT 60`, like, like).toArray();
+      `SELECT * FROM users WHERE deleted = 0 AND (username LIKE ? ESCAPE '\\' OR nick LIKE ? ESCAPE '\\') ${only}
+        ORDER BY (SELECT MAX(last_seen) FROM sessions WHERE user_id = users.id) DESC LIMIT 60`, like, like, ...(names && only.includes('IN (') ? names : [])).toArray();
     return rows.map((u) => this.line(u));
   }
   private line(u: UserRow): object {

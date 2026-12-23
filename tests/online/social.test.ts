@@ -305,7 +305,7 @@ describe('custom lobbies and challenges', () => {
     await b.join(id);
     expect((await x.see((m) => m.t === 'presence' && m.live.some((l: any) => l.id === id))).live.find((l: any) => l.id === id).watch).toBe('friends');
     expect((await f.join(id)).you).toBe(-1);
-    await expect(x.join(id)).rejects.toThrow(/4404/);
+    await expect(x.join(id)).rejects.toThrow(/4403 This duel is not open/);
     b.raw(C2S.Leave);
     for (const p of [a, b, f, x]) p.bye();
   }, 60000);
@@ -349,7 +349,8 @@ describe.skipIf(!code)('the owner (local server only)', () => {
     const r = await o.owner('claim', { code });
     // On a database where another test account claimed it before, the same code is refused: that is the rule.
     if (r.status !== 200) {
-      expect(r.j.error).toMatch(/used already/);
+      // (Or this computer tried too often this hour: that is the limit at work.)
+      expect(r.j.error).toMatch(/used already|Too many tries/);
       return;
     }
     expect((await call('/api/me', o.token)).j.user.owner).toBe(true);

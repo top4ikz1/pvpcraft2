@@ -141,7 +141,7 @@ class Nav {
       const body = h('div', { class: 'screen' });
       main.append(body);
       ctx.root = body;
-      for (const a of this.frame.querySelectorAll<HTMLElement>('.nav[data-nav]')) a.classList.toggle('on', a.dataset['nav'] === def.nav);
+      for (const a of this.frame.querySelectorAll<HTMLElement>('[data-nav]')) a.classList.toggle('on', a.dataset['nav'] === (def.nav ?? def.id));
       fillHints(this.frame.querySelector<HTMLElement>('.mbar')!, def);
     } else {
       this.frame = null;

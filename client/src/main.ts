@@ -36,6 +36,7 @@ import './screens/friends.ts';
 import './screens/room.ts';
 import './screens/watch.ts';
 import './screens/corner.ts';
+import './screens/owner.ts';
 import { loading } from './core/loading.ts';
 import { firstScreen } from './screens/auth.ts';
 import { chatOpen, closeChat, toggleChat } from './screens/chat.ts';

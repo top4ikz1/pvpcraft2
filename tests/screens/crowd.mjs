@@ -2,6 +2,8 @@
  * Pretend players for the screen tests of stage 5: an account on the test server with its lobby connection, so one page
  * can have friends online, get messages, invites and challenges. Only for the test server on this computer.
  */
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { PROTOCOL_VERSION } from '../../shared/src/config/game.ts';
 import { IDLE } from '../../shared/src/sim/state.ts';
 import { C2S, Reader, S2C, Writer, jsonMsg, readJson, readSnap, writeInputs } from '../../shared/src/net/protocol.ts';
@@ -102,6 +104,37 @@ export class Person {
     this.leaveDuel();
     this.ws?.close();
   }
+}
+
+/**
+ * The owner of the test server. A code works for one account only, so this keeps using the account that has it; the
+ * first time (or on a new test database) it puts a new random code into server/.dev.vars and enters that. The code is
+ * never printed.
+ */
+export async function theOwner(nick = 'Kestrel', o = {}) {
+  const here = new URL('./out/', import.meta.url), keep = new URL('owner.json', here), vars = new URL('../../server/.dev.vars', import.meta.url);
+  const p = new Person();
+  p.nick = nick;
+  try {
+    p.username = JSON.parse(readFileSync(keep, 'utf8')).username;
+    p.token = (await call('POST', '/api/login', '', { username: p.username, password: PASSWORD })).token;
+    if (!(await call('GET', '/api/me', p.token)).user.owner) throw new Error('not the owner any more');
+  } catch {
+    const q = await Person.make(nick, o), code = randomBytes(18).toString('hex');
+    Object.assign(p, { username: q.username, token: q.token });
+    writeFileSync(vars, `${readFileSync(vars, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('OWNER_CODE=')).join('\n')}\nOWNER_CODE=${code}\n`);
+    const conf = new URL('../../server/wrangler.jsonc', import.meta.url);
+    utimesSync(conf, new Date(), new Date()); // the test server reads its values again when this file is touched
+    for (let i = 0; ; i++) {
+      await sleep(4000);
+      try { await call('POST', '/api/owner/claim', p.token, { code }); break; } catch (e) { if (i > 2) throw e; }
+    }
+    mkdirSync(here, { recursive: true });
+    writeFileSync(keep, JSON.stringify({ username: p.username }));
+  }
+  await call('POST', '/api/nickname', p.token, { nick });
+  await call('PUT', '/api/settings', p.token, { settings: { setupDone: true, skin: 's2', ...o } });
+  return p;
 }
 
 /** A page of the game with this player logged in, on Home. */

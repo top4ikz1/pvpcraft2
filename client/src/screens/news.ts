@@ -14,6 +14,7 @@ import { account } from '../core/account.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { UPDATES, updateBlock, markUpdatesSeen } from '../core/updates.ts';
 import { sound } from '../core/sound.ts';
+import { boardBlocks } from './board.ts';
 
 type Kind = 'idea' | 'bug' | 'other';
 interface Post { id: number; kind: Kind; text: string; at: number; username: string; nick: string; skin: string; mine: boolean; pics?: { id: string; w: number; h: number }[]; picsHidden?: boolean; reports?: number }
@@ -37,6 +38,7 @@ register({
     // ---------------------------------------------------------------- what's new
     const log = h('section', { class: 'card newslog hc-gold' },
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('crown')), h('h3', null, "WHAT'S NEW"), h('span', { class: 'meta' }, `${UPDATES.length} updates`)),
+      boardBlocks(ctx.cleanup),
       h('div', { class: 'updlist' }, ...UPDATES.map((u, i) => updateBlock(u, i === 0))));
 
     // ---------------------------------------------------------------- the ideas board

@@ -586,6 +586,11 @@ export class Wardrobe {
   }
 }
 
+/** The picture of one item away from Customize (the owner's panel). */
+export function itemThumb(c: CosItem): HTMLElement | null {
+  return new Wardrobe({ save: () => false, view: () => null, redraw: () => {}, pass: () => true, kit: () => settings.s.lastKit }).picture(c);
+}
+
 /** The items a search finds in these groups, by group. */
 export function findItems(groups: Group[], query: string, pass: (c: CosItem) => boolean): [Cat, CosItem[]][] {
   const q = query.trim().toLowerCase();

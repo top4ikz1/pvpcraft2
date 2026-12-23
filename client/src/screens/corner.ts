@@ -123,7 +123,8 @@ social.when((e) => {
       break;
     }
     case 'board':
-      for (const a of e.fresh.announcements) if (firstTime(`say${a.id}`)) notify({ id: `say${a.id}`, kind: 'event', icon: 'horn', hc: 'gold', title: 'From the owner', text: a.text });
+      // Home already says it on its own line; anywhere else a corner card does, once.
+      for (const a of e.fresh.announcements) if (firstTime(`say${a.id}`) && nav.id !== 'home') notify({ id: `say${a.id}`, kind: 'event', icon: 'horn', hc: 'gold', title: 'From the owner', text: a.text });
       eventCards();
       break;
     case 'room':

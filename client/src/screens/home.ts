@@ -23,6 +23,7 @@ import { actButtons, doing, headOf, mayWatch, nameEl, openPerson, watchDuel } fr
 import { createRoom, customPanel } from './room.ts';
 import type { LiveMatch } from '../../../shared/src/social/social.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
+import { boardLine } from './board.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { LESSONS, best } from '../game/coach.ts';
@@ -602,7 +603,7 @@ function render(ctx: Ctx): void {
 
   ctx.root.append(h('div', { class: 'lobby' },
     h('div', { class: 'lleft' }, stats, stage, lobbyBox),
-    h('div', { class: 'lright' }, cards, panel, h('div', { class: 'playwrap' }, playBtn))));
+    h('div', { class: 'lright' }, boardLine(ctx.cleanup), cards, panel, h('div', { class: 'playwrap' }, playBtn))));
 
   const view = characterView(stage3d, account.skin, { poses: true });
   ctx.cleanup(() => view?.dispose());
