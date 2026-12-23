@@ -31,7 +31,7 @@ function tipFor(d: ResultData): string {
   const shield = kit.offhand?.[0] === 'shield';
   if (d.forfeit && d.winner === d.me) return 'Your opponent left, so the win is yours. Press Queue again for your next duel.';
   if (d.forfeit) return 'Leaving during a duel gives your opponent the win. Leaving between matches costs nothing.';
-  if (s.swings >= 8 && acc < 0.4) return `You landed ${s.hits} of ${s.swings} swings. Wait until the charge bar under the crosshair is full: early swings do a fraction of the damage.`;
+  if (s.swings >= 8 && acc < 0.4) return `You landed ${s.hits} of ${s.swings} swings. Wait until your attack charge is full: early swings do a fraction of the damage.`;
   if (s.crits === 0 && s.hits >= 6) return 'No critical hits this time. Jump, and swing while falling with a full charge, for 1.5x damage.';
   if (s.sprintHits < 2 && s.hits >= 6) return 'Sprint into your hits: a fully charged sprinting hit knocks the opponent back much further.';
   if (o.longestCombo >= 4) return `They hit you ${o.longestCombo} times in a row once. Strafe sideways after taking a hit to break their rhythm.`;

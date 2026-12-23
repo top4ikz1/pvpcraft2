@@ -84,7 +84,9 @@ check(s.hearts !== null && s.heartsOver, 'their hearts are over their name');
 check(s.topHearts === null, 'no second set of hearts at the top (the default)');
 // 13 health and 4 absorption: six full hearts, a half, three empty and two gold.
 await page.evaluate(() => { const g = window.__game; window.__pin = setInterval(() => { const p = g.host.duel.players[1]; p.health = 13; p.absorption = 4; }, 5); });
-await page.waitForTimeout(300);
+// Four drawn frames, however slow the software renderer is: a fixed 300 ms sometimes looked before the first one.
+await page.evaluate(() => new Promise((ok) => { let n = 0; const f = () => (++n > 4 ? ok() : requestAnimationFrame(f)); f(); }));
+await page.waitForTimeout(100);
 s = await look();
 check(s.hearts === '6 1 3 2', `13 health and 4 absorption show as ${s.hearts} (full, half, empty, gold)`);
 await page.screenshot({ path: `${OUT}noesp-open.png` });

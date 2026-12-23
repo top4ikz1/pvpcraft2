@@ -74,8 +74,8 @@ await sleep(300);
 check(!(await page.evaluate(() => !!document.querySelector('.hudedit'))) && await page.evaluate(() => getComputedStyle(document.getElementById('app')).visibility === 'visible'), 'Esc closes the editor and the menus come back');
 
 // ------------------------------------------------------------------ 2. crosshair
-await go('hud');
-await page.click('.xshapes button[aria-label="Circle"]');
+await go('style');
+await page.click('.xshapes button[aria-label="Circle and dot"]');
 await page.locator('.xtools input[aria-label="Size"]').fill('24');
 await page.click('.xtools .sw[aria-label="#6fe3b4"]');
 await sleep(300);

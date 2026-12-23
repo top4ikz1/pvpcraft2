@@ -39,7 +39,7 @@ describe('crosshair', () => {
   it('draws every shape as SVG in the chosen colour', () => {
     for (const s of CROSS_SHAPES) {
       for (const outline of [true, false]) {
-        const svg = crossSvg({ ...CROSS_DEFAULT, shape: s.id, gap: 3, color: '12ab34', outline });
+        const svg = crossSvg({ ...CROSS_DEFAULT, shape: s.id, gap: 3, color: '12ab34', outline, px: '8'.repeat(57) });
         expect(svg.startsWith('<svg')).toBe(true);
         expect(svg).toContain('#12ab34');
         expect(svg.includes('rgba(0,0,0,.85)') || svg.includes('stroke="#000"')).toBe(outline);
@@ -69,7 +69,7 @@ describe('banner', () => {
   it('round-trips and repairs unknown parts', () => {
     const b = { base: 'ruby', pattern: 'waves', pcolor: 'sun', emblem: 'crown', ecolor: 'white' };
     expect(decodeBanner(encodeBanner(b))).toEqual(b);
-    expect(decodeBanner('b1.ruby.zigzag.sun.crown.white').pattern).toBe('chevron');
+    expect(decodeBanner('b1.ruby.nope.sun.crown.white').pattern).toBe('chevron');
     expect(cleanBanner('<script>')).toBe(encodeBanner(decodeBanner('')));
   });
 });

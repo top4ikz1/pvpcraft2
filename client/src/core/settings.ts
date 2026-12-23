@@ -13,6 +13,7 @@ import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
   cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuTime,
 } from './custom.ts';
+import { HUD_STYLE_DEFAULT, POINTERS, cleanHudStyle, type HudStyle } from './hud-style.ts';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
@@ -209,6 +210,16 @@ export interface Settings {
   hudOpacity: number;
   /** HUD layout (section 22: drag, resize, recolor, fade and hide each element); see core/custom.ts. */
   hudLayout: HudLayout;
+  /** What each part of the display looks like: hearts, hotbar, charge, hit marker, numbers, combo, score (hud-style.ts). */
+  hudStyle: HudStyle;
+  /** The items in your hands, on your screen only: size, moved sideways and up or down, and a lower raised shield. */
+  itemSize: number;
+  itemX: number;
+  itemY: number;
+  shieldLow: number;
+  /** The mouse pointer in the menus and its colour (core/pointer.ts); '' is white. */
+  pointer: string;
+  pointerC: string;
   /** Crosshair editor (section 22: shape, size, gap, thickness, color, outline). */
   cross: Cross;
   /** Hotbar order per kit (section 22): position i shows the kit's slot order[i]. Rearranges only. */
@@ -247,7 +258,7 @@ export function defaults(): Settings {
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
     volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
-    hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, cross: { ...CROSS_DEFAULT }, slotOrder: {},
+    hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, hudStyle: { ...HUD_STYLE_DEFAULT }, itemSize: 1, itemX: 0, itemY: 0, shieldLow: 0, pointer: 'system', pointerC: '', cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: 'cloudstep', menuTime: 'day',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, noFlash: false, colorblind: 'none',
   };
@@ -277,6 +288,7 @@ export interface Def {
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const side = (minus: string, plus: string) => (v: number) => (Math.abs(v) < 0.005 ? 'Middle' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? minus : plus}`);
 
 export const DEFS: Def[] = [
   { key: 'preset', tab: 'controls', label: 'Device', help: 'Mouse or trackpad. Trackpad turns on toggle sprint and raises sensitivity.', type: 'choice',
@@ -345,7 +357,7 @@ export const DEFS: Def[] = [
     choices: [{ v: 'standard', label: 'Standard' }, { v: 'soft', label: 'Soft' }, { v: 'crisp', label: 'Crisp' }, { v: 'glass', label: 'Glass' }, { v: 'wood', label: 'Wood' }, { v: 'pluck', label: 'Pluck' }] },
   { key: 'volSteps', tab: 'audio', label: 'Footsteps', help: 'Your steps and your opponent\'s.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
 
-  { key: 'oppHealthAt', tab: 'hud', label: "Opponent's hearts", help: 'Over their name (blocks in between hide both), in a panel at the top of the screen, or both.', type: 'choice',
+  { key: 'oppHealthAt', tab: 'hud', group: 'What shows', label: "Opponent's hearts", help: 'Over their name (blocks in between hide both), in a panel at the top of the screen, or both.', type: 'choice',
     choices: [{ v: 'tag', label: 'Over their name' }, { v: 'top', label: 'At the top' }, { v: 'both', label: 'Both' }] },
   { key: 'hudDamage', tab: 'hud', label: 'Damage numbers', help: 'Shows how much each hit took off.', type: 'toggle' },
   { key: 'hudHitMarker', tab: 'hud', label: 'Hit marker', help: 'A small cross flashes on the crosshair when your hit lands.', type: 'toggle' },
@@ -355,7 +367,11 @@ export const DEFS: Def[] = [
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
   { key: 'showCustomSkins', tab: 'hud', label: "Others' custom skins", help: 'Show skins other players uploaded or drew. Off shows their parts look instead.', type: 'toggle' },
   { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
-  { key: 'hudOpacity', tab: 'hud', label: 'Display opacity', help: 'Fades the in-game display.', type: 'range', min: 0.4, max: 1, step: 0.05, fmt: pct, advanced: true },
+  { key: 'itemSize', tab: 'hud', group: 'Items in your hands', label: 'Size', help: 'How big your items look to you. Other players see them at their usual size.', type: 'range', min: 0.5, max: 1.3, step: 0.05, fmt: pct },
+  { key: 'itemX', tab: 'hud', group: 'Items in your hands', label: 'Sideways', help: 'Moves your items toward the middle or out to the edge.', type: 'range', min: -0.3, max: 0.3, step: 0.02, fmt: side('in', 'out') },
+  { key: 'itemY', tab: 'hud', group: 'Items in your hands', label: 'Up and down', help: 'Moves your items lower or higher on your screen.', type: 'range', min: -0.3, max: 0.2, step: 0.02, fmt: side('down', 'up') },
+  { key: 'shieldLow', tab: 'hud', group: 'Items in your hands', label: 'Lower raised shield', help: 'Your raised shield covers less of your own view. It blocks the same and others see it the same.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'hudOpacity', tab: 'hud', group: 'All of it', label: 'Display opacity', help: 'Fades the in-game display.', type: 'range', min: 0.4, max: 1, step: 0.05, fmt: pct, advanced: true },
 
   { key: 'reducedMotion', tab: 'access', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
   { key: 'noFlash', tab: 'access', label: 'No flashes', help: 'Removes the white flashes on hits and banners.', type: 'toggle' },
@@ -410,7 +426,7 @@ class SettingsStore {
   newPerson(): void {
     const next = defaults() as unknown as Record<string, unknown>, now = this.s as unknown as Record<string, unknown>;
     for (const d of DEFS) if (d.tab !== 'hud') next[d.key] = now[d.key];
-    for (const k of ['keys', 'accent', 'menuMap', 'menuTime']) next[k] = now[k];
+    for (const k of ['keys', 'accent', 'menuMap', 'menuTime', 'pointer', 'pointerC']) next[k] = now[k];
     this.s = next as unknown as Settings;
     this.saveLocal();
     this.emit(Object.keys(this.s) as (keyof Settings)[]);
@@ -510,6 +526,14 @@ function merge(p: Partial<Settings>): Settings {
   if (!['standard', 'soft', 'crisp', 'glass', 'wood', 'pluck'].includes(out['uiSound'] as string)) out['uiSound'] = 'standard';
   if (!/^[0-9a-f]{6}$/.test(out['accent'] as string)) out['accent'] = '4c8dff';
   out['hudLayout'] = cleanLayout(p.hudLayout);
+  out['hudStyle'] = cleanHudStyle(p.hudStyle);
+  const within = (k: 'itemSize' | 'itemX' | 'itemY' | 'shieldLow', lo: number, hi: number) => { const v = out[k] as number; out[k] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d[k]; };
+  within('itemSize', 0.5, 1.3);
+  within('itemX', -0.3, 0.3);
+  within('itemY', -0.3, 0.2);
+  within('shieldLow', 0, 1);
+  if (!POINTERS.some((x) => x.id === out['pointer'])) out['pointer'] = 'system';
+  if (!/^[0-9a-f]{6}$/.test(out['pointerC'] as string)) out['pointerC'] = '';
   if (!['tag', 'top', 'both'].includes(out['oppHealthAt'] as string)) out['oppHealthAt'] = 'tag';
   out['cross'] = cleanCross(p.cross);
   out['slotOrder'] = cleanSlotOrder(p.slotOrder, Object.keys(KITS));

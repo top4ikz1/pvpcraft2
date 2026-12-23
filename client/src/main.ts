@@ -17,6 +17,7 @@ import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
 import { dropSkinCache, skinRules } from './game/skin-art.ts';
 import { applyTheme } from './core/theme.ts';
+import { applyPointer } from './core/pointer.ts';
 import './net/queue.ts';
 import './screens/auth.ts';
 import './screens/home.ts';
@@ -43,6 +44,7 @@ function applyLook(): void {
   b.classList.toggle('noscreenfx', !s.screenFx);
   b.classList.toggle('nobtnfx', !s.btnFx);
   applyTheme();
+  applyPointer();
 }
 applyLook();
 // Buttons react (AAA part 2): a short accent flash round what was clicked. CSS draws it (app.css .pressfx).
@@ -57,7 +59,7 @@ addEventListener('pointerdown', (e) => {
   t.addEventListener('animationend', () => t.classList.remove('pressfx'), { once: true });
 }, { capture: true });
 settings.on((_, ch) => {
-  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'screenFx', 'btnFx'].includes(k))) applyLook();
+  if (ch.some((k) => ['reducedMotion', 'noFlash', 'colorblind', 'guiScale', 'accent', 'uiMotion', 'screenFx', 'btnFx', 'pointer', 'pointerC'].includes(k))) applyLook();
   if (ch.some((k) => ['skin', 'showCustomSkins', 'hiddenSkins'].includes(k))) applySkinRules(ch.includes('showCustomSkins') || ch.includes('hiddenSkins'));
 });
 

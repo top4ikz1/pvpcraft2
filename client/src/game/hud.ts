@@ -7,7 +7,7 @@
  * Banners for the countdown, rounds and the result, the death recap, a Tab scoreboard, and notices when someone's
  * connection drops. In training the bow shows its draw meter (section 8). Every part follows its HUD setting, and
  * the HUD editor's layout (section 22: moved, resized, recolored, faded or hidden; core/custom.ts), the crosshair
- * editor's crosshair and the kit's saved hotbar order.
+ * editor's crosshair, the kit's saved hotbar order and the style of each part (core/hud-style.ts, hud-art.ts).
  */
 import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
@@ -19,6 +19,7 @@ import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '.
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { spritePixels } from './textures.ts';
 import { heldLook } from './held.ts';
+import { comboParts, fillCharge, heartRow, markColor, markSvg } from './hud-art.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
 function cooldownOf(p: PlayerState, id: ItemId | null): number {
@@ -33,49 +34,6 @@ function cooldownOf(p: PlayerState, id: ItemId | null): number {
 
 interface SlotEl { root: HTMLElement; img: HTMLImageElement; n: HTMLElement; cd: HTMLElement; key: string }
 
-/** A heart on a 9 x 9 pixel grid, my own drawing: o outline, f fill, l light, d dark. */
-const HEART = ['.ooo.ooo.', 'ofllofffo', 'oflffffdo', 'offffffdo', 'offffffdo', '.offffdo.', '..offdo..', '...odo...', '....o....'];
-const HEART_COLORS = {
-  red: { f: '#f0303f', l: '#ff9aa2', d: '#b3152a' },
-  gold: { f: '#ffc02e', l: '#fff0b0', d: '#c97f0c' },
-  empty: { f: '#33161c', l: '#33161c', d: '#241015' },
-};
-
-const heartCache = new Map<string, string>();
-/** One heart as crisp pixels; a half heart fills its left five columns. Gold ones are absorption. */
-function heartSvg(kind: 'full' | 'half' | 'empty', gold = false): string {
-  const key = `${kind}${gold}`;
-  const had = heartCache.get(key);
-  if (had) return had;
-  const on = gold ? HEART_COLORS.gold : HEART_COLORS.red;
-  let px = '';
-  HEART.forEach((row, y) => {
-    const color = (x: number) => {
-      const c = row[x]!;
-      if (c === '.') return '';
-      if (c === 'o') return '#12060a';
-      return (kind === 'full' || (kind === 'half' && x < 5) ? on : HEART_COLORS.empty)[c as 'f' | 'l' | 'd'];
-    };
-    for (let x = 0; x < 9;) {
-      const c = color(x);
-      let n = 1;
-      while (x + n < 9 && color(x + n) === c) n++;
-      if (c) px += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${c}"/>`;
-      x += n;
-    }
-  });
-  const svg = `<svg class="ht-${gold ? 'gold' : kind}" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">${px}</svg>`;
-  heartCache.set(key, svg);
-  return svg;
-}
-
-/** Health as Minecraft hearts: ten, each worth 2, then a gold one per 2 absorption. */
-function heartRow(v: number, abs: number): string {
-  let html = '';
-  for (let i = 0; i < 10; i++) html += heartSvg(v >= (i + 1) * 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty');
-  for (let i = 0; i < Math.ceil(abs / 2); i++) html += heartSvg(abs >= (i + 1) * 2 ? 'full' : 'half', true);
-  return html;
-}
 const heartLabel = (v: number, abs: number) => `${v} of 20${abs > 0 ? `, plus ${abs} absorption` : ''}`;
 
 export class Hud {
@@ -90,7 +48,6 @@ export class Hud {
   private plateHearts = h('div', { class: 'ohearts', role: 'img' });
   private pingEl = h('div', { class: 'ping' });
   private chargeEl = h('div', { class: 'charge' });
-  private chargeFill = h('i');
   private hitm = h('div', { class: 'hitm' });
   private comboEl = h('div', { class: 'combo' });
   private hearts = h('div', { class: 'hearts', role: 'img' });
@@ -155,7 +112,6 @@ export class Hud {
       score, target, this.pingEl,
       this.crossEl, this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
       this.bottomEl, this.plateEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.boardEl, chat, this.wheelEl);
-    this.chargeEl.append(this.chargeFill);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
     // Their hearts and name (owner on the Ideas board 2026-12-17: "minecraft hearts and not numbers ... above the name
@@ -202,6 +158,19 @@ export class Hud {
     this.root.classList.toggle('nokeys', !s.hudKeys);
     this.root.classList.toggle('hpnum', s.hudHealthNum);
     this.root.classList.toggle('noflash', s.noFlash);
+    // The style of each part (core/hud-style.ts): a changed one is drawn again with the next frame.
+    const st = s.hudStyle;
+    this.root.dataset['bar'] = st.bar;
+    this.root.dataset['sel'] = st.sel;
+    this.root.dataset['charge'] = st.charge;
+    this.root.dataset['combo'] = st.combo;
+    this.root.dataset['score'] = st.score;
+    this.hitm.style.setProperty('--ms', String(st.markS));
+    fillCharge(this.chargeEl, st.charge);
+    if (this.set('style', `${st.hearts}:${st.heartC}:${st.oppC}`)) {
+      delete this.last['hearts'];
+      delete this.last['oh'];
+    }
     const svg = crossSvg(cleanCross(s.cross));
     if (this.crossEl.dataset['svg'] !== svg) {
       this.crossEl.dataset['svg'] = svg;
@@ -245,8 +214,7 @@ export class Hud {
   /** Sample contents for the HUD editor: a combo, a bot line and an emote line that stay up. */
   sample(who: Who): void {
     this.root.classList.add('sample');
-    clear(this.comboEl);
-    this.comboEl.append(h('b', { class: 'num' }, '4'), h('span', null, 'COMBO'));
+    this.comboEl.replaceChildren(...comboParts(settings.s.hudStyle.combo, 4));
     clear(this.sayEl);
     this.sayEl.append(headImg(who.skin, 0, 'hh'), h('b', null, who.nick), botTag(), h('span', null, 'Nice block!'));
     clear(this.emoEl);
@@ -380,7 +348,7 @@ export class Hud {
     }
     const hp = Math.max(0, Math.ceil(o.oppHealth)), oabs = Math.ceil(o.them.absorption);
     if (this.set('oh', `${hp}:${oabs}`)) {
-      const row = heartRow(hp, oabs), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
+      const st = settings.s.hudStyle, row = heartRow(hp, oabs, st.hearts, st.oppC || st.heartC), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
       for (const el of [this.targetHearts, this.plateHearts]) {
         el.innerHTML = row;
         el.setAttribute('aria-label', label);
@@ -397,12 +365,13 @@ export class Hud {
     if (this.set('ch', c)) {
       this.chargeEl.classList.toggle('full', c >= 1);
       this.chargeEl.classList.toggle('ready', c > 0.9);
-      this.chargeFill.style.width = `${c * 100}%`;
+      this.chargeEl.style.setProperty('--c', String(c));
     }
     const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}`;
     if (this.set('hearts', heartsKey)) {
       const v = Math.max(0, Math.ceil(o.myHealth));
-      this.hearts.innerHTML = `<span class="hrow">${heartRow(v, abs)}</span><span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
+      const st = settings.s.hudStyle;
+      this.hearts.innerHTML = `<span class="hrow">${heartRow(v, abs, st.hearts, st.heartC)}</span><span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
       this.hearts.setAttribute('aria-label', `Health ${heartLabel(v, abs)}`);
       this.hearts.classList.toggle('low', v > 0 && v <= 4);
     }
@@ -434,6 +403,11 @@ export class Hud {
 
   hitMarker(crit: boolean): void {
     if (!settings.s.hudHitMarker) return;
+    const st = settings.s.hudStyle, look = `${st.mark}:${markColor(st, crit)}`;
+    if (this.hitm.dataset['look'] !== look) {
+      this.hitm.dataset['look'] = look;
+      this.hitm.innerHTML = markSvg(st.mark, markColor(st, crit));
+    }
     this.hitm.className = `hitm on${crit ? ' crit' : ''}`;
     if (this.hitmTimer) clearTimeout(this.hitmTimer);
     this.hitmTimer = setTimeout(() => (this.hitm.className = 'hitm'), 180);
@@ -444,8 +418,7 @@ export class Hud {
       this.comboEl.classList.remove('on');
       return;
     }
-    clear(this.comboEl);
-    this.comboEl.append(h('b', { class: 'num' }, String(n)), h('span', null, 'COMBO'));
+    this.comboEl.replaceChildren(...comboParts(settings.s.hudStyle.combo, n));
     this.comboEl.classList.remove('on');
     void this.comboEl.offsetWidth;
     this.comboEl.classList.add('on');

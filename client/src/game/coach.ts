@@ -45,7 +45,7 @@ const TUTORIAL: Step[] = [
   { id: 'sprint', title: 'Sprint hit', need: 1, dummy: { mode: 'stand' }, safe: true,
     text: () => `Step back a few blocks, then sprint at the dummy (${sprintHow()}) and hit it while running. A sprint hit knocks it back further.` },
   { id: 'charge', title: 'Charge timing', need: 3, dummy: { mode: 'stand' }, safe: true,
-    text: () => `The bar under the crosshair is your attack charge. Wait until it is full, then hit (${key('attack')}). Early hits do much less damage. Land 3 full-charge hits.` },
+    text: () => `${['bar', 'thick'].includes(settings.s.hudStyle.charge) ? 'The bar under the crosshair is your attack charge' : 'Watch your attack charge'}. Wait until it is full, then hit (${key('attack')}). Early hits do much less damage. Land 3 full-charge hits.` },
   { id: 'crit', title: 'Critical hit', need: 1, dummy: { mode: 'stand' }, safe: true,
     text: () => `Jump (${key('jump')}) and hit the dummy on the way down, with a full charge. A critical does 1.5 times the damage and throws stars.` },
   { id: 'block', title: 'Shield', need: 2, dummy: { mode: 'attack', slot: 1, gap: 30 }, safe: true,

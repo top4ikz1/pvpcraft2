@@ -257,6 +257,9 @@ export class ViewModel {
     const k = i === 0 ? 1 : -1; // right hand +1, left hand -1
     const m = this.m.copy(base);
     const t = this.t;
+    // Your own size and place for them (Settings, HUD): only on your screen.
+    const { itemSize, itemX, itemY, shieldLow } = settings.s;
+    if (itemX || itemY) m.multiply(t.makeTranslation(k * itemX, itemY, 0));
     // Stronger hits: the weapon in the main hand knocks back toward you for a moment when your hit lands.
     const it = (performance.now() - this.impactAt) / 140;
     if (i === 0 && it < 1 && settings.s.hitPunch && !settings.s.reducedMotion) {
@@ -327,6 +330,7 @@ export class ViewModel {
     } else if (using && using.kind === 'shield') {
       // Blocking: applyItemArmTransform only; the shield's own blocking display brings it in front.
       m.multiply(t.makeTranslation(k * 0.56, -0.52 + equip * -0.6, -0.72));
+      if (shieldLow) m.multiply(t.makeTranslation(0, -0.42 * shieldLow, 0));
       // Raising takes 5 ticks (the shield blocks from then on): slide it in over those ticks.
       disp = lerpDisplay(FIRST_PERSON.shield, FIRST_PERSON_BLOCKING, raiseEase((using.ticks + alpha) / SHIELD.raiseTicks));
     } else {
@@ -340,7 +344,8 @@ export class ViewModel {
       m.multiply(t.makeRotationX(f1 * -80 * D));
       m.multiply(t.makeRotationY(k * -45 * D));
     }
-    m.multiply(t.makeScale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE));
+    const size = ITEM_SCALE * itemSize;
+    m.multiply(t.makeScale(size, size, size));
     m.multiply(displayMatrix(disp, i === 1));
     h.mesh.matrix.copy(m);
     h.mesh.matrixWorldNeedsUpdate = true;

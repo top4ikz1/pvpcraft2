@@ -171,6 +171,14 @@ export function slider(min: number, max: number, step: number, value: number, la
   return r;
 }
 
+/** The value beside a slider, wide enough for every value: "4 up" turning into "26 down" pushed the slider away under
+ * the hand. */
+export function sliderValue(value: number, min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement {
+  const mid = Number((min + Math.round((max - min) / 2 / step) * step).toFixed(4));
+  const most = Math.max(...[min, max, mid, value].map((v) => fmt(v).length));
+  return h('span', { class: 'val num', style: `min-width:max(54px, calc(${most}ch + 18px))` }, fmt(value));
+}
+
 export function toggle(on: boolean, onChange: (v: boolean) => void, label: string): HTMLButtonElement & { setOn(v: boolean): void } {
   const t = Object.assign(h('button', { class: `toggle${on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label }), {
     /** Show this state (a reset, a preset) without saying it was clicked. */

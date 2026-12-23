@@ -4,7 +4,7 @@
  * Changes apply at once (sound plays a sample, the interface resizes live). The same panel opens inside the pause
  * menu, without the Account tab.
  */
-import { h, btn, clear, toggle, head, ago, slider, icon } from '../core/dom.ts';
+import { h, btn, clear, toggle, head, ago, slider, sliderValue, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast, errorBox, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -17,10 +17,11 @@ import { PACKS } from '../game/fx-pack.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
 import { hudTools, openSettingsCode, slotOrderTools } from './settings-tools.ts';
+import { hudStyleTools, pointerTools } from './hud-styles.ts';
 import { accentTools, menuBackgroundTools } from './look-tools.ts';
 import { NICK_RULE, PASSWORD_RULE, SECURITY_QUESTIONS, MIN_ANSWER, checkPassword, cleanNick } from '../../../shared/src/account/rules.ts';
 
-type AnyTab = Tab | 'account';
+type AnyTab = Tab | 'style' | 'account';
 /**
  * One tab per thing, each saying what it holds (owner 2026-12-15: "make the customization more organized ... its very
  * hard to find where to like edit the look of the game"). How the game looks is here: the world (Graphics), the menus
@@ -29,8 +30,9 @@ type AnyTab = Tab | 'account';
 const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string }[] = [
   { id: 'controls', label: 'Controls', icon: 'target', hc: 'blue', about: 'Mouse or trackpad, sensitivity and every key.' },
   { id: 'video', label: 'Graphics', icon: 'star', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and colour, the camera, and frame rate.' },
-  { id: 'menus', label: 'Menus and colours', icon: 'crown', hc: 'purple', about: 'How the menus look: the panel style, the accent colour on every button, the size, motion, and the arena behind them.' },
-  { id: 'hud', label: 'HUD', icon: 'heart', hc: 'red', about: 'What shows on your screen during a match: crosshair, numbers, markers, ping, and where everything sits.' },
+  { id: 'menus', label: 'Menus and colours', icon: 'crown', hc: 'purple', about: 'How the menus look: the accent color on every button, the size, motion, your mouse pointer, and the arena behind them.' },
+  { id: 'hud', label: 'HUD', icon: 'heart', hc: 'red', about: 'What shows on your screen during a match, where it sits, and the items in your hands.' },
+  { id: 'style', label: 'HUD style', icon: 'pencil', hc: 'gold', about: 'What it all looks like: hearts, hotbar, attack charge, crosshair, hit marker, damage numbers, combo and score.' },
   { id: 'effects', label: 'Effects', icon: 'bolt', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
   { id: 'audio', label: 'Audio', icon: 'bell', hc: 'teal', about: 'Volume of everything, combat, menus and footsteps.' },
   { id: 'access', label: 'Accessibility', icon: 'people', hc: 'gold', about: 'Less motion, no flashes, and colour vision.' },
@@ -61,7 +63,7 @@ function row(d: Def): HTMLElement {
     control = t;
     show = () => t.setOn(!!settings.s[d.key]);
   } else if (d.type === 'range') {
-    const out = h('span', { class: 'val num' }, d.fmt ? d.fmt(Number(v)) : String(v));
+    const out = sliderValue(Number(v), d.min!, d.max!, d.step!, d.fmt ?? String);
     const r = slider(d.min!, d.max!, d.step!, Number(v), d.label);
     // Interface size zooms the whole menu, this slider too: applied during a drag, it moved the slider under the
     // pointer and ran it to the end (owner 2026-12-16: "the slider is still broken"). It applies when the drag ends.
@@ -187,7 +189,7 @@ function keysBox(inGame: boolean): HTMLElement {
 }
 
 /** Other names a link, a search or an older version may use for a tab. */
-const TAB_ALIAS: Record<string, AnyTab> = { accessibility: 'access', graphics: 'video', sound: 'audio', menu: 'menus', looks: 'menus', keys: 'controls' };
+const TAB_ALIAS: Record<string, AnyTab> = { accessibility: 'access', graphics: 'video', sound: 'audio', menu: 'menus', looks: 'menus', keys: 'controls', crosshair: 'style' };
 
 /** The tab to open: a name this version does not know opens Controls instead of failing. */
 function tabOf(x: unknown): AnyTab {
@@ -246,9 +248,12 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
     }
     if (hidden) body.append(h('div', { class: 'tiny dim more' }, `${hidden} more in Advanced.`));
     if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame), slotOrderTools());
-    if (tab === 'hud') body.append(hudTools());
+    if (tab === 'hud') body.append(hudTools(), h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'What your hearts, hotbar, crosshair and numbers look like is next door.'),
+      btn('HUD style', { cls: 'sm', icon: 'pencil', onClick: () => { tab = 'style'; drawTabs(); drawBody(); } })));
+    if (tab === 'style') body.append(hudStyleTools());
     if (tab === 'menus') {
       body.append(h('h3', { class: 'kh' }, 'Colours'), accentTools());
+      body.append(h('h3', { class: 'kh' }, 'Mouse pointer'), pointerTools());
       if (!o.inGame) body.append(h('h3', { class: 'kh' }, 'Menu background'), menuBackgroundTools());
     }
     if (tab === 'effects' && !o.inGame) body.append(h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'Your own hit particles, kill effect and weapon looks are in Customize.'),
@@ -579,6 +584,10 @@ addSearch(() => account.user ? [
   } })),
   { label: 'Accent colour', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'accent color colour theme buttons red blue', run: () => nav.go('settings', { tab: 'menus' }) },
   { label: 'Menu background', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'menu background arena map time of day night sunset', run: () => nav.go('settings', { tab: 'menus' }) },
+  ...[['Hearts', 'heart health shape color colour star gem'], ['Hotbar look', 'hotbar slots frame gold wood glass'], ['Attack charge look', 'attack indicator cooldown ring sword bar'], ['Crosshair', 'crosshair cross dot circle draw aim'],
+    ['Hit marker look', 'hitmarker hit marker'], ['Damage number look', 'damage numbers size color'], ['Combo counter look', 'combo'], ['Score look', 'score rounds panel']]
+    .map(([label, keywords]) => ({ label: label!, hint: 'Settings · HUD style', icon: 'pencil', keywords: keywords!, run: () => nav.go('settings', { tab: 'style' }) })),
+  { label: 'Mouse pointer', hint: 'Settings · Menus and colours', icon: 'gear', keywords: 'mouse pointer cursor arrow', run: () => nav.go('settings', { tab: 'menus' }) },
   { label: 'Key bindings', hint: 'Settings · Controls', icon: 'gear', keywords: 'keys rebind controls keyboard mouse', run: () => nav.go('settings', { tab: 'controls' }) },
   { label: 'Change password', hint: 'Settings · Account', icon: 'lock', keywords: 'password security', run: () => nav.go('settings', { tab: 'account' }) },
   { label: 'Display name', hint: 'Settings · Account', icon: 'head', keywords: 'nickname name', run: () => nav.go('settings', { tab: 'account' }) },

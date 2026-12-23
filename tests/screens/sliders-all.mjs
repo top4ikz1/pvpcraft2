@@ -4,6 +4,7 @@
  * covers it, a click on the track goes there, a drag in small steps follows the pointer all the way with the same
  * element (no redraw under the hand), the value is kept, and Reset wakes up and brings the default back.
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/sliders-all.mjs
+ * Parts, to run side by side: 1, 1.3, 0.8 (one interface size), pause (the duel and the display editor).
  */
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
@@ -98,15 +99,16 @@ async function sweep(scope, where) {
     }
   }
 }
-const only = process.argv[2]; // 'pause' runs only the duel and the display editor
-const TABS = only ? [] : ['controls', 'video', 'menus', 'effects', 'audio', 'hud', 'access'];
-for (const size of [1, 1.3, 0.8]) {
+const only = process.argv[2];
+const TABS = ['controls', 'video', 'menus', 'effects', 'audio', 'hud', 'style', 'access'];
+for (const size of only ? [1, 1.3, 0.8].filter((x) => String(x) === only) : [1, 1.3, 0.8]) {
   for (const tab of TABS) {
     await page.evaluate(([tab, size]) => { window.__pvp.settings.set('guiScale', size); window.__pvp.nav.reset('home'); window.__pvp.nav.go('settings', { tab }); }, [tab, size]);
     await page.waitForTimeout(700);
     await sweep('.settings', `menus ${size * 100}% / ${tab}`);
   }
 }
+if (!only || only === 'pause') {
 await page.evaluate(() => { window.__pvp.settings.set('guiScale', 1); window.__pvp.nav.reset('game', { mode: 'bot', level: 0, kit: 'sword', map: 'glacier_flats' }); });
 await page.waitForFunction(() => !!window.__game && !!document.querySelector('.gover .resume'), null, { timeout: 60000 });
 await page.click('.gover .resume');
@@ -136,6 +138,7 @@ await page.waitForTimeout(700);
 await page.locator('.settings button', { hasText: 'Edit layout' }).first().click();
 await page.waitForTimeout(600);
 await sweep('.hepanel', 'display editor');
+}
 console.log(`${n} slider checks`);
 for (const f of fails) console.log('FAIL', f);
 console.log('page errors:', errors.length ? errors.slice(0, 5) : 'none');

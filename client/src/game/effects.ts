@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { settings } from '../core/settings.ts';
-import { h } from '../core/dom.ts';
+import { numberEl, numberMotion } from './hud-art.ts';
 import { SHAPE_PIXELS, hitStyle, impactRing, killStyle, trail, type Emitter, type Part } from './fx-styles.ts';
 import { fxProfile, type FxProfile } from './fx-pack.ts';
 
@@ -298,7 +298,7 @@ export class Effects implements Emitter {
   /** Floating damage number over a point (DOM, so it stays sharp). */
   number(x: number, y: number, z: number, dmg: number, crit: boolean, mine: boolean): void {
     if (!settings.s.hudDamage) return;
-    const el = h('span', { class: `dmgn${crit ? ' crit' : ''}${mine ? '' : ' them'}` }, dmg.toFixed(1).replace(/\.0$/, ''));
+    const el = numberEl(settings.s.hudStyle, dmg, crit ? 'crit' : mine ? 'mine' : 'them');
     this.layer.append(el);
     this.nums.push({ el, x, y: y + 0.3, z, t: 0, dx: (Math.random() - 0.5) * 40 });
     if (this.nums.length > 12) this.nums.shift()!.el.remove();
@@ -375,15 +375,16 @@ export class Effects implements Emitter {
         this.nums.splice(i, 1);
         continue;
       }
-      this.v.set(d.x, d.y + d.t * 0.6, d.z).project(camera);
+      const m = numberMotion(settings.s.hudStyle.numMove, d.t, d.dx);
+      this.v.set(d.x, d.y + m.up, d.z).project(camera);
       if (this.v.z > 1) {
         d.el.style.opacity = '0';
         continue;
       }
-      const sx = (this.v.x * 0.5 + 0.5) * innerWidth + d.dx * d.t;
-      const sy = (-this.v.y * 0.5 + 0.5) * innerHeight;
-      d.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%) scale(${(1 + Math.max(0, 0.25 - d.t) * 2).toFixed(2)})`;
-      d.el.style.opacity = String(Math.min(1, (0.9 - d.t) * 4));
+      const sx = (this.v.x * 0.5 + 0.5) * innerWidth + m.x;
+      const sy = (-this.v.y * 0.5 + 0.5) * innerHeight + m.y;
+      d.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%) scale(${m.s.toFixed(2)})`;
+      d.el.style.opacity = m.o.toFixed(2);
     }
 
     if (this.shakeT > 0) {

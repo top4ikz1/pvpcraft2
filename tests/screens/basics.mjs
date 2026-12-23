@@ -78,12 +78,13 @@ for (const look of LOOKS) {
   };
   await go('settings', { tab: 'controls' }, 'controls');
   await go('settings', { tab: 'hud' }, 'hud');
+  await go('settings', { tab: 'style' }, 'style');
   await page.locator('.xtools').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/basics-${look}-crosshair.png` });
   // A hover hint: the game draws it, and the title is back once the pointer leaves.
   const any = page.locator('.xtools .anyw');
   await any.hover();
-  await sleep(800);
+  await page.waitForSelector('.hint', { timeout: 6000 }).catch(() => {});
   const hint = await page.evaluate(() => document.querySelector('.hint')?.textContent ?? '');
   await page.screenshot({ path: `${OUT}/basics-${look}-hint.png` });
   await page.mouse.move(5, 5);

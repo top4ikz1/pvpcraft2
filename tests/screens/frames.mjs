@@ -23,7 +23,7 @@ const SCREENS = [
   { name: 'play-training', id: 'play', params: { training: true } },
   { name: 'news', id: 'news' },
   { name: 'ideas', id: 'news', params: { tab: 'ideas' } },
-  ...['controls', 'video', 'menus', 'hud', 'effects', 'audio', 'access', 'account'].map((tab) => ({ name: `settings-${tab}`, id: 'settings', params: { tab } })),
+  ...['controls', 'video', 'menus', 'hud', 'style', 'effects', 'audio', 'access', 'account'].map((tab) => ({ name: `settings-${tab}`, id: 'settings', params: { tab } })),
   ...cust('character', ['skin', 'body', 'hair', 'top', 'cape', 'hat', 'acc', 'draw']),
   ...cust('combat', ['weapon', 'shield', 'trail', 'hitsound', 'emote']),
   ...cust('profile', ['banner', 'title', 'badge', 'stats']),

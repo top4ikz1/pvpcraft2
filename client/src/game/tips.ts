@@ -25,7 +25,7 @@ function has(kit: KitId, test: (id: ItemId) => boolean): boolean {
 export function tipText(id: TipId, kit: KitId): string {
   const axe = KITS[kit].hotbar.findIndex((s) => !!s && ITEMS[s[0]].weapon === 'axe');
   switch (id) {
-    case 'charge': return 'Wait for the charge bar under the crosshair to fill before you hit. Early hits do much less damage.';
+    case 'charge': return 'Wait for your attack charge to fill before you hit. Early hits do much less damage.';
     case 'oppShield': return axe >= 0
       ? `Their shield blocks hits from the front. Hit it with your axe (${key(`slot${axe + 1}` as 'slot1')}) to knock it down for 3 seconds.`
       : 'Their shield blocks hits from the front. Wait for them to lower it, or get round to their side.';
