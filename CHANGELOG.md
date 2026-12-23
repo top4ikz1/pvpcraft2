@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-22 (stage 4): make everything yours (LIVEVERSIONS)
+## 2026-12-22 (stage 4): make everything yours (live 2026-12-22: server 98a215f7, site 55b3ae8f, game file, GitHub page, pvpcraft2.pages.dev, release stage4-2026-12-22)
 
 Built after your "ok continue if u did everything i asked u" (2026-12-22), which I read as the go-ahead to move on from
 stage 3. The full list with counts is docs/stage4/CUSTOMIZE.md.
