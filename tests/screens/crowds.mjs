@@ -5,16 +5,17 @@
  *   play    a match with bots: hearts of team mates, knockouts, the ring, being out and following a team mate, the result
  *   watch   somebody watches a team fight, follows the players, sees the result
  *   room    a custom lobby with four and twelve seats, bots, start
+ *   tools   the owner's tools in a match of more than two: any player, the ring, swapping teams, many bots at once
  *   fit     nothing is cut off or overlaps at 1366 x 650 and 2560 x 1300
  * Needs the dev API (8790) and client (5190). Run: node --experimental-transform-types tests/screens/crowds.mjs [part ...]
  */
 import { mkdirSync } from 'node:fs';
 import { chromium } from './browser.mjs';
-import { CHROME, Person, openPage, sleep } from './crowd.mjs';
+import { CHROME, Person, openPage, sleep, theOwner } from './crowd.mjs';
 
 const OUT = 'tests/screens/out';
 mkdirSync(OUT, { recursive: true });
-const run = process.argv.slice(2).length ? process.argv.slice(2) : ['home', 'vote', 'play', 'watch', 'room', 'fit'];
+const run = process.argv.slice(2).length ? process.argv.slice(2) : ['home', 'vote', 'play', 'watch', 'room', 'tools', 'fit'];
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -188,6 +189,60 @@ const parts = {
     await sleep(500);
     await p.click('.bigplay');
     check(await seen(p, () => window.__game?.host.kind === 'online' && window.__game.host.duel.map.id === 'thin_ice' && window.__game.host.who.length === 8 && window.__game.host.state === 'playing', null, 30000), 'START: the server runs it, on Thin Ice');
+  },
+
+  async tools() {
+    const p = await openPage(browser, await theOwner('Kestrel', { quality: 'low' }));
+    pages.push(p);
+    const g = (f, a) => p.evaluate(f, a), row = (id) => `.mrow[data-tool="${id}"]`, cat = (c) => p.click(`.mmcats [data-page="${c}"]`);
+    const start = async (o) => {
+      await g((o) => { window.__pvp.nav.reset('home'); window.__pvp.nav.go('game', { mode: 'bot', level: 1, kit: 'sword', map: 'kickoff', ...o }); }, o);
+      await p.waitForSelector('.gover.on .btn.primary', { timeout: 30000 });
+      await sleep(800);
+      await p.click('.gover.on .btn.primary');
+      await seen(p, () => window.__game.host.duel.phase === 'fight', null, 20000);
+      await p.keyboard.press('ShiftRight');
+      await p.waitForSelector('.gover.mods .mm');
+    };
+    await start({ crowd: 'team2' });
+    check((await p.locator('.mmwho button').count()) === 5, 'at the top: you, the three others, everybody');
+    await p.click('.mmwho [data-i="2"]');
+    await cat('player');
+    await p.click(`${row('god')} .toggle`);
+    check((await g(() => window.__game.host.duel.mods.who.map((x) => +x.god).join(''))) === '0010', 'God mode for the third player only');
+    await p.click('.mmwho [data-who="both"]');
+    await p.click(`${row('endless')} .toggle`);
+    check((await g(() => window.__game.host.duel.mods.who.map((x) => +x.endless).join(''))) === '1111', 'Endless items for everybody');
+    const chips = await p.locator('.mchip').allTextContents();
+    check(chips.length === 2 && /everybody/.test(chips.join()), `two lines at the top (${chips.join(' / ')})`);
+    await p.locator('.mchip').first().click();
+    await cat('match');
+    const before = await g(() => window.__game.host.duel.ring.wait);
+    await p.click(`${row('addtime')} .mc .btn`);
+    check((await g(() => window.__game.host.duel.ring.wait)) === before + 600, 'Add time: 30 s more');
+    await p.click(`${row('teams')} .mc .btn`);
+    check((await g(() => window.__game.host.duel.sides.join(''))) === '1100', 'Swap the teams');
+    check((await p.locator(`${row('pickups')}`).count()) === 0, 'no pickups in a team fight, so no tool for them');
+    await p.click(`${row('shrink')} .mc .btn`);
+    check((await g(() => window.__game.host.duel.ring.wait)) === 0, 'Shrink now');
+    await p.click(`${row('sudden')} .mc .btn`);
+    check(await g(() => window.__game.host.duel.ring.closing), 'Sudden death: the ring closes');
+    await p.screenshot({ path: `${OUT}/crowds-tools.png` });
+    // Several bots at once.
+    await cat('bots');
+    await p.click(`${row('many')} .btn:has-text("Open")`);
+    await p.waitForSelector(`${row('many')} .mbody .btn`);
+    await p.click(`${row('many')} .mbody .btn[title="One more"]`);
+    await p.click(`${row('many')} .mbody .btn:has-text("Start")`);
+    check(await seen(p, () => window.__game?.host.who.length === 7 && window.__game.host.duel.sides.join('') === '0111111' && window.__game.host.modded, null, 25000), 'Fight many bots: six, all against me, and it counts for nothing');
+    await p.waitForSelector('.gover.on .btn.primary', { timeout: 30000 });
+    await start({ crowd: 'last', map: 'sinking_temple' });
+    await cat('match');
+    await g(() => { window.__game.host.duel.pickups[0].wait = 300; });
+    await p.click(`${row('pickups')} .mc .btn`);
+    check((await g(() => window.__game.host.duel.pickups[0].wait)) === 0, 'Put pickups back');
+    await p.click(`${row('round')} .btn:has-text("Open")`);
+    check(await seen(p, () => document.querySelectorAll('.mrow[data-tool="round"] .mbody .btn').length === 9), 'End the round: any of the eight, or nobody');
   },
 
   async fit() {

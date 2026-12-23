@@ -34,7 +34,7 @@ export class Outside {
   private right = new THREE.Vector3();
 
   constructor(private host: Host, private fx: Effects, private cam: THREE.PerspectiveCamera) {
-    this.models = host.who.map((w) => new PlayerModel(w.skin, null));
+    this.models = host.who.map((w) => new PlayerModel(w.skin, null, false, true));
     for (const m of this.models) engine.dynamic.add(m.root, m.shadow);
     this.pose = host.who.map((_, i) => host.pose(i));
     this.side = host.who.map((w, i) => ({ skin: w.skin, x: this.pose[i]!.x, y: this.pose[i]!.y, z: this.pose[i]!.z, walk: 0, next: 1, using: 'none' as UseKind, ticks: 0, act: null }));

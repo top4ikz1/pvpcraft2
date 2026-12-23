@@ -5,6 +5,7 @@
  * Units inside the model are skin pixels; the whole model is scaled 0.9375/16 like Minecraft's player renderer.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
 import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
@@ -83,6 +84,14 @@ function geo(): Record<string, THREE.BufferGeometry> {
     };
   }
   return GEO;
+}
+
+/** Two boxes of one part (skin and second layer) as one piece: half as many draws, for the players in a match. */
+const joined = new Map<string, THREE.BufferGeometry>();
+function join(a: string, b: string): THREE.BufferGeometry {
+  let g = joined.get(a + b);
+  if (!g) joined.set(a + b, (g = mergeGeometries([geo()[a]!, geo()[b]!]) ?? geo()[a]!));
+  return g;
 }
 
 /** The right arm's box (the first-person bare hand uses it too). */
@@ -325,7 +334,8 @@ export class PlayerModel {
   private gearCode = '';
   private gear = gearOf('');
 
-  constructor(skin: string, holding: ItemId | null = 'diamond_sword', own = false) {
+  /** `light`: every body part is one piece (in a match). The skin editor needs the two layers apart. */
+  constructor(skin: string, holding: ItemId | null = 'diamond_sword', own = false, private readonly light = false) {
     this.mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5 });
     const g = geo();
     const pivots: Record<string, [number, number, number]> = {
@@ -339,8 +349,8 @@ export class PlayerModel {
       grp.rotation.order = 'ZYX';
       grp.position.set(...pivots[k]!);
       if (k !== 'rarm' && k !== 'larm') {
-        grp.add(new THREE.Mesh(g[k]!, this.mat));
-        grp.add(new THREE.Mesh(g[layer[k]!]!, this.mat));
+        if (light) grp.add(new THREE.Mesh(join(k, layer[k]!), this.mat));
+        else grp.add(new THREE.Mesh(g[k]!, this.mat), new THREE.Mesh(g[layer[k]!]!, this.mat));
       }
       this.parts[k] = grp;
       model.add(grp);
@@ -401,12 +411,13 @@ export class PlayerModel {
     for (const m of this.armMeshes) m.parent?.remove(m);
     const g = geo();
     const t = slim ? 's' : 'c';
-    this.armMeshes = [
+    this.armMeshes = this.light ? [new THREE.Mesh(join(`rarm_${t}`, `rsleeve_${t}`), this.mat), new THREE.Mesh(join(`larm_${t}`, `lsleeve_${t}`), this.mat)] : [
       new THREE.Mesh(g[`rarm_${t}`]!, this.mat), new THREE.Mesh(g[`rsleeve_${t}`]!, this.mat),
       new THREE.Mesh(g[`larm_${t}`]!, this.mat), new THREE.Mesh(g[`lsleeve_${t}`]!, this.mat),
     ];
-    this.parts['rarm']!.add(this.armMeshes[0]!, this.armMeshes[1]!);
-    this.parts['larm']!.add(this.armMeshes[2]!, this.armMeshes[3]!);
+    const half = this.armMeshes.length / 2;
+    this.parts['rarm']!.add(...this.armMeshes.slice(0, half));
+    this.parts['larm']!.add(...this.armMeshes.slice(half));
     for (const [i, it] of this.items.entries()) if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, 0, slim));
   }
 

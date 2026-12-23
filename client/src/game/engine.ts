@@ -15,6 +15,13 @@ import { Post, SmoothViews, fancyClouds, fxUniforms, patchSea, sunHalo, worldFxO
 /** Settings that change how the world's meshes are built: a change rebuilds them. */
 const REBUILD_KEYS = ['shadows', 'water', 'waving', 'smoothLight', 'texSmooth'];
 
+/** Hundreds of pieces that never move: their places are worked out once, not again in every frame. */
+function still<T extends THREE.Object3D>(o: T): T {
+  o.updateMatrixWorld(true);
+  o.updateMatrixWorld = () => {};
+  return o;
+}
+
 export const QUALITY: Record<Quality, { dpr: number; fog: [number, number]; clouds: boolean; particles: number; scale: number; scenery: boolean }> = {
   // Scenery past the arena is hidden on Low: its fog ends at 72 blocks, so it would barely show.
   low: { dpr: 1, fog: [36, 72], clouds: true, particles: 0.5, scale: 0.8, scenery: false },
@@ -503,7 +510,7 @@ class Engine {
       this.world.mesh.dispose();
     }
     this.world = { id: map.id, mesh, map, own: !given };
-    this.worldGroup.add(mesh.group);
+    this.worldGroup.add(still(mesh.group));
     this.buildSky(map);
     void this.showScenery(map, atlas);
     return map;
@@ -534,7 +541,7 @@ class Engine {
       const mesh = await buildWorldAsync(bd.world, atlas, minDrawY(map) - bd.at[1], map.night ? 'night-sky' : 'day', { ...worldFxOpts(), shadows: false, waving: false });
       if (this.scenery !== entry) return mesh.dispose();
       mesh.group.position.set(bd.at[0], bd.at[1], bd.at[2]);
-      far.add(mesh.group);
+      far.add(still(mesh.group));
       undo.push(() => mesh.dispose());
     }
     if (map.plane) {
@@ -569,7 +576,7 @@ class Engine {
       this.worldGroup.remove(cur.mesh.group);
       cur.mesh.dispose();
       cur.mesh = mesh;
-      this.worldGroup.add(cur.mesh.group);
+      this.worldGroup.add(still(cur.mesh.group));
       this.scenery?.dispose();
       this.scenery = null;
       void this.showScenery(cur.map, atlas);

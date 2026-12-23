@@ -262,7 +262,7 @@ register({
       seats.forEach((i, k) => {
         const skin = host.who[i]!.skin, b = bodies[k];
         if (!b) {
-          const model = new PlayerModel(skin, null);
+          const model = new PlayerModel(skin, null, false, true);
           engine.dynamic.add(model.root, model.shadow);
           bodies.push({ i, model, skin, walk: 0, next: 1, last: { x: 0, y: 0, z: 0 }, use: { using: 'none', ticks: 0 }, act: null });
           return;

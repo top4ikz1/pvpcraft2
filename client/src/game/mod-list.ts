@@ -88,7 +88,7 @@ export const MOD_TOOLS: ToolInfo[] = [
   T('tick', 'match', 'do', 'play', 'One tick further', 'Time stands still and moves on by a 20th of a second.', { where: 'local', label: 'Next tick' }),
   T('round', 'match', 'panel', 'trophy', 'End the round', 'Give it to one of them, or to nobody.'),
   T('score', 'match', 'panel', 'bars', 'Set the score', 'Up to one round before the win.'),
-  T('restart', 'match', 'do', 'redo', 'Restart the round', 'Both go back to their start with a full kit.', { label: 'Restart' }),
+  T('restart', 'match', 'do', 'redo', 'Restart the round', 'Everybody goes back to their start with a full kit.', { label: 'Restart' }),
   T('shrink', 'match', 'do', 'target', 'Shrink the arena now', 'The ring starts to move at once.', { needs: 'ring', label: 'Shrink' }),
   T('sudden', 'match', 'do', 'fire', 'Sudden death', 'The ring closes completely. Nobody can hide.', { needs: 'ring', label: 'Start it' }),
   T('addtime', 'match', 'do', 'clock', 'Add time', 'The ring waits 30 seconds longer.', { needs: 'ring', label: '+30 s' }),
