@@ -24,7 +24,7 @@
  *   its team mates and fetches what lies on the arena when it needs it and nobody is on it.
  * Its swings and items go through the same checks as a player's. Bots always carry the BOT tag in the UI.
  */
-import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, weaponStats, type BotLevel, type ItemId, type UseKind } from '../config/game.ts';
+import { BOT_LEVELS, BOW, CRYSTAL, ITEMS, KITS, weaponStats, type BotLevel, type ItemId, type UseKind } from '../config/game.ts';
 import type { Crystal, Duel } from '../sim/duel.ts';
 import { aimBlock, charge } from '../sim/control.ts';
 import { eyeHeight, lookVector } from '../sim/physics.ts';
@@ -35,6 +35,7 @@ import { rng } from '../util/rng.ts';
 import { findPath, groundCell, lineClear, pathLength, type Cell } from './nav.ts';
 import { FlagJob, type Job } from './flag-job.ts';
 import { BedJob } from './bed-job.ts';
+import { KIT_MODES, KitMoves, keepsAway, type KitMode } from './kit-moves.ts';
 import { Flags } from '../sim/flags.ts';
 
 /** Personalities (section 35). 'plain' is the level's own way of playing. */
@@ -80,13 +81,13 @@ export const STYLES: Record<BotStyle, StyleTune> = {
 };
 
 /** What the bot can see of the other player at one moment. */
-interface Seen {
+export interface Seen {
   x: number; y: number; z: number; vx: number; vz: number;
   alive: boolean; onGround: boolean; blocking: boolean; using: UseKind; held: ItemId | null;
   swingTick: number; health: number;
 }
 
-type Mode = 'fight' | 'bow' | 'eat' | 'retreat' | 'launch' | 'crystal' | 'wind';
+type Mode = 'fight' | 'bow' | 'eat' | 'retreat' | 'launch' | 'crystal' | 'wind' | KitMode;
 
 function wrapDeg(a: number): number {
   a %= 360;
@@ -156,7 +157,8 @@ export class Bot {
   private feintBack = 0;
   private slotWant = -1;
   mode: Mode = 'fight';
-  private modeTicks = 0;
+  modeTicks = 0;
+  private readonly kits = new KitMoves(this);
   // ---- clicks and timing
   private want = 1;
   private clickDelay = -1;
@@ -181,7 +183,7 @@ export class Bot {
   /** What its team mates' bots are fighting (set by whoever runs them): it rather takes someone else. */
   crew: readonly Bot[] = [];
   private hurtSeen = 0;
-  private easeUntil = 0;
+  easeUntil = 0;
   private myHitsInRow = 0;
   private lastStats = { myHits: 0, oppSwings: 0, oppHits: 0 };
   // ---- the way to the other player when a straight walk does not get there
@@ -240,7 +242,7 @@ export class Bot {
 
   /** What it is doing and about to do, in a few words (the owner's mod menu). */
   get thought(): string {
-    const doing: Record<Mode, string> = { fight: 'Fighting', bow: 'Bow', eat: 'Eating', retreat: 'Backing off', launch: 'Wind jump', crystal: 'Crystal', wind: 'Wind charge' };
+    const doing: Record<Mode, string> = { fight: 'Fighting', bow: 'Bow', eat: 'Eating', retreat: 'Backing off', launch: 'Wind jump', crystal: 'Crystal', wind: 'Wind charge', ...KIT_MODES };
     const more: string[] = [];
     if (this.mode === 'fight') {
       more.push(this.fwd > 0 ? 'pressing' : this.fwd < 0 ? 'stepping back' : 'holding');
@@ -380,6 +382,9 @@ export class Bot {
         return go;
       }
     }
+    // ---- off the edge: back up, whatever else there was to do
+    const saved = this.job ? null : this.kits.save(d, p, { ...inp });
+    if (saved) return saved;
     if (nobody) return inp;
     // ---- the ring, and things worth fetching (matches of more than two)
     if (d.ring && this.mode === 'fight' && !this.job) {
@@ -392,7 +397,7 @@ export class Bot {
     }
 
     // ---- crystals on the ground (Crystal Lite): pop one the other player stands by, keep away from one they could pop.
-    if (d.crystals.length && this.mode !== 'crystal') {
+    if (d.crystals.length && this.mode !== 'crystal' && this.mode !== 'cart') {
       const out = this.nearCrystals(d, p, inp, view, eyeY);
       if (out) return out;
     }
@@ -418,6 +423,7 @@ export class Bot {
       case 'launch': out = this.launch(d, p, inp, aimYaw, aimPitch, dist, tx, tz, view); break;
       case 'crystal': out = this.crystal(d, p, inp, view, aimYaw, aimPitch); break;
       case 'wind': out = this.wind(d, p, inp, view); break;
+      case 'trident': case 'dash': case 'fireball': case 'cart': case 'tnt': case 'pearl': out = this.kits.run(this.mode, d, p, inp, view, dist, this.strafeDir); break;
       default: out = this.fight(d, p, inp, view, aimYaw, aimPitch, dist, tx, tz, deciding);
     }
     if (d.players.length > 2) this.apart(d, p, out);
@@ -610,7 +616,10 @@ export class Bot {
       this.setMode(dist < 4.5 && this.r() < S.retreat ? 'retreat' : 'eat');
       return;
     }
-    if (p.arrows > 0 && slotOf(p, (id) => id === 'bow') >= 0 && dist > 9 && dist < 28 && this.r() < L.items * 0.25) {
+    if (KITS[p.kit].push) return;
+    if (this.kits.pick(d, p, view, dist)) return;
+    const away = keepsAway(p);
+    if (p.arrows > 0 && slotOf(p, (id) => id === 'bow') >= 0 && dist > (away ? 4 : 9) && dist < (away ? 40 : 28) && this.r() < (away ? 0.45 + L.items * 0.5 : L.items * 0.25)) {
       this.setMode('bow');
       return;
     }
@@ -620,11 +629,11 @@ export class Bot {
       this.setMode('launch');
       return;
     }
-    if (!hasMace && winds > 0 && p.windCd === 0 && dist > 4 && dist < 9 && this.r() < L.items * 0.08 * S.tricks) {
+    if (!hasMace && winds > 0 && p.windCd === 0 && dist > (away ? 2 : 4) && dist < (away ? 6 : 9) && this.r() < L.items * (away ? 0.5 : 0.08 * S.tricks)) {
       this.setMode('wind');
       return;
     }
-    if (p.off.id === 'crystal' && p.crystalCd === 0 && view.onGround && dist > 1.5 && dist < 3.4 && this.r() < L.items * 0.3) {
+    if (countOf(p, 'crystal') > 0 && p.crystalCd === 0 && view.onGround && dist > 1.5 && dist < 3.4 && this.r() < L.items * 0.45) {
       // Put it just behind the other player: they are closer to it than the bot is.
       const ux = (view.x - p.x) / Math.max(0.1, dist), uz = (view.z - p.z) / Math.max(0.1, dist);
       const cx = Math.floor(view.x + ux * 1.2), cz = Math.floor(view.z + uz * 1.2), cy = Math.floor(view.y) - 1;
@@ -642,7 +651,7 @@ export class Bot {
     const axe = slotOf(p, isWeapon('axe'));
     const shieldUser = this.closeTicks > 60 && this.oppShieldTicks / this.closeTicks > 0.25;
     if (axe >= 0 && (this.noticed('shield', view.blocking, 6) || shieldUser)) return axe;
-    for (const k of ['sword', 'spear', 'axe', 'mace']) {
+    for (const k of ['sword', 'spear', 'axe', 'mace', 'trident', 'stick']) {
       const s = slotOf(p, isWeapon(k));
       if (s >= 0) return s;
     }
@@ -724,6 +733,7 @@ export class Bot {
     inp.sprintKey = this.sprint && this.fwd > 0;
     if (this.hop && p.onGround) inp.jump = true;
     if (this.t < this.pauseUntil) inp.forward = inp.strafe = 0;
+    const sumo = KITS[p.kit].push;
 
     // Potions: thrown at your feet with the potion key when low (noticing it takes a moment).
     if (countOf(p, 'healing_potion') > 0 && p.potionCd === 0 && this.noticed('lowhp', p.health <= 12) && deciding && this.r() < L.items * 0.6) inp.potion = true;
@@ -765,10 +775,11 @@ export class Bot {
       }
     }
 
+    if (sumo) this.kits.sumo(d, p, inp, view, dist);
     this.edgeGuard(d, p, inp);
 
-    // Crit jumps when close and charged (never with the spear: it cannot crit).
-    if (!spear && p.onGround && dist < 4 && ch > 0.6 && deciding && this.r() < L.crit) this.wantCrit = true;
+    // Crit jumps when close and charged (never with the spear: it cannot crit; and in Sumo you want your feet on the floor).
+    if (!spear && !sumo && p.onGround && dist < 4 && ch > 0.6 && deciding && this.r() < L.crit) this.wantCrit = true;
     if (this.wantCrit && p.onGround && !inp.use) {
       inp.jump = true;
       inp.sprintKey = false;
@@ -816,6 +827,19 @@ export class Bot {
     }
   }
 
+  /** Does it think of taking this cart away? Decided once for each cart. */
+  private minds(id: number): boolean {
+    if (id !== this.cartSeen) {
+      this.cartSeen = id;
+      this.cartAt = this.t;
+      this.cartMind = this.r() < this.level.items * 0.35;
+    }
+    return this.cartMind;
+  }
+  private cartSeen = -1;
+  private cartAt = 0;
+  private cartMind = false;
+
   /** Do not walk off the island or into lava: drop any part of the movement that leads to a drop. */
   edgeGuard(d: Duel, p: PlayerState, inp: DuelInput): void {
     const r = (this.yaw * Math.PI) / 180;
@@ -831,7 +855,7 @@ export class Bot {
       }
       return false;
     };
-    const look = 1.4;
+    const look = 1.4 * Math.max(1, KITS[p.kit].speed ?? 1);
     if (inp.forward !== 0 && !groundAt(p.x + fx * look * inp.forward, p.z + fz * look * inp.forward)) {
       inp.forward = 0;
       inp.sprintKey = false;
@@ -892,7 +916,8 @@ export class Bot {
   /** Bow: draw for a full second, aiming above the target for the drop, then let go. */
   private bow(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, dist: number): DuelInput {
     const slot = slotOf(p, (id) => id === 'bow');
-    if (slot < 0 || p.arrows <= 0 || dist < 6 || this.modeTicks > 60) {
+    const away = keepsAway(p);
+    if (slot < 0 || p.arrows <= 0 || dist < (away ? 2.8 : 6) || this.modeTicks > 60) {
       this.setMode('fight');
       return { ...inp, slot: p.slot };
     }
@@ -909,6 +934,10 @@ export class Bot {
     const drawn = p.using === 'bow' ? p.useTicks : 0;
     inp.use = !(p.using === 'bow' && drawn >= 20);
     if (p.using === 'bow' && drawn >= 20) this.setMode('fight');
+    if (away) {
+      inp.strafe = this.strafeDir;
+      inp.forward = dist < 10 ? -1 : dist > 24 ? 1 : 0;
+    }
     this.edgeGuard(d, p, inp);
     return inp;
   }
@@ -978,10 +1007,10 @@ export class Bot {
    * while they are by it, from as far back as its reach allows (the blast is weaker further off).
    */
   private crystal(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number, aimPitch: number): DuelInput {
-    const mine = d.crystals.find((k) => k.owner === this.me);
+    const mine = d.crystals.find((k) => k.owner === this.me && !k.cart), slot = p.off.id === 'crystal' ? p.slot : slotOf(p, (id) => id === 'crystal');
     const c = this.crystalAt;
     const eyeY = p.y + eyeHeight(p);
-    if (this.modeTicks > 70 || (!mine && (!c || p.crystalCd > 0 || this.modeTicks > 24))) {
+    if (this.modeTicks > 70 || (!mine && (!c || slot < 0 || p.crystalCd > 0 || this.modeTicks > 24))) {
       this.setMode('fight');
       this.track(aimYaw, aimPitch);
       inp.yaw = this.yaw;
@@ -993,9 +1022,10 @@ export class Bot {
       this.track(y, pt, 1.3);
       inp.yaw = this.yaw;
       inp.pitch = this.pitch;
+      inp.slot = slot;
       const probe = { ...p, yaw: this.yaw, pitch: this.pitch };
       const hit = aimBlock(d.world, probe, (x, yy, z) => isSolidBlock(d.world.get(x, yy, z)));
-      if (hit && hit.x === c!.x && hit.y === c!.y && hit.z === c!.z && hit.ny === 1 && p.useDelay === 0) inp.use = true;
+      if (hit && hit.x === c!.x && hit.y === c!.y && hit.z === c!.z && hit.ny === 1 && p.useDelay === 0 && p.slot === slot) inp.use = true;
       return inp;
     }
     const theirs = Math.hypot(mine.x - view.x, mine.z - view.z), own = Math.hypot(mine.x - p.x, mine.z - p.z);
@@ -1027,11 +1057,20 @@ export class Bot {
     for (const c of d.crystals) {
       const own = Math.hypot(c.x - p.x, c.z - p.z), theirs = Math.hypot(c.x - view.x, c.z - view.z);
       if (Math.abs(c.y - p.y) > 3) continue;
+      if (c.cart) {
+        // Somebody else's TNT cart: a hit with the hand takes it away; out of reach, get away from it.
+        if (!d.foes(this.me, c.owner)) continue;
+        if (own > 4.5) continue;
+        const minds = this.minds(c.id);
+        if (own <= reach - 0.3 && minds) popIt = c;
+        else if (own < 4 && this.t - this.cartAt < 40) danger = c; // not for ever: it may never go off
+        continue;
+      }
       if (own <= reach - 0.3 && theirs < 2.6 && own > theirs + 1) popIt = c;
       else if (own < CRYSTAL.power * 2 - 0.5 && theirs <= reach && own <= theirs + 1) danger = c;
     }
     if (this.noticed('crystal-pop', !!popIt, 2) && popIt && this.r() < 0.4 + L.items * 0.6) {
-      const [y, pt] = lookAt(p.x, eyeY, p.z, popIt.x, popIt.y + 1, popIt.z);
+      const [y, pt] = lookAt(p.x, eyeY, p.z, popIt.x, popIt.y + (popIt.cart ? 0.5 : 1), popIt.z);
       this.track(y, pt, 1.6);
       if (Math.abs(wrapDeg(y - this.yaw)) < 10 && Math.abs(pt - this.pitch) < 10 && p.missTime === 0) {
         inp.attack = true;

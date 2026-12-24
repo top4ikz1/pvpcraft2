@@ -264,8 +264,9 @@ export const FIREBALL = {
 export const CART = { power: 3, maxDamage: 11, maxStanding: 2, boxHalf: 0.5, boxHeight: 0.85 } as const;
 /** The totem of undying, held in either hand: instead of dying you stand there with this, once. */
 export const TOTEM = { health: 6, absorption: 8, regenTicks: 100 } as const;
-/** Sumo: hits push this much harder and hurt nobody. */
-export const SUMO = { base: 0.55, sprint: 0.55 } as const;
+/** Sumo: hits push and hurt nobody. After `calm` ticks every push gets stronger (`grow` more each second, up to `most`), so
+ *  that no round goes on for ever between two who both hold the middle. */
+export const SUMO = { base: 0.55, sprint: 0.55, calm: 400, grow: 0.05, most: 3 } as const;
 
 /** Blocks and water (W-Break, W-Planks, W-Water). */
 export const BLOCKS = {
@@ -456,7 +457,7 @@ export const KITS: Record<KitId, Kit> = {
     id: 'sumo', name: 'Sumo', short: 'Sumo', icon: 'hand', push: true,
     hotbar: [['stick', 1], null, null, null, null, null], offhand: null, arrows: 0,
     armor: 'cloth', healing: 'none', naturalRegen: false, casual: true,
-    rule: 'A knockback stick on a small round arena. Nothing hurts: push them off before they push you.',
+    rule: 'A knockback stick on a small round arena. Nothing hurts: push them off before they push you. After 20 s every push gets stronger.',
   },
   bow: {
     id: 'bow', name: 'Bow', short: 'Bow', icon: 'bow',

@@ -6,7 +6,7 @@
  * (HONEST is the answer whenever anyone asks), never pressing anyone to keep playing. Every bot always carries the
  * BOT tag wherever its name is shown.
  */
-import type { KitId } from '../config/game.ts';
+import { KITS, type KitId } from '../config/game.ts';
 import type { BotStyle } from './bot.ts';
 import { rng } from '../util/rng.ts';
 
@@ -91,8 +91,8 @@ export const ROSTER: NamedBot[] = [
   },
   // ------------------------------------------------------------------ Normal
   {
-    id: 'torrent', name: 'Torrent', style: 'rusher', level: 1, kit: 'uhc', map: 'krakens_cove', skin: 's3', gear: 'g1.ocean.plain.frost.shards.shatter.raise..sky',
-    blurb: 'Sprints in and keeps swinging. Overextends when it is winning.',
+    id: 'torrent', name: 'Torrent', style: 'rusher', level: 1, kit: 'trident', map: 'krakens_cove', skin: 's3', gear: 'g1.ocean.plain.frost.shards.shatter.raise..sky',
+    blurb: 'Throws its trident, flies in behind it and keeps swinging. Overextends when it is winning.',
     lines: {
       hello: ['No waiting around. Let us go.', 'Ready when you are.'],
       roundWon: ['Full speed!', 'Pressure works.'],
@@ -104,8 +104,8 @@ export const ROSTER: NamedBot[] = [
     },
   },
   {
-    id: 'jinx', name: 'Jinx', style: 'trickster', level: 1, kit: 'mace_spear', map: 'sugar_rush', skin: 's6', gear: 'g1.crimson.checker.spark.stars.firework.lean..rose',
-    blurb: 'Feints, odd strafes and wind charge jumps. Sometimes swings at nothing.',
+    id: 'jinx', name: 'Jinx', style: 'trickster', level: 1, kit: 'fireball', map: 'sugar_rush', skin: 's6', gear: 'g1.crimson.checker.spark.stars.firework.lean..rose',
+    blurb: 'Feints, odd strafes and a fireball when you least want one. Sometimes swings at nothing.',
     lines: {
       hello: ['Watch closely.', 'Now you see me...'],
       roundWon: ['Surprise!', 'Did not see that coming?'],
@@ -171,7 +171,7 @@ export const ROSTER: NamedBot[] = [
   },
   // ------------------------------------------------------------------ Expert
   {
-    id: 'redcomet', name: 'Red Comet', style: 'rusher', level: 3, kit: 'sword', map: 'moonfall', skin: 's3', gear: 'g1.crimson.stripes.ember.sparks.firework.raise..coral',
+    id: 'redcomet', name: 'Red Comet', style: 'rusher', level: 3, kit: 'speed', map: 'moonfall', skin: 's3', gear: 'g1.crimson.stripes.ember.sparks.firework.raise..coral',
     blurb: 'Fast, aggressive, sprint resets every hit. Punish its overreach.',
     lines: {
       hello: ['Let us make it quick. Good luck.', 'Full speed today.'],
@@ -268,6 +268,7 @@ export function coachTip(me: TipStats, coach: TipStats, kit: KitId): string {
   if (coach.longestCombo >= 3) {
     return `I landed ${coach.longestCombo} hits in a row on you once. After two hits, strafe sideways out of my line instead of backing straight off.`;
   }
+  if (KITS[kit].push) return 'Keep the middle of the ring behind you: then every push sends me towards the edge, and mine only sends you to the other half.';
   if (kit === 'axe_shield' && me.blocked === 0) {
     return 'You never blocked a hit. Hold right mouse to raise the shield while your weapon recharges, and lower it to swing.';
   }

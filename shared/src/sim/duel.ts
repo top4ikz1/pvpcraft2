@@ -961,7 +961,7 @@ export class Duel {
 
   /** Sumo: a hit that only pushes. The same half second passes between two of them as between any two hits. */
   private shove(a: number, v: number, it: Intents, w: WeaponStats): void {
-    const att = this.players[a]!, t = this.players[v]!, push = this.rules.knockback * this.mods.knockback * (0.35 + 0.65 * it.charge);
+    const att = this.players[a]!, t = this.players[v]!, late = Math.min(SUMO.most, 1 + (Math.max(0, -this.phaseTicks - SUMO.calm) / 20) * SUMO.grow), push = this.rules.knockback * this.mods.knockback * (0.35 + 0.65 * it.charge) * late;
     if (t.protectedTicks > 0 || t.invulnerableTime > COMBAT.immunityTicks || this.mods.who[v]!.god) return;
     this.touch(v);
     Object.assign(t, { invulnerableTime: COMBAT.invulnerableTicks, hurtTime: COMBAT.hurtTicks, lastAttacker: a, lastAttackerTick: this.tick });
