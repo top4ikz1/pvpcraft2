@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-24: stage 8, ranked (live 2026-12-24: @@V@@)
+
+Your words: "Yes, go on". docs/stage8/PLAN.md has the list, docs/stage8/CHECKLIST.md is for you to try.
+
+- **Ranked**: a tier per kit from LT5 to HT1 (Sword, Axe and Shield, Mace, UHC, Pot, SMP, and Team Fight), from a hidden rating. Five
+  placement matches, progress to the next tier, three matches of protection after a promotion, a scene when you go up. Only people,
+  only normal rules. Leaving, or not coming back within 30 seconds, is a loss; a server crash counts for nobody.
+- **Rankings** like MCTiers: overall with points and titles, a page per kit with five columns, Team Fight, and the race of the week,
+  for everybody or your friends. Tiers show beside names in matches, votes, lists, on cards and in your profile.
+- **Coins and levels** for playing, quests, tiers, levels and achievements. A **shop** in Customize with 106 things and a window that
+  changes every day. Looks only, always the same price.
+- **Events**: three quests a day and three a week that wait for you, a season with ten rewards, an event a day with its own rules
+  (14 of them), a mode that pays double, a boss of the week (six of them) with its own health bar, and a ladder of twelve bots.
+- **Profile**: tier cards, history with filters, statistics with graphs by day, kit and mode, bots apart, 143 achievements.
+- **More to unlock**: skins, capes, hats, looks, effects, titles and names in two colors. 676 things in all.
+- News on Home: who went up, who beat the boss, who won the week.
+- Owner: coins and tiers for a player, in the panel and in the mod menu, written to the action log.
+- Fixed on the way: an old answer from the server could overwrite a newer one on slow connections.
+
 ## 2026-12-23 (late night): new sounds, music, armor, and matches where you choose everything (live 2026-12-23: server 3d3b256e, site 50dd90f9)
 
 Your words: "rework ALL the sounds make them premium, clicky, and very clean, no AI bullshit", "rework the tridents", "add some

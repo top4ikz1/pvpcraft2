@@ -265,3 +265,19 @@ Your words are at the top of docs/custom/PLAN.md. What they change in the prompt
 - **Sounds and music by people** (section 11): only recordings under CC0, every one named in CREDITS.md. No sound is generated.
 - What stays: the same for both sides, no hit takes a player with full health below 6 HP with normal rules, elytra stay out,
   ranked (stage 8) only with the ranked kits as they are.
+
+## Stage 8 choices, 2026-12-24
+
+You wrote "Yes, go on". Where the prompt gives no number I chose one; the table is in docs/stage8/PLAN.md. What else is mine:
+
+- **The rankings look like MCTiers**, as in the mockups you approved in stage 1: points and titles as there, the titles moved to six
+  kits (conflict C15).
+- **One switch, Ranked or Casual**, on Quick Duel. When somebody waits in the other one you get a button to play them, so two of five
+  players never wait past each other.
+- **Seasons last a week, their theme four** (conflict C14): Frostfall, Clockwork, Deep Sea, Starfall. Each has ten rewards; what you
+  did not reach is in the shop afterwards. Nothing is ever gone for good.
+- **More to unlock** (your wish of 2026-12-10): 676 things to wear in all, 106 of them in the shop, the rest free or earned.
+- **Coins for what you did before**: every goal you had already reached pays once.
+- Buying asks once, because coins do not come back.
+- Goals moved from Customize to Profile, Achievements. Customize has the Shop in that place.
+- The protocol stays 14: a game file from yesterday still plays online.

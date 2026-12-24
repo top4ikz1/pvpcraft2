@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-24a', date: 'Dec 24', title: 'RANKED IS HERE', hc: 'gold', icon: 'crown', items: [
+      ['crown', 'LT5 to HT1 in every kit. Who gets HT1 first?'],
+      ['coin', 'Earn coins, buy skins, capes and effects'],
+      ['bot', 'Beat the boss of the week and climb the ladder'],
+      ['calendar', 'Quests, a snowy season, a new event every day'],
+    ],
+  },
+  {
     id: '2026-12-23g', date: 'Dec 23', title: 'Armor, music, your rules', hc: 'purple', icon: 'note', items: [
       ['hammer', 'Build ANY kit. Change EVERY rule. Any arena'],
       ['shield', 'Real armor on everybody, gold to netherite'],

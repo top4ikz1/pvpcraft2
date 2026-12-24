@@ -26,6 +26,15 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   between people were not tested; they should last longer, up to the 8 and 15 minutes of the clock.
 - The bridging help was tried with a slow connection only in simulation (tests), not between two far away computers.
 
+- **Tiers and coins were tuned by simulation, not by people.** A pretend group of five playing for three months stayed
+  spread out; how fast it feels in yours is for you to say. All numbers are in `shared/src/progress/`.
+- Ranked works best with a few people. After 10 ranked duels a day with the same person in one kit no more count for the tier, so two
+  friends can not push each other up.
+- The bosses were balanced with bots in your place: an Expert bot wins about half of the fights, a Normal one hardly ever.
+- The letters for the part of the world come from Cloudflare and are only the continent. A VPN shows the wrong one. Settings, Social
+  hides them.
+- Time trials, ghosts of friends, training courses and the waiting mini-games (sections 11, 21, 34) are in no stage of section 46 and
+  are not built. I would make them a step of their own before stage 10.
 - **Nobody has listened to the new sounds yet.** I can not hear. I chose and mixed them by measuring: how fast each one starts, how
   long it lasts, how loud and how bright it is, and pictures of the sound. The songs were chosen by how often people play them on
   the Free Music Archive, their tempo and their energy. If one annoys you, say which; each song also has its own switch.
@@ -41,21 +50,18 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
 ## Limits of the current build
 
 - School networks that block `workers.dev` will block the game. No workaround is built, per your rules.
-- The tier badge on the HUD is hidden until tiers exist (stage 8).
 - The scenery around the arenas (far islands, mountains, giant trees) is drawn on Medium and High only; Low, the
   Chromebook preset, leaves it out to keep frames fast. The arenas themselves look the same on every preset.
-- Coins, tier and quest rewards do not exist yet (stage 8): the 12 items that wait for them say so and can be tried on.
 - The "Show Everything" switch of section 25 is not built, and no stage in section 46 names it. Settings has "Show
   advanced", which is not the same thing.
 - Hiding an opponent's custom skin works from the pause menu and the result screen, not from the Ideas board.
 - Spawn protection lasts at most 3 s. The spec says only that it ends when you attack; 3 s is my default and can
   change.
-- Mod menu tools for coins and ranks come with stage 8.
 - In BedWars only blocks that players placed can be broken; the arena itself stays, and TNT does not hurt beds.
 - With bots on your own computer, leaving after you are out ends the match there: the other teams' places stay open.
 - The Clan part of Friends comes with clans (stage 9).
-- Teams are balanced by everybody's record (wins and duels played), because ratings only come in stage 8. Two new players
-  count as equal.
+- Teams are balanced by everybody's Team Fight tier, or their best one; without a tier by their record. Two new players count as
+  equal.
 - Last One Standing starts as soon as four people wait. More than that meet only when they come at the same moment, or in a
   custom lobby (up to 12).
 - A player who is knocked out can not chat about where the others are: they can. Team chat stays open while you watch.

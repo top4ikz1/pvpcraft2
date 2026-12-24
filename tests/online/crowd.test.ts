@@ -170,6 +170,10 @@ describe('in the match', () => {
     const st = (await call('/api/me', d.token)).j.user.stats;
     expect(st.modes.team2).toEqual([1, 0]);
     expect(st.played).toBe(0); // no duel
+    // Four people and no bot at the start: it was ranked (stage 8). It moves the Team Fight tier, and leaving is a loss.
+    const moved = async (p: Player) => (await call(`/api/progress?match=${id}`, p.token)).j.gains?.rank;
+    expect(await moved(a)).toMatchObject({ ladder: 'team', won: end.j.result.winner === 0, placed: 1 });
+    expect(await moved(d)).toMatchObject({ ladder: 'team', won: false, placed: 1 });
     bye([a, b, c]);
   }, 150000);
   it('a dropped player comes back within 30 s to their own place', async () => {
