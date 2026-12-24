@@ -1699,8 +1699,8 @@ register({
         const timer = setTimeout(() => popup.cancel(), 5000);
         popup.show({
           title: 'A player is ready',
-          body: h('div', { class: 'col', style: 'gap:8px' }, h('div', { class: 'row', style: 'gap:10px' }, headImg(o.skin, 40), h('b', null, o.nick), h('span', { class: 'muted small' }, `@${o.username}`)),
-            h('span', { class: 'muted' }, `Switch to a ${KITS[kit].name} duel against them now? This bot duel ends without counting.`)),
+          body: h('div', { class: 'col', style: 'gap:8px' }, h('div', { class: 'row', style: 'gap:10px' }, headImg(o.skin, 40), h('b', null, o.nick), h('span', { class: 'muted small' }, `@${o.username}`), o.ranked ? rankedTag() : null),
+            h('span', { class: 'muted' }, `Switch to a ${o.ranked ? 'ranked ' : ''}${KITS[kit].name} duel against them now? This bot duel ends without counting.`)),
           actions: [
             { label: 'Keep playing the bot', cls: 'ghost', run: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(false); } },
             { label: 'Switch to player', cls: 'primary', key: 'Enter', run: () => { clearTimeout(timer); offerOpen = false; lobby.answerOffer(true); } },

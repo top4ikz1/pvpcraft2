@@ -111,7 +111,7 @@ export class Hud {
   private bossEl: { fill: HTMLElement; num: HTMLElement } | null = null;
   setBoss(name: string, color: string): void {
     const fill = h('i'), num = h('span', { class: 'num' });
-    this.root.append(h('div', { class: 'bossbar', style: `--bc:#${color}`, role: 'img', 'aria-label': `${name}'s health` }, h('div', null, h('b', null, name), botTag(), num), h('span', { class: 'bbar' }, fill)));
+    this.root.append(h('div', { class: 'bossbar', style: `--bc:#${color}`, role: 'img', 'aria-label': `${name}'s health` }, h('div', null, h('b', null, name), botTag(), num), h('span', { class: 'bossfill' }, fill)));
     this.root.classList.add('boss');
     this.bossEl = { fill, num };
   }

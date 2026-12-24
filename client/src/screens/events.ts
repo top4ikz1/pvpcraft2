@@ -4,7 +4,7 @@
  * the mode of the day, and the bot ladder. All of it can be played alone, and every bot says it is one.
  */
 import { botTag, btn, clear, h, headImg, icon } from '../core/dom.ts';
-import { addSearch, errorBox, nav, register, toast } from '../core/ui.ts';
+import { addSearch, errorBox, nav, register, tabBadge, toast } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
@@ -42,6 +42,9 @@ register({
   render(ctx) {
     void showMenuWorld();
     void progress.load();
+    seenDay = dayAt(Date.now());
+    try { localStorage.setItem(SEEN, String(seenDay)); } catch { /* a browser that keeps nothing: until the page is closed */ }
+    news();
     let page: Page = PAGES.some(([p]) => p === ctx.params['tab']) ? (ctx.params['tab'] as Page) : last;
     const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Events' }), purse = h('div', { class: 'evpurse' }), body = h('div', { class: 'evbody' });
     ctx.root.append(h('div', { class: 'events' }, h('div', { class: 'evhead' }, tabs, h('div', { class: 'grow' }), purse), body));
@@ -173,6 +176,15 @@ register({
     }));
   },
 });
+
+/** A mark on the tab while today's quests and event have not been looked at yet: it goes away with the first visit of the day. */
+const SEEN = 'pvp2.evday';
+let seenDay = 0;
+try { seenDay = Number(localStorage.getItem(SEEN)) || 0; } catch { /* nothing kept */ }
+function news(): void {
+  tabBadge('events', account.user && progress.mine && seenDay !== dayAt(Date.now()) ? '!' : 0);
+}
+progress.on(news);
 
 addSearch(() => account.user ? [
   { label: 'Quests', hint: 'Today and this week', icon: 'list', keywords: 'quests daily weekly coins missions tasks', run: () => nav.go('events', { tab: 'quests' }) },

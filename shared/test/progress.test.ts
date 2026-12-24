@@ -1,6 +1,7 @@
 /** Stage 8: tiers, coins, levels, quests, seasons and the events (shared/src/progress). */
 import { describe, expect, it } from 'vitest';
-import { CATALOG, cosItem } from '../src/cosmetics/catalog.ts';
+import { CATALOG, cosItem, type Cat } from '../src/cosmetics/catalog.ts';
+import { forSale, picksOf, priceNow } from '../src/progress/shop.ts';
 import { emptyStats, progressOf, goalRows, type UserStats } from '../src/cosmetics/unlocks.ts';
 import { KITS } from '../src/config/game.ts';
 import { MODES } from '../src/config/modes.ts';
@@ -354,5 +355,32 @@ describe('the boss in a duel', () => {
       expect(d.players[0]!.inv[0]!.id, b.id).toBe(KITS[b.yours].hotbar[0]![0]);
       expect([d.fullOf(0), d.fullOf(1)]).toEqual([20, b.health]);
     }
+  });
+});
+
+describe('the shop', () => {
+  const at = (season: number) => seasonStart(season) + 1000;
+  const one = (key: string) => { const [c, i] = key.split(':'); return cosItem(c as Cat, i!)!; };
+  it('sells what has a price, for the same coins every day, and nothing else', () => {
+    const goods = forSale(at(1));
+    expect(goods.length).toBeGreaterThan(90);
+    for (const c of goods) expect(priceNow(c, at(1))).toBe(c.unlock!.price);
+    expect(priceNow(cosItem('skin', 's1'), at(1))).toBeNull();
+    expect(goods.every((c) => c.unlock!.by === 'coins')).toBe(true);
+  });
+  it('sells the rewards of a season only once it is over', () => {
+    const frost = THEMES[0]!.steps.flatMap((s) => ('item' in s ? [s.item] : [])), clock = THEMES[1]!.steps.flatMap((s) => ('item' in s ? [s.item] : []));
+    for (const k of frost) { expect(priceNow(one(k), at(1))).toBeNull(); expect(priceNow(one(k), at(4))).toBeNull(); expect(priceNow(one(k), at(5))).toBeGreaterThan(0); }
+    // The ones of a season still to come can not be bought before it.
+    for (const k of clock) { expect(priceNow(one(k), at(1))).toBeNull(); expect(priceNow(one(k), at(5))).toBeNull(); expect(priceNow(one(k), at(9))).toBeGreaterThan(0); }
+    // When the theme comes back they are earned again.
+    for (const k of frost) expect(priceNow(one(k), at(17))).toBeNull();
+  });
+  it('puts five different kinds of things in the window, other ones the next day', () => {
+    const days = Array.from({ length: 30 }, (_, i) => picksOf(at(1) + i * 86_400_000).map((c) => `${c.cat}:${c.id}`));
+    for (const d of days) { expect(d).toHaveLength(5); expect(new Set(d.map((k) => k.split(':')[0])).size).toBe(5); }
+    expect(picksOf(at(1) + 5_000)).toEqual(picksOf(at(1)));
+    expect(new Set(days.map((d) => d.join())).size).toBeGreaterThan(27);
+    expect(new Set(days.flat()).size).toBeGreaterThan(40);
   });
 });

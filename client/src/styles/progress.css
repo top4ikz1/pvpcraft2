@@ -374,9 +374,9 @@ body.reduced .rkup *, body.still .rkup * { animation: none !important; }
 @media (max-width: 760px) { .evboss { grid-template-columns: 116px minmax(0, 1fr); gap: 8px; } .strack, .ladder { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sbanner { flex-direction: column; align-items: stretch; } .sbp { align-items: flex-start; } .ladnow { flex-wrap: wrap; } }
 
 /* The boss's health across the top of the screen. */
-.bossbar { position: absolute; left: 50%; top: 58px; width: min(430px, 44vw); transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; z-index: 2; }
+.bossbar { position: absolute; left: 50%; top: 68px; width: min(430px, 44vw); transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; z-index: 2; }
 .bossbar > div { display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--head); color: #fff; text-shadow: 0 1px 2px #000; } .bossbar b { font: 700 17px/1 var(--head); } .bossbar .num { margin-left: auto; }
-.bbar { display: block; height: 12px; background: rgba(8, 9, 14, .82); box-shadow: 0 0 0 2px rgba(8, 9, 14, .82); } .bbar i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--bc) 78%, #fff) 0 40%, var(--bc) 40%); transition: width .14s linear; }
+.bossfill { display: block; height: 12px; background: rgba(8, 9, 14, .82); box-shadow: 0 0 0 2px rgba(8, 9, 14, .82); } .bossfill i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--bc) 78%, #fff) 0 40%, var(--bc) 40%); transition: width .14s linear; }
 .hud.boss .plate .ohearts, .hud.boss .target { display: none !important; }
 
 /* ------------------------------------------------------------------ the shop, and what a popup gives */
@@ -421,3 +421,5 @@ body.reduced .rkup *, body.still .rkup * { animation: none !important; }
 .ocrow { display: flex; align-items: center; gap: 9px; padding: 10px 12px; background: rgba(0, 0, 0, .22); } .ocrow .ocnow { flex: 1; margin-left: 4px; } .ocrow .ocnow b { font-size: 25px; line-height: 1; color: #ffd76a; }
 .octiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; } .octier { display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px 138px; align-items: center; gap: 9px; font: 600 14px/1 var(--head); } .octier img.ico { width: 23px; height: 23px; } .octier .field { height: 36px; } .octier .tier { min-width: 38px; height: 19px; font-size: 11.5px; }
 .ocoins .btn span { white-space: nowrap; }
+.actions .btn.rem.slim { width: auto; min-height: 0; font-size: 17px; gap: 9px; } .btn.rem.slim .rstate { display: none; } .btn.rem.slim img.ico { width: 22px; height: 22px; }
+.nav .count.fresh { color: #2b1d05; background: var(--gold); }

@@ -644,9 +644,9 @@ body:has(.setup.show-world) #app::before { background: none; }
 .stat .t { font-size: 12px; color: var(--text-3); }
 .actions { grid-column: 1 / -1; display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
 .actions > .btn { min-height: 76px; padding: 0 22px; }
-.rem { min-height: 76px; width: 100%; font-size: 28px; gap: 14px; }
-.rem .rstate { background: rgba(0,0,0,0.25); border-color: transparent; color: #fff; gap: 8px; font-size: 13px; height: 30px; }
-.rem .rstate .hd { width: 22px !important; height: 22px !important; }
+.rem, .nextb { min-height: 76px; width: 100%; font-size: 28px; gap: 14px; }
+.rem .rstate, .nextb .rstate { background: rgba(0,0,0,0.25); border-color: transparent; color: #fff; gap: 8px; font-size: 13px; height: 30px; }
+.rem .rstate .hd, .nextb .rstate .hd { width: 22px !important; height: 22px !important; }
 /* The numbers and rounds come in one after another; the buttons are there from the start. */
 .reveal :is(.stat, .rd) { animation: cardin calc(.2s * var(--motion)) var(--ease) both; animation-delay: calc((120ms + var(--i, 0) * 60ms) * var(--motion)); }
 /* What you earned (screens/unlock-show.ts). */

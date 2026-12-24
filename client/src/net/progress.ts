@@ -34,6 +34,8 @@ class Progress {
   private gains = new Map<string, Gains>();
   private listeners = new Set<() => void>();
   private busy: Promise<void> | null = null;
+  private asked = 0;
+  private got = 0;
 
   constructor() {
     lobby.hook((m) => {
@@ -44,7 +46,7 @@ class Progress {
         this.news = [...((m['items'] as NewsItem[] | undefined) ?? []), ...this.news].sort((a, b) => b.at - a.at).slice(0, 12);
         this.emit();
       } else if (m['t'] === 'gains') void this.load(String(m['match']));
-      else if (m['t'] === 'coins') void this.load();
+      else if (m['t'] === 'coins') void this.load('', true);
     });
     account.on((u) => {
       if (u) return;
@@ -72,18 +74,24 @@ class Progress {
   /** A bot duel's answer carries its gains. */
   took(match: string, g: Gains | undefined): void {
     if (g) this.gains.set(match, g);
-    void this.load();
+    void this.load('', true);
   }
 
-  async load(match = ''): Promise<void> {
+  /** `fresh`: something was just counted, so an answer that is already on its way is too old. */
+  async load(match = '', fresh = false): Promise<void> {
     if (!account.user) return;
     // Two askers at once share one answer, unless one wants a match's.
-    if (this.busy && !match) return this.busy;
+    if (this.busy && !match && !fresh) return this.busy;
+    const turn = ++this.asked;
     const run = (async () => {
       try {
         const r = await api<{ mine: Mine; gains?: Gains }>('GET', `/api/progress${match ? `?match=${encodeURIComponent(match)}` : ''}`);
         if (r.gains) this.gains.set(match, r.gains);
-        this.set(r.mine);
+        // Answers can overtake each other: an older one never replaces a newer one.
+        if (turn > this.got) {
+          this.got = turn;
+          this.set(r.mine);
+        } else this.emit();
       } catch (e) {
         this.problem = (e as Error).message;
         this.emit();
@@ -108,12 +116,14 @@ class Progress {
   /** Buy an item ("cat:id"). Throws with the server's reason. */
   async buy(item: string): Promise<void> {
     const r = await api<{ coins: number; user: User }>('POST', '/api/progress/buy', { item });
+    this.got = ++this.asked;
     if (this.mine) this.mine.coins = r.coins;
     account.set(r.user);
     this.emit();
   }
   async swap(q: Quest): Promise<void> {
     const r = await api<{ mine: Mine }>('POST', '/api/progress/swap', { id: q.id, on: q.on });
+    this.got = ++this.asked;
     this.set(r.mine);
   }
   /** The news in `note` and `start` were read. */

@@ -251,8 +251,9 @@ register({
     const lob = d.code && social.room?.code === d.code ? btn('Back to the lobby', { cls: 'primary', icon: 'door', key: 'Enter', onClick: () => nav.reset('room') }) : null;
     // Climbed: the next bot of the ladder comes first.
     const up = won && d.special?.kind === 'ladder' ? LADDER[d.special.rung!] : undefined;
-    const next = up ? btn(`Next: ${up.name}`, { cls: 'primary', icon: 'stairs', key: 'Enter', onClick: () => startRung(d.special!.rung! + 1, true) }) : null;
-    if (next) rem.classList.remove('primary');
+    const next = up ? h('button', { class: 'btn primary nextb', type: 'button' }, icon('stairs'), h('span', null, `Next: ${up.name}`), h('span', { class: 'pill rstate' }, head(up.skin, 22), `Rung ${d.special!.rung! + 1}`), kbd('Enter')) : null;
+    next?.addEventListener('click', () => startRung(d.special!.rung! + 1, true));
+    if (next) { rem.classList.remove('primary'); rem.classList.add('slim'); }
     if (d.special) { /* Events works without other people. */ }
     else if (!account.user) disable(again, 'Log in to play people online.');
     else if (!lobby.connected) disable(again, "Can't reach the game server right now.");

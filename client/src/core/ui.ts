@@ -214,16 +214,16 @@ const TABS: { id: TabId; label: string; icon: string; go: () => void }[] = [
   { id: 'settings', label: 'Settings', icon: 'gear', go: () => nav.go('settings') },
 ];
 
-/** A red number on a tab: something there waits for an answer. */
-const badges = new Map<TabId, number>();
-export function tabBadge(id: TabId, n: number): void {
+/** A red number on a tab: something there waits for an answer. '!': something new, in gold. */
+const badges = new Map<TabId, number | '!'>();
+export function tabBadge(id: TabId, n: number | '!'): void {
   if ((badges.get(id) ?? 0) === n) return;
   badges.set(id, n);
   drawBadge(document.querySelector<HTMLElement>(`.nav[data-nav="${id}"]`), n);
 }
-function drawBadge(a: HTMLElement | null, n: number): void {
+function drawBadge(a: HTMLElement | null, n: number | '!'): void {
   a?.querySelector('.count')?.remove();
-  if (a && n) a.append(h('i', { class: 'count' }, n > 99 ? '99+' : String(n)));
+  if (a && n) a.append(h('i', { class: n === '!' ? 'count fresh' : 'count' }, n !== '!' && n > 99 ? '99+' : String(n)));
 }
 /** Buttons other parts of the game put in the top bar, before the player's own chip (the chat). */
 const topButtons: ((keep: Keep) => HTMLElement)[] = [];
