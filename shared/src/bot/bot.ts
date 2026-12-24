@@ -1003,7 +1003,7 @@ export class Bot {
   }
 
   /**
-   * Crystal Lite: set the crystal from the off-hand on the block just past the other player, then pop it with a hit
+   * The crystal kit: set a crystal on the block just past the other player, then pop it with a hit
    * while they are by it, from as far back as its reach allows (the blast is weaker further off).
    */
   private crystal(d: Duel, p: PlayerState, inp: DuelInput, view: Seen, aimYaw: number, aimPitch: number): DuelInput {

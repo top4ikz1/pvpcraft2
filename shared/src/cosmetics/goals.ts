@@ -21,6 +21,7 @@ export type Progress = Partial<Record<StatKey, number>>;
 /** Score each lesson asks for (section 12); the lessons themselves are in client/src/game/coach.ts. */
 export const LESSON_GOALS: Record<string, number> = {
   'sword-wtap': 6, 'axe-break': 4, 'mace-smash': 3, 'uhc-bow': 4, 'pot-timing': 24, 'smp-round': 8, 'crystal-blast': 3, 'nethop-hard': 1,
+  'speed-chase': 10, 'sumo-round': 1, 'bow-range': 5, 'trident-throw': 4, 'fireball-aim': 4, 'cart-boom': 3,
 };
 
 /** The kits a goal can be worked on with, or [] when any kit will do. */
@@ -30,7 +31,7 @@ export function kitsFor(stat: StatKey): KitId[] {
   switch (stat) {
     case 'smashes': return has((id) => id === 'mace');
     case 'arrows': return has((id) => id === 'bow');
-    case 'blasts': return has((id) => id === 'crystal');
+    case 'blasts': return has((id) => id === 'crystal' || id === 'fireball' || id === 'cart');
     case 'broken': return has((id) => ITEMS[id].weapon === 'axe');
     case 'blocked': return has((id) => id === 'shield');
     default: return [];
@@ -60,11 +61,11 @@ export function goalText(stat: StatKey, n: number): string {
     case 'broken': return `Knock down ${num(n)} shields with an axe.`;
     case 'smashes': return `Land ${num(n)} mace smashes.`;
     case 'arrows': return `Hit with ${num(n)} arrows.`;
-    case 'blasts': return `Hit with ${num(n)} crystal blasts.`;
+    case 'blasts': return `Hit with ${num(n)} blasts: crystals, fireballs, TNT carts.`;
     case 'sweeps': return n === 1 ? 'Win a duel without losing a round. Hard and Expert bots count.' : `Win ${num(n)} duels without losing a round. Hard and Expert bots count.`;
     case 'flawless': return n === 1 ? 'Win a duel without taking damage. Hard and Expert bots count.' : `Win ${num(n)} duels without taking damage. Hard and Expert bots count.`;
     case 'maps': return `Play on ${num(n)} different arenas.`;
-    case 'lessons': return n >= 8 ? 'Meet the goal of all 8 lessons.' : n === 1 ? 'Meet the goal of a lesson.' : `Meet the goal of ${num(n)} lessons.`;
+    case 'lessons': return n >= Object.keys(LESSON_GOALS).length ? 'Meet the goal of every lesson.' : n === 1 ? 'Meet the goal of a lesson.' : `Meet the goal of ${num(n)} lessons.`;
     case 'tutorial': return 'Finish the tutorial.';
   }
 }

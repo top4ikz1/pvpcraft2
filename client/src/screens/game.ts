@@ -42,7 +42,7 @@ import { Input } from '../game/input.ts';
 import { ModTools } from '../game/mod-tools.ts';
 import { ModMenu } from './mod-menu.ts';
 import { LocalHost, OnlineHost, holdMatch, rememberMatch, type Host, type Pose, type Table, type Who } from '../game/hosts.ts';
-import { Coach, COACH_MAP, TUTORIAL_KIT, TUTORIAL_TITLES, best, lessonById, type CoachResult } from '../game/coach.ts';
+import { Coach, coachMap, TUTORIAL_KIT, TUTORIAL_TITLES, best, lessonById, type CoachResult } from '../game/coach.ts';
 import { Tips } from '../game/tips.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { lobby } from '../net/lobby.ts';
@@ -208,7 +208,7 @@ register({
       host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit, { ...custom, ...(table && seats ? { table, me: Number(p['you'] ?? 0) } : {}) });
       rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit, ...custom, ...(table && seats ? { table, players: who, you: Number(p['you'] ?? 0) } : {}) });
     } else if (learning) {
-      const local = new LocalHost('training', lesson ? lesson.level : 0, me, kit, COACH_MAP);
+      const local = new LocalHost('training', lesson ? lesson.level : 0, me, kit, coachMap(kit));
       host = local;
       coach = new Coach(local, lesson);
       coach.begin();

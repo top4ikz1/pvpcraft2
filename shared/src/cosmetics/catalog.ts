@@ -6,6 +6,7 @@
  * titles; stage 4 goes well past that (owner 2026-12-10: "an INSANE customization of like EVERYTHING"), and a test
  * counts them.
  */
+import { KITS, KIT_ORDER } from '../config/game.ts';
 import { goalText, type Need, type StatKey } from './goals.ts';
 import { ACCS, BOTTOM_STYLES, CAPES, FACE_STYLES, HAIR_STYLES, HATS, PREMADE_IDS, SHOE_STYLES, TOP_STYLES } from './look.ts';
 
@@ -393,19 +394,21 @@ export const CATALOG: CosItem[] = [
     ['potm', 'Pot Master', '', goal('kit:pot', 25)],
     ['smpm', 'SMP Master', '', goal('kit:smp', 25)],
     ['crystalm', 'Crystal Master', '', goal('kit:crystal', 25)],
-    ['nethopm', 'NethOP Master', '', goal('kit:nethop', 25)],
+    ['nethopm', 'Netherite Master', '', goal('kit:nethop', 25)],
+    ['speedm', 'Speed Demon', '', goal('kit:speed', 25)],
+    ['sumom', 'Yokozuna', '', goal('kit:sumo', 25)],
+    ['bowm', 'Bow Master', '', goal('kit:bow', 25)],
+    ['tridentm', 'Sea King', '', goal('kit:trident', 25)],
+    ['fireballm', 'Fire Starter', '', goal('kit:fireball', 25)],
+    ['cartm', 'Cart Driver', '', goal('kit:cart', 25)],
   ]),
-  ...([
-    ['sword', 'Sword'], ['axe_shield', 'Axe and Shield'], ['mace_spear', 'Mace and Spear'], ['uhc', 'UHC Lite'], ['pot', 'Pot Lite'], ['smp', 'SMP Simple'],
-  ] as const).map(([id, name]): CosItem => ({ id: `kit_${id}`, cat: 'badge', name: `${name} fan`, desc: 'Shows your favorite kit.' })),
+  ...KIT_ORDER.map((id): CosItem => ({ id: `kit_${id}`, cat: 'badge', name: `${KITS[id].name} fan`, desc: 'Shows your favorite kit.' })),
   ...batch('badge', [
-    ['kit_crystal', 'Crystal Lite fan', 'Shows your favorite kit.'],
-    ['kit_nethop', 'NethOP Lite fan', 'Shows your favorite kit.'],
     ['heart', 'Heart', 'Just a heart.'],
     ['smile', 'Smile', 'Be nice.'],
   ]),
   { id: 'tutorial', cat: 'badge', name: 'Graduate', desc: 'Finished the tutorial.', unlock: goal('tutorial', 1) },
-  { id: 'lessons', cat: 'badge', name: 'Studious', desc: 'Met the goal of every lesson.', unlock: goal('lessons', 8) },
+  { id: 'lessons', cat: 'badge', name: 'Studious', desc: 'Met the goal of eight lessons.', unlock: goal('lessons', 8) },
   { id: 'botslayer', cat: 'badge', name: 'Bot Slayer', desc: 'Beat an Expert bot.', unlock: goal('expert', 1) },
   ...batch('badge', [
     ['win1', 'First win', 'Won a duel against a person.', goal('wins', 1)],

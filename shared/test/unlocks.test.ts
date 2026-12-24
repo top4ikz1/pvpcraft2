@@ -64,7 +64,7 @@ describe('items earned by playing', () => {
   it('reads lessons, the tutorial and named bots from the settings, and survives nonsense there', () => {
     const all = Object.fromEntries(Object.entries(LESSON_GOALS));
     const p = progressOf(emptyStats(), { lessons: { ...all, tutorial: 95 }, botRecord: Object.fromEntries(ROSTER.map((b) => [b.id, [1, 3]])) });
-    expect(p).toMatchObject({ lessons: 8, tutorial: 1, bots: 12 });
+    expect(p).toMatchObject({ lessons: 14, tutorial: 1, bots: 12 });
     const e = earnedFrom(p);
     for (const k of ['badge:tutorial', 'badge:lessons', 'title:bothunter', 'badge:bots', 'cape:moon']) expect(e.has(k), k).toBe(true);
     expect(progressOf(emptyStats(), { lessons: { 'sword-wtap': LESSON_GOALS['sword-wtap']! - 1 }, botRecord: { bramble: [0, 4], nobody: [9, 0] } })).toMatchObject({ lessons: 0, bots: 0, tutorial: 0 });
@@ -107,7 +107,7 @@ describe('telling you what you earned', () => {
     expect(kitsFor('kit:pot')).toEqual(['pot']);
     expect(kitsFor('smashes')).toEqual(['mace_spear']);
     expect(kitsFor('arrows')).toEqual(['uhc', 'bow', 'cart']);
-    expect(kitsFor('blasts')).toEqual(['crystal']);
+    expect(kitsFor('blasts')).toEqual(['crystal', 'fireball', 'cart']);
     expect(kitsFor('blocked')).toEqual(['axe_shield', 'uhc', 'smp', 'cart']);
     expect(kitsFor('broken')).toEqual(['axe_shield', 'uhc', 'smp']);
     expect(kitsFor('wins')).toEqual([]);
