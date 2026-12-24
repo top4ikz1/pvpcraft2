@@ -73,10 +73,10 @@ const parts = {
     for (const o of others) o.send({ t: 'queue', kits: ['sword'], modes: ['ctf'], last: '' });
     check((await Promise.all([a, b].map((p) => seen(p, () => !!document.querySelector('.gvote'))))).every(Boolean), 'four people and four bots: the vote opens');
     const v = await Promise.all(others.map((o) => o.see((m) => m.t === 'gvote')));
-    check((await a.locator('.gvmap').count()) === 2 && (await a.locator('.gvkit').count()) === 8 && (await a.locator('.gvkit.mine b').textContent()) === 'Pot Lite', 'two arenas, eight kits, mine is picked already');
+    check((await a.locator('.gvmap').count()) === 2 && (await a.locator('.gvown .kslot').count()) === 13 && (await a.locator('.gvown .kslot.on').getAttribute('data-kit')) === 'pot', 'two arenas, thirteen kits, mine is picked already');
     await a.keyboard.press('2');
-    await a.keyboard.press('6');
-    check(await seen(a, () => /UHC/.test(document.querySelector('.gvkit.mine b')?.textContent ?? '')) && (await b.locator('.gvkit .gvh').count()) === 0, 'key 2 the arena, key 6 my kit; nobody else sees which');
+    await a.click('.gvown .kslot[data-kit=uhc]');
+    check(await seen(a, () => /UHC/.test(document.querySelector('.gvline b')?.textContent ?? '')) && (await b.locator('.gvown .gvh').count()) === 0, 'key 2 the arena, a click my kit; nobody else sees which');
     check((await a.locator('.gvside').count()) === 2 && /Blue/.test(await text(a, '.gvteams')) && /Red/.test(await text(a, '.gvteams')), 'both teams by name');
     await a.screenshot({ path: `${OUT}/goals-vote.png` });
     others.forEach((o, i) => o.send({ t: 'gcast', id: v[i].id, map: v[i].maps[1], kit: null }));
@@ -97,7 +97,7 @@ const parts = {
     await play(p, { crowd: 'ctf', map: 'twin_castles', kit: 'mace_spear' });
     check((await g(() => window.__game.host.who.length)) === 8 && (await p.locator('.cmate').count()) === 3, 'four against four');
     await p.keyboard.press('e');
-    check((await p.locator('.gshop.kits .wtile').count()) === 8 && (await p.locator('.gptr').isVisible()), 'E: the kits, with a pointer');
+    check((await p.locator('.gshop.kits .wtile').count()) === 13 && (await p.locator('.gptr').isVisible()), 'E: the kits, with a pointer');
     await p.keyboard.press('1');
     check(await seen(p, () => /Next/.test(document.querySelector('.gshop .wtile.kit.on')?.textContent ?? '') && /next time/.test(document.querySelector('.gshop .wnote').textContent), null, 3000), 'key 1: the sword the next time I come back');
     await p.keyboard.press('e');

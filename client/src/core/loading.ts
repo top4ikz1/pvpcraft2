@@ -28,7 +28,8 @@ const GENERAL_TIPS = [
 ];
 const KIT_TIPS: Partial<Record<KitId, TipId[]>> = {
   sword: ['charge'], axe_shield: ['myShield', 'oppShield'], mace_spear: ['wind'], uhc: ['bow', 'apple'],
-  pot: ['potion'], smp: ['myShield', 'apple'], crystal: ['crystal'], nethop: ['potion', 'apple'],
+  pot: ['potion'], smp: ['myShield', 'apple'], crystal: ['crystals', 'totem'], nethop: ['potion', 'apple', 'totem'],
+  speed: ['speed'], sumo: ['sumo'], bow: ['bow', 'wind'], trident: ['trident'], fireball: ['fireball'], cart: ['cart', 'bow'],
   bed: ['shop', 'bridge', 'gems', 'cover'],
 };
 

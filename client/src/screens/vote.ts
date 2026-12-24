@@ -38,7 +38,7 @@ export function showVote(v: VoteStart): void {
   let mine: string | null | undefined, theirs: string | null | undefined, done = false;
   const bar = h('i');
   const secs = h('b', { class: 'num' });
-  const grid = h('div', { class: 'votecards', role: 'group', 'aria-label': 'Arenas' });
+  const grid = h('div', { class: `votecards${maps.length < 4 ? ' few' : ''}`, role: 'group', 'aria-label': 'Arenas' });
   const note = h('div', { class: 'small', role: 'status', 'aria-live': 'polite' });
   const any = btn('Any map', { icon: 'search', onClick: () => cast(null) });
   const kit = KITS[v.kit];

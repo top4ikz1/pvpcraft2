@@ -459,6 +459,7 @@ button.mapcard { cursor: var(--curp, pointer); }
 .votetime { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: rgba(0,0,0,0.5); }
 .votetime i { display: block; height: 100%; background: var(--gold); transform-origin: left; transition: transform .1s linear; }
 .votecards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 3px; }
+.votecards.few { grid-template-columns: repeat(2, minmax(0, 1fr)); } .votecards.few .votecard { height: clamp(170px, 32vh, 300px); } .votecards.few .votecard .t b { font-size: 20px; }
 .votecell { position: relative; min-width: 0; }
 .votecell .star { width: 24px; height: 24px; font-size: 15px; }
 .votecard { position: relative; display: block; width: 100%; height: clamp(74px, 12.5vh, 104px); padding: 0; border: 0; overflow: hidden; cursor: var(--curp, pointer); text-align: left; color: #fff; background: #1a1c28; }

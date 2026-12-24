@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { C2S, S2C, jsonMsg } from '../../shared/src/net/protocol.ts';
-import { KIT_ORDER } from '../../shared/src/config/game.ts';
+import { CROWD_KITS } from '../../shared/src/config/game.ts';
 import { BED_MAPS, FLAG_MAPS } from '../../shared/src/world/maps.ts';
 import type { ModeId } from '../../shared/src/config/modes.ts';
 import { NORMAL_RULES } from '../../shared/src/social/social.ts';
@@ -59,7 +59,7 @@ describe('Capture the Flag', () => {
     expect(v[0]!.players.filter((p: any) => p.bot).length).toBe(4);
     expect(v[0]!.sides).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
     expect([...v[0]!.maps].sort()).toEqual([...FLAG_MAPS].sort());
-    expect(v[0]!.kits).toEqual(KIT_ORDER);
+    expect(v[0]!.kits).toEqual(CROWD_KITS);
     expect(v.map((x) => x!.kit)).toEqual(['sword', 'uhc', 'smp', 'pot']); // the first one each of them ticked
     // Two of each team, so both have people in them.
     const seats = v.map((x) => x!.you), side = (i: number) => v[0]!.sides[i];

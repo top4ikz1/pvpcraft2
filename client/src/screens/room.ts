@@ -23,6 +23,7 @@ import { warePic } from '../game/shop-panel.ts';
 import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
 import { BOT_SKINS } from '../game/hosts.ts';
 import { portrait } from './people.ts';
+import { mapsFor } from '../../../shared/src/world/maps.ts';
 import { SOCIAL, botSeat, type DuelSetup, type LiveMatch, type Person, type RoomLine, type RoomMember, type RoomView } from '../../../shared/src/social/social.ts';
 import { chatView, type ChatView } from './chat.ts';
 import { countsNote, kitRow, mapBox, mapPickName, ruleRows, ruleWords, setupLine } from './duel-setup.ts';
@@ -34,7 +35,11 @@ const me = () => account.user?.username ?? '';
 const CARD_NAMES: Record<PeopleMode, string> = { quick: '1v1', team: 'Teams', last: 'Last One', ctf: 'Flags', bed: 'BedWars' };
 const FIRST: Record<PeopleMode, ModeId> = { quick: 'duel', team: 'team2', last: 'last', ctf: 'ctf', bed: 'bedquick' };
 /** A picture for the map: the arena, or a mix when it is voted on or random. */
-const mapArt = (m: string) => (m === 'vote' || m === 'random' ? '/assets/map-dragons_rest.jpg' : mapInfo(m).img);
+/** The arena's picture; while it is still open, one this mode and kit are played on. */
+const mapArt = (s: DuelSetup) => {
+  const all = mapsFor(s.mode ?? 'duel', s.kit);
+  return mapInfo(s.map !== 'vote' && s.map !== 'random' ? s.map : all.length < 6 ? all[0]! : 'dragons_rest').img;
+};
 const mainItem = (kit: KitId) => KITS[kit].hotbar[0]?.[0] ?? null;
 
 // ------------------------------------------------------------------ the lobby
@@ -133,7 +138,7 @@ function render(ctx: Ctx): void {
     sides.hidden = mid.hidden = !two;
     grid.hidden = two;
     // As an attribute: only then does the one-file game put its built-in picture here (tools/singlefile.mjs).
-    back.setAttribute('style', `background-image:url(${mapArt(r.setup.map)})`);
+    back.setAttribute('style', `background-image:url(${mapArt(r.setup)})`);
     if (!two) {
       seatEls.forEach((s, i) => { s.who = undefined; views[i]?.dispose(); views[i] = null; });
       return drawGrid(r);
@@ -219,7 +224,7 @@ function render(ctx: Ctx): void {
       : goal === 'bed' ? [opt('Shop', seg<ModeId>('Shop', [['bedquick', 'Quick', MODES.bedquick.rule], ['bedfull', 'Full', MODES.bedfull.rule]], mode, to, '', 'size')),
         opt('Teams', seg('Teams', MODES[mode].shapes!.teams.map((n): [number, string] => [n, String(n)]), shape!.teams, (teams) => reshape({ teams, per: Math.min(shape!.per, Math.floor(MODES[mode].max / teams)) }), '', 'teams')),
         opt('In each', seg('Players in each team', MODES[mode].shapes!.per.filter((n) => n * shape!.teams <= MODES[mode].max).map((n): [number, string] => [n, String(n)]), shape!.per, (per) => reshape({ per }), '', 'per'))] : [];
-    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup.map)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : goal ? 'One of two, 10 s' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
+    const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : goal ? 'One of two, 10 s' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
     map.disabled = locked;
     map.addEventListener('click', () => mapBox(r.setup.map, (m) => change({ map: m }), mode, r.setup.kit));
     const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : goal === 'bed' ? 'Last team standing' : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));

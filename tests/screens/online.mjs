@@ -2,10 +2,10 @@
  * Two real browser clients play online through the game's own screens (spec section 44: "two clients play a full
  * first-to-3 duel online with the right score and reset"; section 41: refresh reconnects within 30 s).
  *
- *  1. A ticks Axe and Shield plus Mace and Spear, queues and warms up while waiting; B queues for Mace and Spear
+ *  1. A ticks Axe and Shield plus Mace, queues and warms up while waiting; B queues for Mace
  *     only. They pair on the kit both ticked; both see the map vote over warm-up and the Play screen;
- *     A votes for the first card, B takes any map, and the match starts at once on A's map in Mace and Spear.
- *  2. A full first-to-3 duel in Mace and Spear: A attacks, B only aims. Both result screens must show 3-0.
+ *     A votes for the first card, B takes any map, and the match starts at once on A's map in Mace.
+ *  2. A full first-to-3 duel in Mace: A attacks, B only aims. Both result screens must show 3-0.
  *  3. Rematch: A votes, B sees "is ready", B votes, both are in a new match.
  *  4. B refreshes the page mid-match and must be back in the same match within 30 s; A sees B away meanwhile.
  *  5. A leaves from the pause menu; B gets the win with "Your opponent left the match."
@@ -163,7 +163,7 @@ await B.page.evaluate(() => document.querySelector('.bigplay').click());
 const voteA = await waitFor(A, () => !!document.querySelector('.vote'), null, 15000), voteB = await waitFor(B, () => !!document.querySelector('.vote'), null, 15000);
 check(voteA && voteB, 'both see the map vote (A over the paused warm-up, B over the Play screen)');
 const voteText = await A.page.textContent('.vote').catch(() => '');
-check(voteText.includes('Mace and Spear duel') && (await A.page.locator('.votecard').count()) === 22, 'the vote names the kit both ticked (Mace and Spear) and shows all 22 arenas');
+check(voteText.includes('Mace duel') && (await A.page.locator('.votecard').count()) === 22, 'the vote names the kit both ticked (Mace) and shows all 22 arenas');
 const tVote = Date.now();
 await answerVote(A, '1');
 check(await waitFor(B, () => document.querySelector('.vote')?.textContent?.includes('voted for'), null, 5000), 'B sees which map A voted for');
@@ -174,7 +174,7 @@ const m1 = [await matchOf(A), await matchOf(B)];
 check(matched && m1[0] && m1[0] === m1[1], `both in the same online match ${((Date.now() - tVote) / 1000).toFixed(1)} s after the votes, A taken out of warm-up (${m1[0]})`);
 const info = await Promise.all([A, B].map((p) => p.page.evaluate(() => ({ kit: window.__game.host.duel.kit, map: window.__game.host.duel.map.id, off: window.__game.host.self().off.id }))));
 console.log('  A in', JSON.stringify(info[0]), ' B in', JSON.stringify(info[1]));
-check(info.every((x) => x.kit === 'mace_spear' && x.off === 'wind_charge'), 'both play Mace and Spear with wind charges in the off-hand');
+check(info.every((x) => x.kit === 'mace_spear' && x.off === 'wind_charge'), 'both play Mace with wind charges in the off-hand');
 check(info[0].map === info[1].map && info[0].map === 'petal_garden', `the one map that got a vote is played (${info[0].map})`);
 
 // ------------------------------------------------------------------ 2. a full first-to-3
@@ -245,7 +245,7 @@ check((await B.page.evaluate(() => document.body.innerText)).includes('Your oppo
 
 // ------------------------------------------------------------------ 6. bot duel switch to a person
 await B.page.evaluate(() => window.__pvp.nav.reset('home'));
-// A's bot duel is in Mace and Spear, the kit B queues for, so B can take the bot's place.
+// A's bot duel is in Mace, the kit B queues for, so B can take the bot's place.
 await A.page.evaluate(() => { const s = window.__pvp.settings; s.set('fillBotNow', true); s.set('lastKit', 'mace_spear'); window.__pvp.nav.go('play', { mode: 'quick' }); });
 await A.page.evaluate(() => document.querySelector('.bigplay').click());
 const offer = A.page.locator('.botoffer .btn');

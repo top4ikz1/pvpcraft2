@@ -3,7 +3,7 @@
  *  1. HUD editor: drag the score to the lower left, resize and recolor the combo, hide the ping; it is saved and the
  *     duel's HUD shows the score at the same place.
  *  2. Crosshair editor: shape, size and colour reach the duel's crosshair.
- *  3. Hotbar order: swap UHC Lite's first and third slots; key 1 then holds the bow, the items stay the same.
+ *  3. Hotbar order: swap UHC's first and third slots; key 1 then holds the bow, the items stay the same.
  *  4. Settings code: copy, change a setting, use the code: the setting comes back; a broken code is refused.
  * Needs the dev API (8790) and dev client (5190). Run: node tests/screens/hud-tools.mjs
  * Screenshots: tests/screens/out/tools-*.png
@@ -86,11 +86,11 @@ await page.screenshot({ path: `${OUT}/tools-crosshair.png` });
 
 // ------------------------------------------------------------------ 3. hotbar order
 await go('controls');
-await page.locator('.stools .seg button:has-text("UHC Lite")').click();
+await page.locator('.stools .kslot[data-kit=uhc]').click();
 await page.locator('.sorder .slot').nth(0).click();
 await page.locator('.sorder .slot').nth(2).click();
 await sleep(300);
-check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5]', `swapping slots 1 and 3 saves UHC Lite's order (${JSON.stringify((await S('slotOrder')).uhc)})`);
+check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5]', `swapping slots 1 and 3 saves UHC's order (${JSON.stringify((await S('slotOrder')).uhc)})`);
 await page.locator('.sorder').scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/tools-slot-order.png` });
 

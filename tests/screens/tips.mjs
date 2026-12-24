@@ -1,7 +1,7 @@
 /**
  * Contextual tips (section 12) in a real browser (development build): in a Sword bot duel an early (part-charged) hit
  * shows the charge tip; in an Axe and Shield duel the shield tip shows when the first round starts and goes after 9 s;
- * it does not show again in the next duel; with "Tips while you play" switched off in Settings, Controls, a Mace and Spear duel
+ * it does not show again in the next duel; with "Tips while you play" switched off in Settings, Controls, a Mace duel
  * shows no wind charge tip. Screenshot: tests/screens/out/tip-shield.png. Needs the dev API (8790) and client (5190).
  * Run: node tests/screens/tips.mjs
  */
@@ -92,7 +92,7 @@ await duel('axe_shield');
 await page.waitForTimeout(800);
 check((await tip()) === '', 'next duel: the shield tip is not shown again');
 
-// 4. Switched off in Settings, Controls: no wind charge tip in a Mace and Spear duel.
+// 4. Switched off in Settings, Controls: no wind charge tip in a Mace duel.
 await page.evaluate(() => window.__pvp.nav.reset('settings', { tab: 'controls' }));
 await page.waitForSelector('.srow[data-key="tips"] .toggle');
 await page.click('.srow[data-key="tips"] .toggle');
@@ -100,7 +100,7 @@ const off = await page.evaluate(() => window.__pvp.settings.s.tips);
 check(off === false, 'Settings, Controls has "Tips while you play"; switched off');
 await duel('mace_spear');
 await page.waitForTimeout(1500);
-check((await tip()) === '', 'tips off: no wind charge tip in a Mace and Spear duel');
+check((await tip()) === '', 'tips off: no wind charge tip in a Mace duel');
 check(!(await page.evaluate(() => window.__pvp.settings.s.tipsSeen)).includes('wind'), 'the wind charge tip is still unseen (it shows if tips go back on)');
 
 console.log('page errors:', errors.length ? errors.slice(0, 8) : 'none');

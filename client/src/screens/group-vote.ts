@@ -11,6 +11,7 @@ import { mapInfo, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART, KIT_LINE } from '../game/kit-art.ts';
 import { teamName } from '../game/teams.ts';
 import { settings } from '../core/settings.ts';
+import { kitTile } from '../game/kit-tile.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
 import { MODES, isTeam } from '../../../shared/src/config/modes.ts';
 import { ruleWords } from './duel-setup.ts';
@@ -25,7 +26,7 @@ export function showGroupVote(v: GroupVote): void {
   // My own kit: the one I picked on Home, until I take another here.
   let map: string | null = v.maps.length === 1 ? v.maps[0]! : null, kit: KitId | null = v.kits.length === 1 ? v.kits[0]! : own ? (v.kits.includes(settings.s.lastKit) ? settings.s.lastKit : v.kit ?? v.kits[0]!) : null, done = false;
   if (own && kit !== v.kit) lobby.castGroup(v.id, null, kit);
-  const keyOf = (n: number) => (own ? String((v.maps.length + n + 1) % 10) : String(n + 4));
+  const keyOf = (n: number) => (own ? '' : String(n + 4)); // my own kit is a click on a tile: there are more of them than keys
   const bar = h('i'), secs = h('b', { class: 'num' }), note = h('div', { class: 'small', role: 'status', 'aria-live': 'polite' });
   const face = (i: number) => h('span', { class: `gvh ${v.sides[i] === v.sides[v.you] ? 's0' : 's1'}${i === v.you ? ' me' : ''}`, title: v.players[i]!.nick }, headImg(v.players[i]!.skin || 's1', 0));
   const player = (i: number) => h('span', { class: `gvp${i === v.you ? ' me' : ''}` }, headImg(v.players[i]!.skin || 's1', 0, 'hh'), h('b', null, i === v.you ? 'You' : v.players[i]!.nick), v.players[i]!.bot ? botTag() : null);
@@ -55,21 +56,24 @@ export function showGroupVote(v: GroupVote): void {
   });
   const kits = v.kits.map((id, n) => {
     const who = h('span', { class: 'who' });
-    const el = h('button', { class: 'gvkit', type: 'button', title: KITS[id].rule, 'aria-label': `${own ? 'Play' : 'Vote for'} the kit ${KITS[id].name}` }, h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '' }),
-      h('span', { class: 't' }, h('b', null, KITS[id].name), h('span', null, own ? KIT_LINE[id] : KITS[id].rule)), who, v.kits.length > 1 ? kbd(keyOf(n)) : null) as HTMLButtonElement;
+    const el = own ? kitTile(id, false) : h('button', { class: 'gvkit', type: 'button', title: KITS[id].rule, 'aria-label': `Vote for the kit ${KITS[id].name}` }, h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '' }),
+      h('span', { class: 't' }, h('b', null, KITS[id].name), h('span', null, KITS[id].rule)), who, v.kits.length > 1 ? kbd(keyOf(n)) : null) as HTMLButtonElement;
     el.addEventListener('click', () => pick(map, id));
     return { id, el, who };
   });
 
+  /** The kit picked, in words. */
+  const mineLine = h('div', { class: 'gvline' });
   const draw = () => {
     for (const [list, key] of [[maps, 'map'], [kits, 'kit']] as const) for (const c of list) {
       const on = (key === 'map' ? map : kit) === c.id;
-      c.el.classList.toggle('mine', on);
-      c.el.setAttribute('aria-pressed', String(on));
+      c.el.classList.toggle(own && key === 'kit' ? 'on' : 'mine', on);
+      c.el.setAttribute(own && key === 'kit' ? 'aria-checked' : 'aria-pressed', String(on));
       c.el.disabled = done;
       clear(c.who);
       if (list.length > 1 && !(own && key === 'kit')) all.forEach((i) => { if (votes[i]?.[key] === c.id) c.who.append(face(i)); });
     }
+    if (own && kit) mineLine.replaceChildren(h('b', null, KITS[kit].name), h('span', null, KIT_LINE[kit]));
     if (done) return;
     const humans = v.players.filter((p) => !p.bot).length, ready = votes.filter((x) => x && x.map && (x.kit || v.kits.length < 2)).length;
     note.textContent = !map ? 'Pick an arena' + (own ? ', and the kit you start with' : v.kits.length > 1 ? ' and a kit' : '') + '. Most votes win, a tie is settled at random.' : !kit ? 'Now a kit.' : `${ready} of ${humans} voted. You can still change yours.`;
@@ -82,7 +86,8 @@ export function showGroupVote(v: GroupVote): void {
     h('span', { class: 'meta voteclock' }, icon('clock', 's'), secs)),
     people,
     h('div', { class: `gvmaps n${maps.length}`, role: 'group', 'aria-label': 'Arenas' }, ...maps.map((m) => m.el)),
-    goal === 'bed' ? null : h('div', { class: `gvkits n${kits.length}`, role: 'group', 'aria-label': own ? 'Your kit' : 'Kits' }, ...kits.map((k) => k.el)), note);
+    goal === 'bed' ? null : own ? h('div', { class: 'gvown' }, h('div', { class: 'sublbl' }, 'The kit you start with'), h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Your kit' }, ...kits.map((k) => h('div', { class: 'kcell' }, k.el))), mineLine)
+      : h('div', { class: `gvkits n${kits.length}`, role: 'group', 'aria-label': 'Kits' }, ...kits.map((k) => k.el)), note);
   const el = h('div', { class: 'scrim vote-scrim' }, card);
 
   const tick = () => {

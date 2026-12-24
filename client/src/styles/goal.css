@@ -100,9 +100,10 @@
 }
 
 /* ------------------------------------------------------------------ the vote */
-.gvmaps.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gvmaps.n2 .gvmap { height: 210px; } .gvkits.n8 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .gvkits.n8 .gvkit { min-height: 68px; padding-top: 7px; padding-bottom: 7px; } .gvkits.n8 .gvkit .t { padding-right: 0; } .gvkits.n8 .gvkit > img { width: 38px; height: 38px; }
+.gvmaps.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gvmaps.n2 .gvmap { height: 210px; } .gvown { display: flex; flex-direction: column; gap: 8px; } .gvown .kslot { height: 60px; } .gvown .kslot.won { box-shadow: inset 0 0 0 3px #6df08a; } .gvown .kslot.lost { opacity: .4; }
+.gvline { display: flex; align-items: baseline; gap: 10px; font: 500 13.5px/1.3 var(--body); color: var(--text-2); } .gvline b { font: 700 16px/1.1 var(--head); color: #fff; }
 .gvside em { align-self: center; padding: 4px 8px 3px; background: linear-gradient(180deg, color-mix(in srgb, var(--t) 80%, #12141f), color-mix(in srgb, var(--t) 42%, #12141f)); box-shadow: inset 0 0 0 2px var(--ink); font: normal 12px/1.1 var(--pix); color: #fff; } .gvside.t0 .gvp, .gvside.t1 .gvp, .gvside.t2 .gvp, .gvside.t3 .gvp { box-shadow: inset 3px 0 0 var(--t); }
-@media (max-height: 700px) { .gvmaps.n2 .gvmap { height: 150px; } .gvkits.n8 .gvkit { min-height: 58px; } .gvkits.n8 .gvkit > img { width: 32px; height: 32px; } }
+@media (max-height: 700px) { .gvmaps.n2 .gvmap { height: 150px; } .gvown .kslot { height: 52px; } }
 
 /* ------------------------------------------------------------------ a custom lobby with teams in color */
 .ropts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: -2px 0 10px; } .ropt { display: inline-flex; align-items: center; gap: 9px; font: 600 13px/1.2 var(--head); color: var(--text-2); }
@@ -128,4 +129,10 @@
   .p-bot .lvl { height: 34px; } .p-bot .opp { height: 32px; } .p-bot .opp img { width: 24px; height: 24px; } .p-bot .opp img.ico { width: 21px; height: 21px; } .p-bot .prow .optbtn { min-height: 28px; }
   .p-team .szb { padding: 6px 12px 5px; gap: 4px; } .p-team .prow .optbtn, .p-ctf .prow .optbtn { min-height: 28px; } .p-ctf .gstep { padding-top: 3px; padding-bottom: 3px; }
   .p-ctf .gstep i { display: none; } .qidle { padding-top: 6px; }
+}
+/* The same two rows in a custom lobby: lower on a low screen, so that the people in it stay the big thing. */
+@media (min-width: 1081px) and (max-height: 700px) {
+  .rpick .kslots { gap: 5px; } .rpick .kslot { height: 38px; } .rpick .kslot img { top: 3px; height: calc(100% - 18px); } .rpick .kslot .kn { bottom: 5px; font-size: 10.5px; line-height: 10px; }
+  .rsetup { padding-bottom: 9px; } .rsetup .ph { min-height: 36px; margin-bottom: 7px; } .rmap { min-height: 0; }
+  .rseat:not(.empty) .sfoot { flex-direction: row; } .rseat.empty .sfoot { padding: 10px 24px; gap: 6px; } .rsides { padding: 4px 5% 8px; }
 }

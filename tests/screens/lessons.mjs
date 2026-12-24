@@ -1,6 +1,6 @@
 /**
  * The lessons (section 12) in a real browser (development build), played as a player would with mouse and keys.
- * - The Training panel on Home lists the tutorial and the eight lessons (click picks one, PLAY starts it).
+ * - The Training panel on Home lists the tutorial and the fourteen lessons (click picks one, PLAY starts it).
  * - Each lesson starts from its button with its start card, its kit, its opponent (the dummy or a bot) and its timer.
  * - The dummy lessons score as they are played: sprint hits, hits on a lowered shield, mace smashes, arrow hits,
  *   crystal blast hits (set the crystal, step back, hit it); the potion lesson counts the health potions heal.
@@ -45,7 +45,7 @@ const card = await page.evaluate(() => ({
   tut: document.querySelector('.lesson.tut')?.textContent ?? '',
   inView: (() => { const r = document.querySelector('.mpanel.p-train').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2; })(),
 }));
-check(card.lessons === 8, `Training card lists ${card.lessons} lessons (8 kits)`);
+check(card.lessons === 14, `Training card lists ${card.lessons} lessons (14 kits)`);
 check(/tutorial/i.test(card.tut), 'Training card has the tutorial');
 check(card.inView, 'Training card scrolled into view');
 await page.screenshot({ path: 'tests/screens/out/lesson-card.png' });
@@ -118,7 +118,11 @@ async function play() {
       } else if (window.__aim === 'crystal') {
         // The middle of my standing crystal.
         const c = g.host.duel.crystals.find((k) => k.owner === 0);
-        if (c) { tx = c.x; ty = c.y + 1; tz = c.z; }
+        if (c) { tx = c.x; ty = c.y + (c.cart ? 0.5 : 1); tz = c.z; }
+      } else if (window.__aim === 'toes') {
+        // The ground at its feet, where a fireball bursts.
+        const t = flat / 1.15;
+        tx += v.x * t; tz += v.z * t; ty = op.y + 0.15;
       }
       const dx = tx - me.x, dz = tz - me.z, dy = ty - eye;
       g.input.yaw = (-Math.atan2(dx, dz) * 180) / Math.PI;
@@ -165,6 +169,12 @@ const LESSONS = [
   { id: 'smp-round', kit: 'smp', who: 'Normal bot', want: 0, cap: 40 },
   { id: 'crystal-blast', kit: 'crystal', who: 'Training dummy', want: 1, cap: 30 },
   { id: 'nethop-hard', kit: 'nethop', who: 'Hard bot', want: 0, cap: 4 },
+  { id: 'speed-chase', kit: 'speed', who: 'Training dummy', want: 2, cap: 25 },
+  { id: 'sumo-round', kit: 'sumo', who: 'Normal bot', want: 0, cap: 20 },
+  { id: 'bow-range', kit: 'bow', who: 'Training dummy', want: 1, cap: 30 },
+  { id: 'trident-throw', kit: 'trident', who: 'Training dummy', want: 1, cap: 30 },
+  { id: 'fireball-aim', kit: 'fireball', who: 'Training dummy', want: 1, cap: 25 },
+  { id: 'cart-boom', kit: 'cart', who: 'Training dummy', want: 1, cap: 40 },
 ];
 
 const only = process.argv.slice(2); // lesson ids: play only these
@@ -252,7 +262,7 @@ for (const [i, L] of LESSONS.entries()) {
         break;
       case 'crystal-blast':
         // Set the crystal on the ground short of the dummy, step back to about 3 blocks from it, then hit it.
-        await slot(1, st);
+        await slot(2, st);
         if (phase !== 'pop') {
           await key('w', st.dist > 3.6);
           if (Date.now() - lastShot > 10500 && st.dist > 2.5 && st.dist < 5) {
@@ -274,6 +284,55 @@ for (const [i, L] of LESSONS.entries()) {
         }
         break;
       case 'nethop-hard':
+        break;
+      case 'speed-chase':
+        await key('w', st.dist > 2.2);
+        if (st.dist < 3 && st.ticker >= 12) await click();
+        break;
+      case 'sumo-round':
+        // Off the ring with it: the round is won.
+        if (shot) await page.evaluate(() => { Object.assign(window.__game.host.duel.players[1], { x: 32, z: 50 }); });
+        break;
+      case 'bow-range': case 'trident-throw': {
+        const bow = L.id === 'bow-range';
+        await slot(1, st);
+        await page.evaluate(() => { window.__aim = 'lead'; });
+        await key('right', true);
+        await page.waitForTimeout(bow ? 1150 : 700);
+        await key('right', false);
+        await page.waitForTimeout(bow ? 400 : 1300);
+        break;
+      }
+      case 'fireball-aim':
+        await slot(2, st);
+        await page.evaluate(() => { window.__aim = 'toes'; });
+        await page.waitForTimeout(200);
+        await tapRight(80);
+        await page.waitForTimeout(700);
+        break;
+      case 'cart-boom':
+        if (st.own < 0) {
+          // Walk up, set one on the ground short of it.
+          await slot(3, st);
+          await page.evaluate(() => { window.__aim = 'chest'; });
+          await key('w', st.dist > 4);
+          if (st.dist < 4.6) {
+            await key('w', false);
+            await page.evaluate(() => { window.__aim = 'ground'; });
+            await page.waitForTimeout(250);
+            await tapRight(80);
+          }
+        } else {
+          await slot(2, st);
+          await page.evaluate(() => { window.__aim = 'crystal'; });
+          await key('s', st.own < 3.5);
+          await page.waitForTimeout(500);
+          await key('right', true);
+          await page.waitForTimeout(700);
+          await key('right', false);
+          await key('s', false);
+          await page.waitForTimeout(500);
+        }
         break;
     }
     await page.waitForTimeout(50);
@@ -311,6 +370,10 @@ for (const [i, L] of LESSONS.entries()) {
     await page.waitForTimeout(500);
     const shown = await page.evaluate(() => document.querySelector('.lessons .lesson .bs')?.textContent ?? '');
     check(/best \d/i.test(shown), `Training card shows the best: "${shown}"`);
+  } else if (L.id === 'sumo-round') {
+    await page.waitForFunction(() => document.querySelector('.gover.on .lscore'), null, { timeout: 15000 }).catch(() => {});
+    const end = await page.evaluate(() => ({ score: document.querySelector('.gover.on .lscore b')?.textContent, saved: window.__pvp.settings.s.lessons['sumo-round'] }));
+    check(end.score === '1' && end.saved === 1, `off the ring: the goal is met, score ${end.score}`);
   } else if (L.id === 'smp-round') {
     await page.waitForFunction(() => document.querySelector('.gover.on .lscore'), null, { timeout: 30000 }).catch(() => {});
     const end = await page.evaluate(() => ({ on: !!document.querySelector('.gover.on .lscore'), score: document.querySelector('.gover.on .lscore b')?.textContent, goal: document.querySelector('.gover.on .goal')?.textContent }));

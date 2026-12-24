@@ -7,7 +7,8 @@ import { h, clear } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 
-export type TipId = 'charge' | 'oppShield' | 'myShield' | 'wind' | 'bow' | 'potion' | 'apple' | 'crystal' | 'ice' | 'lava' | 'shop' | 'bridge' | 'gems' | 'cover' | 'flag' | 'pad' | 'pearl';
+export type TipId = 'charge' | 'oppShield' | 'myShield' | 'wind' | 'bow' | 'potion' | 'apple' | 'crystal' | 'ice' | 'lava' | 'shop' | 'bridge' | 'gems' | 'cover' | 'flag' | 'pad' | 'pearl'
+  | 'trident' | 'fireball' | 'cart' | 'sumo' | 'totem' | 'speed' | 'crystals';
 
 const key = (a: keyof typeof settings.s.keys) => keyName(settings.s.keys[a]);
 
@@ -33,10 +34,17 @@ export function tipText(id: TipId, kit: KitId): string {
     case 'wind': return has(kit, (i) => i === 'mace')
       ? `${key('use')} throws a wind charge. Throw one at your feet to fly up, then come down on them with the mace for a smash.`
       : 'A wind charge bursts where it lands and throws back everyone close to it, you too.';
-    case 'bow': return `Hold ${key('use')} to draw the bow; a full draw (1 second) hits hardest. Arrows are limited, so make them count.`;
+    case 'bow': return `Hold ${key('use')} to draw the bow; a full draw (1 second) hits hardest. ${KITS[kit].refill?.some((r) => r.id === 'arrow') ? 'Arrows come back by themselves.' : 'Arrows are limited, so make them count.'}`;
     case 'potion': return `Low on health: press ${key('potion')} to throw a healing potion at your feet. Potions are 3 seconds apart.`;
     case 'apple': return `Low on health: take a golden apple (${slotKey(kit, 'golden_apple') ?? '?'}) and hold ${key('use')} to eat it.`;
     case 'crystal': return 'Your opponent set a crystal. A hit makes it explode and hurt everyone close: keep away from it, or pop it yourself when they stand next to it.';
+    case 'trident': return `Hold ${key('use')} for half a second and let go: the trident flies, hits, and comes back to you. The blue one (${slotKey(kit, 'riptide') ?? '?'}) throws you where you look.`;
+    case 'fireball': return `Throw fireballs (${slotKey(kit, 'fireball') ?? '?'}) at the ground by their feet. One at your own feet throws you into the air.`;
+    case 'cart': return `Set a TNT cart (${slotKey(kit, 'cart') ?? '?'}) next to them and shoot it with your bow (${slotKey(kit, 'bow') ?? '?'}). Hit their carts with your hand to take them away.`;
+    case 'sumo': return 'Nothing hurts here: whoever leaves the ring is out. Keep the middle and hit with a full charge while you sprint.';
+    case 'totem': return 'The totem in your other hand saves you once: instead of dying you stand there with some health.';
+    case 'speed': return 'You run faster and jump higher here. Do not stop to trade hits: run by, turn, hit, and be gone.';
+    case 'crystals': return `Set a crystal (${slotKey(kit, 'crystal') ?? '?'}) next to them with ${key('use')} and hit it to make it explode. Stay as far from it as you can reach.`;
     case 'ice': return 'Ice is slippery: you keep sliding after you let go, and knockback sends you further.';
     case 'shop': return `Money comes by itself. At your base ${key('shop')} opens the shop: one click buys, and the number keys buy what you starred.`;
     case 'bridge': return `Hold ${key('bridge')} and walk: your blocks go under your feet by themselves, and you can not fall off. Jump on the spot with it to build up.`;
@@ -72,8 +80,9 @@ export class Tips {
 
   /** The first tip this kit has for its own items, at the start of the first round. */
   kitIntro(): void {
-    if (has(this.kit, (i) => i === 'shield') && this.show('myShield')) return;
-    if (has(this.kit, (i) => i === 'wind_charge')) this.show('wind');
+    if (KITS[this.kit].push) return void this.show('sumo');
+    for (const [id, tip] of [['trident', 'trident'], ['fireball', 'fireball'], ['cart', 'cart'], ['crystal', 'crystals'], ['shield', 'myShield'], ['wind_charge', 'wind'], ['totem', 'totem']] as const) if (has(this.kit, (i) => i === id) && this.show(tip)) return;
+    if (KITS[this.kit].speed) this.show('speed');
   }
 
   dispose(): void {
