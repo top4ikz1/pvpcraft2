@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-24: stage 8, ranked (live 2026-12-24: @@V@@)
+## 2026-12-24: stage 8, ranked (live 2026-12-24: server 1a5437a7, site 744db9aa)
 
 Your words: "Yes, go on". docs/stage8/PLAN.md has the list, docs/stage8/CHECKLIST.md is for you to try.
 
