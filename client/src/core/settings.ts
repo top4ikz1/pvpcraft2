@@ -434,6 +434,7 @@ export const DEFS: Def[] = [
   { key: 'hudHealthNum', tab: 'hud', label: 'Your health as a number', help: 'Adds the number beside your hearts.', type: 'toggle' },
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
   { key: 'showArmor', tab: 'hud', label: 'Armor on players', help: 'Everybody wears the armor of their kit. Off shows only their skins. The armor protects them either way.', type: 'toggle' },
+  { key: 'showTiers', tab: 'hud', label: 'Tier badges', help: 'The tier beside every name in a match: over their head, in the panel and on the scoreboard.', type: 'toggle' },
   { key: 'showCustomSkins', tab: 'hud', label: "Others' custom skins", help: 'Show skins other players uploaded or drew. Off shows their parts look instead.', type: 'toggle' },
   { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
   { key: 'itemSize', tab: 'hud', group: 'Items in your hands', label: 'Size', help: 'How big your items look to you. Other players see them at their usual size.', type: 'range', min: 0.5, max: 1.3, step: 0.05, fmt: pct },

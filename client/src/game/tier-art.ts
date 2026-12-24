@@ -25,6 +25,9 @@ export function ladderIcon(l: Ladder, cls = ''): HTMLElement {
   return l === 'team' ? icon('people', cls) : h('img', { class: `ico px ${cls}`.trim(), src: `/assets/items/${KIT_ART[l]}.png`, alt: '', draggable: 'false' });
 }
 
+/** "RANKED" on everything that moves tiers. */
+export const rankedTag = (): HTMLElement => h('span', { class: 'rktag', title: 'This one moves your tier' }, icon('crown', 's'), 'RANKED');
+
 /** How far it is: "2 of 5 placement matches", "72% to HT3", or the top. */
 export function howFar(x: TierNow | undefined): string {
   if (!x || x.tier < 0) {

@@ -20,6 +20,9 @@ import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
 import { settings } from '../core/settings.ts';
 import { countUp, menusMove } from '../core/count.ts';
 import { rewardsPanel } from './unlock-show.ts';
+import { gainCard, rankBox, rankUp, watchGains } from './gains.ts';
+import { rankedTag, tierTag } from '../game/tier-art.ts';
+import { tierFor } from '../../../shared/src/progress/ranks.ts';
 import { skinButton } from './skin-report.ts';
 import { social } from '../net/social.ts';
 import { chatView } from './chat.ts';
@@ -75,16 +78,19 @@ register({
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
     const bot = d.kind !== 'online' ? botById(d.botId) : null;
-    const modeText = d.rules && d.kind === 'online' ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot${d.rules ? ', own rules' : ''}`;
+    const modeText = d.rules && d.kind === 'online' ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? (d.ranked ? 'ranked' : 'Quick Duel') : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot${d.rules ? ', own rules' : ''}`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
+    // What it gave: the tier in the banner, the rest in a card under the numbers.
+    const pays = !!account.user && d.kind !== 'training' && d.kind !== 'warmup' && !d.modded;
+    const rank = d.ranked && account.user ? rankBox(d.kit, false, d.who[me]!.t) : null, gains = pays ? gainCard() : null;
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },
       h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
       h('div', null, h('div', { class: 'sub' }, item(KIT_ART[d.kit]), `${KITS[d.kit].name} on ${mapInfo(d.map).name}, ${modeText}`), h('div', { class: 'big' }, won ? 'VICTORY' : 'DEFEAT'),
         d.forfeit ? h('div', { class: 'small', style: 'color:#ffd0d2' }, won ? 'Your opponent left the match.' : 'You left the match.') : null),
       h('div', { class: 'rscore' }, h('div', { class: 'score' }, head(d.who[me]!.skin, 44), h('span', { class: 'n' }, String(d.score[me])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'),
         h('span', { class: 'n', style: 'color:var(--text-2)' }, String(d.score[opp])), head(d.who[opp]!.skin, 44))),
-      d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
+      rank ? rank.el : d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
         : d.kind !== 'online' ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Bot duels never change ranked tiers'))
           : d.rules && ruleWords(d.rules).length ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, cap(ruleWords(d.rules).map((w) => w.toLowerCase()).join(', ')), h('br'),
             h('span', { class: 'dim' }, countsFor(d.rules) ? 'Counts for your record' : "Counts for nobody's record"))) : null);
@@ -151,7 +157,7 @@ register({
 
     const left = h('div', { class: `card col ${d.who[opp]!.bot ? 'hc-red' : 'hc-blue'}`, style: 'gap:10px' },
       h('div', { class: 'ph', style: 'margin-bottom:0' }, h('span', { class: 'itile' }, head(d.who[opp]!.skin, 26)), h('h3', null, `VS ${d.who[opp]!.nick.toUpperCase()}`),
-        h('span', { class: 'meta' }, d.who[opp]!.bot ? botTag() : `@${d.who[opp]!.username}`)),
+        h('span', { class: 'meta' }, d.who[opp]!.bot ? botTag() : [tierFor(d.who[opp]!.t, d.kit) >= 0 ? tierTag(tierFor(d.who[opp]!.t, d.kit)) : null, `@${d.who[opp]!.username}`])),
       h('div', { class: 'ph hc-gold' }, h('span', { class: 'itile sm' }, h('img', { class: 'ico', src: '/assets/ui/clock.png', alt: '' })), h('h3', { style: 'font-size:15px' }, 'Rounds'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)),
       rounds,
       record ? h('div', { class: 'tiny muted' }, `Your record against ${bot!.name}: ${record[0]} won, ${record[1]} lost`) : null,
@@ -202,7 +208,7 @@ register({
         online?.rematch();
         return;
       }
-      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.next ?? d.map, ...(d.rules ? { rules: d.rules } : {}) });
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.next ?? d.map, ...(d.rules ? { rules: d.rules } : {}), ...(d.special ? { special: d.special } : {}) });
     };
     rem.addEventListener('click', doRematch);
     drawRem();
@@ -211,10 +217,10 @@ register({
         if (ctx.gone) return;
         if (m.kind === 'rematch' && m.next) {
           // Both agreed: straight into the new match (C8: next fight within seconds).
-          const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin, gear: d.who[opp]!.gear };
+          const opponent = { nick: d.who[opp]!.nick, username: d.who[opp]!.username, skin: d.who[opp]!.skin, gear: d.who[opp]!.gear, ...(d.who[opp]!.t ? { t: d.who[opp]!.t } : {}) };
           leftForGame = true;
           holdMatch(null);
-          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent, kit: d.kit, map: d.map, ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
+          nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', opponent, kit: d.kit, map: d.map, ...(d.ranked ? { ranked: true } : {}), ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
           return;
         }
         drawRem();
@@ -266,9 +272,15 @@ register({
 
     ctx.root.append(h('div', { class: `rwrap${menusMove() && settings.s.screenFx ? ' reveal' : ''}` }, h('div', { class: 'res' },
       banner, left,
-      h('div', { class: 'col', style: 'gap:12px' }, stats, tip),
+      h('div', { class: 'col', style: 'gap:12px' }, stats, tip, gains?.el ?? null),
       h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), lob ?? again, menu),
       talk ? h('div', { class: 'rbelow' }, talk, rewards?.el ?? null) : rewards?.el ?? null)));
+    if (gains) ctx.cleanup(watchGains(d.matchId, () => ctx.gone, (g) => {
+      gains.show(g);
+      if (g.rank) rank?.show(g.rank);
+      void account.refresh().then(() => !ctx.gone && rewards?.update(g.items));
+      if (g.rank?.peak) setTimeout(() => !ctx.gone && rankUp(g.rank!), 700);
+    }, () => gains.none("The server has not counted it yet. It shows in your profile in a moment.")));
     [...stats.children, ...rounds.children].forEach((el, i) => (el as HTMLElement).style.setProperty('--i', String(i % 6)));
     countUp(stats);
 

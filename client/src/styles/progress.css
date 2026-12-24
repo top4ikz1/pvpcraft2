@@ -170,3 +170,61 @@
 .mx2 img.ico { width: 13px !important; height: 13px !important; }
 .botoffer.other { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 @media (max-height: 700px) and (min-width: 901px) { .mpanel .kslots.rk .kslot { height: 66px; } .mpanel .kslots.rk .kslot img { top: 4px; height: 28px; } .mpanel .kslots.rk .kslot .kn { bottom: 23px; font-size: 11.5px; } .mpanel .kslots.rk .kslot .tier { bottom: 6px; height: 15px; font-size: 10px; } .tline { padding: 7px 11px; } }
+
+/* ------------------------------------------------------------------ in a match */
+.rktag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 1px 6px; font: 700 12px/1 var(--head); letter-spacing: .04em; color: #2b1d05; background: var(--gold); white-space: nowrap; }
+.rktag img.ico { width: 14px; height: 14px; }
+.hud .tier, .pmatch .tier { min-width: 32px; height: 16px; padding: 0 4px; font-size: 10.5px; border-width: 1.5px; }
+.hud .plate .tier { background-color: rgba(10, 11, 18, .72); } .hud .plate .tier.ht.t1 { background: var(--tr1); } .hud .plate .tier.ht.t2 { background: var(--tr2); } .hud .plate .tier.ht.t3 { background: var(--tr3); } .hud .plate .tier.ht.t4 { background: var(--tr4); } .hud .plate .tier.ht.t5 { background: var(--tr5); }
+.pman b .tier { margin-left: 7px; vertical-align: 2px; }
+.vote .ph .tier { height: 22px; } .voteclock .rktag { margin-right: 6px; } .gvp .tier { min-width: 34px; height: 17px; font-size: 11px; border-width: 1.5px; }
+.ldvs { display: flex; align-items: center; gap: 18px; margin-top: 22px; }
+.ldvs > i { font: 22px/1 var(--pix); color: var(--gold); }
+.ldp { display: flex; align-items: center; gap: 12px; min-width: 190px; padding: 9px 16px 9px 9px; background: rgba(10, 11, 18, .66); box-shadow: inset 0 -3px 0 var(--you, #3d8bff); }
+.ldp.them { box-shadow: inset 0 -3px 0 var(--them, #ff5b4d); }
+.ldp .hh { width: 46px; height: 46px; image-rendering: pixelated; }
+.ldp b { display: block; font: 700 19px/1.1 var(--head); color: #fff; }
+.ldp span { display: flex; align-items: center; gap: 6px; margin-top: 5px; font: 600 13px/1 var(--head); color: var(--text-2); }
+
+/* ------------------------------------------------------------------ the result: tier, coins, level, quests, rank-up */
+.rrank { margin-left: auto; display: flex; align-items: center; gap: 14px; min-width: 300px; max-width: 380px; padding: 8px 14px 8px 10px; background: rgba(10, 11, 18, .62); }
+.rrank .rrt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.rrank b { display: flex; align-items: baseline; gap: 9px; font: 700 19px/1 var(--head); color: #fff; }
+.rrank b em { font-style: normal; font-size: 19px; }
+.rrank .tbar i { transition: width .85s cubic-bezier(.2, .7, .2, 1); }
+.rrank .rrl { font: 500 12.5px/1.3 var(--body); color: rgba(255, 255, 255, .8); }
+.gains { display: flex; flex-direction: column; gap: 9px; padding: 11px 14px; min-height: 122px; justify-content: center; }
+.gwait { padding: 6px 0; }
+.gchips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gchip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 13px 1px 9px; background: rgba(255, 255, 255, .06); font: 600 13px/1 var(--head); color: var(--text-2); cursor: default; }
+.gchip img.ico { width: 23px; height: 23px; }
+.gchip b.num { font-size: 18px; color: #fff; } .gchip.c b.num { color: #ffd76a; } .gchip.s b.num { color: #ffe9a0; }
+.gchip.x { flex: 1; min-width: 210px; } .gchip.x .xpbar { flex: 1; } .gchip.x b.num { font-size: 14px; color: #c8f2a0; }
+.gchip .xpbar i { transition: width .8s cubic-bezier(.2, .7, .2, 1); }
+.lvtag.big { min-width: 28px; height: 22px; font-size: 15px; }
+.lvtag.up { animation: lvup .4s var(--ease); }
+@keyframes lvup { 0% { transform: scale(1); } 40% { transform: scale(1.35); background: #fff; } 100% { transform: scale(1); } }
+.gwhy { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 12.5px; }
+.gline { color: var(--text-2); } .gline b { margin-left: 6px; font: 700 12.5px/1 var(--head); color: #ffd76a; }
+.gquests { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.gquest { display: flex; align-items: center; gap: 9px; padding: 6px 9px; background: rgba(255, 255, 255, .045); font-size: 12.5px; }
+.gquest > img { width: 20px; height: 20px; image-rendering: pixelated; }
+.gquest .gqt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gquest .gqt > span:first-child { font: 600 12.5px/1.15 var(--head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gquest .qb { height: 6px; } .gquest.week .qb i { background: linear-gradient(180deg, #b98cff, #7a4ad0); }
+.gquest > b { font-size: 12.5px; color: var(--text-2); }
+.gquest.done { background: color-mix(in srgb, var(--c-green) 20%, transparent); } .gquest.done > b { color: var(--good); }
+.rkup { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--tc) 26%, rgba(8, 9, 14, .9)), rgba(6, 7, 11, .93) 62%); animation: rkin .18s var(--ease) both; pointer-events: none; }
+.rkup.out { opacity: 0; transition: opacity .18s; }
+@keyframes rkin { from { opacity: 0; } }
+.rkbox { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.rkbox .crestpic { animation: rkcrest .42s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes rkcrest { from { transform: translateY(-70px) scale(1.5); opacity: 0; } }
+.rkw { font: 46px/1 var(--pix); color: #fff; text-shadow: 0 4px 0 rgba(0, 0, 0, .5); animation: rise .3s .2s var(--ease) both; }
+.rkn { font: 700 24px/1 var(--head); color: color-mix(in srgb, var(--tc) 60%, #fff); animation: rise .3s .3s var(--ease) both; }
+.rks { font-size: 14px; color: var(--text-2); animation: rise .3s .45s var(--ease) both; }
+.rkbits { position: absolute; left: 50%; top: 74px; }
+.rkbits i { position: absolute; width: var(--s); height: var(--s); background: var(--tc); opacity: 0; animation: rkbit .9s calc(.28s + var(--w)) cubic-bezier(.1, .7, .3, 1) both; }
+@keyframes rkbit { 0% { opacity: 1; transform: rotate(var(--a)) translateX(30px) rotate(calc(var(--a) * -1)); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--d) * 1.7)) rotate(calc(var(--a) * -1)); } }
+body.reduced .rkup *, body.still .rkup * { animation: none !important; }
+@media (max-width: 900px) { .rrank { margin-left: 0; min-width: 0; flex: 1 1 240px; } }

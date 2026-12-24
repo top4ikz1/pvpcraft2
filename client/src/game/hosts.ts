@@ -36,7 +36,8 @@ import { note } from '../core/errors.ts';
 export interface Table { mode: ModeId; sides: number[] }
 
 /** A player in the match. `gear`: weapon look, shield, trail, hit particles, kill effect and pose (cosmetics/gear.ts). */
-export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean }
+/** `t`: their tiers (progress/ranks.ts). */
+export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean; t?: string }
 
 /** What the renderer needs about one player at this moment. */
 export interface Pose {
@@ -408,6 +409,8 @@ export class OnlineHost extends Host {
   watchers = 0;
   /** The custom lobby it was started from. */
   code: string;
+  /** It moves tiers (sections 36, 40). */
+  ranked = false;
   /** Watching: both players come from the server, and nothing is sent into the duel. */
   readonly watching: boolean;
   private ws: WebSocket | null = null;
@@ -433,11 +436,12 @@ export class OnlineHost extends Host {
   /** Counted for the net graph. */
   readonly net = { in: 0, out: 0, bytesIn: 0, bytesOut: 0, snaps: 0, late: 0 };
 
-  constructor(readonly matchId: string, region: string, who: Who[], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean; table?: Table; me?: number } = {}) {
+  constructor(readonly matchId: string, region: string, who: Who[], map: string, kit: KitId, o: { rules?: DuelRules; code?: string; watch?: boolean; table?: Table; me?: number; ranked?: boolean } = {}) {
     super(who, map, kit, 1, o.rules, o.table);
     this.me = o.me ?? 0;
     this.region = region;
     this.code = o.code ?? '';
+    this.ranked = o.ranked === true;
     this.watching = o.watch === true;
     this.pred = clonePlayer(this.duel.players[0]);
     void this.connect();
@@ -539,8 +543,9 @@ export class OnlineHost extends Host {
       case S2C.Welcome: {
         const w = readJson<Welcome>(r);
         this.me = Math.max(0, w.you);
-        this.who = w.players.map((p) => ({ nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected }));
+        this.who = w.players.map((p) => ({ nick: p.nick, username: p.name, skin: p.skin, gear: p.gear ?? '', bot: p.bot, connected: p.connected, ...(p.t ? { t: p.t } : {}) }));
         this.region = w.region;
+        this.ranked = w.ranked === true;
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
         // changed since the round began.
         const kits = w.players.map((_, i) => (anyKit(w.kits?.[i]) ? w.kits[i]! : this.duel.kits[i] ?? this.duel.kits[0]));
@@ -914,7 +919,7 @@ export function heldMatch(): OnlineHost | null {
 
 /** Remember a running match so a page refresh can rejoin it within the 30 s window (section 41). */
 const RESUME = 'pvp2.match';
-export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string; table?: Table; players?: Who[]; you?: number }
+export interface Resume { matchId: string; region: string; opponent: unknown; map: string; kit: string; rules?: DuelRules; code?: string; ranked?: boolean; table?: Table; players?: Who[]; you?: number }
 export function rememberMatch(m: Resume | null): void {
   try {
     if (m) sessionStorage.setItem(RESUME, JSON.stringify({ ...m, at: Date.now() }));

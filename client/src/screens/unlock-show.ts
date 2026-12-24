@@ -2,7 +2,7 @@
  * What a duel, a lesson or the tutorial earned you (sections 22, 24 and 25: rewards collect into one summary, card
  * reveals, never block input). The cards turn over one after another; a click on the panel shows them all at once,
  * and every button on the screen works the whole time. Beside them: the goals you just came closer to.
- * Stage 8 uses the same panel for rank-ups, quests and coins.
+ * What the match itself gave (coins, level, tier, quests) is in gains.ts.
  */
 import { h, btn, clear, icon } from '../core/dom.ts';
 import { nav, popup } from '../core/ui.ts';
@@ -12,7 +12,7 @@ import { sound } from '../core/sound.ts';
 import { menusMove } from '../core/count.ts';
 import { BADGES_MAX } from '../core/custom.ts';
 import { lobby } from '../net/lobby.ts';
-import { CAT_ONE, NEWEST, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { CAT_ONE, NEWEST, cosItem, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { Progress } from '../../../shared/src/cosmetics/goals.ts';
 import { goalRows, newlyEarned, type GoalRow } from '../../../shared/src/cosmetics/unlocks.ts';
 import { Wardrobe, goalArt, short } from './wardrobe.ts';
@@ -102,13 +102,15 @@ function goalLine(r: GoalRow, before: Progress): HTMLElement {
  * The bottom of the result screen: new items and moved goals. It sits under the buttons, so nothing moves when it
  * arrives. `before` is your record when the duel started.
  */
-export function rewardsPanel(before: Progress | undefined, max = SHOWN): { el: HTMLElement; update(): void } {
+export function rewardsPanel(before: Progress | undefined, max = SHOWN): { el: HTMLElement; update(more?: string[]): void } {
   const el = h('div', { class: 'rewards' });
   let key = '';
   const got = new Map<string, CosItem>();
-  const update = () => {
+  /** `more`: items that came with a step of the season ("cat:id"). */
+  const update = (more: string[] = []) => {
     const fresh = freshItems();
     for (const c of fresh) got.set(`${c.cat}:${c.id}`, c);
+    for (const k of more) { const [cat, id] = k.split(':'), c = cosItem(cat as CosItem['cat'], id ?? ''); if (c) got.set(k, c); }
     const items = [...got.values()], goals = before ? movedGoals(before).slice(0, items.length ? 2 : 3) : [];
     const k = JSON.stringify([items.map((c) => c.cat + c.id), goals.map((g) => [g.how, g.have])]);
     if (k === key) return;

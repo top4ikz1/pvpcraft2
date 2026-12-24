@@ -14,6 +14,8 @@ import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-
 import { settings } from '../core/settings.ts';
 import { account } from '../core/account.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
+import { rankedTag, tierTag } from '../game/tier-art.ts';
+import { tierFor } from '../../../shared/src/progress/ranks.ts';
 import { ruleWords } from './duel-setup.ts';
 
 let open: {
@@ -46,9 +48,9 @@ export function showVote(v: VoteStart): void {
     h('div', { class: 'votetime' }, bar),
     h('div', { class: 'ph' },
       h('span', { class: 'itile' }, head(v.opponent.skin || 's1', 30)),
-      h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', { class: 'nick' }, `Vote for a map against ${v.opponent.nick}`),
+      h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', { class: 'nick row', style: 'gap:9px' }, `Vote for a map against ${v.opponent.nick}`, v.ranked || tierFor(v.opponent.t, v.kit) >= 0 ? tierTag(tierFor(v.opponent.t, v.kit), 'Their tier') : null),
         h('span', { class: 'phsub' }, [`@${v.opponent.username}, ${kit.name} duel`, ...(v.rules ? ruleWords(v.rules).map((w) => w.toLowerCase()) : []), ...(!v.rules || v.rules.firstTo === 3 ? ['first to 3'] : [])].join(', '))),
-      h('span', { class: 'meta voteclock' }, icon('clock', 's'), secs)),
+      h('span', { class: 'meta voteclock' }, v.ranked ? rankedTag() : null, icon('clock', 's'), secs)),
     grid,
     h('div', { class: 'row between wrap', style: 'gap:10px' }, note, any));
   const el = h('div', { class: 'scrim vote-scrim' }, card);

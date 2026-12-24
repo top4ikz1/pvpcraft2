@@ -27,6 +27,7 @@ import { ROSTER } from '../../../shared/src/bot/roster.ts';
 import { chatView } from './chat.ts';
 import { openPerson } from './people.ts';
 import { rewardsPanel } from './unlock-show.ts';
+import { gainCard, rankBox, rankUp, watchGains } from './gains.ts';
 import type { ResultData } from './game.ts';
 
 export interface CrowdNumbers { who: Who[]; sides: number[]; mode: ModeId; score: number[]; stats: MatchResult['stats']; winner: number; me: number; places?: number[] }
@@ -76,13 +77,14 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   // Rounds first, then points.
   const rank = (i: number) => d.score[sides[i]!]! * 1e5 + mvpPoints(d.stats[i]!), place = team ? 0 : 1 + d.who.filter((_, i) => rank(i) > rank(me)).length;
 
+  const rankd = d.ranked && account.user ? rankBox(d.kit, true, d.who[me]!.t) : null, gains = account.user && d.kind !== 'training' && !d.modded ? gainCard() : null;
   const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` }, h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
     h('div', null, h('div', { class: 'sub' }, goal === 'bed' ? icon('bed', 's') : item(KIT_ART[d.kit]), `${M.name}${goal === 'bed' ? '' : `, ${KITS[d.kit].name}`} on ${mapInfo(d.map).name}`), h('div', { class: 'big' }, won ? 'VICTORY' : d.winner < 0 && !d.early ? 'DRAW' : 'DEFEAT'),
       goal && !won ? h('div', { class: 'small', style: 'color:#ffd0d2' }, d.early ? `You left before it was over: ${nth(myPlace)} of ${teams}.` : d.winner < 0 ? 'Nobody did more than the other.' : `${teamName(d.winner)} won.${teams > 2 ? ` Your team came ${nth(myPlace)} of ${teams}.` : ''}`) : null,
       !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${place}${['', 'st', 'nd', 'rd'][place] ?? 'th'} of ${d.who.length}.`) : null),
     goal === 'bed' ? h('div', { class: 'rplace' }, ...Array.from({ length: teams }, (_, s) => s).sort((a, b) => (d.places?.[a] || 9) - (d.places?.[b] || 9)).map((s) => h('span', { class: `rpl t${s}${s === sides[me] ? ' me' : ''}` }, h('i', { class: 'num' }, String(d.places?.[s] || '-')), teamName(s)))) :
     h('div', { class: 'rscore' }, h('div', { class: 'score' }, h('span', { class: 'n' }, String(d.score[sides[me]!])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'), h('span', { class: 'n', style: 'color:var(--text-2)' }, String(other)))),
-    d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
+    rankd ? rankd.el : d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
       : d.rules && !countsFor(d.rules, mode) ? h('div', { class: 'rnote' }, icon('gear', 's'), h('span', { class: 'small' }, 'Own rules', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))
         : d.who.some((w) => w.bot) ? h('div', { class: 'rnote' }, botTag(), h('span', { class: 'small' }, 'Matches with bots never change ranked tiers')) : null);
 
@@ -137,7 +139,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
         leftForGame = true;
         const table = { mode, sides: [...sides] };
         holdMatch(null);
-        nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', kit: d.kit, map: d.map, table, players: online.who, you: me, ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
+        nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', kit: d.kit, map: d.map, table, players: online.who, you: me, ...(d.ranked && online.who.every((w) => !w.bot) ? { ranked: true } : {}), ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
         return;
       }
       drawRem();
@@ -185,8 +187,14 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
     ctx.cleanup(() => t.forEach(clearTimeout));
   }
 
+  if (gains) ctx.cleanup(watchGains(d.matchId, () => ctx.gone, (g) => {
+    gains.show(g);
+    if (g.rank) rankd?.show(g.rank);
+    void account.refresh().then(() => !ctx.gone && rewards?.update(g.items));
+    if (g.rank?.peak) setTimeout(() => !ctx.gone && rankUp(g.rank!), 700);
+  }, () => gains.none('The server has not counted it yet. It shows in your profile in a moment.')));
   ctx.root.append(h('div', { class: 'rwrap' }, h('div', { class: 'res cres' }, banner, mvp,
-    h('div', { class: 'col', style: 'gap:12px;min-width:0' }, h('div', { class: 'card cnums' }, h('div', { class: 'ph hc-blue' }, h('span', { class: 'itile' }, icon('bars')), h('h3', null, goal && teams > 2 ? 'All teams' : team ? 'Both teams' : 'Everybody'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)), crowdTable(nums), rounds)),
+    h('div', { class: 'col', style: 'gap:12px;min-width:0' }, h('div', { class: 'card cnums' }, h('div', { class: 'ph hc-blue' }, h('span', { class: 'itile' }, icon('bars')), h('h3', null, goal && teams > 2 ? 'All teams' : team ? 'Both teams' : 'Everybody'), h('span', { class: 'meta' }, `${fmtTime(d.durationS)} in all`)), crowdTable(nums), rounds), gains?.el ?? null),
     h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), lob ?? more, menu),
     talk ? h('div', { class: 'rbelow' }, talk, rewards?.el ?? null) : rewards?.el ?? null)));
   ctx.cleanup(() => {

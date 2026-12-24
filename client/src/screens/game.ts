@@ -58,6 +58,10 @@ import { DuelChat } from './duel-chat.ts';
 import { ruleWords } from './duel-setup.ts';
 import { settingsPanel } from './settings.ts';
 import { skinButton } from './skin-report.ts';
+import { crest, rankedTag, tierName } from '../game/tier-art.ts';
+import { progress } from '../net/progress.ts';
+import type { Gains } from '../../../shared/src/progress/engine.ts';
+import { tierFor } from '../../../shared/src/progress/ranks.ts';
 import { charge, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
@@ -76,6 +80,9 @@ import { BotTalk } from '../../../shared/src/bot/talk.ts';
 
 /** The tutorial and the lessons (section 12) run in training too, with their own panel and end card. */
 type GameMode = ResultData['kind'] | 'tutorial' | 'lesson';
+
+/** `id`: the event or the boss; `rung`: 1 to 12 on the bot ladder. */
+export interface Special { kind: 'daily' | 'boss' | 'ladder'; id?: string; rung?: number }
 
 export interface RoundRow { winner: number; secs: number; hpLeft: number }
 
@@ -102,6 +109,10 @@ export interface ResultData {
   botId?: string;
   matchId?: string;
   region?: string;
+  /** It moved tiers. */
+  ranked?: boolean;
+  /** Played as today's event, against the boss of the week, or on the bot ladder. */
+  special?: Special;
   kit: KitId;
   map: string;
   /** A challenge or a custom lobby's duel: its rules, and the lobby's code. */
@@ -183,7 +194,7 @@ register({
     // As the server shows it to others: a rare item not earned is the default.
     const myGear = cleanGearCode(settings.s.gear, account.earned);
     const me: Who = account.user
-      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, gear: myGear, bot: false, connected: true }
+      ? { nick: account.user.nick, username: account.user.username, skin: account.skin, gear: myGear, bot: false, connected: true, ...(account.user.t ? { t: account.user.t } : {}) }
       : { nick: 'You', username: 'you', skin: settings.s.skin || 's1', gear: myGear, bot: false, connected: true };
 
     if (!engine.init()) {
@@ -207,13 +218,13 @@ register({
     let coach: Coach | null = null;
     // More than two: with bots on this computer (`crowd`), or on the server (`table`).
     if (mode === 'online') {
-      const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string } | undefined;
+      const opp = p['opponent'] as { nick?: string; username?: string; skin?: string; gear?: string; t?: string } | undefined;
       const seats = Array.isArray(p['players']) ? (p['players'] as Partial<Who>[]) : null;
-      const who: Who[] = table && seats ? seats.map((x, i) => (i === p['you'] ? me : { nick: x.nick ?? 'Player', username: x.username ?? '', skin: x.skin ?? 's1', gear: x.gear ?? '', bot: !!x.bot, connected: !!x.bot })) : [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', gear: opp?.gear ?? '', bot: false, connected: true }];
+      const who: Who[] = table && seats ? seats.map((x, i) => (i === p['you'] ? me : { nick: x.nick ?? 'Player', username: x.username ?? '', skin: x.skin ?? 's1', gear: x.gear ?? '', bot: !!x.bot, connected: !!x.bot, ...(x.t ? { t: x.t } : {}) })) : [me, { nick: opp?.nick ?? 'Opponent', username: opp?.username ?? '', skin: opp?.skin ?? 's1', gear: opp?.gear ?? '', bot: false, connected: true, ...(opp?.t ? { t: opp.t } : {}) }];
       const map = typeof p['map'] === 'string' && MAPS[p['map']] ? p['map'] : HOME_MAP;
       const custom = p['rules'] ? { rules: cleanRules(p['rules']), code: String(p['code'] ?? '') } : {};
-      host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit, { ...custom, ...(table && seats ? { table, me: Number(p['you'] ?? 0) } : {}) });
-      rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit, ...custom, ...(table && seats ? { table, players: who, you: Number(p['you'] ?? 0) } : {}) });
+      host = new OnlineHost(String(p['matchId']), String(p['region'] ?? ''), who, map, kit, { ...custom, ...(p['ranked'] ? { ranked: true } : {}), ...(table && seats ? { table, me: Number(p['you'] ?? 0) } : {}) });
+      rememberMatch({ matchId: String(p['matchId']), region: String(p['region'] ?? ''), opponent: opp ?? null, map, kit, ...custom, ...(p['ranked'] ? { ranked: true } : {}), ...(table && seats ? { table, players: who, you: Number(p['you'] ?? 0) } : {}) });
     } else if (learning) {
       const local = new LocalHost('training', lesson ? lesson.level : 0, me, kit, coachMap(kit));
       host = local;
@@ -239,6 +250,11 @@ register({
     const sky = () => engine.forceTime(host.duel.rules.sky === 'own' ? null : host.duel.rules.sky);
     sky();
     ctx.cleanup(() => engine.forceTime(null));
+    /** Both players side by side on the loading screen, with their tiers in this kit. */
+    const faceOff = () => {
+      const one = (w: Who, cls: string) => { const t = tierFor(w.t, kit); return h('div', { class: `ldp ${cls}` }, headImg(w.skin, 0, 'hh'), h('div', null, h('b', null, w.nick), t >= 0 || online?.ranked ? h('span', null, crest(t, 18), t >= 0 ? tierName(t) : 'In placement') : h('span', null, w === me ? 'You' : `@${w.username}`))); };
+      return h('div', { class: 'ldvs' }, one(host.who[host.me]!, 'me'), h('i', null, 'VS'), one(host.who[host.opp]!, 'them'));
+    };
     /** "First to 3 rounds", and what else is different in a custom duel. */
     const firstTo = () => (goal === 'bed' ? 'Last team standing' : `First to ${host.duel.rules.firstTo} ${goal ? 'flag' : 'round'}${host.duel.rules.firstTo > 1 ? 's' : ''}`);
     const extraRules = () => ruleWords({ ...host.duel.rules, firstTo: 3 }).map((w) => w.toLowerCase());
@@ -246,7 +262,7 @@ register({
     const training = mode === 'training' || learning;
     // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
     // the first picture of the match is ready, instead of a black screen or a freeze.
-    loading.show({ map: host.duel.map.id, mode: host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd', ...(goal === 'flag' ? { tips: ['flag', 'pad'] } : {}) });
+    loading.show({ map: host.duel.map.id, versus: online && !host.crowd ? faceOff() : null, mode: online?.ranked ? `Ranked ${host.crowd ? MODES[host.duel.mode].name : 'duel'}` : host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd', ...(goal === 'flag' ? { tips: ['flag', 'pad'] } : {}) });
     engine.covered = true;
     let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
@@ -1009,7 +1025,8 @@ register({
       }
       if (mode === 'bot' && account.user && !host.modded && !forFun) {
         const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}), ...(places ? { teams: places.length, places } : {}) };
-        api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
+        const match = `bot-${account.user.id}-${local.id}`;
+        api<{ gains?: Gains }>('POST', '/api/bot-result', body).then((r) => { progress.took(match, r.gains); return account.refresh(); }, () => note('bot result not saved'));
       }
       after(() => {
         if (ctx.gone) return;
@@ -1092,7 +1109,7 @@ register({
     function resultData(winner: number, score: number[], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides] } } : {}), stats, rounds, durationS, forfeit,
-        level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
+        level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId ?? (host instanceof LocalHost ? `bot-${account.user?.id ?? 0}-${host.id}` : undefined), region: online?.region, ...(online?.ranked ? { ranked: true } : {}),
         kit: host.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
         ...(online ? (online.code || p['rules'] ? { rules: host.duel.rules, code: online.code } : {}) : own ? { rules: own } : {}),
       };
@@ -1509,14 +1526,14 @@ register({
         const what = goal ? `You are ${teamName(myTeam())}` : cm ? (host.team ? `You and ${host.who.filter((_, i) => i !== host.me && host.mate(i)).map((w) => w.nick).join(' and ')}` : `You against ${foes} others`) : mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
         const kd = KITS[host.kit];
         overlay.append(h('div', { class: `gcard card start ${modeHc}` },
-          gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.kit]}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
+          gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.kit]}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : online?.ranked ? rankedTag() : null),
           h('div', { class: 'small muted' }, goal === 'flag' ? 'Take the flag from their stand and carry it to yours. Your own flag has to be at home for it to count. You are back 5 seconds after a knockout, with any kit you like.'
             : goal === 'bed' ? `Money comes by itself: spend it in the shop. While your bed stands you are back 5 seconds after a knockout. Break the other beds, and be the last team left.` : cm ? `${cm.rule}. ${host.team ? 'You can not hurt your own team. Whoever is out watches until the round is over.' : 'Outside the ring you lose health.'} Kit: ${kd.name}.` : kd.rule),
           extraRules().length ? h('div', { class: 'grules' }, icon('gear', 's'), `Rules: ${extraRules().join(', ')}`) : null,
           goal === 'bed' ? null : kitLine(host.duel.kitOf(host.me)),
           controlsList(),
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
-          h('div', { class: 'tiny dim' }, mode === 'online' ? `The countdown runs already. ${firstTo()}.` : `${firstTo()}. ${cm ? 'Matches with bots' : 'Bot duels'} never change ranked tiers.`)));
+          h('div', { class: 'tiny dim' }, mode === 'online' ? `The countdown runs already. ${firstTo()}.${online?.ranked ? ' Leaving counts as a loss.' : ''}` : `${firstTo()}. ${cm ? 'Matches with bots' : 'Bot duels'} never change ranked tiers.`)));
         return;
       }
       // Pause menu.
@@ -1541,7 +1558,7 @@ register({
           btn(mode === 'tutorial' ? 'Leave the tutorial' : 'Back to Training', { cls: 'danger', onClick: () => leaveTo('play') }));
       } else if (pauseTab === 'menu') {
         const open = (id: typeof pauseTab) => () => { pauseTab = id; drawOverlay(); };
-        body = h('div', { class: 'pbody' }, matchCard(host, !!online, [firstTo(), ...extraRules()]), pauseSide(
+        body = h('div', { class: 'pbody' }, matchCard(host, !!online, [firstTo(), ...extraRules()], !!online?.ranked), pauseSide(
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
           h('div', { class: 'pnote' }, icon(online ? 'clock' : 'pause', 's'), online ? `The ${word} keeps running while this menu is open.` : `The ${word} is paused.`),
           h('div', { class: 'ptwo' }, btn('Settings', { icon: 'gear', onClick: open('settings') }), btn('Controls', { icon: 'keyboard', onClick: open('controls') })),
@@ -1550,7 +1567,7 @@ register({
           btn(mode === 'warmup' ? 'Leave warm-up' : amOut() ? 'Leave, it still counts' : `Leave ${word}`, { cls: amOut() ? 'ghost' : 'danger', icon: 'door', onClick: () => (amOut() ? leaveOut() : void askLeave()) })));
       } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true, map: host.duel.map.id }));
       const cm = host.crowd ? MODES[host.duel.mode] : null, top = gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.kit]}.png`, alt: '', style: 'image-rendering:pixelated' }), online ? 'Menu' : 'Paused',
-        `${cm ? cm.name : `${KITS[host.kit].name} duel`} on ${host.duel.map.name}`, tabs);
+        `${cm ? cm.name : `${KITS[host.kit].name} duel`} on ${host.duel.map.name}`, online?.ranked ? h('div', { class: 'row', style: 'gap:10px' }, rankedTag(), tabs) : tabs);
       top.classList.add('sban');
       top.setAttribute('style', `--pic:url(${bigPicture(host.duel.map.id)})`);
       overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? (learning ? '' : ' mid') : ' wide'}` }, top, body));
@@ -1629,9 +1646,9 @@ register({
 
     async function askLeave(): Promise<void> {
       const text = online
-        ? online.state === 'ended' ? 'The match is over.' : host.crowd ? 'A bot plays on in your place, and for you it counts as a loss.' : 'Leaving now counts as a loss for this match.'
+        ? online.state === 'ended' ? 'The match is over.' : online.ranked ? `This is a ranked ${word}: leaving counts as a loss and moves your tier down.${host.crowd ? ' A bot plays on in your place.' : ''}` : host.crowd ? 'A bot plays on in your place, and for you it counts as a loss.' : 'Leaving now counts as a loss for this match.'
         : mode === 'warmup' ? 'You stay in the queue.' : `This bot ${word} will not be saved.`;
-      const ok = await confirmBox(online ? `Leave the ${word}?` : mode === 'warmup' ? 'Leave warm-up?' : `Leave the bot ${word}?`, text, 'Leave', true);
+      const ok = await confirmBox(online ? `Leave the ${online.ranked && online.state !== 'ended' ? 'ranked ' : ''}${word}?` : mode === 'warmup' ? 'Leave warm-up?' : `Leave the bot ${word}?`, text, 'Leave', true);
       if (!ok) return;
       if (online && online.state !== 'ended') {
         online.leave();

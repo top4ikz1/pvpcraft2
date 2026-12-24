@@ -10,6 +10,8 @@ import { lobby, type GroupVote, type Matched } from '../net/lobby.ts';
 import { mapInfo, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART, KIT_LINE } from '../game/kit-art.ts';
 import { teamName } from '../game/teams.ts';
+import { rankedTag, tierTag } from '../game/tier-art.ts';
+import { tierFor } from '../../../shared/src/progress/ranks.ts';
 import { settings } from '../core/settings.ts';
 import { kitTile } from '../game/kit-tile.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
@@ -29,7 +31,7 @@ export function showGroupVote(v: GroupVote): void {
   const keyOf = (n: number) => (own ? '' : String(n + 4)); // my own kit is a click on a tile: there are more of them than keys
   const bar = h('i'), secs = h('b', { class: 'num' }), note = h('div', { class: 'small', role: 'status', 'aria-live': 'polite' });
   const face = (i: number) => h('span', { class: `gvh ${v.sides[i] === v.sides[v.you] ? 's0' : 's1'}${i === v.you ? ' me' : ''}`, title: v.players[i]!.nick }, headImg(v.players[i]!.skin || 's1', 0));
-  const player = (i: number) => h('span', { class: `gvp${i === v.you ? ' me' : ''}` }, headImg(v.players[i]!.skin || 's1', 0, 'hh'), h('b', null, i === v.you ? 'You' : v.players[i]!.nick), v.players[i]!.bot ? botTag() : null);
+  const player = (i: number) => h('span', { class: `gvp${i === v.you ? ' me' : ''}` }, headImg(v.players[i]!.skin || 's1', 0, 'hh'), h('b', null, i === v.you ? 'You' : v.players[i]!.nick), v.players[i]!.bot ? botTag() : v.ranked ? tierTag(tierFor(v.players[i]!.t, '', true)) : null);
   const all = v.players.map((_, i) => i), mine = v.sides[v.you];
   const people = goal
     ? h('div', { class: 'gvteams' }, ...Array.from({ length: Math.max(...v.sides) + 1 }, (_, s) => s).sort((a, b) => Number(b === mine) - Number(a === mine)).map((s) => h('div', { class: `gvside t${s}` }, h('em', null, teamName(s)), ...all.filter((i) => v.sides[i] === s).map(player))))
@@ -83,7 +85,7 @@ export function showGroupVote(v: GroupVote): void {
     h('div', { class: 'votetime' }, bar),
     h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(mode.icon)), h('div', { class: 'col', style: 'gap:0;min-width:0' }, h('h2', null, mode.name.toUpperCase()),
       h('span', { class: 'phsub' }, [`${v.players.length} players`, goal === 'bed' ? 'last team standing' : `first to ${v.rules?.firstTo ?? mode.firstTo}`, ...(v.rules ? ruleWords(v.rules).map((w) => w.toLowerCase()).filter((w) => !w.startsWith('first')) : [])].join(', '))),
-    h('span', { class: 'meta voteclock' }, icon('clock', 's'), secs)),
+    h('span', { class: 'meta voteclock' }, v.ranked ? rankedTag() : null, icon('clock', 's'), secs)),
     people,
     h('div', { class: `gvmaps n${maps.length}`, role: 'group', 'aria-label': 'Arenas' }, ...maps.map((m) => m.el)),
     goal === 'bed' ? null : own ? h('div', { class: 'gvown' }, h('div', { class: 'sublbl' }, 'The kit you start with'), h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Your kit' }, ...kits.map((k) => h('div', { class: 'kcell' }, k.el))), mineLine)

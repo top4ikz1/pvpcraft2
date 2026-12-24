@@ -17,6 +17,7 @@ const ART: Record<string, string> = {
   // effects
   fxPack: 'spark', fxIntensity: 'fire', particles: 'dots', shake: 'shake', flashes: 'bolt', slowMo: 'clock', hitStop: 'pause', animWalk: 'run', animSwing: 'i:sword', animHit: 'hurt', itemSway: 'i:mace', itemLight: 'moon', hitPunch: 'hand', killShatter: 'pixels',
   // sound
+  showTiers: 'crown', pvRegion: 'signal',
   volMaster: 'speaker', volCombat: 'swords', volSteps: 'i:boot', volUi: 'press', uiSound: 'keyboard', musicMenu: 'note', musicFight: 'note', volMusic: 'speaker', volFight: 'speaker',
   // the display
   oppHealthAt: 'heart', hudDamage: 'number', hudHitMarker: 'marker', hudCombo: 'combo', hudKeys: 'keycap', hudHealthNum: 'twenty', hudPing: 'signal', showArmor: 'i:chestplate-diamond', showCustomSkins: 'head', botChat: 'bot',

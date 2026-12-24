@@ -23,6 +23,8 @@ import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { spritePixels } from './textures.ts';
 import { heldLook } from './held.ts';
 import { armorOf } from '../../../shared/src/config/armor.ts';
+import { tierFor } from '../../../shared/src/progress/ranks.ts';
+import { tierTag } from './tier-art.ts';
 import { armorRow, comboParts, fillCharge, heartRow, markColor, markSvg } from './hud-art.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
@@ -147,13 +149,19 @@ export class Hud {
     });
   }
 
+  /** The tier beside a name (section 26): in the kit of this fight, or their best one when the kit has none. Bots have none. */
+  private tierOf(w: Who, i: number): HTMLElement | null {
+    const d = this.host.duel, t = settings.s.showTiers && !w.bot ? tierFor(w.t, d?.kits[i] ?? '', d?.mode === 'team2' || d?.mode === 'team3') : -1;
+    return t < 0 ? null : tierTag(t);
+  }
+
   setWho(who: Who[]): void {
     this.who = who;
     this.boardHeads = null;
     this.boardKey = '';
     const opp = this.host.opp;
     clear(this.targetName);
-    append(this.targetName, [who[opp]!.nick, who[opp]!.bot ? ' ' : '', who[opp]!.bot ? botTag() : null]);
+    append(this.targetName, [who[opp]!.nick, who[opp]!.bot ? ' ' : '', who[opp]!.bot ? botTag() : this.tierOf(who[opp]!, opp)]);
     const nm = this.root.querySelector('.score .them .nm');
     if (nm && !this.host.crowd) nm.textContent = who[opp]!.nick;
     for (const [i, p] of this.plates) if (i === this.me || !who[i]) { p.el.remove(); this.plates.delete(i); }
@@ -167,7 +175,7 @@ export class Hud {
         this.root.insertBefore(el, this.vig);
       }
       p.hp = '';
-      p.nm.replaceChildren(w.nick, w.bot ? botTag() : '');
+      p.nm.replaceChildren(w.nick, w.bot ? botTag() : this.tierOf(w, i) ?? '');
       p.el.classList.toggle('mate', this.host.crowd && this.host.mate(i));
       p.el.classList.toggle('foe', this.host.crowd && !this.host.mate(i));
       const d = this.host.duel;
@@ -186,6 +194,7 @@ export class Hud {
     this.root.style.setProperty('--gui', String(s.guiScale));
     this.pingEl.hidden = !this.online;
     this.root.dataset['ohp'] = s.oppHealthAt;
+    if (this.set('tiers', s.showTiers)) this.setWho(this.who);
     this.root.classList.toggle('nokeys', !s.hudKeys);
     this.root.classList.toggle('hpnum', s.hudHealthNum);
     this.root.classList.toggle('noflash', s.noFlash);
@@ -607,7 +616,7 @@ export class Hud {
     const rows = list.map((i, k) => {
       const w = this.who[i]!, [score, hits, acc, dmg, pg, kos, up] = vals[k]!;
       return h('tr', { class: `${i === this.me ? 'you' : ''}${goal ? ` t${d.sides[i]}` : crowd ? (this.host.mate(i) ? ' s0' : ' s1') : ''}${up ? '' : ' down'}` },
-        h('td', null, h('span', { class: 'row', style: 'gap:8px' }, this.boardHeads![i]!, w.nick, w.bot ? botTag() : null)),
+        h('td', null, h('span', { class: 'row', style: 'gap:8px' }, this.boardHeads![i]!, w.nick, w.bot ? botTag() : this.tierOf(w, i))),
         h('td', { class: 'num' }, String(score)), last || goal ? h('td', { class: 'num' }, String(kos)) : null, h('td', { class: 'num' }, String(hits)), h('td', { class: 'num' }, `${acc}%`),
         h('td', { class: 'num' }, dmg), h('td', { class: 'num' }, pg));
     });

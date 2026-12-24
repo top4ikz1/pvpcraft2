@@ -42,6 +42,8 @@ export interface MatchLoad {
   tone?: 'qd' | 'bt' | 'tr';
   /** Tips for this way to play, instead of the kit's. */
   tips?: TipId[];
+  /** Between the arena's name and the tip: who meets whom (a duel online). */
+  versus?: Node | null;
 }
 
 class Loading {
@@ -75,7 +77,7 @@ class Loading {
         h('div', { class: `ld-mode m-${o.tone ?? 'qd'}` }, o.kit === 'bed' ? o.mode : `${o.mode}, ${kit.name}`),
         h('h1', { class: 'ld-name' }, info.name),
         h('div', { class: 'ld-theme' }, `${SIZE_NAMES[info.size]} map, ${info.theme.toLowerCase()}`),
-        h('p', { class: 'ld-blurb' }, info.blurb)),
+        h('p', { class: 'ld-blurb' }, info.blurb), o.versus ?? null),
       h('div', { class: 'ld-tip' }, h('b', null, 'Tip'), h('p', null, tip)),
       h('div', { class: 'ld-foot' },
         h('div', { class: 'ld-row' }, this.label, this.pct),

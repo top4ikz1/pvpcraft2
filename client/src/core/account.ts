@@ -18,7 +18,9 @@ export interface User {
   skin: string;
   stats: UserStats;
   /** Items the owner gave or took back, as "cat:id". */
-  items?: { give: string[]; take: string[] };
+  items?: { give: string[]; take: string[]; got?: string[] };
+  /** Tiers as a short code (progress/ranks.ts), when they have any. */
+  t?: string;
   /** Logged in with a one-time password from the owner: a new one must be picked before anything else works. */
   mustChange?: boolean;
 }
@@ -89,7 +91,7 @@ class Account {
     if (!this.sums || this.sums.st !== st || this.sums.le !== le || this.sums.br !== br || this.sums.it !== it) {
       const progress = progressOf(st, { lessons: le, botRecord: br });
       const earned = earnedFrom(progress);
-      for (const k of it?.give ?? []) earned.add(k);
+      for (const k of [...(it?.give ?? []), ...(it?.got ?? [])]) earned.add(k);
       for (const k of it?.take ?? []) earned.delete(k);
       this.sums = { st, le, br, it, progress, earned };
     }

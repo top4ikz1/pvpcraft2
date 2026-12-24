@@ -226,7 +226,7 @@ async function start(): Promise<void> {
   const resume = resumableMatch();
   if (resume) {
     nav.reset('home');
-    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit, ...(resume.rules ? { rules: resume.rules, code: resume.code ?? '' } : {}), ...(resume.table ? { table: resume.table, players: resume.players, you: resume.you } : {}) });
+    nav.go('game', { mode: 'online', matchId: resume.matchId, region: resume.region, opponent: resume.opponent, map: resume.map, kit: resume.kit, ...(resume.ranked ? { ranked: true } : {}), ...(resume.rules ? { rules: resume.rules, code: resume.code ?? '' } : {}), ...(resume.table ? { table: resume.table, players: resume.players, you: resume.you } : {}) });
     return;
   }
   nav.reset(firstScreen());
