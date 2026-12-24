@@ -8,6 +8,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   match frame needs about 4.5 ms in the median (60 FPS allows 16.7 ms), but only the CPU was slowed: the graphics
   card was this PC's desktop card, and another heavy program was running during the runs. The real number needs a
   try on a real Chromebook (docs/stage2/NUMBERS.md says how).
+- Eight players on a big arena are the heaviest thing in the game: with the CPU slowed 6x about 30 to 36 pictures a
+  second (a duel in the same test: well over 100). Armor adds 40 of 173 draws; the rest was there before armor.
 - Only Chrome on Windows was tested. Edge, Firefox and ChromeOS were not.
 - Both players in the online tests were on this one PC. Two players far apart, and match rooms placed between them,
   were not tested.
@@ -50,7 +52,6 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   change.
 - Mod menu tools for coins and ranks come with stage 8.
 - In BedWars only blocks that players placed can be broken; the arena itself stays, and TNT does not hurt beds.
-- Armor bought in BedWars is not drawn on the characters. You see it in the shop and feel it in the hits.
 - With bots on your own computer, leaving after you are out ends the match there: the other teams' places stay open.
 - The Clan part of Friends comes with clans (stage 9).
 - Teams are balanced by everybody's record (wins and duels played), because ratings only come in stage 8. Two new players
