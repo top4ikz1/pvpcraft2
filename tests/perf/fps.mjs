@@ -7,7 +7,7 @@
  * until the next task can run. 60 FPS needs it under 16.7 ms on every frame.
  *
  * Needs the dev API (8790) and dev client (5190). Run: node tests/perf/fps.mjs [rates, default 1,4,6] [seconds]
- * Optional: MAP=stonewatch (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
+ * Optional: KIT=fireball, MAP=stonewatch (default: the bot duel's own pick) and QUALITY=medium (default low; medium and high also
  * draw the scenery around the arena), PACK=heavy (effect pack, default clean), CROWD=team3 or CROWD=last with SIZE=12
  * or SHAPE=2x6 (teams x players, for CROWD=ctf, bedquick, bedfull) (a match of more than two: every bot thinks and is drawn here, and nobody dies, so all of them stay to the end).
  */
@@ -32,6 +32,7 @@ for (const rate of RATES) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript((k) => { window.__kit = k; }, process.env.KIT ?? '');
   await page.addInitScript((t) => {
     localStorage.setItem('pvp2.token', t);
     window.__frames = []; window.__busy = []; window.__draw = [];
@@ -60,7 +61,7 @@ for (const rate of RATES) {
     const s = window.__pvp.settings;
     s.set('setupDone', true); s.set('quality', q); s.set('renderScale', 1); s.set('fxPack', pack);
     window.__pvp.nav.reset('home');
-    window.__pvp.nav.go('game', { mode: 'bot', level: 1, ...(map ? { map } : {}), ...(crowd ? { crowd, ...(size ? { size } : {}), ...(shape ? { shape } : {}) } : {}) });
+    window.__pvp.nav.go('game', { mode: 'bot', level: 1, ...(window.__kit ? { kit: window.__kit } : {}), ...(map ? { map } : {}), ...(crowd ? { crowd, ...(size ? { size } : {}), ...(shape ? { shape } : {}) } : {}) });
   }, [MAP, QUALITY, PACK, CROWD, SIZE, SHAPE]);
   await page.waitForSelector('.gover.on .resume');
   await page.click('.gover.on .resume');
