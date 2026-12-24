@@ -165,3 +165,4 @@ class Music {
 
 export const music = new Music();
 sound.onUnlock = () => music.start();
+sound.onBig = (ms) => music.duck(ms);

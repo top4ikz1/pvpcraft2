@@ -51,8 +51,16 @@ for (const [k, at, list, more] of [
   }
 }
 
+// Shadows show best on open sand.
+if (want('shadows')) {
+  await set({ ...BASE, menuMap: 'colosseum' });
+  await cam([54.2, 21, 32.6, 40, 14, 40]);
+  await p.waitForTimeout(2500);
+  for (const v of ['off', 'soft', 'sharp']) { await set({ shadows: v }); await shot(`shadows-${v}`, 900); }
+}
+
 // A hit in each effect pack, and where the other player's hearts are.
-if (want('fxPack') || want('oppHealthAt') || want('shadows')) {
+if (want('fxPack') || want('oppHealthAt')) {
   await p.reload();
   await p.waitForFunction(() => window.__pvp && window.__pvp.nav.id !== '');
   await set({ ...BASE, reducedMotion: false });
@@ -66,12 +74,6 @@ if (want('fxPack') || want('oppHealthAt') || want('shadows')) {
   await p.waitForTimeout(600);
   if (want('oppHealthAt')) await p.evaluate(() => { const [a, o] = window.__game.host.duel.players; o.z = a.z + 6; });
   if (want('oppHealthAt')) for (const v of ['tag', 'top', 'both']) { await set({ oppHealthAt: v }); await shot(`oppHealthAt-${v}`); }
-  if (want('shadows')) {
-    await p.evaluate(() => { const { host, input } = window.__game, [a, o] = host.duel.players; document.querySelector('.hud').style.visibility = 'hidden'; Object.assign(o, { z: a.z + 4.2, yaw: 140 }); input.pitch = 24; });
-    for (const v of ['off', 'soft', 'sharp']) { await set({ shadows: v }); await shot(`shadows-${v}`, 900); }
-    await p.evaluate(() => { const { host, input } = window.__game; host.duel.players[1].yaw = 180; input.pitch = 6; });
-    await set({ shadows: 'soft' });
-  }
   if (want('fxPack')) {
     await p.evaluate(() => { const [a, o] = window.__game.host.duel.players; o.z = a.z + 3.4; });
     await p.evaluate(() => { document.querySelector('.hud').style.visibility = 'hidden'; });

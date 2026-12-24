@@ -9,6 +9,7 @@ import './styles/materials.css';
 import './styles/social.css';
 import './styles/crowd.css';
 import './styles/goal.css';
+import './styles/settings.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
@@ -185,7 +186,7 @@ addEventListener('mouseover', (e) => {
 });
 addEventListener('click', (e) => {
   const b = (e.target as Element | null)?.closest?.('.btn');
-  if (b && !(b as HTMLButtonElement).disabled && nav.id !== 'game') sound.ui('click');
+  if (b && !(b as HTMLButtonElement).disabled && (nav.id !== 'game' || b.closest('.gover, .pop'))) setTimeout(() => sound.ui('click'), 0); // after the button's own sound, if it has one
 }, { capture: true });
 
 // Hover hints drawn in the menu look instead of the browser's plain tooltips.

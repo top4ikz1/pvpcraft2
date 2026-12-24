@@ -17,6 +17,9 @@ import { PACKS } from '../game/fx-pack.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
 import { hudTools, openSettingsCode, slotOrderTools } from './settings-tools.ts';
+import { CHOICE_ART, GROUP_ART, PICS, art, resetButton, settingGroup, settingRow } from './setting-row.ts';
+import { musicBox } from './music-box.ts';
+import { bigPicture } from '../game/map-info.ts';
 import { hudStyleTools, pointerTools } from './hud-styles.ts';
 import { hiddenSkinsNote } from './skin-report.ts';
 import { ownerCodeBox } from './owner.ts';
@@ -30,13 +33,13 @@ type AnyTab = Tab | 'style' | 'account';
  * and colours, the in-game display (HUD) and the hit effects; your character and what you wear are in Customize.
  */
 const TABS: { id: AnyTab; label: string; icon: string; hc: string; about: string }[] = [
-  { id: 'controls', label: 'Controls', icon: 'target', hc: 'blue', about: 'Mouse or trackpad, sensitivity and every key.' },
-  { id: 'video', label: 'Graphics', icon: 'star', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and color, the camera, and frame rate.' },
-  { id: 'menus', label: 'Menus and colors', icon: 'crown', hc: 'purple', about: 'How the menus look: the accent color on every button, the size, motion, your mouse pointer, and the arena behind them.' },
+  { id: 'controls', label: 'Controls', icon: 'mouse', hc: 'blue', about: 'Mouse or trackpad, sensitivity and every key.' },
+  { id: 'video', label: 'Graphics', icon: 'picture', hc: 'green', about: 'How the world looks and how smoothly it runs: the quality preset, shadows, water, sky and color, the camera, and frame rate.' },
+  { id: 'menus', label: 'Menus and colors', icon: 'palette', hc: 'purple', about: 'How the menus look: the accent color on every button, the size, motion, your mouse pointer, and the arena behind them.' },
   { id: 'hud', label: 'HUD', icon: 'heart', hc: 'red', about: 'What shows on your screen during a match, where it sits, and the items in your hands.' },
-  { id: 'style', label: 'HUD style', icon: 'pencil', hc: 'gold', about: 'What it all looks like: hearts, hotbar, attack charge, crosshair, hit marker, damage numbers, combo and score.' },
-  { id: 'effects', label: 'Effects', icon: 'bolt', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
-  { id: 'audio', label: 'Audio', icon: 'bell', hc: 'teal', about: 'Volume of everything, combat, menus and footsteps.' },
+  { id: 'style', label: 'HUD style', icon: 'marker', hc: 'gold', about: 'What it all looks like: hearts, hotbar, attack charge, crosshair, hit marker, damage numbers, combo and score.' },
+  { id: 'effects', label: 'Effects', icon: 'spark', hc: 'orange', about: 'Hits, kills and the final-kill replay: the effect pack, particles, shake and flashes.' },
+  { id: 'audio', label: 'Audio', icon: 'speaker', hc: 'teal', about: 'How loud everything is, the music with every song, and what the menus sound like.' },
   { id: 'social', label: 'Friends and chat', icon: 'people', hc: 'blue', about: 'Who can reach you, which corner cards show, and chat while you play.' },
   { id: 'access', label: 'Accessibility', icon: 'eye', hc: 'gold', about: 'Less motion, no flashes, and color vision.' },
   { id: 'account', label: 'Account', icon: 'lock', hc: 'pink', about: 'Your name, password, recovery codes, devices and data.' },
@@ -76,9 +79,9 @@ function row(d: Def): HTMLElement {
     });
     r.addEventListener('change', () => {
       if (!live) settings.set(d.key, Number(r.value) as never);
-      if (d.key === 'volMaster' || d.key === 'volCombat') sound.play('hit', 'combat', { vol: 0.8 });
+      if (d.key === 'volMaster' || d.key === 'volCombat') sound.hit();
       else if (d.key === 'volUi') sound.ui('click');
-      else if (d.key === 'volSteps') sound.play('step2', 'steps', { vol: 0.8 });
+      else if (d.key === 'volSteps') { sound.play('step-grass', 'steps'); sound.play('step-stone', 'steps', { wait: 0.32 }); }
     });
     control = h('div', { class: 'rangew' }, r, out);
     show = () => {
@@ -89,7 +92,8 @@ function row(d: Def): HTMLElement {
       out.textContent = d.fmt ? d.fmt(now) : String(now);
     };
   } else {
-    control = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': d.label });
+    const pics = PICS.has(d.key), arts = CHOICE_ART[d.key];
+    control = h('div', { class: `seg${pics ? ' pics' : arts ? ' arts' : ''}`, role: 'radiogroup', 'aria-label': d.label });
     const parts: [HTMLElement, unknown][] = [];
     show = () => {
       for (const [b, c] of parts) {
@@ -99,7 +103,7 @@ function row(d: Def): HTMLElement {
       }
     };
     for (const c of d.choices!) {
-      const b = h('button', { type: 'button', role: 'radio' }, c.label);
+      const b = h('button', { type: 'button', role: 'radio', 'data-v': c.v }, pics ? h('img', { class: 'shot', src: `/assets/set-${d.key}-${c.v}.webp`, alt: '', loading: 'lazy', draggable: 'false' }) : arts ? art(arts[c.v] ?? 'gear') : null, h('span', null, c.label));
       parts.push([b, c.v]);
       b.addEventListener('click', () => {
         if (d.key === 'preset') settings.patch(PRESETS[c.v as Settings['preset']]);
@@ -110,14 +114,12 @@ function row(d: Def): HTMLElement {
       control.append(b);
     }
   }
-  const reset = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${d.label.toLowerCase()} to default` }, 'Reset');
+  const reset = resetButton(d.label);
   reset.addEventListener('click', () => {
     sound.ui('back');
     settings.reset([d.key]);
   });
-  const el = h('div', { class: 'srow', 'data-key': d.key },
-    h('div', { class: 'st' }, h('b', null, d.label, d.advanced ? h('span', { class: 'adv' }, 'Advanced') : null), h('span', { class: 'help' }, d.help)),
-    control, reset);
+  const el = settingRow({ key: d.key, label: d.label, help: d.help, advanced: d.advanced, control, reset, kind: d.type === 'choice' && (PICS.has(d.key) || CHOICE_ART[d.key]) ? 'cards' : d.type });
   const refresh = () => {
     show();
     reset.disabled = JSON.stringify(settings.s[d.key]) === JSON.stringify(defaults()[d.key]);
@@ -204,7 +206,7 @@ export function keysPanel(): HTMLElement {
 /** The rows of these settings, kept up to date, for screens outside Settings (the guided setup). */
 export function settingRows(keys: (keyof Settings)[]): HTMLElement {
   const rows = keys.map((k) => row(DEFS.find((d) => d.key === k)!));
-  const box = h('div', { class: 'srows' }, ...rows);
+  const box = h('div', { class: 'srows sgrid' }, ...rows);
   const unsub = settings.on(() => {
     if (!box.isConnected) return unsub();
     for (const r of rows) refreshers.get(r)?.();
@@ -223,7 +225,7 @@ function tabOf(x: unknown): AnyTab {
 }
 
 /** The settings of one tab. Also used inside the pause menu (`inGame`). */
-export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTMLElement {
+export function settingsPanel(first: AnyTab, o: { inGame?: boolean; map?: string } = {}): HTMLElement {
   const start = tabOf(first);
   let tab: AnyTab = start;
   const wrap = h('div', { class: `settings${o.inGame ? ' ingame' : ''}` });
@@ -240,7 +242,7 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
       if (t.id === 'account' && (o.inGame || !account.user)) continue;
       if (o.inGame && t.id === 'controls' && start !== 'controls') continue;
       if (o.inGame && start === 'controls' && t.id !== 'controls') continue;
-      const b = h('button', { class: `stab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
+      const b = h('button', { title: t.label, class: `stab hc-${t.hc}${t.id === tab ? ' on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(t.id === tab) },
         h('span', { class: 'itile' }, icon(t.icon)), h('span', null, t.label));
       b.addEventListener('click', () => {
         tab = t.id;
@@ -255,8 +257,9 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
     clear(body);
     const t = TABS.find((x) => x.id === tab) ?? TABS[0]!;
     body.className = `card sbody hc-${t.hc}`;
-    body.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(t.icon)), h('h3', null, t.label.toUpperCase())));
-    if (t.about) body.append(h('p', { class: 'tababout' }, t.about));
+    // The arena this belongs to: the one being played, or the one behind the menus.
+    body.append(h('div', { class: 'ph sban', style: `--pic:url(${bigPicture(o.map ?? settings.s.menuMap)})` }, h('span', { class: 'itile' }, icon(t.icon)),
+      h('div', { class: 'col', style: 'gap:3px;min-width:0' }, h('h3', null, t.label.toUpperCase()), h('p', { class: 'tababout' }, t.about))));
     if (tab === 'account') {
       body.append(accountPanel());
       return;
@@ -264,22 +267,23 @@ export function settingsPanel(first: AnyTab, o: { inGame?: boolean } = {}): HTML
     const defs = DEFS.filter((d) => d.tab === tab && (advanced || !d.advanced));
     const hidden = DEFS.filter((d) => d.tab === tab && d.advanced && !advanced).length;
     if (tab === 'effects' && !o.inGame) body.append(fxPreview());
-    let group: string | undefined;
+    const groups: { name: string; rows: Node[] }[] = [];
     for (const d of defs) {
-      if (d.group && d.group !== group) body.append(h('h3', { class: 'kh' }, d.group));
-      group = d.group;
-      body.append(row(d));
-      if (d.key === 'showCustomSkins') body.append(hiddenSkinsNote());
+      const last = groups[groups.length - 1];
+      if (!last || (d.group && d.group !== last.name)) groups.push({ name: d.group ?? t.label, rows: [row(d)] });
+      else last.rows.push(row(d));
+      if (d.key === 'showCustomSkins') groups[groups.length - 1]!.rows.push(hiddenSkinsNote());
     }
+    for (const g of groups) body.append(settingGroup(g.name, ...g.rows, g.name === 'Music' ? musicBox() : null));
     if (hidden) body.append(h('div', { class: 'tiny dim more' }, `${hidden} more in Advanced.`));
-    if (tab === 'controls') body.append(h('h3', { class: 'kh' }, 'Keys'), keysBox(!!o.inGame), slotOrderTools());
-    if (tab === 'hud') body.append(hudTools(), h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'What your hearts, hotbar, crosshair and numbers look like is next door.'),
+    if (tab === 'controls') body.append(h('section', { class: 'sgrp' }, h('h3', { class: 'kh' }, h('span', { class: 'itile' }, art('keycap')), 'Keys'), keysBox(!!o.inGame)), h('section', { class: 'sgrp' }, slotOrderTools()));
+    if (tab === 'hud') body.append(h('section', { class: 'sgrp' }, hudTools()), h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'What your hearts, hotbar, crosshair and numbers look like is next door.'),
       btn('HUD style', { cls: 'sm', icon: 'pencil', onClick: () => { tab = 'style'; drawTabs(); drawBody(); } })));
-    if (tab === 'style') body.append(hudStyleTools());
+    if (tab === 'style') body.append(h('div', { class: 'hsall' }, hudStyleTools()));
     if (tab === 'menus') {
-      body.append(h('h3', { class: 'kh' }, 'Colors'), accentTools());
-      body.append(h('h3', { class: 'kh' }, 'Mouse pointer'), pointerTools());
-      if (!o.inGame) body.append(h('h3', { class: 'kh' }, 'Menu background'), menuBackgroundTools());
+      const part = (name: string, el: HTMLElement) => h('section', { class: 'sgrp' }, h('h3', { class: 'kh' }, h('span', { class: 'itile' }, art(GROUP_ART[name]!)), name), el);
+      body.append(part('Colors', accentTools()), part('Mouse pointer', pointerTools()));
+      if (!o.inGame) body.append(part('Menu background', menuBackgroundTools()));
     }
     if (tab === 'effects' && !o.inGame) body.append(h('div', { class: 'tablink' }, h('span', { class: 'small muted' }, 'Your own hit particles, kill effect and weapon looks are in Customize.'),
       btn('Weapons and effects', { cls: 'sm', onClick: () => nav.go('customize', { tab: 'combat' }) })));

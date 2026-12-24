@@ -5,6 +5,7 @@
  * The data and its checks live in core/custom.ts; the HUD editor draws the real match HUD (game/hud.ts) with sample
  * values, so what you place is exactly what you get in a duel.
  */
+import { resetButton, settingRow } from './setting-row.ts';
 import { h, btn, clear, toggle, item, slider, sliderValue } from '../core/dom.ts';
 import { popup, toast } from '../core/ui.ts';
 import { account } from '../core/account.ts';
@@ -31,7 +32,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /** One settings row in the panel's usual look: label and help, the control, a reset button. */
 export function srow(label: string, help: string, control: HTMLElement, reset: (() => void) | null, key = '', isOn: () => boolean = () => !!reset): HTMLElement {
-  const r = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${label.toLowerCase()} to default` }, 'Reset');
+  const r = resetButton(label);
   const show = () => { r.disabled = !isOn(); };
   show();
   // A slider moves without a redraw (that would end the drag), so its row looks again after every move.
@@ -40,7 +41,7 @@ export function srow(label: string, help: string, control: HTMLElement, reset: (
     sound.ui('back');
     reset();
   });
-  return h('div', { class: 'srow', 'data-tool': key || null }, h('div', { class: 'st' }, h('b', null, label), h('span', { class: 'help' }, help)), control, r);
+  return settingRow({ tool: key || undefined, label, help, control, reset: r });
 }
 
 export function rangeCtl(label: string, min: number, max: number, step: number, value: number, fmt: (v: number) => string, on: (v: number) => void, done?: () => void): HTMLElement {
@@ -492,7 +493,7 @@ export function slotOrderTools(): HTMLElement {
       b.addEventListener('drop', (e) => {
         e.preventDefault();
         const from = Number(e.dataTransfer?.getData('text/plain'));
-        if (Number.isInteger(from) && from !== i && from >= 0 && from < 6) swap(from, i);
+        if (Number.isInteger(from) && from !== i && from >= 0 && from < order.length) swap(from, i);
       });
       row.append(b);
     });

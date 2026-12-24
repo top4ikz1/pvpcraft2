@@ -6,6 +6,8 @@
  * knocked out there follows a team mate (or whoever is left) until the round is over. Esc opens the pause menu (Resume, Settings, Controls, Leave);
  * online matches keep running behind it.
  */
+import { bigPicture } from '../game/map-info.ts';
+import { matchCard, pauseSide } from './pause-card.ts';
 import { crumbOf, stepOn, surfaceOf, swingOf } from '../game/surface.ts';
 import * as THREE from 'three';
 import { h, btn, clear, botTag, kbd, fmtTime, headImg, icon } from '../core/dom.ts';
@@ -1508,8 +1510,8 @@ register({
       }
       // Pause menu.
       const tabs = h('div', { class: 'tabs' });
-      for (const [id, label] of [['menu', 'Menu'], ['settings', 'Settings'], ['controls', 'Controls']] as const) {
-        const b = h('button', { class: `tab${pauseTab === id ? ' on' : ''}`, type: 'button' }, label);
+      for (const [id, label, pic] of [['menu', 'Menu', 'swords'], ['settings', 'Settings', 'gear'], ['controls', 'Controls', 'keyboard']] as const) {
+        const b = h('button', { class: `tab${pauseTab === id ? ' on' : ''}`, type: 'button' }, icon(pic, 's'), label);
         b.addEventListener('click', () => {
           pauseTab = id;
           sound.ui('toggle');
@@ -1527,15 +1529,20 @@ register({
             : btn('Restart the lesson', { cls: 'ghost', onClick: () => restartLesson() }),
           btn(mode === 'tutorial' ? 'Leave the tutorial' : 'Back to Training', { cls: 'danger', onClick: () => leaveTo('play') }));
       } else if (pauseTab === 'menu') {
-        body = h('div', { class: 'col', style: 'gap:10px' },
+        const open = (id: typeof pauseTab) => () => { pauseTab = id; drawOverlay(); };
+        body = h('div', { class: 'pbody' }, matchCard(host, !!online, [firstTo(), ...extraRules()]), pauseSide(
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to resume'),
-          h('div', { class: 'small muted' }, online ? `The ${word} keeps running while this menu is open.` : `The ${word} is paused.`),
-          btn(mode === 'warmup' ? 'Leave warm-up' : amOut() ? 'Leave, it still counts' : `Leave ${word}`, { cls: amOut() ? 'ghost' : 'danger', onClick: () => (amOut() ? leaveOut() : void askLeave()) }),
+          h('div', { class: 'pnote' }, icon(online ? 'clock' : 'pause', 's'), online ? `The ${word} keeps running while this menu is open.` : `The ${word} is paused.`),
+          h('div', { class: 'ptwo' }, btn('Settings', { icon: 'gear', onClick: open('settings') }), btn('Controls', { icon: 'keyboard', onClick: open('controls') })),
           tools ? btn('Mod menu', { icon: 'hammer', key: keyName(settings.s.modMenu.key), onClick: () => tools.p.toggle() }) : null,
-          online && !host.crowd ? skinButton(host.who[host.opp]!.skin, host.who[host.opp]!.nick) : null);
-      } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true }));
-      overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? '' : ' wide'}` },
-        gHead(icon('gear'), online ? 'Menu' : 'Paused', null, tabs), body));
+          online && !host.crowd ? skinButton(host.who[host.opp]!.skin, host.who[host.opp]!.nick) : null,
+          btn(mode === 'warmup' ? 'Leave warm-up' : amOut() ? 'Leave, it still counts' : `Leave ${word}`, { cls: amOut() ? 'ghost' : 'danger', icon: 'door', onClick: () => (amOut() ? leaveOut() : void askLeave()) })));
+      } else body = h('div', { class: 'pset' }, settingsPanel(pauseTab === 'controls' ? 'controls' : 'video', { inGame: true, map: host.duel.map.id }));
+      const cm = host.crowd ? MODES[host.duel.mode] : null, top = gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.kit]}.png`, alt: '', style: 'image-rendering:pixelated' }), online ? 'Menu' : 'Paused',
+        `${cm ? cm.name : `${KITS[host.kit].name} duel`} on ${host.duel.map.name}`, tabs);
+      top.classList.add('sban');
+      top.setAttribute('style', `--pic:url(${bigPicture(host.duel.map.id)})`);
+      overlay.append(h('div', { class: `gcard card pause ${modeHc}${pauseTab === 'menu' ? (learning ? '' : ' mid') : ' wide'}` }, top, body));
     }
 
     // ------------------------------------------------------------------ the tutorial and lessons: start and end cards

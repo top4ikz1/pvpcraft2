@@ -22,6 +22,8 @@ export const UI_SETS: Record<string, { label: string; use: Partial<Record<UiSoun
   pluck: { label: 'Harp', use: { click: 'ui-pluck-click', back: 'ui-pluck-back', toggle: 'ui-pluck-toggle' } },
 };
 
+const BIG: Partial<Record<SoundName, number>> = { victory: 2600, defeat: 2400, 'round-win': 1100, 'round-lose': 1100, 'match-found': 1500, totem: 1200, fight: 700 };
+
 export interface PlayOpts { vol?: number; rate?: number; pan?: number; /** Seconds from now. */ wait?: number }
 
 class Sound {
@@ -31,6 +33,9 @@ class Sound {
   private gains: Record<Cat | 'master', GainNode> | null = null;
   private lastHover = 0;
   private last = new Map<string, number>();
+  private lastUi = 0;
+  /** The big moments: the music makes room for them. */
+  onBig: ((ms: number) => void) | null = null;
   /** Told once the browser lets us play (after the first click or key). */
   onUnlock: (() => void) | null = null;
 
@@ -98,6 +103,7 @@ class Sound {
     const takes = SOUNDS[name], n = takes.length, was = this.last.get(name) ?? -1;
     const i = n < 2 ? 0 : was < 0 ? Math.floor(Math.random() * n) : (was + 1 + Math.floor(Math.random() * (n - 1))) % n;
     this.last.set(name, i);
+    if (BIG[name]) this.onBig?.(BIG[name]);
     const [at, len] = takes[i]!, rate = o.rate ?? (n > 1 ? 0.97 + Math.random() * 0.06 : 1);
     const src = c.createBufferSource(), g = c.createGain();
     src.buffer = b;
@@ -125,6 +131,11 @@ class Sound {
       const now = performance.now();
       if (now - this.lastHover < 60) return;
       this.lastHover = now;
+    } else {
+      // A button that has a sound of its own (a switch, going back) makes only that one, not a click as well.
+      const now = performance.now();
+      if (name === 'click' && now - this.lastUi < 60) return;
+      this.lastUi = now;
     }
     this.play(UI_SETS[set]?.use[name] ?? `ui-${name}`, 'ui');
   }

@@ -6,7 +6,7 @@ from PIL import Image
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'client', 'public', 'assets')
 # Which part of the 960 x 540 picture, as left, top, right, bottom.
-CUT = {'fxPack': (300, 120, 660, 322), 'oppHealthAt': (280, 0, 680, 225), 'antiAlias': (540, 222, 652, 285), 'shadows': (290, 130, 690, 355), 'texSmooth': (330, 262, 474, 343)}
+CUT = {'fxPack': (300, 120, 660, 322), 'oppHealthAt': (280, 0, 680, 225), 'antiAlias': (540, 222, 652, 285), 'shadows': (400, 80, 720, 260), 'texSmooth': (330, 262, 474, 343)}
 total = 0
 for p in sorted(glob.glob(sys.argv[1] + '/*.png')):
     n = os.path.basename(p)[:-4]

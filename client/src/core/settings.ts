@@ -222,6 +222,12 @@ export interface Settings {
   volCombat: number;
   volUi: number;
   volSteps: number;
+  /** Music in the menus and in a fight (core/music.ts), each with its volume; the songs somebody does not want. */
+  musicMenu: boolean;
+  musicFight: boolean;
+  volMusic: number;
+  volFight: number;
+  songsOff: string[];
   /** Menu sound set (core/sound.ts UI_SETS). */
   uiSound: string;
   // HUD
@@ -303,7 +309,7 @@ export function defaults(): Settings {
     particles: 1, shake: 0.5, tilt: 1, hitStop: true,
     fxPack: 'clean', uiLook: 'block', fxIntensity: 1, flashes: 0.7, slowMo: 1, uiMotion: 1, screenFx: true, btnFx: true, menuPoses: true, accent: '4c8dff',
     animWalk: true, animSwing: true, animHit: true, itemSway: true, itemLight: true, hitPunch: true, killShatter: true,
-    volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard',
+    volMaster: 0.8, volCombat: 1, volUi: 0.7, volSteps: 0.6, uiSound: 'standard', musicMenu: true, musicFight: true, volMusic: 0.5, volFight: 0.35, songsOff: [],
     hudPing: true, hudDamage: true, hudCombo: true, oppHealthAt: 'tag', hudHitMarker: true, hudHealthNum: false, hudKeys: true, hudOpacity: 1, hudLayout: {}, hudStyle: { ...HUD_STYLE_DEFAULT }, itemSize: 1, itemX: 0, itemY: 0, shieldLow: 0, pointer: 'system', pointerC: '', cross: { ...CROSS_DEFAULT }, slotOrder: {},
     banner: encodeBanner(BANNER_DEFAULT), badges: [], showcase: [...SHOWCASE_DEFAULT], menuMap: HOME_MAP, menuTime: 'day', menuCam: 'fly',
     pvRequests: 'all', pvMessages: 'all', pvInvites: 'all', pvWatch: 'all', pvHidden: false,
@@ -340,7 +346,7 @@ const WHO = [{ v: 'all', label: 'Everyone' }, { v: 'friends', label: 'Friends' }
 const side = (minus: string, plus: string) => (v: number) => (Math.abs(v) < 0.005 ? 'Middle' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? minus : plus}`);
 
 export const DEFS: Def[] = [
-  { key: 'preset', tab: 'controls', label: 'Device', help: 'Mouse or trackpad. Trackpad turns on toggle sprint and raises sensitivity.', type: 'choice',
+  { key: 'preset', tab: 'controls', group: 'How you play', label: 'Device', help: 'Mouse or trackpad. Trackpad turns on toggle sprint and raises sensitivity.', type: 'choice',
     choices: [{ v: 'mouse', label: 'Mouse' }, { v: 'trackpad', label: 'Trackpad' }] },
   { key: 'sens', tab: 'controls', label: 'Sensitivity', help: 'How far the view turns when you move the mouse or trackpad.', type: 'range', min: 0.1, max: 3, step: 0.05, fmt: pct },
   { key: 'toggleSprint', tab: 'controls', label: 'Toggle sprint', help: 'Sprint stays on while you walk forward. The sprint key turns it off and on.', type: 'toggle' },
@@ -399,12 +405,16 @@ export const DEFS: Def[] = [
   { key: 'hitPunch', tab: 'effects', group: 'Characters and weapons', label: 'Stronger hits', help: 'A quick white flash on the player hit, and sparks thrown the way the hit went. No flashes turns the flash off.', type: 'toggle' },
   { key: 'killShatter', tab: 'effects', group: 'Characters and weapons', label: 'Kill shatter', help: 'A defeated player breaks into little blocks in the colors of their skin as they fall.', type: 'toggle' },
 
-  { key: 'volMaster', tab: 'audio', label: 'Master volume', help: 'All game sound.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
-  { key: 'volCombat', tab: 'audio', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
-  { key: 'volUi', tab: 'audio', label: 'Menus', help: 'Clicks and menu sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
-  { key: 'uiSound', tab: 'audio', label: 'Menu sounds', help: 'What buttons and switches sound like. Your hit sound is in Customize.', type: 'choice',
-    choices: [{ v: 'standard', label: 'Standard' }, { v: 'soft', label: 'Soft' }, { v: 'crisp', label: 'Crisp' }, { v: 'glass', label: 'Glass' }, { v: 'wood', label: 'Wood' }, { v: 'pluck', label: 'Pluck' }] },
-  { key: 'volSteps', tab: 'audio', label: 'Footsteps', help: 'Your steps and your opponent\'s.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'volMaster', tab: 'audio', group: 'Volume', label: 'Master volume', help: 'Everything you hear, music too.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'volCombat', tab: 'audio', group: 'Volume', label: 'Combat', help: 'Swings, hits, criticals and round sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'volSteps', tab: 'audio', group: 'Volume', label: 'Footsteps', help: 'Your steps and your opponent\'s. Every kind of ground sounds different.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'volUi', tab: 'audio', group: 'Volume', label: 'Menus', help: 'Clicks and menu sounds.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'musicMenu', tab: 'audio', group: 'Music', label: 'Music in the menus', help: 'Calm songs while you look around.', type: 'toggle' },
+  { key: 'musicFight', tab: 'audio', group: 'Music', label: 'Music in a fight', help: 'Driving songs while you play.', type: 'toggle' },
+  { key: 'volMusic', tab: 'audio', group: 'Music', label: 'Menu music', help: 'How loud it is.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'volFight', tab: 'audio', group: 'Music', label: 'Fight music', help: 'Keep it low to hear every step.', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { key: 'uiSound', tab: 'audio', group: 'Menu sounds', label: 'Menu sounds', help: 'What buttons and switches sound like. Your hit sound is in Customize.', type: 'choice',
+    choices: [{ v: 'standard', label: 'Keyboard' }, { v: 'soft', label: 'Soft' }, { v: 'crisp', label: 'Mouse' }, { v: 'glass', label: 'Glass' }, { v: 'wood', label: 'Wood' }, { v: 'pluck', label: 'Harp' }] },
 
   { key: 'oppHealthAt', tab: 'hud', group: 'What shows', label: "Opponent's hearts", help: 'Over their name (blocks in between hide both), in a panel at the top of the screen, or both.', type: 'choice',
     choices: [{ v: 'tag', label: 'Over their name' }, { v: 'top', label: 'At the top' }, { v: 'both', label: 'Both' }] },
@@ -439,7 +449,7 @@ export const DEFS: Def[] = [
   { key: 'duelChat', tab: 'social', group: 'In a duel', label: 'Chat', help: 'What people in your duel write. Off hides it while you play.', type: 'toggle' },
   { key: 'duelReact', tab: 'social', group: 'In a duel', label: 'Reactions', help: 'GG and the other quick reactions of your opponent.', type: 'toggle' },
 
-  { key: 'reducedMotion', tab: 'access', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
+  { key: 'reducedMotion', tab: 'access', group: 'Seeing and moving', label: 'Reduce motion', help: 'Turns menu movement into simple fades and turns off view bobbing and shake.', type: 'toggle' },
   { key: 'noFlash', tab: 'access', label: 'No flashes', help: 'Removes the white flashes on hits and banners.', type: 'toggle' },
   { key: 'colorblind', tab: 'access', label: 'Color vision', help: 'Changes you-versus-them colors so they stay easy to tell apart.', type: 'choice',
     choices: [{ v: 'none', label: 'Default' }, { v: 'protan', label: 'Protanopia' }, { v: 'deutan', label: 'Deuteranopia' }, { v: 'tritan', label: 'Tritanopia' }] },
@@ -662,7 +672,7 @@ function merge(p: Partial<Settings>): Settings {
   if (!ARENAS.includes(out['menuMap'] as string)) out['menuMap'] = HOME_MAP;
   if (!MENU_TIMES.some((t) => t.id === out['menuTime'])) out['menuTime'] = 'day';
   if (!MENU_CAMS.some((t) => t.id === out['menuCam'])) out['menuCam'] = 'fly';
-  for (const k of ['queueKits', 'favMaps', 'tipsSeen', 'emotes', 'hiddenSkins'] as const) {
+  for (const k of ['queueKits', 'favMaps', 'tipsSeen', 'emotes', 'hiddenSkins', 'songsOff'] as const) {
     const v = out[k];
     out[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 64) : d[k];
   }

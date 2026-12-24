@@ -4,6 +4,7 @@
  * the end of Customize > Profile, among the banner and badges; everything about how the game looks is now in
  * Settings, one tab per thing, and Customize is about your character and what you wear.
  */
+import { artOf, resetButton, settingRow } from './setting-row.ts';
 import { h, btn } from '../core/dom.ts';
 import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
@@ -15,13 +16,13 @@ import type { Settings } from '../core/settings.ts';
 
 /** A settings row in the same shape as the others: name and explanation, the control, its own reset. */
 function lookRow(name: string, help: string, control: HTMLElement, keys: (keyof Settings)[], isDefault: boolean): HTMLElement {
-  const reset = h('button', { class: 'btn ghost sm reset', type: 'button', title: `Reset ${name.toLowerCase()} to default` }, 'Reset');
+  const reset = resetButton(name);
   if (isDefault) reset.setAttribute('disabled', '');
   reset.addEventListener('click', () => {
     sound.ui('back');
     settings.reset(keys);
   });
-  return h('div', { class: 'srow' }, h('div', { class: 'st' }, h('b', null, name), h('span', { class: 'help' }, help)), control, reset);
+  return settingRow({ label: name, help, control, reset, pic: artOf(keys[0] ?? '') });
 }
 
 /** Accent swatches, any colour, and a preview. Redraws itself when the colour changes. */

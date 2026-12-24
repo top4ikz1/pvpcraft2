@@ -4,6 +4,7 @@
  */
 import { h, icon, clear, btn, head, append, kbd } from './dom.ts';
 import { sound } from './sound.ts';
+import { music } from './music.ts';
 import { settings } from './settings.ts';
 import { account } from './account.ts';
 import { wordmark } from './logo.ts';
@@ -151,6 +152,7 @@ class Nav {
       ctx.root = body;
     }
     document.body.dataset['layout'] = def.layout;
+    music.set(def.id === 'game' || def.id === 'watch' ? 'fight' : 'menu');
     document.title = def.id === 'home' ? 'PvPCraft 2' : `${def.title} · PvPCraft 2`;
     this.current = { def, ctx, cleanups };
     for (const f of this.onChange) f(def.id);
