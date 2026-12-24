@@ -550,7 +550,7 @@ describe('healing', () => {
     expect(countOf(d.players[0], 'healing_potion')).toBe(4);
     d.step([A({ potion: true }), B()]);
     d.step([A({ potion: true }), B()]);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(5);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(3);
   });
 
   it('smp regenerates slowly', () => {

@@ -383,7 +383,7 @@ register({
 });
 
 // While I am in a lobby and look at something else, the top bar has the way back to it.
-addTopButton(() => {
+addTopButton((keep) => {
   const b = h('button', { class: 'mechip roomchip', type: 'button', hidden: true, title: 'Back to your custom lobby' });
   b.addEventListener('click', () => { sound.ui('click'); nav.go('room'); });
   const fill = () => {
@@ -394,8 +394,8 @@ addTopButton(() => {
     b.append(icon('door'), h('span', null, h('b', null, 'Lobby'), h('span', { class: 'w' }, `${r.members.length} of ${SOCIAL.roomSize}`)));
   };
   fill();
-  social.on(() => b.isConnected && fill());
-  nav.watch(() => b.isConnected && fill());
+  keep(social.on(() => b.isConnected && fill()));
+  keep(nav.watch(() => b.isConnected && fill()));
   return b;
 });
 

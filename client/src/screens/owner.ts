@@ -728,12 +728,12 @@ function render(ctx: Ctx): void {
 register({ id: 'owner', title: 'Owner panel', layout: 'menu', root: true, auth: true, icon: 'crown', render });
 
 // The crown in the top bar: only the owner has it, with a number while reports wait.
-addTopButton(() => {
+addTopButton((keep) => {
   const b = h('button', { class: 'icobtn ownerbtn', type: 'button', 'data-nav': 'owner', hidden: true, title: 'Owner panel', 'aria-label': 'Owner panel' }, icon('crown'));
   b.addEventListener('click', () => { sound.ui('click'); if (nav.id !== 'owner') nav.go('owner'); });
   const fill = () => { b.hidden = !account.user?.owner; };
   fill();
-  account.on(fill);
+  keep(account.on(fill));
   return b;
 });
 

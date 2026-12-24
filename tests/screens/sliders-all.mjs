@@ -85,7 +85,8 @@ async function sweep(scope, where) {
     if (Math.abs(fill - f) > 0.01) bad(`the bar shows ${Math.round(fill * 100)}%, the value is ${Math.round(f * 100)}%`);
     const key = await at(`(el) => el.closest('.srow')?.dataset.key ?? ''`);
     const row = await at(`(el) => { const b = el.closest('.srow')?.querySelector('.reset'); return b ? { off: b.disabled } : null; }`);
-    if (row?.off) bad('Reset stays off after a change');
+    // Master volume starts at 80%, where this drag ends: there Reset is right to stay off (checked by the click below).
+    if (row?.off && !(key === 'volMaster' && Math.abs(f - 0.8) < 0.01)) bad('Reset stays off after a change');
     if (key) {
       const same = await at(`(el) => Math.abs(window.__pvp.settings.s['${key}'] - Number(el.value)) < 1e-6`);
       if (!same) bad('the setting did not take the value');

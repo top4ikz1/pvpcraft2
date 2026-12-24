@@ -55,8 +55,9 @@ class Nav {
     return this.stack[this.stack.length - 1]?.id ?? '';
   }
 
-  watch(f: (id: string) => void): void {
+  watch(f: (id: string) => void): () => void {
     this.onChange.add(f);
+    return () => this.onChange.delete(f);
   }
 
   go(id: string, params: Record<string, unknown> = {}): void {
@@ -223,10 +224,14 @@ function drawBadge(a: HTMLElement | null, n: number): void {
   if (a && n) a.append(h('i', { class: 'count' }, n > 99 ? '99+' : String(n)));
 }
 /** Buttons other parts of the game put in the top bar, before the player's own chip (the chat). */
-const topButtons: (() => HTMLElement)[] = [];
-export function addTopButton(make: () => HTMLElement): void {
+const topButtons: ((keep: Keep) => HTMLElement)[] = [];
+/** `make` hands what it listens to (the function that stops it) to `keep`: a new top bar lets go of the old one's. */
+type Keep = (off: () => void) => void;
+export function addTopButton(make: (keep: Keep) => HTMLElement): void {
   topButtons.push(make);
 }
+/** What the top bar on screen listens to. It is built again after every match; without this each old one stayed. */
+let frameOffs: (() => void)[] = [];
 /** Keys that work on every menu screen, for the bar at the bottom. */
 const allHints: [string, string][] = [];
 export function addHint(key: string, label: string): void {
@@ -253,6 +258,9 @@ export function switchTab(dir: -1 | 1): void {
 }
 
 function menuFrame(): HTMLElement {
+  for (const off of frameOffs) off();
+  frameOffs = [];
+  const keep: Keep = (off) => frameOffs.push(off);
   const me = h('button', { class: 'mechip', type: 'button', title: 'Your profile' });
   const fillMe = () => {
     clear(me);
@@ -267,10 +275,10 @@ function menuFrame(): HTMLElement {
     nav.go('profile');
   });
   fillMe();
-  account.on(fillMe);
-  settings.on((_, ch) => {
+  keep(account.on(fillMe));
+  keep(settings.on((_, ch) => {
     if (ch.includes('skin')) fillMe();
-  });
+  }));
   const brand = h('a', { class: 'brand', href: '#home', 'aria-label': 'PvPCraft 2, Home' },
     h('img', { src: '/assets/icon-192.png', alt: '' }),
     h('span', { class: 'wm' }, wordmark()));
@@ -294,7 +302,7 @@ function menuFrame(): HTMLElement {
   fill();
   statusFill = fill;
   const tabs = h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem));
-  const right = h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f()), me);
+  const right = h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f(keep)), me);
   const top = h('header', { class: 'mtop' }, brand, tabs, h('div', { class: 'grow' }), right);
   // The bar measures itself: a long name, a lobby or the owner's tab need more room than the window's width can tell.
   // One step at a time (f1 to f4 in ds.css) the small things go, the words on the tabs last.
@@ -304,6 +312,7 @@ function menuFrame(): HTMLElement {
   };
   const size = new ResizeObserver(fit);
   for (const el of [top, right]) size.observe(el);
+  keep(() => size.disconnect());
   const bar = h('footer', { class: 'mbar' });
   return h('div', { class: 'app' }, top, h('main', { class: 'main' }), bar);
 }

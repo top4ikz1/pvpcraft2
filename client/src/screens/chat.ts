@@ -335,7 +335,7 @@ function actButtonsNoChat(p: Person): HTMLElement {
 }
 
 // The button in the top bar, with what is new, and the key T.
-addTopButton(() => {
+addTopButton((keep) => {
   const n = h('i', { class: 'count', hidden: true });
   const b = h('button', { class: 'icobtn chatbtn', type: 'button', title: 'Chat (key T)', 'aria-label': 'Chat' }, icon('chat'), n);
   b.addEventListener('click', () => toggleChat());
@@ -347,7 +347,7 @@ addTopButton(() => {
     b.classList.toggle('some', !c && !!social.fresh['lobby'] && !settings.s.dnd);
   };
   fill();
-  social.on(() => b.isConnected && fill());
+  keep(social.on(() => b.isConnected && fill()));
   return b;
 });
 addHint('T', 'Chat');
