@@ -103,6 +103,8 @@ export const Block = {
   WindSpot: 93,
   Rubber: 94,
   Foam: 95,
+  /** Placed by players: it holds whoever walks into it (2026-12-23). */
+  Web: 96,
 } as const;
 export type BlockId = number;
 
@@ -118,13 +120,15 @@ export const BLOCK_NAMES = [
   'wool_yellow', 'wool_green', 'wool_pink', 'wool_orange', 'wool_purple', 'wool_black', 'wool_sky', 'brick_red', 'brick_yellow', 'brick_blue', 'brick_green',
   'pumpkin', 'hay', 'wheat', 'candy', 'chocolate', 'cookie', 'icing', 'paper', 'moon_dust', 'turf', 'turf_dark', 'light_planks',
   'autumn_leaves', 'gold_leaves', 'net', 'clear_glass', 'page',
-  'bed', 'jump_pad', 'wind_spot', 'rubber', 'foam',
+  'bed', 'jump_pad', 'wind_spot', 'rubber', 'foam', 'cobweb',
 ] as const;
 
 /** Blocks a player collides with. Water, lava, vines and plants are not solid. */
 export function isSolidBlock(b: number): boolean {
-  return b !== Block.Air && !isFluid(b) && !isPlant(b) && b !== Block.Vines;
+  return b !== Block.Air && !isFluid(b) && !isPlant(b) && b !== Block.Vines && b !== Block.Web;
 }
+/** What a look rests on: everything solid, and cobwebs (they have to be cut). */
+export const isAimable = (b: number): boolean => isSolidBlock(b) || b === Block.Web;
 
 export function isFluid(b: number): boolean {
   return b === Block.Water || b === Block.Lava;

@@ -70,7 +70,7 @@ const SPOTS: Record<string, { engrave: XY[]; zigzag: XY[]; trim: XY[] }> = {
   spear: { engrave: [[1, 1], [2, 2], [3, 3], [4, 4]], zigzag: [[1, 1], [3, 2], [2, 3], [5, 3], [3, 4]], trim: [[11, 10], [10, 11], [10, 10], [11, 11]] },
   bow: { engrave: [[9, 3], [6, 5], [4, 8], [3, 11]], zigzag: [[10, 3], [7, 4], [6, 5], [4, 7], [3, 10]], trim: [[13, 3], [12, 3], [3, 13], [3, 12]] },
 };
-const DRAWING: Record<string, string> = { sword: 'sword', 'sword-netherite': 'sword', axe: 'axe', 'axe-netherite': 'axe', mace: 'mace', spear: 'spear', bow: 'bow' };
+const DRAWING: Record<string, string> = { sword: 'sword', 'sword-netherite': 'sword', axe: 'axe', 'axe-netherite': 'axe', 'sword-gold': 'sword', 'axe-wood': 'axe', 'axe-stone': 'axe', 'axe-iron': 'axe', 'axe-gold': 'axe', mace: 'mace', spear: 'spear', bow: 'bow' };
 
 /** Sprites a weapon look applies to. */
 export const isWeaponSprite = (sprite: string) => sprite in DRAWING;

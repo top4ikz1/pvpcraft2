@@ -124,7 +124,7 @@
   .mpanel { gap: 7px; padding-bottom: 8px; } .mpanel .ph { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
   .mpanel .kslots { gap: 5px; } .mpanel .kslot { height: 44px; } .mpanel .kslot img { top: 3px; height: calc(100% - 21px); } .mpanel .kslot .kn { bottom: 5px; } .khelp { display: none; }
   /* The kit in one row: its name, what is in it, and how you heal; the rest is on the tile's hint. */
-  .mpanel .kinfo { flex-direction: row; align-items: center; gap: 14px; } .mpanel .kinfo .khot { flex-wrap: nowrap; } .mpanel .kinfo .ichip:not(:first-child) { display: none; } .mpanel .kinfo .ichip { white-space: nowrap; }
+  .mpanel .kinfo { flex-direction: row; align-items: center; gap: 14px; } .mpanel .kinfo .khot { flex-wrap: nowrap; } .mpanel .kinfo .chips { display: none; } .mpanel .kinfo .kworn { margin-left: auto; } .mpanel .kinfo .row { flex: 1; } .mpanel .kinfo .khot { flex: 1; }
   .p-bot .lvl small, .p-bot .botprof:not(:has(.kname)), .p-bot .sublbl:not(.keep), .p-team .sublbl:not([style]), .p-last .sublbl:not([style]), .p-ctf .sublbl:not([style]) { display: none; }
   .p-bot .lvl { height: 34px; } .p-bot .opp { height: 32px; } .p-bot .opp img { width: 24px; height: 24px; } .p-bot .opp img.ico { width: 21px; height: 21px; } .p-bot .prow .optbtn { min-height: 28px; }
   .p-team .szb { padding: 6px 12px 5px; gap: 4px; } .p-team .prow .optbtn, .p-ctf .prow .optbtn { min-height: 28px; } .p-ctf .gstep { padding-top: 3px; padding-bottom: 3px; }

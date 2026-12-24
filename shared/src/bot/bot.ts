@@ -168,6 +168,8 @@ export class Bot {
   private shieldTicks = 0;
   private swingSeen = 0;
   private raiseAt = 0;
+  /** The potion it is drinking; null: an apple. */
+  private food: ItemId | null = null;
   private crystalAt: { x: number; y: number; z: number } | null = null;
   // ---- reactions: a condition first seen at `since`, acted on after `delay` ticks
   private notes = new Map<string, { since: number; delay: number; lastTrue: number }>();
@@ -609,14 +611,22 @@ export class Bot {
 
   private pickMode(d: Duel, p: PlayerState, o: PlayerState, view: Seen, dist: number): void {
     const L = this.level, S = this.style;
-    const apples = countOf(p, 'golden_apple');
-    const healAt = L.healAt + S.healAdd + (this.lostRounds > 0 ? 1 : 0);
+    const apples = countOf(p, 'golden_apple') + countOf(p, 'god_apple');
+    const healAt = (L.healAt + S.healAdd + (this.lostRounds > 0 ? 1 : 0)) * (d.full / 20);
+    // Strength and speed are for the way there, not for when they already stand here.
+    const drink = dist > 7 ? (['strength_potion', 'speed_potion'] as const).find((id) => countOf(p, id) > 0 && (id === 'speed_potion' ? p.speedTicks : p.powerTicks) === 0) : undefined;
+    if (drink && this.r() < L.items * 0.35) {
+      this.food = drink;
+      this.setMode('eat');
+      return;
+    }
+    this.food = null;
     if (apples > 0 && p.health <= healAt && p.regenTicks === 0 && this.r() < L.items * 0.5) {
       // Retreating to heal: run off first when they are close, then eat.
       this.setMode(dist < 4.5 && this.r() < S.retreat ? 'retreat' : 'eat');
       return;
     }
-    if (KITS[p.kit].push) return;
+    if (d.pushes) return;
     if (this.kits.pick(d, p, view, dist)) return;
     const away = keepsAway(p);
     if (p.arrows > 0 && slotOf(p, (id) => id === 'bow') >= 0 && dist > (away ? 4 : 9) && dist < (away ? 40 : 28) && this.r() < (away ? 0.45 + L.items * 0.5 : L.items * 0.25)) {
@@ -724,7 +734,7 @@ export class Bot {
     this.pitch = inp.pitch;
     if (deciding || this.slotWant < 0) this.slotWant = this.meleeSlot(p, view);
     inp.slot = this.slotWant;
-    const w = weaponStats(p.inv[inp.slot]?.id ?? null);
+    const w = d.armed(p.inv[inp.slot]?.id ?? null);
     const spear = w.kind === 'spear';
     if (deciding) this.plan(p, view, dist, spear);
 
@@ -733,10 +743,10 @@ export class Bot {
     inp.sprintKey = this.sprint && this.fwd > 0;
     if (this.hop && p.onGround) inp.jump = true;
     if (this.t < this.pauseUntil) inp.forward = inp.strafe = 0;
-    const sumo = KITS[p.kit].push;
+    const sumo = d.pushes;
 
     // Potions: thrown at your feet with the potion key when low (noticing it takes a moment).
-    if (countOf(p, 'healing_potion') > 0 && p.potionCd === 0 && this.noticed('lowhp', p.health <= 12) && deciding && this.r() < L.items * 0.6) inp.potion = true;
+    if (countOf(p, 'healing_potion') > 0 && p.potionCd === 0 && this.noticed('lowhp', p.health <= 12 * (d.full / 20)) && deciding && this.r() < L.items * 0.6) inp.potion = true;
 
     // Sprint reset after a swing (W-tap; the best let go and tap back, S-tap).
     if (this.wtap > 0) {
@@ -855,7 +865,7 @@ export class Bot {
       }
       return false;
     };
-    const look = 1.4 * Math.max(1, KITS[p.kit].speed ?? 1);
+    const look = 1.4 * Math.max(1, d.kitOf(this.me).speed ?? 1);
     if (inp.forward !== 0 && !groundAt(p.x + fx * look * inp.forward, p.z + fz * look * inp.forward)) {
       inp.forward = 0;
       inp.sprintKey = false;
@@ -896,7 +906,7 @@ export class Bot {
 
   /** Golden apple: hold right mouse with the apple out for 1.6 s, backing off. */
   private eat(d: Duel, p: PlayerState, inp: DuelInput, aimYaw: number, aimPitch: number, dist: number): DuelInput {
-    const slot = slotOf(p, (id) => id === 'golden_apple');
+    const food = this.food, slot = slotOf(p, (id) => (food ? id === food : id === 'golden_apple' || id === 'god_apple'));
     if (slot < 0 || this.modeTicks > 50 || (dist < 2.2 && p.health > 6)) {
       this.setMode('fight');
       return { ...inp, slot: p.slot };
@@ -909,7 +919,7 @@ export class Bot {
     inp.forward = -1;
     inp.strafe = this.strafeDir;
     this.edgeGuard(d, p, inp);
-    if (p.using === 'none' && this.modeTicks > 3 && p.slot === slot && p.useDelay === 0 && p.regenTicks > 0) this.setMode('fight');
+    if (p.using === 'none' && this.modeTicks > 3 && p.slot === slot && p.useDelay === 0 && (food ? (food === 'speed_potion' ? p.speedTicks : p.powerTicks) : p.regenTicks) > 0) this.setMode('fight');
     return inp;
   }
 

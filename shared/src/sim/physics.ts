@@ -3,7 +3,8 @@
  * Follows LivingEntity.aiStep / travel / Entity.move: input impulse, sprint and double-tap rules, jump, friction,
  * gravity, axis-by-axis block collision with step-up, edge sneaking, fall damage.
  */
-import { BODY, MOVE, ARMOR, type ArmorId } from '../config/game.ts';
+import { armorOf, type ArmorCode } from '../config/armor.ts';
+import { BODY, MOVE, WEB } from '../config/game.ts';
 import { Block, frictionOf, type World } from '../world/world.ts';
 
 export interface Box {
@@ -33,7 +34,7 @@ export interface Mover {
   jumpDelay: number;
   sprintTrigger: number;
   prevForward: boolean;
-  armor: ArmorId;
+  armor: ArmorCode;
   /** 0 dry, 1 in water, 2 in lava (Entity.updateInWaterState). */
   fluid: number;
   /** Where the last wind burst launched this player from: falls count only below it (NaN = none). */
@@ -160,6 +161,15 @@ export function fluidAt(w: World, m: Pick<Mover, 'x' | 'y' | 'z' | 'sneaking'>):
         if (f.kind && y + f.h > b.y0 + e) out = Math.max(out, f.kind);
       }
   return out;
+}
+
+/** Does the body touch a cobweb? */
+export function inWeb(w: World, m: Pick<Mover, 'x' | 'y' | 'z' | 'sneaking'>): boolean {
+  const b = boxAt(m.x, m.y, m.z, height(m)), e = 0.001;
+  for (let y = Math.floor(b.y0 + e); y <= Math.floor(b.y1 - e); y++)
+    for (let z = Math.floor(b.z0 + e); z <= Math.floor(b.z1 - e); z++)
+      for (let x = Math.floor(b.x0 + e); x <= Math.floor(b.x1 - e); x++) if (w.get(x, y, z) === Block.Web) return true;
+  return false;
 }
 
 /** Entity.move with step-up and sneak edge back-off. Returns the movement actually made. */
@@ -290,7 +300,7 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
   const below = w.get(Math.floor(m.x), Math.floor(m.y - 0.5000001), Math.floor(m.z));
   const bf = frictionOf(below);
   const slip = m.onGround ? bf * MOVE.airFriction : MOVE.airFriction;
-  const moveSpeed = MOVE.walkSpeed * (m.sprinting ? MOVE.sprintMul : 1) * ARMOR[m.armor].speedMul;
+  const moveSpeed = MOVE.walkSpeed * (m.sprinting ? MOVE.sprintMul : 1);
   // getFrictionInfluencedSpeed uses the block's own friction (0.6, ice 0.98), not the damping factor.
   const speed = fluid ? MOVE.fluidAccel : m.onGround ? moveSpeed * (0.21600002 / (bf * bf * bf)) : m.sprinting ? MOVE.airAccelSprint : MOVE.airAccel;
   const len2 = f * f + s * s;
@@ -310,6 +320,9 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
   }
 
   const y0 = m.y;
+  // In a cobweb (makeStuckInBlock): this step is a fraction of itself, and nothing of it is left for the next.
+  const stuck = inWeb(w, m);
+  if (stuck) Object.assign(m, { vx: m.vx * WEB.side, vy: m.vy * WEB.fall, vz: m.vz * WEB.side, fallDistance: 0 });
   const [mx, my, mz] = moveWithCollision(w, m, m.vx, m.vy, m.vz, m.sneaking || !!mods.edge);
   // Entity.move compares with Mth.equal (1e-5): sliding along a wall is not running into it.
   const hx = Math.abs(mx - m.vx) >= EPS, hz = Math.abs(mz - m.vz) >= EPS;
@@ -340,9 +353,10 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
     m.impulseY = NaN;
   }
 
-  if (hx) m.vx = 0;
-  if (hz) m.vz = 0;
-  if (Math.abs(my - m.vy) > 1e-9) m.vy = 0;
+  if (hx || stuck) m.vx = 0;
+  if (hz || stuck) m.vz = 0;
+  if (Math.abs(my - m.vy) > 1e-9 || stuck) m.vy = 0;
+  if (stuck) m.fallDistance = 0;
 
   if (fluid) {
     // Swimming (1.9 EntityLivingBase): drag on every axis, slow sinking, and a hop out at a wall.
@@ -361,7 +375,7 @@ export function stepMovement(w: World, m: Mover, inp: MoveInput, locked: boolean
 
 /** LivingEntity.knockback: halve velocity, push away along (x, z), pop up when on the ground. */
 export function knockback(m: Mover, strength: number, x: number, z: number): void {
-  strength *= 1 - ARMOR[m.armor].knockbackResist;
+  strength *= 1 - armorOf(m.armor).kb;
   if (strength <= 0) return;
   let l = Math.hypot(x, z);
   if (l < 1e-4) {

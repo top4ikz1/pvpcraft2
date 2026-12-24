@@ -21,7 +21,7 @@ import { cleanModPrefs, modPrefs, type ModPrefs } from '../game/mod-list.ts';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint' | 'attack' | 'use' | 'useAlt' | 'swap' | 'potion'
-  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'shop' | 'bridge' | 'scoreboard' | 'emote' | 'chat';
+  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'slot8' | 'slot9' | 'shop' | 'bridge' | 'scoreboard' | 'emote' | 'chat';
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'forward', label: 'Walk forward (double-tap to sprint)' },
@@ -42,6 +42,9 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'slot4', label: 'Hotbar slot 4' },
   { id: 'slot5', label: 'Hotbar slot 5' },
   { id: 'slot6', label: 'Hotbar slot 6' },
+  { id: 'slot7', label: 'Hotbar slot 7' },
+  { id: 'slot8', label: 'Hotbar slot 8' },
+  { id: 'slot9', label: 'Hotbar slot 9' },
   { id: 'shop', label: 'Shop (BedWars), or another kit (Capture the Flag)' },
   { id: 'bridge', label: 'Bridging help (BedWars): hold it and walk' },
   { id: 'scoreboard', label: 'Scoreboard (hold)' },
@@ -51,7 +54,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
 
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sneak: 'ShiftLeft', sprint: '',
-  attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6',
+  attack: 'Mouse0', use: 'Mouse2', useAlt: '', swap: 'KeyF', potion: 'KeyR', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5', slot6: 'Digit6', slot7: 'Digit7', slot8: 'Digit8', slot9: 'Digit9',
   shop: 'KeyE', bridge: 'KeyC', scoreboard: 'Tab', emote: 'KeyB', chat: 'Enter',
 };
 /** Keys for an action that is newer than your saved keys, when its own is taken already. */
@@ -108,6 +111,7 @@ export interface Settings {
   hitSound: string;
   /** Show other players' uploaded skins (section 22: let players turn off others' custom skins). */
   showCustomSkins: boolean;
+  showArmor: boolean;
   /** Custom skins you hid. */
   hiddenSkins: string[];
   setupDone: boolean;
@@ -291,7 +295,7 @@ function guessQuality(): Quality {
 export function defaults(): Settings {
   const q = guessQuality();
   return {
-    v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, hiddenSkins: [],
+    v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, showArmor: true, hiddenSkins: [],
     setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
@@ -410,6 +414,7 @@ export const DEFS: Def[] = [
   { key: 'hudKeys', tab: 'hud', label: 'Keys on the hotbar', help: 'Shows which key picks each item.', type: 'toggle' },
   { key: 'hudHealthNum', tab: 'hud', label: 'Your health as a number', help: 'Adds the number beside your hearts.', type: 'toggle' },
   { key: 'hudPing', tab: 'hud', label: 'Ping', help: 'Shows the delay to the server in milliseconds.', type: 'toggle' },
+  { key: 'showArmor', tab: 'hud', label: 'Armor on players', help: 'Everybody wears the armor of their kit. Off shows only their skins. The armor protects them either way.', type: 'toggle' },
   { key: 'showCustomSkins', tab: 'hud', label: "Others' custom skins", help: 'Show skins other players uploaded or drew. Off shows their parts look instead.', type: 'toggle' },
   { key: 'botChat', tab: 'hud', label: 'Bot chat', help: 'Short lines from named bots during bot duels. Bots always carry the BOT tag.', type: 'toggle' },
   { key: 'itemSize', tab: 'hud', group: 'Items in your hands', label: 'Size', help: 'How big your items look to you. Other players see them at their usual size.', type: 'range', min: 0.5, max: 1.3, step: 0.05, fmt: pct },

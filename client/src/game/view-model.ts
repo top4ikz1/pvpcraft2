@@ -10,8 +10,9 @@
  * sway with your movement and settle), Held items in world light (darker at night and under a roof) and, with
  * Stronger hits, the weapon knocking back a little when your hit lands.
  */
+import { eatTicks } from '../../../shared/src/sim/control.ts';
 import * as THREE from 'three';
-import { APPLE, SHIELD, TRIDENT, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { SHIELD, TRIDENT, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { tridentClock } from './trident-model.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
@@ -386,8 +387,8 @@ export class ViewModel {
       disp = FIRST_PERSON_THROW;
     } else if (using && using.kind === 'eat') {
       // applyEatTransform: the food bobs, then moves to the mouth over the 32 ticks of eating.
-      const left = APPLE.eatTicks - using.ticks - alpha + 1;
-      const f1 = left / APPLE.eatTicks;
+      const all = eatTicks(h.shown), left = all - using.ticks - alpha + 1;
+      const f1 = left / all;
       if (f1 < 0.8) m.multiply(t.makeTranslation(0, Math.abs(Math.cos((left / 4) * Math.PI) * 0.1), 0));
       const f3 = 1 - Math.pow(Math.max(0, f1), 27);
       m.multiply(t.makeTranslation(f3 * 0.6 * k, f3 * -0.5, 0));

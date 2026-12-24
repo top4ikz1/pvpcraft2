@@ -142,6 +142,7 @@ export class Props {
     void itemGeometry('arrow').then((g) => (this.geo['arrow'] = g));
     void itemGeometry('wind-charge').then((g) => (this.geo['wind'] = g));
     void itemGeometry('pearl').then((g) => (this.geo['pearl'] = g));
+    void itemGeometry('snowball').then((g) => (this.geo['snowball'] = g));
     void heldGeometry('tnt').then((g) => (this.geo['tnt'] = g));
   }
 
@@ -214,11 +215,11 @@ export class Props {
         m.material = Math.floor(left / beat) % 2 === 0 ? this.hotMat : this.mat;
         mat.multiply(new THREE.Matrix4().makeTranslation(0, 0.49, 0)).multiply(new THREE.Matrix4().makeScale(size / 16, size / 16, size / 16));
       } else {
-        // A wind charge and a pearl face the camera and spin.
+        // A wind charge, a pearl and a snowball face the camera and spin.
         const q = camera.quaternion.clone();
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
         mat.multiply(new THREE.Matrix4().makeRotationZ(time * 8));
-        const size = p.kind === 'pearl' ? 0.38 : 0.45;
+        const size = p.kind === 'pearl' || p.kind === 'snowball' ? 0.38 : 0.45;
         mat.multiply(new THREE.Matrix4().makeScale(size / 16, size / 16, size / 16));
       }
       m.matrix.copy(mat);

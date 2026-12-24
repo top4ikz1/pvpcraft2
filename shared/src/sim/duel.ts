@@ -7,10 +7,9 @@
  */
 import {
   APPLE, BODY, BOW, CART, COMBAT, CRYSTAL, DUEL, FIREBALL, ITEMS, KITS, MACE, NATURAL_REGEN_TICKS, POTION, RIPTIDE, SHIELD, SPEAR, SUMO, TOTEM, TRIDENT, WIND, anyKit,
-  weaponStats, type ArmorId, type KitId, type WeaponStats,
+  DRINK, GOD_APPLE, SNOWBALL, weaponStats, type ItemId, type Kit, type KitId, type WeaponStats,
 } from '../config/game.ts';
-import { ARMOR } from '../config/game.ts';
-import { Block, isReplaceable, isSolidBlock, type MapDef, type World } from '../world/world.ts';
+import { Block, isAimable, isReplaceable, type MapDef, type World } from '../world/world.ts';
 import { boxAt, eyeHeight, height, knockback, lookVector, moveWithCollision, noCollision, type Box } from './physics.ts';
 import { inflate, rayBlock, rayBox, type BlockHit } from './ray.ts';
 import { arrowDamage, control, disableShield, moveSelf, noIntents, type Intents } from './control.ts';
@@ -19,7 +18,8 @@ import { waterTick } from './water.ts';
 import { blocking, mainItem, spawnPlayer, type DuelInput, type PlayerState, type Stack } from './state.ts';
 import { rng } from '../util/rng.ts';
 import { modsOn, newMods, runMod, type Mods, type Tweak } from './mods.ts';
-import { NORMAL_RULES, type DuelRules } from '../social/social.ts';
+import { NORMAL_RULES, asKit, type DuelRules } from '../social/rules.ts';
+import { armorOf, throughArmor } from '../config/armor.ts';
 import { ASSIST_DAMAGE, MODES, PICKUPS, RING, type ModeId, type PickupKind } from '../config/modes.ts';
 import { circleSpots, floorReach, pickupSpots, teamSpots, type Pickup } from './spots.ts';
 import { Ring, type RingView } from './ring.ts';
@@ -79,7 +79,7 @@ export interface Projectile {
   id: number;
   /** A pearl takes its thrower along; TNT lies on the ground (`age` counts to its blast); a trident that has hit something
    *  (`dmg` 0, not stuck) flies back to its owner. */
-  kind: 'arrow' | 'wind' | 'pearl' | 'tnt' | 'trident' | 'fireball';
+  kind: 'arrow' | 'wind' | 'pearl' | 'tnt' | 'trident' | 'fireball' | 'snowball';
   owner: number;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
@@ -123,7 +123,7 @@ export type DuelEvent =
   | { t: 'env'; p: number; dmg: number; cause: 'fall' | 'void' | 'lava' | 'blast' | 'ring' }
   | { t: 'heal'; p: number; hp: number; cause: 'apple' | 'potion' | 'regen' | 'pickup' }
   | { t: 'pick'; p: number; i: number; kind: PickupKind; x: number; y: number; z: number }
-  | { t: 'use'; p: number; what: 'shoot' | 'wind' | 'potion' | 'eat' | 'place' | 'break' | 'bucket' | 'crystal' | 'stagger' | 'pearl' | 'landed' | 'tnt' | 'pad' | 'trident' | 'caught' | 'dash' | 'fireball' | 'cart' | 'uncart' | 'totem'; x: number; y: number; z: number }
+  | { t: 'use'; p: number; what: 'shoot' | 'wind' | 'potion' | 'eat' | 'place' | 'break' | 'bucket' | 'crystal' | 'stagger' | 'pearl' | 'landed' | 'tnt' | 'pad' | 'trident' | 'caught' | 'dash' | 'fireball' | 'cart' | 'uncart' | 'totem' | 'drink' | 'snowball' | 'splat'; x: number; y: number; z: number; /** Which block was set or broken. */ b?: number }
   | { t: 'burst'; kind: 'wind' | 'crystal' | 'tnt' | 'fireball' | 'cart'; x: number; y: number; z: number }
   /** `whole`: the map goes back to how it was built first (a round starts on an arena that had sunk). */
   | { t: 'blocks'; list: [number, number, number, number, number][]; whole?: boolean }
@@ -273,7 +273,9 @@ export class Duel {
     this.fightTicks = 0;
     this.due = Array.from({ length: n }, () => []);
     this.ram = Array<number>(n).fill(0);
-    if (m.ring.length) this.ring = new Ring(m.ring, (this.reach ||= this.goal ? this.goalReach() : floorReach(this.map)));
+    // The ring of the mode, or one that starts to close when these rules say so.
+    const own = this.rules.shrink, steps = own < 0 ? m.ring : own === 0 ? [] : [{ ...(m.ring[0] ?? MODES.team2.ring[0]!), wait: own * 1200 }, ...(m.ring.length ? m.ring : MODES.team2.ring).slice(1)];
+    if (steps.length) this.ring = new Ring(steps, (this.reach ||= this.goal ? this.goalReach() : floorReach(this.map)));
     if (this.withPickups) this.pickups = (this.pickups.length ? this.pickups : pickupSpots(this.map)).map((p) => ({ ...p, wait: PICKUPS.first }));
   }
 
@@ -283,9 +285,34 @@ export class Duel {
     return Math.ceil(Math.max(...this.goal!.bases.flatMap((b) => b.spawns.map((s) => Math.hypot(s.x - cx, s.z - cz))))) + 14;
   }
 
-  /** Can a hurt b? */
+  /** Are they against each other? */
   foes(a: number, b: number): boolean {
     return a !== b && this.sides[a] !== this.sides[b];
+  }
+  /** Can a hurt b? Their own team too, when the rules say so. */
+  harms(a: number, b: number): boolean {
+    return a !== b && (this.rules.friendly || this.sides[a] !== this.sides[b]);
+  }
+  /** Full health here (rules of a match of their own can change it). */
+  get full(): number {
+    return this.rules.health;
+  }
+  /** What is in a kit: one of the game's, or the one these rules bring along. */
+  kitDef(id: KitId): Kit {
+    return id === 'custom' && this.rules.own ? (this.ownKit ??= asKit(this.rules.own)) : KITS[id];
+  }
+  private ownKit: Kit | null = null;
+  kitOf(i: number): Kit {
+    return this.kitDef(this.players[i]!.kit);
+  }
+  /** Hits only push here (Sumo). */
+  get pushes(): boolean {
+    return this.rules.push || !!this.kitDef(this.kits[0]!).push;
+  }
+  /** An item as a weapon, with the charge time and the reach of these rules. */
+  armed(id: ItemId | null): WeaponStats {
+    const w = weaponStats(id), { wait, reach } = this.rules;
+    return wait === 1 && reach === 1 ? w : { ...w, cooldownTicks: w.cooldownTicks * wait, reach: w.reach * reach };
   }
   /** Is someone on this side still in the round? */
   standing(side: number): boolean {
@@ -305,9 +332,10 @@ export class Duel {
   /** Everything that bends player i's own movement and items (the player's screen predicts with the same). */
   tweak(i: number): Tweak {
     const m = this.mods, w = m.who[i]!;
-    const g = this.goal, beds = g instanceof Beds ? g : null, kit = KITS[this.players[i]!.kit];
+    const g = this.goal, beds = g instanceof Beds ? g : null, kit = this.kitOf(i), r = this.rules;
     return {
-      speed: this.rules.speed * w.speed * (g?.speed(i) ?? 1) * (kit.speed ?? 1), jump: w.jump * (kit.jump ?? 1), gravity: this.rules.gravity * m.gravity, fly: w.fly, noclip: w.noclip, endless: w.endless, quick: w.quick, paused: m.paused,
+      speed: r.speed * w.speed * (g?.speed(i) ?? 1) * (kit.speed ?? 1) * (this.players[i]!.speedTicks > 0 ? DRINK.speedMul : 1), jump: r.jump * w.jump * (kit.jump ?? 1), gravity: r.gravity * m.gravity,
+      fly: w.fly, noclip: w.noclip, endless: w.endless || r.endless, quick: w.quick || r.quick, paused: m.paused, wait: r.wait, build: r.build,
       noWind: g?.noWind(i) ?? false, noPads: !m.pads, bridge: !!beds, ...(beds ? { digs: (x: number, y: number, z: number) => beds.digs(i, x, y, z) } : {}),
     };
   }
@@ -332,7 +360,7 @@ export class Duel {
     this.due[i] = [];
     this.projectiles = this.projectiles.filter((x) => x.kind !== 'trident' || x.owner !== i);
     this.hand(i, (p) => {
-      const s = spawnPlayer(kit, p);
+      const s = spawnPlayer(kit, p, this.kitDef(kit));
       Object.assign(p, { kit, armor: s.armor, inv: s.inv, off: s.off, arrows: s.arrows, slot: 0, heldId: s.heldId, using: 'none', useTicks: 0 });
     });
   }
@@ -401,7 +429,7 @@ export class Duel {
   }
 
   private spawnState(i: number): PlayerState {
-    return spawnPlayer(this.kits[i]!, this.spots[i]!);
+    return spawnPlayer(this.kits[i]!, this.spots[i]!, this.kitDef(this.kits[i]!), this.full);
   }
 
   /** Full reset of health, items, cooldowns, projectiles and the map between rounds (section 13). */
@@ -482,13 +510,13 @@ export class Duel {
     const t = this.players[v]!;
     if (!t.alive || raw <= 0 || this.mods.who[v]!.god) return { dealt: 0, full: false };
     const byPlayer = from >= 0 && from !== v;
-    if (byPlayer && !this.foes(from, v)) return { dealt: 0, full: false }; // friendly fire is off (section 14)
+    if (byPlayer && !this.harms(from, v)) return { dealt: 0, full: false }; // friendly fire is off (section 14)
     if (byPlayer) raw *= this.rules.damage;
     if (raw <= 0) return { dealt: 0, full: false };
     this.touch(v);
     if (from >= 0 && from !== v && t.protectedTicks > 0) return { dealt: 0, full: false }; // spawn protection
     let amount: number, full: boolean;
-    this.cut = { late: 0, armor: useArmor ? ARMOR[t.armor as ArmorId].reduction : 0, capped: false, soak: 0 };
+    this.cut = { late: 0, armor: 0, capped: false, soak: 0 };
     if (t.invulnerableTime > COMBAT.immunityTicks) {
       if (raw <= t.lastHurt) return { dealt: 0, full: false };
       amount = raw - t.lastHurt;
@@ -502,9 +530,16 @@ export class Duel {
       amount = raw;
       full = true;
     }
-    if (useArmor) amount *= 1 - (this.cut.armor += this.goal?.guard(v) ?? 0);
-    this.cut.capped = amount > Math.min(cap, COMBAT.maxHitDamage);
-    amount = Math.min(amount, cap, COMBAT.maxHitDamage);
+    if (useArmor && amount > 0) {
+      // Minecraft's armor, then what a base upgrade adds to it (BedWars).
+      const left = throughArmor(amount, t.armor) * (1 - (this.goal?.guard(v) ?? 0));
+      this.cut.armor = 1 - left / amount;
+      amount = left;
+    }
+    // The most one hit can do (section 6); rules of their own that ask for more damage get it.
+    const most = Math.min(cap, COMBAT.maxHitDamage) * Math.max(1, this.rules.damage, this.full / BODY.maxHealth);
+    this.cut.capped = amount > most;
+    amount = Math.min(amount, most);
     if (byPlayer) amount *= this.mods.damage;
     amount = Math.round(amount * 100) / 100;
     // Absorption takes it first (golden apples).
@@ -529,7 +564,7 @@ export class Duel {
     const p = this.players[i]!;
     if (!p.alive || hp <= 0) return;
     const before = p.health;
-    p.health = Math.min(BODY.maxHealth, Math.round((p.health + hp) * 100) / 100);
+    p.health = Math.min(this.full, Math.round((p.health + hp) * 100) / 100);
     if (p.health > before) this.events.push({ t: 'heal', p: i, hp: Math.round((p.health - before) * 100) / 100, cause });
   }
 
@@ -607,10 +642,10 @@ export class Duel {
     for (let a = 0; a < n; a++) {
       const it = intents[a]!;
       if (!it.swing) continue;
-      const w = weaponStats(this.players[a]!.heldId);
+      const plain = this.armed(this.players[a]!.heldId), w = this.players[a]!.powerTicks > 0 ? { ...plain, damage: plain.damage + DRINK.strengthAdd } : plain;
       const v = it.target;
       let dist = -1;
-      if (v >= 0 && v < n && this.foes(a, v) && this.players[v]!.alive) dist = this.hitDistance(a, v, inp[a]!.yaw, inp[a]!.pitch, inp[a]!.viewTick, w.reach, COMBAT.reachTolerance);
+      if (v >= 0 && v < n && this.harms(a, v) && this.players[v]!.alive) dist = this.hitDistance(a, v, inp[a]!.yaw, inp[a]!.pitch, inp[a]!.viewTick, w.reach, COMBAT.reachTolerance);
       const cr = this.crystalAimed(this.players[a]!, w.reach + COMBAT.reachTolerance);
       if (cr && (dist < 0 || cr.d <= dist)) pops.push({ a, c: cr.c });
       else if (dist >= 0) hits.push({ a, v, it, dist, w });
@@ -639,7 +674,7 @@ export class Duel {
       if (!p.alive) continue;
       const r = moveSelf(this.world, p, inp[k]!, locked, this.tweak(k));
       if (r.launched) this.events.push({ t: 'use', p: k, what: 'pad', x: p.x, y: p.y, z: p.z });
-      if (r.fallDamage > 0 && !locked) {
+      if (r.fallDamage > 0 && !locked && this.rules.fall) {
         const { dealt } = this.hurt(k, r.fallDamage, -1, false);
         if (dealt > 0) {
           this.book(-1, k, dealt);
@@ -657,7 +692,7 @@ export class Duel {
         }
       }
       if (p.y < this.map.voidY && this.mods.who[k]!.god) Object.assign(p, this.spots[k]!, { vx: 0, vy: 0, vz: 0, fallDistance: 0 });
-      if (p.y < this.map.voidY && p.alive && (this.goal || KITS[p.kit].push)) this.kill(k, 'void', 'Void'); // no slow end down there: they are back in 5 s, and off the ring is out in Sumo
+      if (p.y < this.map.voidY && p.alive && (this.goal || this.pushes)) this.kill(k, 'void', 'Void'); // no slow end down there: they are back in 5 s, and off the ring is out in Sumo
       else if (p.y < this.map.voidY && p.alive) {
         if (p.voidTicks % COMBAT.voidDamageEveryTicks === 0) {
           // Void damage ignores armor and the immunity window (Minecraft's out_of_world damage).
@@ -674,8 +709,9 @@ export class Duel {
           if (p.regenTicks % APPLE.regenEvery === 0) this.heal(k, 1, 'regen');
           p.regenTicks--;
         }
-        if (KITS[p.kit].naturalRegen && p.health < BODY.maxHealth) {
-          if (++p.natRegen >= NATURAL_REGEN_TICKS) {
+        const back = this.rules.heal < 0 ? Number(this.kitOf(k).naturalRegen) : this.rules.heal;
+        if (back > 0 && p.health < this.full) {
+          if (++p.natRegen >= NATURAL_REGEN_TICKS / back) {
             p.natRegen = 0;
             this.heal(k, 1, 'regen');
           }
@@ -749,7 +785,7 @@ export class Duel {
     this.useItems(i, it);
     if (!p.alive) return;
     const r = moveSelf(this.world, p, inp, locked, this.tweak(i));
-    if (r.fallDamage > 0 && !locked) {
+    if (r.fallDamage > 0 && !locked && this.rules.fall) {
       const { dealt } = this.hurt(i, r.fallDamage, -1, false);
       if (dealt > 0) {
         this.book(-1, i, dealt);
@@ -761,7 +797,7 @@ export class Duel {
 
   /** What a kit gets back by itself (Kit.refill): one at a time, while there is less than the most of it. */
   private refill(): void {
-    this.players.forEach((p, i) => KITS[p.kit].refill?.forEach((r, k) => {
+    this.players.forEach((p, i) => this.kitOf(i).refill?.forEach((r, k) => {
       if (!p.alive) return;
       const id = r.id, had = id === 'arrow' ? p.arrows : [...p.inv, p.off].reduce((n, s) => n + (s.id === id ? s.n : 0), 0), due = this.due[i]!;
       due[k] = had >= r.max ? 0 : (due[k] ?? 0) + 1;
@@ -770,7 +806,7 @@ export class Duel {
       this.hand(i, (q) => {
         if (id === 'arrow') return void q.arrows++;
         // Onto the ones they have, else back where the kit keeps it, else the first free place.
-        const all = [...q.inv, q.off], home = KITS[q.kit].hotbar.findIndex((s) => s?.[0] === id), free = (s: Stack | undefined) => !!s && (!s.id || s.n <= 0);
+        const all = [...q.inv, q.off], home = this.kitDef(q.kit).hotbar.findIndex((s) => s?.[0] === id), free = (s: Stack | undefined) => !!s && (!s.id || s.n <= 0);
         const at = all.find((s) => s.id === id && s.n > 0) ?? (home >= 0 && free(q.inv[home]) ? q.inv[home] : home < 0 && free(q.off) ? q.off : all.find(free));
         if (at) Object.assign(at, { id, n: (at.id === id ? Math.max(0, at.n) : 0) + 1 });
       });
@@ -784,7 +820,7 @@ export class Duel {
       this.ram[i]!--;
       const p = this.players[i]!, me = inflate(boxAt(p.x, p.y, p.z, height(p)), RIPTIDE.ramRadius);
       if (!p.alive) return;
-      const v = this.players.findIndex((o, k) => o.alive && this.foes(i, k) && ((b: Box) => b.x0 < me.x1 && b.x1 > me.x0 && b.y0 < me.y1 && b.y1 > me.y0 && b.z0 < me.z1 && b.z1 > me.z0)(boxAt(o.x, o.y, o.z, height(o))));
+      const v = this.players.findIndex((o, k) => o.alive && this.harms(i, k) && ((b: Box) => b.x0 < me.x1 && b.x1 > me.x0 && b.y0 < me.y1 && b.y1 > me.y0 && b.z0 < me.z1 && b.z1 > me.z0)(boxAt(o.x, o.y, o.z, height(o))));
       if (v < 0) return;
       this.ram[i] = 0;
       const t = this.players[v]!;
@@ -877,7 +913,7 @@ export class Duel {
   private give(i: number, kind: PickupKind): boolean {
     const p = this.players[i]!;
     if (kind === 'heal') {
-      if (p.health >= BODY.maxHealth) return false;
+      if (p.health >= this.full) return false;
       this.heal(i, PICKUPS.heal, 'pickup');
       this.touch(i); // it is gone from the ground, so it stays theirs
       return true;
@@ -914,7 +950,7 @@ export class Duel {
     let raw = (w.damage + (this.goal?.sharp(a) ?? 0)) * (COMBAT.chargeBase + ch * ch * COMBAT.chargeScale);
     const noCrit = w.kind === 'spear', charged = raw;
     const sprint = it.sprintHit && !noCrit;
-    const crit = !noCrit && strong && it.fall > 0 && it.air && !sprint;
+    const crit = !noCrit && this.rules.crits && strong && it.fall > 0 && it.air && !sprint;
     if (crit) raw *= COMBAT.critMul;
     const critAdd = raw - charged;
     let smash = false;
@@ -942,7 +978,7 @@ export class Duel {
       if (smash) this.stagger(a);
       return;
     }
-    if (KITS[att.kit].push) return this.shove(a, v, it, w);
+    if (this.pushes) return this.shove(a, v, it, w);
     const { dealt, full } = this.hurt(v, raw, a, true);
     if (dealt <= 0) {
       if (smash) this.stagger(a);
@@ -997,7 +1033,7 @@ export class Duel {
   private sweepOthers(a: number, v: number): void {
     const att = this.players[a]!, t = this.players[v]!, r = (att.yaw * Math.PI) / 180, R = COMBAT.sweepRadius + BODY.width;
     this.players.forEach((o, i) => {
-      if (i === v || !o.alive || !this.foes(a, i) || Math.abs(o.x - t.x) > R || Math.abs(o.z - t.z) > R || Math.abs(o.y - t.y) > BODY.height + 0.25) return;
+      if (i === v || !o.alive || !this.harms(a, i) || Math.abs(o.x - t.x) > R || Math.abs(o.z - t.z) > R || Math.abs(o.y - t.y) > BODY.height + 0.25) return;
       if (Math.hypot(o.x - att.x, o.y - att.y, o.z - att.z) >= 3) return;
       if (this.shieldUp(i) && faces(o, att.x, att.z)) return;
       const { dealt, full } = this.hurt(i, COMBAT.sweepDamage, a, true);
@@ -1013,10 +1049,10 @@ export class Duel {
   private shock(a: number, v: number): void {
     const t = this.players[v]!;
     this.players.forEach((o, i) => {
-      if (i === v || !o.alive || !this.foes(a, i)) return;
+      if (i === v || !o.alive || !this.harms(a, i)) return;
       const dx = o.x - t.x, dy = o.y - t.y, dz = o.z - t.z, d = Math.hypot(dx, dy, dz);
       if (d > MACE.shockRadius) return;
-      const l = Math.hypot(dx, dz) || 1, k = (MACE.shockRadius + 1 - d) * MACE.shockPush * (1 - ARMOR[o.armor as ArmorId].knockbackResist) * this.rules.knockback * this.mods.knockback;
+      const l = Math.hypot(dx, dz) || 1, k = (MACE.shockRadius + 1 - d) * MACE.shockPush * (1 - armorOf(o.armor).kb) * this.rules.knockback * this.mods.knockback;
       o.vx += (dx / l) * k;
       o.vz += (dz / l) * k;
       o.vy += MACE.shockUp;
@@ -1066,26 +1102,27 @@ export class Duel {
     if (it.broke && w.get(it.broke.x, it.broke.y, it.broke.z) === Block.Bed) {
       const beds = this.goal instanceof Beds ? this.goal : null;
       beds?.broken(beds.bedAt(it.broke.x, it.broke.y, it.broke.z), i);
-    } else if (it.broke && w.isPlaced(it.broke.x, it.broke.y, it.broke.z) && isSolidBlock(w.get(it.broke.x, it.broke.y, it.broke.z))) {
+    } else if (it.broke && this.loose(it.broke.x, it.broke.y, it.broke.z)) {
+      const b = w.get(it.broke.x, it.broke.y, it.broke.z);
       w.set(it.broke.x, it.broke.y, it.broke.z, Block.Air);
       w.placed[w.idx(it.broke.x, it.broke.y, it.broke.z)] = 0;
       this.changed([w.idx(it.broke.x, it.broke.y, it.broke.z)]);
-      this.events.push({ t: 'use', p: i, what: 'break', x: it.broke.x + 0.5, y: it.broke.y + 0.5, z: it.broke.z + 0.5 });
+      this.events.push({ t: 'use', p: i, what: 'break', x: it.broke.x + 0.5, y: it.broke.y + 0.5, z: it.broke.z + 0.5, b });
     }
     if (it.place) {
       const c = this.target(it.place);
       // Not where the ground has gone: a block out there would float.
-      if (c && !this.bodyBlocks(c.x, c.y, c.z) && Math.hypot(c.x + 0.5 - w.sx / 2, c.z + 0.5 - w.sz / 2) < this.sunk && (this.goal?.mayBuild(c.x, c.y, c.z) ?? true)) {
+      if (c && this.rules.build !== 'none' && (this.webInHand(p, it.bridged) || !this.bodyBlocks(c.x, c.y, c.z)) && Math.hypot(c.x + 0.5 - w.sx / 2, c.z + 0.5 - w.sz / 2) < this.sunk && (this.goal?.mayBuild(c.x, c.y, c.z) ?? true)) {
         const hand = blocksIn(p, it.bridged);
         if (hand) {
-          const b = hand.id === 'wool' ? TEAM_WOOL[this.sides[i]! % TEAM_WOOL.length]! : hand.id === 'tough' ? Block.StoneBricks : Block.Planks;
+          const b = hand.id === 'cobweb' ? Block.Web : hand.id === 'wool' ? TEAM_WOOL[this.sides[i]! % TEAM_WOOL.length]! : hand.id === 'tough' ? Block.StoneBricks : Block.Planks;
           if (!this.mods.who[i]!.endless) hand.n--;
           if (hand.n === 0) hand.id = null;
           w.set(c.x, c.y, c.z, b);
           w.water[w.idx(c.x, c.y, c.z)] = 0;
           w.placed[w.idx(c.x, c.y, c.z)] = 1;
           this.changed([w.idx(c.x, c.y, c.z)]);
-          this.events.push({ t: 'use', p: i, what: 'place', x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5 });
+          this.events.push({ t: 'use', p: i, what: 'place', x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5, b });
         }
       }
     }
@@ -1166,9 +1203,19 @@ export class Duel {
       this.events.push({ t: 'use', p: i, what: 'potion', x: p.x, y: p.y + 0.2, z: p.z });
     }
     if (it.ate) {
-      p.regenTicks = APPLE.regenTicks;
-      p.absorption = Math.max(p.absorption, APPLE.absorption);
-      this.events.push({ t: 'use', p: i, what: 'eat', x: p.x, y: p.y + 1.5, z: p.z });
+      const drink = it.ate === 'speed_potion' || it.ate === 'strength_potion', a = it.ate === 'god_apple' ? GOD_APPLE : APPLE;
+      if (it.ate === 'speed_potion') p.speedTicks = DRINK.speedTicks;
+      else if (it.ate === 'strength_potion') p.powerTicks = DRINK.strengthTicks;
+      else {
+        p.regenTicks = Math.max(p.regenTicks, a.regenTicks);
+        p.absorption = Math.max(p.absorption, a.absorption);
+      }
+      this.events.push({ t: 'use', p: i, what: drink ? 'drink' : 'eat', x: p.x, y: p.y + 1.5, z: p.z });
+    }
+    if (it.snowball) {
+      const [dx, dy, dz] = lookVector(p.yaw, p.pitch), s = SNOWBALL.speed;
+      this.projectiles.push({ id: this.nextId++, kind: 'snowball', owner: i, x: eye.x, y: eye.y - 0.1, z: eye.z, vx: dx * s, vy: dy * s, vz: dz * s, age: 0, stuck: false, dmg: 0 });
+      this.events.push({ t: 'use', p: i, what: 'snowball', x: eye.x, y: eye.y, z: eye.z });
     }
     if (it.crystal) {
       const c = it.crystal;
@@ -1260,7 +1307,7 @@ export class Duel {
       let who = -1;
       for (let k = 0; k < this.players.length; k++) {
         const o = this.players[k]!;
-        if (!o.alive || !this.foes(pr.owner, k) || pr.kind === 'pearl') continue; // arrows fly past team mates, pearls past everybody
+        if (!o.alive || !this.harms(pr.owner, k) || pr.kind === 'pearl') continue; // arrows fly past team mates, pearls past everybody
         const t = rayBox(pr.x, pr.y, pr.z, dx, dy, dz, inflate(boxAt(o.x, o.y, o.z, height(o)), pr.kind === 'arrow' || pr.kind === 'trident' ? BOW.arrowHitInflate : WIND.hitInflate));
         if (t >= 0 && t <= len && t < tHit) {
           tHit = t;
@@ -1308,6 +1355,10 @@ export class Duel {
           this.land(pr, dx, dy, dz);
           continue;
         }
+        if (pr.kind === 'snowball') {
+          this.events.push({ t: 'use', p: pr.owner, what: 'splat', x: pr.x, y: pr.y, z: pr.z });
+          continue;
+        }
         pr.stuck = true;
         pr.age = 0;
         keep.push(pr);
@@ -1324,7 +1375,7 @@ export class Duel {
         pr.vx *= TRIDENT.drag;
         pr.vy = pr.vy * TRIDENT.drag - TRIDENT.gravity;
         pr.vz *= TRIDENT.drag;
-      } else if (pr.kind === 'pearl') {
+      } else if (pr.kind === 'pearl' || pr.kind === 'snowball') {
         pr.vx *= PEARL.drag;
         pr.vy = pr.vy * PEARL.drag - PEARL.gravity;
         pr.vz *= PEARL.drag;
@@ -1350,7 +1401,7 @@ export class Duel {
       if (!p.alive) return true;
       this.hand(pr.owner, (q) => {
         if ([...q.inv, q.off].some((s) => s.id === 'trident' && s.n > 0)) return;
-        const at = [q.inv[KITS[q.kit].hotbar.findIndex((s) => s?.[0] === 'trident')], q.inv[q.slot], ...q.inv, q.off].find((s) => s && (!s.id || s.n <= 0));
+        const at = [q.inv[this.kitDef(q.kit).hotbar.findIndex((s) => s?.[0] === 'trident')], q.inv[q.slot], ...q.inv, q.off].find((s) => s && (!s.id || s.n <= 0));
         if (at) Object.assign(at, { id: 'trident', n: 1 });
       });
       this.events.push({ t: 'use', p: pr.owner, what: 'caught', x: p.x, y: p.y + 1, z: p.z });
@@ -1371,11 +1422,19 @@ export class Duel {
     for (const p of this.players) if (p.alive && Math.hypot(p.x - x, p.y - y, p.z - z) < FIREBALL.power * 2) Object.assign(p, { fallDistance: 0, impulseY: y });
     this.clear(x, y, z, FIREBALL.soft, 0);
   }
+  /** Can this block be broken here? What players set down; with "Break everything" the arena too. */
+  loose(x: number, y: number, z: number): boolean {
+    const w = this.world, b = w.get(x, y, z);
+    return this.rules.build !== 'none' && isAimable(b) && (w.isPlaced(x, y, z) || (this.rules.build === 'all' && b !== Block.Bed));
+  }
+  private webInHand(p: PlayerState, any: boolean): boolean {
+    return blocksIn(p, any)?.id === 'cobweb';
+  }
   /** Placed blocks inside `soft` of a blast go, tough ones only inside `hard`. */
   private clear(x: number, y: number, z: number, soft: number, hard: number): void {
     const R = Math.ceil(soft), w = this.world, gone: [number, number, number, number][] = [];
     for (let cx = Math.floor(x) - R; cx <= x + R; cx++) for (let cy = Math.floor(y) - R; cy <= y + R; cy++) for (let cz = Math.floor(z) - R; cz <= z + R; cz++) {
-      if (!w.isPlaced(cx, cy, cz) || !isSolidBlock(w.get(cx, cy, cz))) continue;
+      if (!this.loose(cx, cy, cz)) continue;
       if (Math.hypot(cx + 0.5 - x, cy + 0.5 - y, cz + 0.5 - z) < (w.get(cx, cy, cz) === Block.StoneBricks ? hard : soft)) gone.push([cx, cy, cz, Block.Air]);
     }
     if (gone.length) this.setBlocks(gone);
@@ -1420,7 +1479,7 @@ export class Duel {
 
   private projectileHit(pr: Projectile, v: number, x: number, y: number, z: number): void {
     const tgt = this.players[v]!;
-    const weapon = pr.kind === 'arrow' ? 'Bow' : pr.kind === 'trident' ? 'Trident' : pr.kind === 'fireball' ? 'Fireball' : 'Wind Charge';
+    const weapon = pr.kind === 'arrow' ? 'Bow' : pr.kind === 'trident' ? 'Trident' : pr.kind === 'fireball' ? 'Fireball' : pr.kind === 'snowball' ? 'Snowball' : 'Wind Charge';
     if (this.shieldUp(v) && faces(tgt, x - pr.vx, z - pr.vz)) {
       this.touch(v);
       this.stats[v]!.blocked++;
@@ -1428,6 +1487,16 @@ export class Duel {
       return;
     }
     const was = [tgt.vx, tgt.vy, tgt.vz] as const;
+    if (pr.kind === 'snowball') {
+      // No damage: a push, and it splashes.
+      this.events.push({ t: 'use', p: pr.owner, what: 'splat', x, y, z });
+      if (tgt.protectedTicks > 0 || tgt.invulnerableTime > COMBAT.immunityTicks || this.mods.who[v]!.god) return;
+      this.touch(v);
+      Object.assign(tgt, { invulnerableTime: COMBAT.invulnerableTicks, lastHurt: 0, hurtTime: COMBAT.hurtTicks, lastAttacker: pr.owner, lastAttackerTick: this.tick });
+      knockback(tgt, SNOWBALL.push * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
+      this.events.push({ t: 'hit', a: pr.owner, v, dmg: 0, crit: false, sprint: false, sweep: false, smash: false, ranged: true, weapon, x, y: tgt.y + height(tgt) * 0.6, z });
+      return;
+    }
     const { dealt, full } = this.hurt(v, pr.dmg, pr.owner, true);
     if (dealt <= 0) return;
     if (full && pr.kind === 'arrow') knockback(tgt, BOW.arrowKnockback * this.rules.knockback * this.mods.knockback, -pr.vx, -pr.vz);
@@ -1452,7 +1521,7 @@ export class Duel {
       p.vz += b.push[2];
       p.fallDistance = 0;
       p.impulseY = y;
-      if (owner >= 0 && this.foes(owner, k)) {
+      if (owner >= 0 && this.harms(owner, k)) {
         p.lastAttacker = owner;
         p.lastAttackerTick = this.tick;
       }
@@ -1465,7 +1534,7 @@ export class Duel {
 
   /** A swing now would reach a standing crystal (the same reach the melee step pops it with). */
   swingReachesCrystal(p: PlayerState): boolean {
-    return this.crystalAimed(p, weaponStats(mainItem(p)).reach + COMBAT.reachTolerance) !== null;
+    return this.crystalAimed(p, this.armed(mainItem(p)).reach + COMBAT.reachTolerance) !== null;
   }
 
   /** The nearest standing crystal the player's look reaches within `reach`, with no block in front of it. */

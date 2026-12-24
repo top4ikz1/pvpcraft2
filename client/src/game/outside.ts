@@ -4,6 +4,7 @@
  * here nobody is "me". While you look through one player's eyes, that player's own character is hidden and hits on
  * them put nothing in front of the camera, as in their own game.
  */
+import { crumbOf } from './surface.ts';
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
@@ -119,6 +120,7 @@ export class Outside {
       const ground = this.ground(o.x, o.y, o.z);
       m.setGear(this.host.who[i]!.gear);
       m.setItems(o.main, o.off);
+      m.setArmor(o.armor);
       let act: { id: string; t: number } | null = null;
       if (s.act) {
         const t = (performance.now() - s.act.at) / 1000;
@@ -143,7 +145,6 @@ export class Outside {
   /** Sounds and effects of what happened. Rounds, the countdown and the end are the screen's own business. */
   event(e: DuelEvent): void {
     if (kitFx(e, (n, x, y, z, vol) => this.at(n, x, y, z, vol), this.fx)) return;
-    const crumb: [number, number, number] = this.host.beds || KITS[this.host.kit].hotbar.some((s) => s?.[0] === 'wool') ? [0.85, 0.86, 0.9] : [0.66, 0.52, 0.32];
     const { fx, host } = this, near = (x: number, y: number, z: number) => Math.hypot(this.cam.position.x - x, this.cam.position.y - y, this.cam.position.z - z);
     switch (e.t) {
       case 'swing': {
@@ -201,8 +202,8 @@ export class Outside {
           case 'pad': this.at('wind-burst', e.x, e.y, e.z, 0.5); fx.windBurst(e.x, e.y, e.z); break;
           case 'potion': this.at('potion', e.x, e.y, e.z, 0.9); fx.splash(e.x, e.y, e.z); break;
           case 'eat': this.at('eat', e.x, e.y, e.z, 0.8); fx.crumbs(e.x, e.y, e.z); break;
-          case 'place': this.at('place', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumb, 6); break;
-          case 'break': this.at('break', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumb, 16); break;
+          case 'place': this.at('place', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 6); break;
+          case 'break': this.at('break', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 16); break;
           case 'bucket': this.at('bucket', e.x, e.y, e.z, 0.9); fx.water(e.x, e.y, e.z); break;
           case 'crystal': this.at('crystal-place', e.x, e.y, e.z, 0.9); break;
           case 'stagger': this.at('stagger', e.x, e.y, e.z, 0.9); fx.stagger(e.x, e.y, e.z); break;

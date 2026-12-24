@@ -93,6 +93,8 @@ export const BED_MAPS: string[] = ['sky_archipelago', 'bath_time'];
 export const SUMO_MAPS: string[] = ['thunder_drum', 'pizza_night'];
 /** Every arena this mode can be played on, with this kit. */
 export const mapsFor = (mode: ModeId, kit?: string): string[] => (isKit(kit) && KITS[kit].push ? SUMO_MAPS : mode === 'last' ? [...SINKING_MAPS, ...ARENAS] : MODES[mode].goal === 'flag' ? FLAG_MAPS : MODES[mode].goal === 'bed' ? BED_MAPS : ARENAS);
+/** Every arena a match of your own can be on: all of them, but flags and beds need their bases. */
+export const customMaps = (mode: ModeId): string[] => (MODES[mode].goal ? mapsFor(mode) : [...ARENAS, ...SINKING_MAPS, ...SUMO_MAPS, ...FLAG_MAPS, ...BED_MAPS]);
 /** Three arenas to vote on, none that anybody here just played; in Last One Standing one that sinks is always among them. */
 export function groupMaps(mode: ModeId, last: readonly string[], random: () => number): string[] {
   const draw = (from: readonly string[], n: number) => {

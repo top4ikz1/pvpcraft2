@@ -50,18 +50,19 @@ describe('crosshair', () => {
 });
 
 describe('hotbar order per kit', () => {
-  it('accepts only a rearrangement of the six slots', () => {
-    expect(cleanOrder([1, 0, 2, 3, 4, 5])).toEqual([1, 0, 2, 3, 4, 5]);
-    expect(cleanOrder([0, 1, 2, 3, 4, 5])).toBeNull(); // the default needs no entry
-    expect(cleanOrder([0, 0, 2, 3, 4, 5])).toBeNull(); // a slot twice would duplicate an item
+  it('accepts only a rearrangement of the nine slots', () => {
+    expect(cleanOrder([1, 0, 2, 3, 4, 5, 6, 7, 8])).toEqual([1, 0, 2, 3, 4, 5, 6, 7, 8]);
+    expect(cleanOrder([1, 0, 2, 3, 4, 5])).toEqual([1, 0, 2, 3, 4, 5, 6, 7, 8]); // saved when there were six
+    expect(cleanOrder([0, 1, 2, 3, 4, 5, 6, 7, 8])).toBeNull(); // the default needs no entry
+    expect(cleanOrder([0, 0, 2, 3, 4, 5, 6, 7, 8])).toBeNull(); // a slot twice would duplicate an item
     expect(cleanOrder([0, 1, 2, 3, 4])).toBeNull();
-    expect(cleanOrder([0, 1, 2, 3, 4, 6])).toBeNull();
-    expect(cleanOrder([0.5, 1, 2, 3, 4, 5])).toBeNull();
+    expect(cleanOrder([0, 1, 2, 3, 4, 5, 6, 7, 9])).toBeNull();
+    expect(cleanOrder([0.5, 1, 2, 3, 4, 5, 6, 7, 8])).toBeNull();
   });
   it('keeps known kits only, and orderOf falls back to the identity', () => {
     const o = cleanSlotOrder({ sword: [5, 4, 3, 2, 1, 0], nope: [1, 0, 2, 3, 4, 5], uhc: [0, 0, 0, 0, 0, 0] }, ['sword', 'uhc']);
-    expect(o).toEqual({ sword: [5, 4, 3, 2, 1, 0] });
-    expect(orderOf(o, 'uhc')).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(o).toEqual({ sword: [5, 4, 3, 2, 1, 0, 6, 7, 8] });
+    expect(orderOf(o, 'uhc')).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
 

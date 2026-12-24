@@ -27,10 +27,12 @@ import type { LiveMatch } from '../../../shared/src/social/social.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { boardLine } from './board.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
+import { kitLine } from '../game/inventory.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { kitTile } from '../game/kit-tile.ts';
 import { LESSONS, best } from '../game/coach.ts';
-import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
+import { BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
+import { armorName, armorOf } from '../../../shared/src/config/armor.ts';
 import { ARENAS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { ARMORS, GROUP_NAMES, SWORDS, waresOf, type WareId } from '../../../shared/src/config/bedwars.ts';
 import { warePic } from '../game/shop-panel.ts';
@@ -313,18 +315,15 @@ function render(ctx: Ctx): void {
   };
   const kitInfo = () => {
     const k = KITS[kit];
-    const a = ARMOR[k.armor];
+    const a = armorOf(k.armor);
     const main = k.hotbar[0]?.[0];
     const w = main ? weaponStats(main) : null;
-    const hot = h('div', { class: 'khot' }, ...k.hotbar.filter((x) => !!x).map((x) => {
-      const it = ITEMS[x![0] as keyof typeof ITEMS];
-      return h('span', { class: 'hs', title: it.name }, h('img', { class: 'px', src: `/assets/items/${it.sprite}.png`, alt: '' }), x![0] === 'bow' ? h('i', null, String(k.arrows)) : x![1] > 1 ? h('i', null, String(x![1])) : null);
-    }), k.offhand ? h('span', { class: 'hs off', title: `Off-hand: ${ITEMS[k.offhand[0] as keyof typeof ITEMS].name}` }, h('img', { class: 'px', src: `/assets/items/${ITEMS[k.offhand[0] as keyof typeof ITEMS].sprite}.png`, alt: '' })) : null);
+    const hot = kitLine(k);
     return h('div', { class: 'kinfo' },
       h('div', { class: 'row', style: 'gap:10px' }, h('b', { class: 'kname' }, k.name), hot),
       h('div', { class: 'chips' },
         k.push ? h('span', { class: 'ichip' }, icon('heart', 's'), 'Nothing hurts') : h('span', { class: 'ichip' }, icon('heart', 's'), HEALING[k.healing]),
-        k.push ? h('span', { class: 'ichip' }, icon('hand', 's'), 'Off the edge is out') : h('span', { class: 'ichip' }, icon('lock', 's'), `${a.name}, blocks ${Math.round(a.reduction * 100)}%`),
+        k.push ? h('span', { class: 'ichip' }, icon('hand', 's'), 'Off the edge is out') : h('span', { class: 'ichip' }, icon('lock', 's'), `${armorName(k.armor)}, ${a.points} of 20`),
         k.speed ? h('span', { class: 'ichip' }, icon('send', 's'), `${Math.round(k.speed * 100 - 100)}% faster`) : null,
         w && !k.push ? h('span', { class: 'ichip' }, icon('bolt', 's'), `${w.damage} damage, ${w.reach} reach`) : null));
   };

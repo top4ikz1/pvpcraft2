@@ -3,7 +3,8 @@
  * price and upgrade in the config file and tune with tests"). Quick has a tiny shop of eight things; Full has every ware,
  * swords and armor in more steps, traps and base upgrades. Everybody has the same prices and the same income.
  */
-import type { ArmorId, ItemId } from './game.ts';
+import type { ArmorCode } from './armor.ts';
+import type { ItemId } from './game.ts';
 
 const s = (seconds: number) => Math.round(seconds * 20);
 
@@ -76,9 +77,10 @@ export const SWORDS: Record<BedKind, { id: ItemId; price?: [Money, number] }[]> 
   quick: [{ id: 'wood_sword' }, { id: 'iron_sword', price: ['gold', 4] }, { id: 'diamond_sword', price: ['gem', 3] }],
   full: [{ id: 'wood_sword' }, { id: 'stone_sword', price: ['iron', 20] }, { id: 'iron_sword', price: ['gold', 6] }, { id: 'diamond_sword', price: ['gem', 4] }],
 };
-export const ARMORS: Record<BedKind, { id: ArmorId; price?: [Money, number] }[]> = {
-  quick: [{ id: 'cloth' }, { id: 'iron', price: ['gold', 6] }, { id: 'diamond', price: ['gem', 4] }],
-  full: [{ id: 'cloth' }, { id: 'chain', price: ['iron', 30] }, { id: 'iron', price: ['gold', 9] }, { id: 'diamond', price: ['gem', 6] }],
+/** Leather in the team's color on top always; better leggings and boots under it. */
+export const ARMORS: Record<BedKind, { id: ArmorCode; name: string; price?: [Money, number] }[]> = {
+  quick: [{ id: 'llll', name: 'Leather Armor' }, { id: 'llii', name: 'Iron Armor', price: ['gold', 6] }, { id: 'lldd', name: 'Diamond Armor', price: ['gem', 4] }],
+  full: [{ id: 'llll', name: 'Leather Armor' }, { id: 'llcc', name: 'Chainmail Armor', price: ['iron', 30] }, { id: 'llii', name: 'Iron Armor', price: ['gold', 9] }, { id: 'lldd', name: 'Diamond Armor', price: ['gem', 6] }],
 };
 
 export type WareId = 'wool' | 'sword' | 'armor' | 'bow' | 'arrows' | 'apple' | 'wind' | 'tnt' | 'tough' | 'potion' | 'pearl' | 'alarm' | 'slow' | 'money' | 'sharp' | 'guard' | 'heal';

@@ -48,7 +48,7 @@ function fullest(): Settings {
     hudStyle: { ...HUD_STYLE_DEFAULT, heartC: C, oppC: C, markC: C, markCrit: C, numC: C, numCrit: C, numThem: C, markS: 1.25, numS: 1.25 },
     hudLayout: Object.fromEntries(HUD_PARTS.map((p) => [p.id, { x: 0.123, y: 0.568, s: 1.25, o: 0.85, c: C }])),
     cross: { ...s.cross, shape: CROSS_SHAPES.at(-1)!.id, size: 33, color: C, a: 0.85, px: crossCode(Array.from({ length: 225 }, (_, i) => i % 3 === 0)) },
-    slotOrder: Object.fromEntries(Object.keys(KITS).map((k) => [k, [5, 4, 3, 2, 1, 0]])),
+    slotOrder: Object.fromEntries(Object.keys(KITS).map((k) => [k, [5, 4, 3, 2, 1, 0, 8, 7, 6]])),
     keys: Object.fromEntries(ACTIONS.map((a) => [a.id, 'ControlRight'])) as Settings['keys'],
     queueKits: Object.keys(KITS), favMaps: [...ARENAS], tipsSeen: Array.from({ length: 40 }, (_, i) => `tip-number-${i}`),
     hiddenSkins: Array.from({ length: 64 }, (_, i) => i.toString(16).padStart(16, '0')),

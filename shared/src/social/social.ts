@@ -5,7 +5,8 @@
  */
 import type { KitId } from '../config/game.ts';
 import { MODES, cleanShape, isMode, kitsFor, type ModeId, type Shape } from '../config/modes.ts';
-import { mapsFor } from '../world/maps.ts';
+import { customMaps } from '../world/maps.ts';
+import { cleanRules, type DuelRules } from './rules.ts';
 import { cosItem } from '../cosmetics/catalog.ts';
 import { defaultGear, gearOf } from '../cosmetics/gear.ts';
 
@@ -114,28 +115,7 @@ export function cleanChat(s: unknown): string {
 }
 
 // ------------------------------------------------------------------ custom duels (sections 16, 28, 30)
-export interface DuelRules {
-  firstTo: 1 | 2 | 3 | 5;
-  damage: number;
-  knockback: number;
-  gravity: number;
-  speed: number;
-}
-export const NORMAL_RULES: DuelRules = { firstTo: 3, damage: 1, knockback: 1, gravity: 1, speed: 1 };
-export const RULE_STEPS = { firstTo: [1, 2, 3, 5], damage: [0.5, 1, 2], knockback: [0.5, 1, 2], gravity: [0.5, 1, 1.5], speed: [0.75, 1, 1.5] } as const;
-export function cleanRules(r: unknown): DuelRules {
-  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
-  const pick = <K extends keyof typeof RULE_STEPS>(k: K) => ((RULE_STEPS[k] as readonly number[]).includes(o[k] as number) ? (o[k] as number) : NORMAL_RULES[k]);
-  return { firstTo: pick('firstTo') as DuelRules['firstTo'], damage: pick('damage'), knockback: pick('knockback'), gravity: pick('gravity'), speed: pick('speed') };
-}
-/** The fight itself is changed (not just the number of rounds). */
-export function changedFight(r: DuelRules): boolean {
-  return r.damage !== 1 || r.knockback !== 1 || r.gravity !== 1 || r.speed !== 1;
-}
-/** Only a normal match, to as many rounds as its mode has or more, counts for records, unlocks and later ratings. */
-export function countsFor(r: DuelRules, mode: ModeId = 'duel'): boolean {
-  return r.firstTo >= MODES[mode].firstTo && !changedFight(r);
-}
+export * from './rules.ts';
 
 /** How a custom duel gets its map: both vote, a random one that was not just played, or this one. */
 export type MapPick = 'vote' | 'random' | string;
@@ -144,11 +124,16 @@ export type MapPick = 'vote' | 'random' | string;
 export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId; shape?: Shape; pickups?: boolean }
 export function cleanSetup(v: unknown): DuelSetup {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const mode = isMode(o['mode']) ? o['mode'] : 'duel', kit = kitsFor(mode).includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
-  const map = o['map'] === 'vote' || o['map'] === 'random' || mapsFor(mode, kit).includes(o['map'] as string) ? (o['map'] as string) : 'random';
+  const mode = isMode(o['mode']) ? o['mode'] : 'duel', rules = cleanRules(o['rules']);
+  // A kit of their own goes with the rules (rules.own); a normal kit leaves none behind.
+  const kit: KitId = o['kit'] === 'custom' && rules.own && MODES[mode].goal !== 'bed' ? 'custom' : kitsFor(mode).includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
+  if (kit !== 'custom') delete rules.own;
+  const map = o['map'] === 'vote' || o['map'] === 'random' || customMaps(mode).includes(o['map'] as string) ? (o['map'] as string) : 'random';
   const given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
-  return { kit, map, rules: cleanRules({ ...((o['rules'] as object | undefined) ?? {}), firstTo: MODES[mode].goal === 'bed' ? 1 : given ?? MODES[mode].firstTo }), ...(mode === 'duel' ? {} : { mode }),
-    ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}), ...(MODES[mode].goal === 'flag' && o['pickups'] === true ? { pickups: true } : {}) };
+  if (MODES[mode].goal === 'bed') rules.firstTo = 1;
+  else if (typeof given !== 'number') rules.firstTo = MODES[mode].firstTo;
+  return { kit, map, rules, ...(mode === 'duel' ? {} : { mode }),
+    ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}), ...(MODES[mode].goal !== 'bed' && !MODES[mode].pickups && o['pickups'] === true ? { pickups: true } : {}) };
 }
 
 /** A bot in a seat of a custom lobby: "bot:<level>". A player's name never has a colon in it. */

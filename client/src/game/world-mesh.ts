@@ -107,6 +107,7 @@ export const FACES: Record<number, [string, string, string]> = {
   [Block.JumpPad]: ['jump_pad_top', 'jump_pad_side', 'jump_pad_side'],
   [Block.Rubber]: ['rubber', 'rubber', 'rubber'],
   [Block.Foam]: ['foam', 'foam', 'foam'],
+  [Block.Web]: ['cobweb', 'cobweb', 'cobweb'],
   [Block.WindSpot]: ['wind_spot_top', 'wind_spot_side', 'wind_spot_side'],
 };
 // A bed has no faces here: it is drawn as one piece in its team's color (goal-extras.ts), so the blocks round it show theirs.
@@ -145,12 +146,12 @@ const isLiquid = (b: number) => b === Block.Water || b === Block.Lava;
 
 /** Blocks that darken the corners next to them (smooth lighting). Liquids, plants and vines do not; lava glows. */
 function occludes(b: number): boolean {
-  return b !== Block.Air && !isLiquid(b) && !isPlant(b) && b !== Block.Vines && b !== Block.Bed;
+  return b !== Block.Air && !isLiquid(b) && !isPlant(b) && b !== Block.Vines && b !== Block.Bed && b !== Block.Web;
 }
 
 /** Faces of block b are hidden by neighbour nb. Leaves hide each other (fast leaves) but nothing else. */
 function hides(b: number, nb: number): boolean {
-  if (nb === Block.Air || isPlant(nb) || nb === Block.Vines || nb === Block.Bed) return false;
+  if (nb === Block.Air || isPlant(nb) || nb === Block.Vines || nb === Block.Bed || nb === Block.Web) return false;
   if (isLiquid(nb)) return b === nb;
   if (isCutout(nb)) return isCutout(b);
   return true;
@@ -250,12 +251,12 @@ export function buildWorld(w: World, atlas: Atlas, minY = 0, light: 'day' | 'nig
           if (b === Block.Air) continue;
           const names = FACES[b];
           if (!names) continue;
-          if (isPlant(b)) {
+          if (isPlant(b) || b === Block.Web) {
             const [u0, v0, u1, v1] = atlas.uv(names[1]);
             const k = night ? nightRGB([w.idx(x, y, z)], 0.92, 1) : lin(0.92);
             for (const [a, c] of [[[0, 0], [1, 1]], [[1, 0], [0, 1]]] as const) {
               const p = [[x + a[0], y, z + a[1]], [x + c[0], y, z + c[1]], [x + c[0], y + 1, z + c[1]], [x + a[0], y + 1, z + a[1]]];
-              quad(plants, p, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [k, k, k, k], undefined, 1);
+              quad(plants, p, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [k, k, k, k], undefined, b === Block.Web ? 0 : 1); // a web hangs still
             }
             continue;
           }

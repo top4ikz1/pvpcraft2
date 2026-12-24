@@ -2,7 +2,8 @@
  * Binary match messages (spec section 41). Inputs and snapshots are packed by hand; rare messages (welcome, events,
  * results) carry a small JSON payload after their type byte.
  */
-import { ARMOR_LIST, ITEM_LIST, KIT_LIST, type ArmorId, type ItemId, type KitId, type UseKind } from '../config/game.ts';
+import { packArmor, unpackArmor } from '../config/armor.ts';
+import { ITEM_LIST, KIT_LIST, SLOTS, type ItemId, type KitId, type UseKind } from '../config/game.ts';
 import type { GoalView, Purse } from '../sim/goal.ts';
 import type { Mods } from '../sim/mods.ts';
 import type { DuelRules } from '../social/social.ts';
@@ -86,7 +87,7 @@ export function writeInputs(list: SeqInput[]): ArrayBuffer {
     const flags =
       (i.forward + 1) | ((i.strafe + 1) << 2) | (i.jump ? 16 : 0) | (i.sneak ? 32 : 0) | (i.sprintKey ? 64 : 0) | (i.attack ? 128 : 0);
     const more = (i.attackHeld ? 1 : 0) | (i.use ? 2 : 0) | (i.swap ? 4 : 0) | (i.potion ? 8 : 0) | (Math.max(0, Math.min(15, i.ahead ?? 0)) << 4);
-    w.u32(i.seq).u8(flags).u8(more).u8(i.slot | (i.bridge ? 8 : 0)).i8(i.target).f32(i.yaw).f32(i.pitch).u32(Math.max(0, Math.floor(i.viewTick)));
+    w.u32(i.seq).u8(flags).u8(more).u8(i.slot | (i.bridge ? 16 : 0)).i8(i.target).f32(i.yaw).f32(i.pitch).u32(Math.max(0, Math.floor(i.viewTick)));
   }
   return w.done();
 }
@@ -109,8 +110,8 @@ export function readInputs(r: Reader): SeqInput[] {
       swap: (m & 4) !== 0,
       potion: (m & 8) !== 0,
       ahead: m >> 4,
-      ...(slot & 8 ? { bridge: true } : {}),
-      slot: Math.min(5, slot & 7),
+      ...(slot & 16 ? { bridge: true } : {}),
+      slot: Math.min(SLOTS - 1, slot & 15),
       target: target >= 0 && target < 12 ? target : -1,
       yaw: Number.isFinite(yaw) ? yaw : 0,
       pitch: Number.isFinite(pitch) ? Math.max(-90, Math.min(90, pitch)) : 0,
@@ -140,10 +141,8 @@ export interface Snapshot {
   goal?: GoalView;
 }
 
-const USES: UseKind[] = ['none', 'shield', 'bow', 'eat', 'place', 'bucket', 'throw', 'potion', 'crystal', 'pearl', 'tnt', 'trident', 'riptide', 'fireball', 'cart'];
-const armorIndex = (a: string) => Math.max(0, ARMOR_LIST.indexOf(a as ArmorId));
-const armorAt = (n: number): ArmorId => ARMOR_LIST[n] ?? 'iron';
-const FLYING: Projectile['kind'][] = ['arrow', 'wind', 'pearl', 'tnt', 'trident', 'fireball'];
+const USES: UseKind[] = ['none', 'shield', 'bow', 'eat', 'place', 'bucket', 'throw', 'potion', 'crystal', 'pearl', 'tnt', 'trident', 'riptide', 'fireball', 'cart', 'snowball'];
+const FLYING: Projectile['kind'][] = ['arrow', 'wind', 'pearl', 'tnt', 'trident', 'fireball', 'snowball'];
 const itemIndex = (id: ItemId | null) => Math.max(0, ITEM_LIST.indexOf(id));
 const itemAt = (n: number): ItemId | null => ITEM_LIST[n] ?? null;
 const u8c = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
@@ -153,7 +152,7 @@ function writePlayer(w: Writer, p: PlayerState): void {
     (p.onGround ? 1 : 0) | (p.sneaking ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.alive ? 8 : 0) | (p.hCollision ? 16 : 0) |
     (p.prevForward ? 32 : 0) | (p.sprintServer ? 64 : 0) | (p.sprintSent ? 128 : 0);
   w.f32(p.x).f32(p.y).f32(p.z).f32(p.vx).f32(p.vy).f32(p.vz).f32(p.yaw).f32(p.pitch)
-    .u8(flags).u8(p.useOff ? 1 : 0).u8(Math.max(0, KIT_LIST.indexOf(p.kit))).u8(armorIndex(p.armor)).u8(p.fluid).f32(p.impulseY)
+    .u8(flags).u8(p.useOff ? 1 : 0).u8(Math.max(0, KIT_LIST.indexOf(p.kit))).u16(packArmor(p.armor)).u8(p.fluid).f32(p.impulseY)
     .f32(p.health).u16(Math.min(65535, p.attackTicker)).u8(p.hurtTime).u8(p.invulnerableTime).f32(p.lastHurt)
     .u8(p.slot).f32(p.fallDistance).u8(p.jumpDelay).u8(p.sprintTrigger).f32(p.swingTick).u16(Math.min(65535, p.voidTicks))
     .i8(p.lastAttacker).u8(u8c(p.protectedTicks));
@@ -161,24 +160,24 @@ function writePlayer(w: Writer, p: PlayerState): void {
   w.u8(itemIndex(p.off.id)).u8(u8c(p.off.n)).u8(u8c(p.arrows)).u8(itemIndex(p.heldId))
     .u8(Math.max(0, USES.indexOf(p.using))).u16(Math.min(65535, p.useTicks)).u8(u8c(p.useDelay)).u8(u8c(p.missTime))
     .u8(u8c(p.shieldCd)).u8(u8c(p.windCd)).u8(u8c(p.potionCd)).u8(u8c(p.crystalCd)).u8(u8c(p.pearlCd))
-    .f32(p.absorption).u8(u8c(p.regenTicks)).u8(u8c(p.natRegen)).u8(u8c(p.stagger))
+    .f32(p.absorption).u16(Math.min(65535, p.regenTicks)).u16(Math.min(65535, p.speedTicks)).u16(Math.min(65535, p.powerTicks)).u8(u8c(p.natRegen)).u8(u8c(p.stagger))
     .u16(p.mineX + 1).u16(p.mineY + 1).u16(p.mineZ + 1).f32(p.mineProg).u8(u8c(p.mineDelay)).f32(p.moved);
 }
 
 function readPlayer(r: Reader): PlayerState {
   const x = r.f32(), y = r.f32(), z = r.f32(), vx = r.f32(), vy = r.f32(), vz = r.f32(), yaw = r.f32(), pitch = r.f32();
   const f = r.u8(), f2 = r.u8();
-  const kit = KIT_LIST[r.u8()] ?? 'sword', armor = armorAt(r.u8());
+  const kit = KIT_LIST[r.u8()] ?? 'sword', armor = unpackArmor(r.u16());
   const fluid = r.u8(), impulseY = r.f32();
   const health = r.f32(), attackTicker = r.u16(), hurtTime = r.u8(), invulnerableTime = r.u8(), lastHurt = r.f32();
   const slot = r.u8(), fallDistance = r.f32(), jumpDelay = r.u8(), sprintTrigger = r.u8(), swingTick = r.f32(), voidTicks = r.u16();
   const lastAttacker = r.i8(), protectedTicks = r.u8();
   const inv: Stack[] = [];
-  for (let k = 0; k < 6; k++) inv.push({ id: itemAt(r.u8()), n: r.u8() });
+  for (let k = 0; k < SLOTS; k++) inv.push({ id: itemAt(r.u8()), n: r.u8() });
   const off: Stack = { id: itemAt(r.u8()), n: r.u8() };
   const arrows = r.u8(), heldId = itemAt(r.u8()), using = USES[r.u8()] ?? 'none', useTicks = r.u16(), useDelay = r.u8();
   const missTime = r.u8(), shieldCd = r.u8(), windCd = r.u8(), potionCd = r.u8(), crystalCd = r.u8(), pearlCd = r.u8();
-  const absorption = r.f32(), regenTicks = r.u8(), natRegen = r.u8(), stagger = r.u8();
+  const absorption = r.f32(), regenTicks = r.u16(), speedTicks = r.u16(), powerTicks = r.u16(), natRegen = r.u8(), stagger = r.u8();
   const mineX = r.u16() - 1, mineY = r.u16() - 1, mineZ = r.u16() - 1, mineProg = r.f32(), mineDelay = r.u8(), moved = r.f32();
   return {
     x, y, z, vx, vy, vz, yaw, pitch,
@@ -188,7 +187,7 @@ function readPlayer(r: Reader): PlayerState {
     health, attackTicker, hurtTime, invulnerableTime, lastHurt, slot, fallDistance, jumpDelay, sprintTrigger,
     swingTick, voidTicks, lastAttacker, lastAttackerTick: 0, protectedTicks,
     inv, off, arrows, heldId, using, useTicks, useDelay, missTime, shieldCd, windCd, potionCd, crystalCd, pearlCd,
-    absorption, regenTicks, natRegen, stagger, mineX, mineY, mineZ, mineProg, mineDelay, moved,
+    absorption, regenTicks, speedTicks, powerTicks, natRegen, stagger, mineX, mineY, mineZ, mineProg, mineDelay, moved,
   };
 }
 
@@ -199,21 +198,21 @@ function readPlayer(r: Reader): PlayerState {
 function writeSeen(w: Writer, p: PlayerState): void {
   const flags = (p.onGround ? 1 : 0) | (p.sneaking ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.alive ? 8 : 0) | (p.useOff ? 16 : 0) | (p.protectedTicks > 0 ? 32 : 0);
   w.f32(p.x).f32(p.y).f32(p.z).i16(p.vx * 4000).i16(p.vy * 4000).i16(p.vz * 4000).f32(p.yaw).i16(p.pitch * 300)
-    .u8(flags).u8(Math.max(0, KIT_LIST.indexOf(p.kit))).u8(armorIndex(p.armor)).u16(Math.max(0, Math.min(65535, p.health * 100))).u8(p.hurtTime).f32(p.swingTick)
+    .u8(flags).u8(Math.max(0, KIT_LIST.indexOf(p.kit))).u16(packArmor(p.armor)).u16(Math.max(0, Math.min(65535, p.health * 100))).u8(p.hurtTime).f32(p.swingTick)
     .u8(p.slot).u8(itemIndex(p.inv[p.slot]!.n > 0 ? p.inv[p.slot]!.id : null)).u8(itemIndex(p.off.n > 0 ? p.off.id : null)).u8(Math.max(0, USES.indexOf(p.using)))
     .u8(u8c(p.useTicks)).u8(u8c(p.shieldCd)).u8(u8c(p.absorption * 10)).i8(p.lastAttacker);
 }
 function readSeen(r: Reader): PlayerState {
   const x = r.f32(), y = r.f32(), z = r.f32(), vx = r.i16() / 4000, vy = r.i16() / 4000, vz = r.i16() / 4000, yaw = r.f32(), pitch = r.i16() / 300;
-  const f = r.u8(), kit = KIT_LIST[r.u8()] ?? 'sword', armor = armorAt(r.u8()), health = r.u16() / 100, hurtTime = r.u8(), swingTick = r.f32(), slot = r.u8();
+  const f = r.u8(), kit = KIT_LIST[r.u8()] ?? 'sword', armor = unpackArmor(r.u16()), health = r.u16() / 100, hurtTime = r.u8(), swingTick = r.f32(), slot = r.u8();
   const main = itemAt(r.u8()), off = itemAt(r.u8()), using = USES[r.u8()] ?? 'none', useTicks = r.u8(), shieldCd = r.u8(), absorption = r.u8() / 10, lastAttacker = r.i8();
-  const inv: Stack[] = Array.from({ length: 6 }, (_, k) => (k === slot && main ? { id: main, n: 1 } : { id: null, n: 0 }));
+  const inv: Stack[] = Array.from({ length: SLOTS }, (_, k) => (k === slot && main ? { id: main, n: 1 } : { id: null, n: 0 }));
   return {
     x, y, z, vx, vy, vz, yaw, pitch, onGround: (f & 1) !== 0, sneaking: (f & 2) !== 0, sprinting: (f & 4) !== 0, alive: (f & 8) !== 0,
     hCollision: false, prevForward: false, sprintServer: false, sprintSent: false, useOff: (f & 16) !== 0, kit, armor, fluid: 0, impulseY: NaN,
     health, attackTicker: 100, hurtTime, invulnerableTime: 0, lastHurt: 0, slot, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, swingTick, voidTicks: 0,
     lastAttacker, lastAttackerTick: 0, protectedTicks: f & 32 ? 1 : 0, inv, off: { id: off, n: off ? 1 : 0 }, arrows: 0, heldId: main, using, useTicks, useDelay: 0, missTime: 0,
-    shieldCd, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0, absorption, regenTicks: 0, natRegen: 0, stagger: 0, mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
+    shieldCd, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0, absorption, regenTicks: 0, speedTicks: 0, powerTicks: 0, natRegen: 0, stagger: 0, mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
   };
 }
 

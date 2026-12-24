@@ -5,6 +5,7 @@
  * before the duel is over, so nobody can be coached). Watching sends nothing into the duel.
  * In a team fight or last one standing everybody has a small card with their hearts to click on, the teams left and right.
  */
+import { mainItem } from '../../../shared/src/sim/state.ts';
 import * as THREE from 'three';
 import { h, botTag, btn, clear, fmtTime, head, icon, item, kbd } from '../core/dom.ts';
 import { register, nav, popup } from '../core/ui.ts';
@@ -40,7 +41,7 @@ import { social } from '../net/social.ts';
 import { DuelChat } from './duel-chat.ts';
 import { ruleWords } from './duel-setup.ts';
 import { nameEl, openPerson } from './people.ts';
-import { charge, weaponOf, type DuelEvent, type PlayerState } from '../../../shared/src/sim/duel.ts';
+import { charge, type DuelEvent, type PlayerState } from '../../../shared/src/sim/duel.ts';
 import { lookVector } from '../../../shared/src/sim/physics.ts';
 import { rayBlock } from '../../../shared/src/sim/ray.ts';
 import { BODY, ITEMS, KITS, anyKit, type KitId } from '../../../shared/src/config/game.ts';
@@ -281,7 +282,7 @@ register({
         const c = cards[i]!, pl = d.players[i]!, hp = Math.max(0, Math.ceil(o[i]!.health)), abs = Math.ceil(pl.absorption), hk = `${hp}:${abs}`;
         if (c.hp !== hk) {
           c.hp = hk;
-          c.hearts.innerHTML = plates[i]!.hearts.innerHTML = heartRow(hp, abs, st.hearts, st.heartC);
+          c.hearts.innerHTML = plates[i]!.hearts.innerHTML = heartRow(hp, abs, st.hearts, st.heartC, Math.ceil(host.duel.full / 2));
           c.hearts.setAttribute('aria-label', `${host.who[i]!.nick}'s health: ${hp} of 20`);
           c.el.classList.toggle('low', hp > 0 && hp <= 6);
         }
@@ -534,7 +535,7 @@ register({
         vm.setGear(w.gear);
       }
       {
-        vm.tick({ charge: charge(pl, weaponOf(pl).cooldownTicks), swung: swung[i]!, yaw: o.yaw, pitch: o.pitch, main: o.main, off: o.off, using: o.using, useOff: o.useOff, useTicks: o.useTicks, pos: [o.x, o.y, o.z], onGround: o.onGround });
+        vm.tick({ charge: charge(pl, host.duel.armed(mainItem(pl)).cooldownTicks), swung: swung[i]!, yaw: o.yaw, pitch: o.pitch, main: o.main, off: o.off, using: o.using, useOff: o.useOff, useTicks: o.useTicks, pos: [o.x, o.y, o.z], onGround: o.onGround });
         vm.lightFrom(host.duel.world, o.x, o.y + BODY.eye, o.z);
       }
       swung.fill(false);

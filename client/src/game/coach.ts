@@ -110,7 +110,7 @@ export const LESSONS: Lesson[] = [
     points: (e) => (e.t === 'hit' && e.a === 0 && e.ranged && e.weapon !== 'Crystal' ? 1 : 0) },
   { id: 'pot-timing', kit: 'pot', title: 'Potion timing', goalText: 'Heal 24 HP with potions', goal: LESSON_GOALS['pot-timing']!, unit: 'HP healed', secs: 45,
     dummy: null, level: 1, at: [0, 0], keepMe: false, keepThem: true, endOnMyDeath: true,
-    text: () => `A Normal bot fights you and cannot be beaten here. Throw potions at your feet (${key('potion')}) only when you are low enough for all 6 HP to count; healing past full health is wasted. 7 potions, 3 seconds apart, 45 seconds.`,
+    text: () => `A Normal bot fights you and cannot be beaten here. Throw potions at your feet (${key('potion')}) only when you are low enough for all 6 HP to count; healing past full health is wasted. Potions come 3 seconds apart, 45 seconds.`,
     points: (e) => (e.t === 'heal' && e.p === 0 && e.cause === 'potion' ? e.hp : 0) },
   { id: 'smp-round', kit: 'smp', title: 'Win with health to spare', goalText: 'Win a round with 8 HP or more', goal: LESSON_GOALS['smp-round']!, unit: 'HP left', secs: 0,
     dummy: null, level: 1, at: [0, 0], keepMe: false, keepThem: false, winRound: true,

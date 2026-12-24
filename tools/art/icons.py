@@ -7,6 +7,7 @@ along it. Nothing is copied from Mojang's files.
 """
 import math
 import numpy as np
+from PIL import Image, ImageDraw
 
 
 def hx(h):
@@ -92,9 +93,10 @@ def bow():
 # Which material a kit uses follows its MCTiers-style mode (see docs/stage1/DESIGN.md).
 MATERIALS = {
     'diamond': dict(o='0d3d38', W='a8fff0', L='4fe6cf', M='2bc4ad', D='1a9a87', E='106f62'),
-    'netherite': dict(o='141113', W='a39aa0', L='7a7177', M='5d555a', D='443d41', E='312c2f'),
+    'netherite': dict(o='1d1622', W='d6c8d8', L='a08fa6', M='77687f', D='574a60', E='3c3145'),
     'iron': dict(o='2c3037', W='ffffff', L='d8dde3', M='a7afba', D='747d8a', E='596270'),
     'stone': dict(o='26282b', W='c3c5c8', L='a2a5a9', M='82858a', D='63666b', E='4d5055'),
+    'gold': dict(o='6e4205', W='fffbd0', L='ffe45a', M='f7be27', D='d08c12', E='a86a0a'),
     'wood': dict(o='2e1c0c', W='dcb377', L='c0905a', M='a07442', D='7c5630', E='5f4023'),
 }
 FIXED = {
@@ -673,7 +675,65 @@ def stick():
     return letters(STICK, dict(o='3a2410', a='e6bf83', A='bd8a4e', b='8a5d2e', B='8a5d2e', x='4a120e', r='f07a6c', R='cf463e', X='962e27'))
 
 
+def god_apple():
+    """The enchanted one: the golden apple with a violet shimmer running over it."""
+    g = golden_apple()
+    for row in range(16):
+        for col in range(16):
+            if g.a[row, col] and row > 3 and (col + row) % 5 in (0, 1):
+                g.c[row, col] = g.c[row, col] * 0.5 + hx('e27bff') * 0.5
+    return g
+
+
+BOTTLE = [
+    '................',
+    '......oooo......',
+    '......okKo......',
+    '......okKo......',
+    '.....oogGoo.....',
+    '......ogGo......',
+    '.....ogwGGo.....',
+    '....ogwGGGGo....',
+    '...ogLLLLLLGo...',
+    '...oLwLLLMMDo...',
+    '...oLwLLMMMDo...',
+    '...oLLLMMMDDo...',
+    '...oMLMMMDDDo...',
+    '....oMMMDDDo....',
+    '.....oooooo.....',
+    '................',
+]
+
+
+def bottle(light, mid, dark):
+    """A potion to drink."""
+    return letters(BOTTLE, dict(o='28304a', k='c79a62', K='8f6636', g='e9f6ff', G='b8d3e6', w='ffffff', L=light, M=mid, D=dark))
+
+
+def snowball():
+    g = Sprite()
+    ball(g, 8, 8, 5.4, ['ffffff', 'f3fbff', 'd9edfb', 'b4d3ea', '8fb6d6'], '55789a')
+    return g.outline()
+
+
+def cobweb():
+    """Threads from the middle to the edges, and sagging rings strung between them: the item and the block."""
+    img = Image.new('RGBA', (16, 16), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    ends = [(0, 0), (8, 0), (15, 0), (15, 7), (15, 15), (7, 15), (0, 15), (0, 8)]; mid = (7.5, 7.5)
+    for k, c in ((0.94, 'b9c6d3ff'), (0.62, 'cdd8e3ff'), (0.32, 'e2eaf2ff')):
+        pts = [(mid[0] + (x - mid[0]) * k, mid[1] + (y - mid[1]) * k) for x, y in ends]
+        for i, p in enumerate(pts):
+            q = pts[(i + 1) % 8]; sag = ((p[0] + q[0]) / 2 * 0.8 + mid[0] * 0.2, (p[1] + q[1]) / 2 * 0.8 + mid[1] * 0.2)
+            d.line([p, sag, q], fill=f'#{c}')
+    for i, e in enumerate(ends):
+        d.line([mid, e], fill='#ffffffff' if i % 2 == 0 else '#edf2f7ff')
+    return np.array(img)
+
+
 SPRITES.update({
+    'god-apple': god_apple, 'potion-speed': lambda: bottle('9ff3ff', '3ccdf7', '1a93c9'), 'potion-strength': lambda: bottle('ff9d8a', 'f0452f', 'ad1f14'),
+    'snowball': snowball, 'cobweb': cobweb, 'sword-gold': lambda: grid_sprite('sword', 'gold'),
+    'axe-wood': lambda: grid_sprite('axe', 'wood'), 'axe-stone': lambda: grid_sprite('axe', 'stone'), 'axe-iron': lambda: grid_sprite('axe', 'iron'), 'axe-gold': lambda: grid_sprite('axe', 'gold'),
     'trident': trident, 'riptide': lambda: trident(True), 'totem': totem, 'fireball': fireball, 'cart': cart, 'stick': stick, 'wrestler': wrestler, 'boot': boot,
     'bucket': bucket, 'planks': _planks_icon, 'crystal': crystal, 'tough': tough, 'tnt': tnt, 'pearl': pearl,
     'sword-wood': lambda: grid_sprite('sword', 'wood'), 'sword-stone': lambda: grid_sprite('sword', 'stone'), 'sword-iron': lambda: grid_sprite('sword', 'iron'),

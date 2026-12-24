@@ -295,3 +295,14 @@
 }
 @media (max-width: 640px) { .lobby { grid-template-columns: minmax(0, 1fr); } .lright { order: -1; } }
 
+
+/* ---------- items as Minecraft shows them: slots, what is worn, tooltips (game/inventory.ts) ---------- */
+.khot { align-items: center; }
+.khot .kworn { display: inline-flex; gap: 3px; margin-left: 5px; padding-left: 8px; border-left: 2px solid rgba(255, 255, 255, 0.1); }
+.khot .hs.none { opacity: 0.55; }
+.hs img.ghost { filter: brightness(0) opacity(0.35) !important; }
+.mctip { position: fixed; left: 0; top: 0; z-index: 2000; pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: 300px; padding: 9px 12px 10px;
+  background: rgba(20, 8, 34, 0.97); border: 2px solid; border-image: linear-gradient(#6a35d8, #2e1569) 1; outline: 2px solid #12051f; font: 500 13px/1.35 var(--body); color: #a9adbd; }
+.mctip b { font: 600 15px/1.2 var(--head); color: #fff; margin-bottom: 2px; }
+.mctip.r-uncommon b { color: #ffe95e; } .mctip.r-rare b { color: #5ef2ff; } .mctip.r-epic b { color: #ff7dff; }
+.mctip .f-num { color: #63e463; } .mctip .f-gives { color: #7da2ff; } .mctip .f-magic { color: #c9a8ff; }

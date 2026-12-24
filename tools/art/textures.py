@@ -1350,4 +1350,5 @@ def foam(seed=1231):
 
 
 def goal_textures():
-    return {'rubber': rubber(), 'foam': foam(), **{f'{k}_{f}': pad(k.split('_')[0], f == 'top') for k in ('jump_pad', 'wind_spot') for f in ('top', 'side')}}
+    from .icons import cobweb
+    return {'cobweb': cobweb(), 'rubber': rubber(), 'foam': foam(), **{f'{k}_{f}': pad(k.split('_')[0], f == 'top') for k in ('jump_pad', 'wind_spot') for f in ('top', 'side')}}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { throughArmor } from '../src/config/armor.ts';
 import { Block, World } from '../src/world/world.ts';
 import { skyDojo } from '../src/world/maps.ts';
 import { stepMovement, type Mover, type MoveInput } from '../src/sim/physics.ts';
@@ -15,7 +16,7 @@ function flat(): World {
 function mover(): Mover {
   return {
     x: 32.5, y: 10, z: 8.5, vx: 0, vy: -0.0784, vz: 0, yaw: 0, pitch: 0, onGround: true, sneaking: false, sprinting: false,
-    hCollision: false, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, prevForward: false, armor: 'iron',
+    hCollision: false, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, prevForward: false, armor: 'iiii',
     fluid: 0, impulseY: NaN,
   };
 }
@@ -115,14 +116,14 @@ function faceOff(d: Duel): void {
 const swing = (target = 1, extra: Partial<DuelInput> = {}): DuelInput => ({ ...IDLE, yaw: 0, attack: true, target, viewTick: 0, ...extra });
 
 describe('combat', () => {
-  it('a fully charged sword hit through iron armor does 7 x 0.8 = 5.6', () => {
+  it('a fully charged sword hit through diamond armor does 1.89 of 7', () => {
     const d = duelInFight();
     faceOff(d);
     d.step([swing(1, { viewTick: d.tick }), null]);
-    expect(d.players[1].health).toBeCloseTo(20 - 5.6, 5);
+    expect(d.players[1].health).toBeCloseTo(20 - 1.89, 5);
   });
 
-  it('an instant second swing is weak: 7 x (0.2 + 0.8 x charge^2) x 0.8', () => {
+  it('an instant second swing is weak: 7 x (0.2 + 0.8 x charge^2) before armor', () => {
     const d = duelInFight();
     faceOff(d);
     d.step([swing(1, { viewTick: d.tick }), null]);
@@ -136,7 +137,7 @@ describe('combat', () => {
     d.players[0].attackTicker = 5; // counts up to 6 on the swing tick
     d.step([swing(1, { viewTick: d.tick }), null]);
     const ch = 6.5 / 12;
-    expect(before - p.health).toBeCloseTo(Math.round(7 * (0.2 + 0.8 * ch * ch) * 0.8 * 100) / 100, 5);
+    expect(before - p.health).toBeCloseTo(Math.round(throughArmor(7 * (0.2 + 0.8 * ch * ch), 'dddd') * 100) / 100, 5);
   });
 
   it('hits inside the 10-tick immunity window do nothing unless stronger', () => {
@@ -159,7 +160,7 @@ describe('combat', () => {
     a.fallDistance = 0.4;
     a.y += 0.4;
     d.step([swing(1, { viewTick: d.tick }), null]);
-    expect(d.players[1].health).toBeCloseTo(20 - 7 * 1.5 * 0.8, 5);
+    expect(d.players[1].health).toBeCloseTo(20 - Math.round(throughArmor(7 * 1.5, 'dddd') * 100) / 100, 5);
     expect(d.stats[0].crits).toBe(1);
   });
 
@@ -203,7 +204,7 @@ describe('combat', () => {
     d.step([null, { ...IDLE, yaw: 180, attack: true, target: -1 }]);
     expect(d.players[1].protectedTicks).toBe(0);
     d.step([swing(1, { viewTick: d.tick }), null]);
-    expect(d.players[1].health).toBeCloseTo(20 - 5.6, 5);
+    expect(d.players[1].health).toBeCloseTo(20 - 1.89, 5);
   });
 
   it('spawn protection runs out after 3 s of fighting, not during the countdown', () => {

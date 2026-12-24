@@ -2,7 +2,7 @@
  * A player's full state in a duel, and the inputs that drive it. Shared by the server, the browser (training, bot
  * duels and prediction online) and the tests.
  */
-import { BODY, DUEL, ITEMS, KITS, MOVE, SHIELD, type ItemId, type KitId, type UseKind } from '../config/game.ts';
+import { BODY, DUEL, ITEMS, KITS, MOVE, SHIELD, SLOTS, type ItemId, type Kit, type KitId, type UseKind } from '../config/game.ts';
 import type { Mover, MoveInput } from './physics.ts';
 
 export interface DuelInput extends MoveInput {
@@ -76,6 +76,9 @@ export interface PlayerState extends Mover {
   // ---- healing
   absorption: number;
   regenTicks: number;
+  /** Speed and strength potions: ticks left. */
+  speedTicks: number;
+  powerTicks: number;
   natRegen: number;
   // ---- sprint as the server knows it (sprint resets, docs/stage3/COMBAT.md)
   sprintServer: boolean;
@@ -92,29 +95,28 @@ export interface PlayerState extends Mover {
   moved: number;
 }
 
-export function kitStacks(kit: KitId): { inv: Stack[]; off: Stack; arrows: number } {
-  const k = KITS[kit];
+/** `k`: the kit itself, when it is one somebody built (kit 'custom'). */
+export function kitStacks(kit: KitId, k: Kit = KITS[kit]): { inv: Stack[]; off: Stack; arrows: number } {
   const inv: Stack[] = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < SLOTS; i++) {
     const s = k.hotbar[i];
     inv.push(s ? { id: s[0], n: s[1] } : { id: null, n: 0 });
   }
   return { inv, off: k.offhand ? { id: k.offhand[0], n: k.offhand[1] } : { id: null, n: 0 }, arrows: k.arrows };
 }
 
-export function spawnPlayer(kit: KitId, s: { x: number; y: number; z: number; yaw: number }): PlayerState {
-  const k = KITS[kit];
-  const items = kitStacks(kit);
+export function spawnPlayer(kit: KitId, s: { x: number; y: number; z: number; yaw: number }, k: Kit = KITS[kit], health: number = BODY.maxHealth): PlayerState {
+  const items = kitStacks(kit, k);
   return {
     x: s.x, y: s.y, z: s.z, vx: 0, vy: -MOVE.gravity * MOVE.verticalDrag, vz: 0, yaw: s.yaw, pitch: 0,
     onGround: true, sneaking: false, sprinting: false, hCollision: false, fallDistance: 0,
     jumpDelay: 0, sprintTrigger: 0, prevForward: false, armor: k.armor, fluid: 0, impulseY: NaN,
-    kit, health: BODY.maxHealth, alive: true, attackTicker: 100, hurtTime: 0, invulnerableTime: 0, lastHurt: 0,
+    kit, health, alive: true, attackTicker: 100, hurtTime: 0, invulnerableTime: 0, lastHurt: 0,
     slot: 0, lastAttacker: -1, lastAttackerTick: -9999, voidTicks: 0, swingTick: -100, protectedTicks: DUEL.spawnProtectTicks,
     inv: items.inv, off: items.off, arrows: items.arrows, heldId: items.inv[0]!.id,
     using: 'none', useOff: false, useTicks: 0, useDelay: 0, missTime: 0,
     shieldCd: 0, windCd: 0, potionCd: 0, crystalCd: 0, pearlCd: 0,
-    absorption: 0, regenTicks: 0, natRegen: 0,
+    absorption: 0, regenTicks: 0, speedTicks: 0, powerTicks: 0, natRegen: 0,
     sprintServer: false, sprintSent: false, stagger: 0,
     mineX: -1, mineY: -1, mineZ: -1, mineProg: 0, mineDelay: 0, moved: 0,
   };

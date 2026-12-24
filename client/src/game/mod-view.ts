@@ -247,7 +247,7 @@ export class ModView {
   private apart(): { d: number; aimed: boolean; reach: number; eye: V3; dir: V3 } {
     const s = this.host.self(), m = this.host.myPos(), o = this.host.pose(this.host.opp), eye: V3 = [m.x, m.y + eyeHeight(s), m.z];
     const [dx, dy, dz] = lookVector(s.yaw, s.pitch), b = boxAt(o.x, o.y, o.z, o.sneaking ? BODY.sneakHeight : BODY.height), on = rayBox(...eye, dx, dy, dz, b);
-    return { d: on >= 0 ? on : pointBoxDistance(...eye, b), aimed: on >= 0, reach: weaponStats(mainItem(s)).reach, eye, dir: [dx, dy, dz] };
+    return { d: on >= 0 ? on : pointBoxDistance(...eye, b), aimed: on >= 0, reach: this.host.duel.armed(mainItem(s)).reach, eye, dir: [dx, dy, dz] };
   }
 
   // ---------------------------------------------------------------- the net graph

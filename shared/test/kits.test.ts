@@ -1,6 +1,7 @@
 /** The kits of 2026-12-23 (docs/kits/PLAN.md): what is new in them, one thing at a time. */
 import { describe, expect, it } from 'vitest';
-import { ARMOR, CART, COMBAT, CROWD_KITS, FIREBALL, ITEMS, KITS, KIT_LIST, KIT_ORDER, RIPTIDE, TOTEM, TRIDENT, type KitId } from '../src/config/game.ts';
+import { throughArmor } from '../src/config/armor.ts';
+import { CART, COMBAT, CROWD_KITS, FIREBALL, ITEMS, KITS, KIT_LIST, KIT_ORDER, RIPTIDE, SLOTS, TOTEM, TRIDENT, type KitId } from '../src/config/game.ts';
 import { PEARL } from '../src/config/bedwars.ts';
 import { Duel, IDLE, type DuelEvent, type DuelInput } from '../src/sim/duel.ts';
 import { Feed } from '../src/net/feed.ts';
@@ -38,13 +39,14 @@ function run(d: Duel, n: number, a: Partial<DuelInput> | ((i: number) => Partial
 const used = (l: DuelEvent[], what: string) => l.filter((e) => e.t === 'use' && e.what === what);
 
 describe('every kit', () => {
-  it('has at most six slots, known items, a rule to read, and a number of its own for the network', () => {
+  it('has at most nine slots, known items, a rule to read, and a number of its own for the network', () => {
     expect(KIT_ORDER.length).toBe(14);
     expect(new Set(KIT_LIST).size).toBe(KIT_LIST.length);
     expect([...KIT_ORDER, 'bed'].every((k) => KIT_LIST.includes(k as KitId))).toBe(true);
     for (const id of KIT_ORDER) {
       const k = KITS[id];
-      expect(k.hotbar.length).toBe(6);
+      expect(k.hotbar.length).toBeLessThanOrEqual(SLOTS);
+      expect(k.armor).toMatch(/^[-lcgidn]{4}$/);
       for (const s of [...k.hotbar, k.offhand]) if (s) expect(ITEMS[s[0]].stack).toBeGreaterThanOrEqual(s[1]);
       expect(k.rule.length).toBeGreaterThan(20);
       for (const r of k.refill ?? []) expect(r.id === 'arrow' ? k.arrows : [...k.hotbar, k.offhand].find((s) => s?.[0] === r.id)?.[1]).toBe(r.max);
@@ -140,7 +142,7 @@ describe('the trident', () => {
     expect(countOf(p, 'trident')).toBe(0);
     const l = run(d, 40);
     expect(l.find((e) => e.t === 'hit')).toMatchObject({ a: 0, v: 1, weapon: 'Trident', ranged: true });
-    expect(20 - d.players[1].health).toBeCloseTo(TRIDENT.damage * (1 - ARMOR.iron.reduction), 2);
+    expect(20 - d.players[1].health).toBeCloseTo(throughArmor(TRIDENT.damage, KITS.trident.armor), 2);
     expect(used(l, 'caught').length).toBe(1);
     expect(p.inv[0]).toEqual({ id: 'trident', n: 1 });
     expect(d.projectiles.length).toBe(0);
@@ -158,7 +160,7 @@ describe('the trident', () => {
     const l = run(d, 14, (i) => ({ slot: 1, use: i === 1, pitch: 0 }));
     expect(used(l, 'dash').length).toBe(1);
     expect(l.find((e) => e.t === 'hit')).toMatchObject({ a: 0, v: 1, weapon: 'Riptide Trident' });
-    expect(20 - d.players[1].health).toBeCloseTo(RIPTIDE.ramDamage * 0.8, 2);
+    expect(20 - d.players[1].health).toBeCloseTo(throughArmor(RIPTIDE.ramDamage, KITS.trident.armor), 2);
     expect(p.pearlCd).toBeGreaterThan(0);
     expect(used(run(d, 30, { slot: 1, use: true }), 'dash').length).toBe(0);
     const up = fight('trident', 20);

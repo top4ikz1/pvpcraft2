@@ -6,11 +6,11 @@
  * returned as intents; only the duel applies those.
  */
 import {
-  APPLE, BLOCKS, BODY, BOW, COMBAT, CRYSTAL, FIREBALL, ITEMS, MACE, POTION, RIPTIDE, SHIELD, TRIDENT, SPEAR, WIND, mineSpeed, weaponStats,
+  APPLE, BLOCKS, BODY, BOW, COMBAT, CRYSTAL, DRINK, FIREBALL, ITEMS, MACE, POTION, RIPTIDE, SHIELD, SLOTS, TRIDENT, SPEAR, WEB, WIND, mineSpeed, weaponStats,
   type ItemId,
 } from '../config/game.ts';
 import { PEARL } from '../config/bedwars.ts';
-import { Block, isPlant, isReplaceable, isSolidBlock, type World } from '../world/world.ts';
+import { Block, isAimable, isPlant, isReplaceable, isSolidBlock, type World } from '../world/world.ts';
 import { eyeHeight, lookVector, moveWithCollision, stepMovement, type StepResult } from './physics.ts';
 import { NO_TWEAK, type Tweak } from './mods.ts';
 import { rayCell, type BlockHit } from './ray.ts';
@@ -50,14 +50,16 @@ export interface Intents {
   /** `place` came from the bridging button: any blocks they carry will do. */
   bridged: boolean;
   potion: boolean;
-  /** Finished eating a golden apple. */
-  ate: boolean;
+  /** Finished eating or drinking this. */
+  ate: ItemId | null;
+  /** Threw a snowball. */
+  snowball: boolean;
 }
 
 export function noIntents(): Intents {
   return {
     swing: false, target: -1, charge: 0, smash: false, sprintHit: false, fall: 0, air: false, broke: null, shot: 0,
-    place: null, bucket: null, crystal: null, wind: false, pearl: false, tnt: null, throws: false, fireball: false, dash: false, cart: null, bridged: false, potion: false, ate: false,
+    place: null, bucket: null, crystal: null, wind: false, pearl: false, tnt: null, throws: false, fireball: false, dash: false, cart: null, bridged: false, potion: false, ate: null, snowball: false,
   };
 }
 
@@ -84,7 +86,9 @@ export function aimBlock(w: World, p: PlayerState, pred: (x: number, y: number, 
   return rayCell(w, p.x, p.y + eyeHeight(p), p.z, dx, dy, dz, COMBAT.blockReach, pred);
 }
 
-const solidAt = (w: World) => (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z));
+const solidAt = (w: World) => (x: number, y: number, z: number) => isAimable(w.get(x, y, z));
+/** Ticks to eat or drink it. */
+export const eatTicks = (id: ItemId | null): number => (id === 'speed_potion' || id === 'strength_potion' ? DRINK.ticks : APPLE.eatTicks);
 
 function stopUsing(p: PlayerState): void {
   p.using = 'none';
@@ -112,14 +116,14 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
   const out = noIntents();
   // The attack timer counts every tick; a swing or an item change sets it back to 0 (Player.tick).
   p.attackTicker++;
-  for (const k of ['useDelay', 'missTime', 'shieldCd', 'windCd', 'potionCd', 'crystalCd', 'pearlCd', 'stagger', 'mineDelay'] as const) {
+  for (const k of ['useDelay', 'missTime', 'shieldCd', 'windCd', 'potionCd', 'crystalCd', 'pearlCd', 'stagger', 'mineDelay', 'speedTicks', 'powerTicks'] as const) {
     if (p[k] > 0) p[k]--;
   }
   p.yaw = inp.yaw;
   p.pitch = Math.max(-90, Math.min(90, inp.pitch));
 
   // Hotbar and F (allowed during the countdown, as in Minecraft's pre-round freeze).
-  const slot = Math.max(0, Math.min(5, inp.slot | 0));
+  const slot = Math.max(0, Math.min(SLOTS - 1, inp.slot | 0));
   if (slot !== p.slot) {
     p.slot = slot;
     if (p.using !== 'none' && !p.useOff) stopUsing(p);
@@ -162,8 +166,8 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
       stopUsing(p);
     } else {
       p.useTicks++;
-      if (p.using === 'eat' && p.useTicks >= APPLE.eatTicks) {
-        if (takeOne(p, 'golden_apple')) out.ate = true;
+      if (p.using === 'eat' && still && p.useTicks >= eatTicks(still)) {
+        if (takeOne(p, still)) out.ate = still;
         stopUsing(p);
       }
     }
@@ -188,7 +192,7 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
   }
 
   // ---- left mouse: swing
-  const ws = weaponStats(main);
+  const own = weaponStats(main), ws = { ...own, cooldownTicks: own.cooldownTicks * (tw.wait ?? 1) };
   if (inp.attack && p.using === 'none' && p.missTime === 0 && p.stagger === 0) {
     const ch = charge(p, ws.cooldownTicks);
     const spearTooEarly = ws.kind === 'spear' && SPEAR.needsFullCharge && ch < 1;
@@ -223,7 +227,7 @@ function play(w: World, p: PlayerState, inp: DuelInput, locked: boolean, tick: n
 
   // ---- left mouse held on a block a player placed: break it (W-Break)
   const aim = inp.attackHeld && p.using === 'none' && p.stagger === 0 && p.mineDelay === 0 ? aimBlock(w, p, solidAt(w)) : null;
-  const digs = !aim ? 0 : tw.digs ? tw.digs(aim.x, aim.y, aim.z) : w.isPlaced(aim.x, aim.y, aim.z) ? (BLOCKS.hardness * BLOCKS.harvestDiv) / mineSpeed(main) : 0;
+  const digs = !aim || tw.build === 'none' ? 0 : w.get(aim.x, aim.y, aim.z) === Block.Web ? WEB.breakTicks : tw.digs ? tw.digs(aim.x, aim.y, aim.z) : tw.build === 'all' || w.isPlaced(aim.x, aim.y, aim.z) ? (BLOCKS.hardness * BLOCKS.harvestDiv) / mineSpeed(main) : 0;
   if (aim && digs) {
     if (aim.x !== p.mineX || aim.y !== p.mineY || aim.z !== p.mineZ) {
       p.mineX = aim.x;
@@ -272,6 +276,7 @@ function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
         p.useDelay = COMBAT.useRepeatTicks;
         return;
       case 'place': {
+        if (tw.build === 'none') continue;
         const hit = aimBlock(w, p, solidAtOrWater(w));
         if (!hit) continue; // nothing aimed at: the off-hand gets a turn (Minecraft passes)
         out.place = hit;
@@ -323,6 +328,12 @@ function tryUse(w: World, p: PlayerState, out: Intents, tw: Tweak): void {
         p.protectedTicks = 0;
         return;
       }
+      case 'snowball':
+        if (!takeOne(p, 'snowball')) return;
+        p.useDelay = COMBAT.useRepeatTicks;
+        p.protectedTicks = 0;
+        out.snowball = true;
+        return;
       case 'pearl':
         if (p.pearlCd > 0 || !takeOne(p, 'pearl')) return;
         p.pearlCd = PEARL.cooldown;
@@ -376,7 +387,7 @@ function stands(w: World, p: PlayerState, high: number): BlockHit | null {
 }
 
 function solidAtOrWater(w: World) {
-  return (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z));
+  return (x: number, y: number, z: number) => isAimable(w.get(x, y, z));
 }
 function placedSource(w: World) {
   return (x: number, y: number, z: number) => isSolidBlock(w.get(x, y, z)) || (w.get(x, y, z) === Block.Water && w.isPlaced(x, y, z) && w.waterAt(x, y, z) === 8);

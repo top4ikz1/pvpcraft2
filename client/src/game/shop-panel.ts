@@ -10,6 +10,7 @@ import { settings, keyName } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
 import { pointerSvg } from '../core/pointer.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
+import { wornAt } from '../../../shared/src/config/armor.ts';
 import { ARMORS, GROUP_NAMES, MONEY, MONEY_NAMES, SWORDS, wareOf, waresOf, type Ware, type WareGroup, type WareId } from '../../../shared/src/config/bedwars.ts';
 import { MODES, kitsFor } from '../../../shared/src/config/modes.ts';
 import type { Beds } from '../../../shared/src/sim/beds.ts';
@@ -22,7 +23,6 @@ import { cloth } from './teams.ts';
 const PIC: Partial<Record<WareId, string>> = { armor: 'ui/tunic', alarm: 'ui/bell', slow: 'ui/trap', money: 'ui/gold', sharp: 'ui/swords', guard: 'items/shield', heal: 'ui/heart', arrows: 'items/arrow' };
 /** The picture of a ware under /assets, without its ending. */
 export const warePic = (id: WareId): string => PIC[id] ?? (id === 'sword' ? 'items/sword-iron' : `items/${ITEMS[wareOf(id)!.give![0]].sprite}`);
-const ARMOR_NAMES: Record<string, string> = { cloth: 'Cloth', chain: 'Chain Armor', iron: 'Iron Armor', diamond: 'Diamond Armor', netherite: 'Netherite Armor' };
 
 export class ShopPanel {
   open = false;
@@ -134,7 +134,8 @@ export class ShopPanel {
     }
     if (w.id === 'armor') {
       const l = ARMORS[beds.kind];
-      return { name: ARMOR_NAMES[l[Math.min(p.armor + 1, l.length - 1)]!.id]!, pic: PIC.armor!, n: 0 };
+      const a = l[Math.min(p.armor + 1, l.length - 1)]!;
+      return { name: a.name, pic: `items/chestplate-${wornAt(a.id, 1)}`, n: 0 };
     }
     return { name: w.name, pic: PIC[w.id] ?? item(w.give![0]), n: w.id === 'arrows' ? 6 : (w.give?.[1] ?? 0) };
   }

@@ -11,6 +11,9 @@ import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/loo
 import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
 import { THIRD_PERSON, THIRD_PERSON_BLOCKING, THIRD_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, heldMaterial, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
+import { skinBox } from './skin-box.ts';
+import { armorMaterial, armorPart, type BodyPart } from './armor-model.ts';
+import { wornAt, type ArmorCode } from '../../../shared/src/config/armor.ts';
 import { TEAM_HEX, cloth } from './teams.ts';
 import { SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
@@ -29,34 +32,6 @@ type Shown = Record<string, { a: Ang; p: Ang }>;
 const PART_FACE: Record<string, [number, number, number, number]> = {
   head: [8, 8, 8, 8], body: [20, 20, 8, 12], rarm: [44, 20, 3, 12], larm: [36, 52, 3, 12], rleg: [4, 20, 4, 12], lleg: [20, 52, 4, 12],
 };
-
-/** Box geometry with Minecraft skin UVs: texture offset (u, v), size w x h x d, faces as seen from outside. */
-function skinBox(u: number, v: number, w: number, h: number, d: number, lo: [number, number, number], inflate = 0, texW = 64, texH = 64): THREE.BufferGeometry {
-  const [x0, y0, z0] = [lo[0] - inflate, lo[1] - inflate, lo[2] - inflate];
-  const [x1, y1, z1] = [lo[0] + w + inflate, lo[1] + h + inflate, lo[2] + d + inflate];
-  const pos: number[] = [], uv: number[] = [], nrm: number[] = [];
-  const face = (c: number[][], n: number[], px: number, py: number, pw: number, ph: number) => {
-    const ua = px / texW, ub = (px + pw) / texW, va = 1 - (py + ph) / texH, vb = 1 - py / texH;
-    const uvs = [[ua, va], [ub, va], [ub, vb], [ua, vb]];
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      pos.push(...(c[i] as [number, number, number]));
-      uv.push(...(uvs[i] as [number, number]));
-      nrm.push(...(n as [number, number, number]));
-    }
-  };
-  // Corners: bottom-left, bottom-right, top-right, top-left as seen from outside (the model faces +z).
-  face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], u + d, v + d, w, h); // front
-  face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], u + d + w + d, v + d, w, h); // back
-  face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], u, v + d, d, h); // right side (-x)
-  face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], u + d + w, v + d, d, h); // left side (+x)
-  face([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], u + d, v, w, d); // top
-  face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], u + d + w, v, w, d); // bottom
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  return g;
-}
 
 // Shared geometry for every player. Slim arms are 3 pixels wide and half a pixel lower; classic arms are 4 wide.
 // The second layer (hair, jacket, sleeves, trouser legs) sits a little outside the base and is see-through where
@@ -448,6 +423,7 @@ export class PlayerModel {
       this.parts[b.part]!.add(m);
       this.worn.push(m);
     }
+    this.hatted = a.hat !== 'none' && !!a.hat;
     const art = capeArtOf(a);
     if (art) {
       const grp = new THREE.Group();
@@ -455,7 +431,8 @@ export class PlayerModel {
       const mesh = new THREE.Mesh(geo()['cape']!, mat);
       grp.add(mesh);
       // Hung from the shoulders at the back of the body (further back over a backpack or wings).
-      grp.position.set(0, 0, capeBack(a.acc));
+      this.capeZ = capeBack(a.acc);
+      grp.position.set(0, 0, this.capeZ);
       this.parts['body']!.add(grp);
       this.cape = grp;
       this.worn.push(grp);
@@ -497,6 +474,31 @@ export class PlayerModel {
     this.items[0].id = this.items[1].id = null;
     this.setItems(a, b);
   }
+
+  /** What they wear (config/armor.ts), over the skin. A hat of their own stays on instead of the helmet. */
+  setArmor(code: ArmorCode): void {
+    const want = settings.s.showArmor ? code : '----', key = `${want}|${this.slim}|${this.team}|${this.hatted}`;
+    if (key === this.armorKey) return;
+    this.armorKey = key;
+    for (const m of this.armorMeshes) m.parent?.remove(m);
+    this.armorMeshes = [];
+    this.armorMat ??= armorMaterial();
+    for (const part of Object.keys(this.parts) as BodyPart[]) {
+      const g = armorPart(part, this.hatted ? `-${want.slice(1)}` : want, this.slim, this.team);
+      if (!g) continue;
+      const m = new THREE.Mesh(g, this.armorMat);
+      this.parts[part]!.add(m);
+      this.armorMeshes.push(m);
+    }
+    const plated = wornAt(want, 1) !== 'none';
+    for (const m of this.pads) m.scale.setScalar(plated ? 1.34 : 1);
+    if (this.cape) this.cape.position.z = this.capeZ - (plated ? 1 : 0);
+  }
+  private armorKey = '';
+  private armorMeshes: THREE.Mesh[] = [];
+  private armorMat: THREE.MeshLambertMaterial | null = null;
+  private hatted = false;
+  private capeZ = 0;
 
   /** What the player holds in the main (right) and off (left) hand. */
   setItems(main: ItemId | null, off: ItemId | null): void {
@@ -694,6 +696,10 @@ export class PlayerModel {
     const w = s.hitPunch && !s.noFlash && !o.dead && this.flashT < 0.1 ? (1 - this.flashT / 0.1) * s.flashes * 0.65 : 0;
     this.mat.color.setRGB(1, 1 - 0.45 * r, 1 - 0.45 * r);
     this.mat.emissive.setRGB(0.35 * r + w, w, w);
+    if (this.armorMat) {
+      this.armorMat.color.copy(this.mat.color);
+      this.armorMat.emissive.copy(this.mat.emissive);
+    }
     // Round shadow on the ground below, fading with height (Minecraft's entity shadow, radius 0.5).
     const h = Math.max(0, o.y - o.groundY);
     this.shadow.position.set(o.x, o.groundY + 0.01, o.z);
@@ -705,6 +711,7 @@ export class PlayerModel {
   dispose(): void {
     this.dropWorn();
     this.mat.dispose();
+    this.armorMat?.dispose();
     this.itemMat.dispose();
     (this.shadow.material as THREE.Material).dispose();
     this.shadow.geometry.dispose();

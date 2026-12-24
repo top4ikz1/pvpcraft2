@@ -11,7 +11,7 @@
  */
 import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
-import { BODY, CRYSTAL, FIREBALL, ITEMS, KITS, POTION, RIPTIDE, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import { BODY, CRYSTAL, FIREBALL, ITEMS, POTION, RIPTIDE, SHIELD, SLOTS, WIND, type ItemId } from '../../../shared/src/config/game.ts';
 import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { changedFight } from '../../../shared/src/social/social.ts';
 import { MODES } from '../../../shared/src/config/modes.ts';
@@ -22,7 +22,8 @@ import { HUD_PARTS, cleanCross, crossSvg, type HudLayout, type HudPart } from '.
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { spritePixels } from './textures.ts';
 import { heldLook } from './held.ts';
-import { comboParts, fillCharge, heartRow, markColor, markSvg } from './hud-art.ts';
+import { armorOf } from '../../../shared/src/config/armor.ts';
+import { armorRow, comboParts, fillCharge, heartRow, markColor, markSvg } from './hud-art.ts';
 
 /** How far through its cooldown an item is (1 = just used, 0 = ready), as the hotbar's white sweep shows it. */
 function cooldownOf(p: PlayerState, id: ItemId | null): number {
@@ -59,6 +60,9 @@ export class Hud {
   private comboEl = h('div', { class: 'combo' });
   private hearts = h('div', { class: 'hearts', role: 'img' });
   private bar6 = h('div', { class: 'bar6' });
+  private armorEl = h('div', { class: 'armorbar', role: 'img' });
+  /** Potions and golden apples at work, with the time they have left. */
+  private effEl = h('div', { class: 'effs', role: 'status' });
   private offEl = h('div', { class: 'offh' });
   private slots: SlotEl[] = [];
   private offSlot: SlotEl | null = null;
@@ -120,9 +124,9 @@ export class Hud {
       h('div', { class: 'them' }, h('span', { class: 'small nm' }, host.team ? 'Their team' : host.crowd ? 'Best other' : who[opp]!.nick), this.themPts));
     const target = h('div', { class: 'target', title: 'Opponent health' }, h('span', { class: 'ti' }, icon('heart')), this.targetName, this.targetHearts);
     this.hbrowEl = h('div', { class: 'hbrow' }, this.offEl, this.bar6);
-    this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.hearts, this.hbrowEl);
+    this.bottomEl = h('div', { class: 'bottom' }, this.itemName, this.armorEl, this.hearts, this.effEl, this.hbrowEl);
     const chat = h('div', { class: 'chatbox' }, this.emoEl);
-    this.parts = { score, target, ping: this.pingEl, charge: this.chargeEl, combo: this.comboEl, hearts: this.hearts, hotbar: this.bottomEl, chat };
+    this.parts = { score, target, ping: this.pingEl, charge: this.chargeEl, combo: this.comboEl, hearts: this.hearts, armor: this.armorEl, effects: this.effEl, hotbar: this.bottomEl, chat };
     for (const [id, el] of Object.entries(this.parts)) el.dataset['hud'] = id;
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
       score, target, this.pingEl,
@@ -262,7 +266,7 @@ export class Hud {
       return { root, img, n, cd, key: '' };
     };
     this.slots = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SLOTS; i++) {
       const k = keys[`slot${i + 1}` as 'slot1'];
       const sl = mk(k ? keyName(k) : '');
       this.slots.push(sl);
@@ -330,7 +334,7 @@ export class Hud {
     const p = o.self;
     // Stacks show their count when above 1; the bow shows the arrows left (limited arrows, section 6).
     const label = (id: ItemId | null, n: number) => (id === 'bow' ? String(p.arrows) : n > 1 ? String(n) : '');
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SLOTS; i++) {
       const k = this.order[i] ?? i;
       const st = p.inv[k]!;
       const id = st.n > 0 ? st.id : null;
@@ -374,7 +378,7 @@ export class Hud {
     }
     const hp = Math.max(0, Math.ceil(o.oppHealth)), oabs = Math.ceil(o.them.absorption);
     if (this.set('oh', `${hp}:${oabs}`)) {
-      const st = settings.s.hudStyle, row = heartRow(hp, oabs, st.hearts, st.oppC || st.heartC), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
+      const st = settings.s.hudStyle, row = heartRow(hp, oabs, st.hearts, st.oppC || st.heartC, Math.ceil(d.full / 2)), label = `${this.who[opp]!.nick}'s health: ${heartLabel(hp, oabs)}`;
       this.targetHearts.innerHTML = row;
       this.targetHearts.setAttribute('aria-label', label);
     }
@@ -392,11 +396,20 @@ export class Hud {
       this.chargeEl.classList.toggle('ready', c > 0.9);
       this.chargeEl.style.setProperty('--c', String(c));
     }
-    const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}`;
+    const plate = armorOf(p.armor).points;
+    if (this.set('armor', plate)) {
+      this.armorEl.innerHTML = plate ? armorRow(plate) : '';
+      this.armorEl.setAttribute('aria-label', `Armor ${plate} of 20`);
+    }
+    const effs = ([['potion-speed', 'Swiftness', p.speedTicks], ['potion-strength', 'Strength', p.powerTicks], ['golden-apple', 'Regeneration', p.regenTicks]] as const).filter((e) => e[2] > 0);
+    if (this.set('effs', effs.map((e) => `${e[0]}${Math.ceil(e[2] / 20)}`).join())) {
+      this.effEl.replaceChildren(...effs.map(([pic, name, t]) => h('span', { class: `eff${t < 100 ? ' soon' : ''}`, title: name }, h('img', { class: 'px', src: `/assets/items/${pic}.png`, alt: name }), h('b', { class: 'num' }, fmtTime(Math.ceil(t / 20))))));
+    }
+    const heartsKey = `${Math.ceil(o.myHealth)}:${o.myAlive}:${abs}:${d.full}`;
     if (this.set('hearts', heartsKey)) {
       const v = Math.max(0, Math.ceil(o.myHealth));
       const st = settings.s.hudStyle;
-      this.hearts.innerHTML = `<span class="hrow">${heartRow(v, abs, st.hearts, st.heartC)}</span><span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
+      this.hearts.innerHTML = `<span class="hrow">${heartRow(v, abs, st.hearts, st.heartC, Math.ceil(d.full / 2))}</span><span class="v num">${v}${abs > 0 ? `<em>+${abs}</em>` : ''}</span>`;
       this.hearts.setAttribute('aria-label', `Health ${heartLabel(v, abs)}`);
       this.hearts.classList.toggle('low', v > 0 && v <= 4);
     }
@@ -432,7 +445,7 @@ export class Hud {
     if (p.hp === key) return;
     p.hp = key;
     const st = settings.s.hudStyle;
-    p.hearts.innerHTML = heartRow(hp, abs, st.hearts, st.oppC || st.heartC);
+    p.hearts.innerHTML = heartRow(hp, abs, st.hearts, st.oppC || st.heartC, Math.ceil((this.host.duel?.full ?? BODY.maxHealth) / 2));
     p.hearts.setAttribute('aria-label', `${this.who[i]!.nick}'s health: ${heartLabel(hp, abs)}`);
   }
 
@@ -480,7 +493,7 @@ export class Hud {
       this.recapEl.classList.remove('on');
       return;
     }
-    const sumo = r.weapon === ITEMS.stick.name || !!(this.host.duel && KITS[this.host.duel.kits[0]!].push);
+    const sumo = r.weapon === ITEMS.stick.name || !!this.host.duel?.pushes;
     const how = r.cause === 'void' ? (r.killedBy >= 0 ? `${killer} knocked you off` : sumo ? 'You stepped off the edge' : 'Fell into the void') : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava' : r.cause === 'ring' ? 'Stayed outside the ring'
       : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in a blast you set off' : `${killer} with ${article(r.weapon || 'hit')}`;
     this.recapEl.append(

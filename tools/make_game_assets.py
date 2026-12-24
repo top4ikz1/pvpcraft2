@@ -4,6 +4,7 @@ Writes into client/public/assets:
 - atlas.png + atlas.json   every 16x16 block texture in one image (the order in atlas.json)
 - skins/s1..s8.png         the eight premade looks as 64x64 skins in Minecraft's skin layout (slim arms), so
                            uploaded skins (stage 4) use the same mapping; skins.json lists them
+- armor.png                armor for the bodies (tools/art/armor.py); its pieces go to items/
 - items/*.png              16x16 item sprites (the game extrudes them to 3D), items3d/sword.png for the Play card
 - ui/*.png                 the hand-drawn 16x16 UI icons and tier crests
 - heads/h1..h8.png         each look's head, for avatars
@@ -18,7 +19,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from art import textures as T, models as M
+from art import armor as A, textures as T, models as M
 from art.icons import all_sprites
 from art.looks import LOOKS
 
@@ -46,6 +47,11 @@ img(atlas).save(os.path.join(OUT, 'atlas.png'), optimize=True)
 json.dump({'cols': COLS, 'rows': rows, 'tiles': names}, open(os.path.join(OUT, 'atlas.json'), 'w'), indent=1)
 print('atlas', len(names), 'tiles')
 
+
+# ---------------------------------------------------------------- armor: one picture for the bodies, 24 pieces for the slots
+img(A.textures()).save(os.path.join(OUT, 'armor.png'), optimize=True)
+for n, a in A.icons().items():
+    img(a).save(os.path.join(OUT, 'items', f'{n}.png'), optimize=True)
 
 # ---------------------------------------------------------------- skins in Minecraft's 64x64 layout
 def resample(face, w):

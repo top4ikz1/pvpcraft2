@@ -12,7 +12,8 @@ import { SIZE_NAMES, isFav, mapInfo, mapsInOrder } from '../game/map-info.ts';
 import { KITS } from '../../../shared/src/config/game.ts';
 import { MODES, cleanShape, kitsFor, type ModeId } from '../../../shared/src/config/modes.ts';
 import { mapsFor } from '../../../shared/src/world/maps.ts';
-import { NORMAL_RULES, RULE_STEPS, countsFor, type DuelRules, type DuelSetup } from '../../../shared/src/social/social.ts';
+import { NORMAL_RULES, countsFor, type DuelRules, type DuelSetup } from '../../../shared/src/social/social.ts';
+const RULE_STEPS = { firstTo: [1, 2, 3, 5], damage: [0.5, 1, 2], knockback: [0.5, 1, 2], gravity: [0.5, 1, 1.5], speed: [0.75, 1, 1.5] } as const;
 
 type Rule = keyof DuelRules;
 export const RULES: { id: Rule; name: string; icon: string; hc: string; say: (v: number) => string }[] = [

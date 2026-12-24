@@ -68,12 +68,34 @@ export function heartSvg(kind: 'full' | 'half' | 'empty', gold: boolean, shape: 
 
 /** Health as ten hearts, each worth 2, then a gold one per 2 absorption. `n`: how many (a small sample). */
 export function heartRow(v: number, abs: number, shape: string, color: string, n = 10): string {
+  // Far more health than usual (rules of a match of their own): one heart stands for more, so the row stays readable.
+  if (n > 20) {
+    const k = n / 20;
+    v = Math.ceil(v / k);
+    n = 20;
+  }
   let html = '';
   const gold = Math.ceil(abs / 2);
   for (let i = 0; i < n; i++) html += heartSvg(v >= (i + 1) * 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty', false, shape, color, i === n - 1);
   for (let i = 0; i < gold; i++) html += heartSvg(abs >= (i + 1) * 2 ? 'full' : 'half', true, shape, color, i === gold - 1);
   return html;
 }
+
+// ------------------------------------------------------------------ armor
+
+/** A little chestplate, 9 x 9; the bar over the hearts is ten of them, as in Minecraft. */
+const PLATE = ['.oo...oo.', 'olfo.ofdo', 'olfffffdo', 'olfffffdo', 'oolfffdoo', '.olfffdo.', '.olfffdo.', '.offfddo.', '..ooooo..'];
+const STEEL: Tones = { f: '#d3dae6', l: '#ffffff', d: '#8e99ad' }, BARE: Tones = { f: '#2b2f3d', l: '#2b2f3d', d: '#222531' };
+const plates = new Map<string, string>();
+export function armorSvg(kind: 'full' | 'half' | 'empty'): string {
+  let s = plates.get(kind);
+  if (!s) {
+    s = `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">${PLATE.map((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${c === 'o' ? '#0d0f16' : (kind === 'full' || (kind === 'half' && x < 5) ? STEEL : BARE)[c as 'f' | 'l' | 'd']}"/>`)).join('')).join('')}</svg>`;
+    plates.set(kind, s);
+  }
+  return s;
+}
+export const armorRow = (points: number): string => Array.from({ length: 10 }, (_, i) => armorSvg(points >= (i + 1) * 2 ? 'full' : points === i * 2 + 1 ? 'half' : 'empty')).join('');
 
 // ------------------------------------------------------------------ hit marker
 

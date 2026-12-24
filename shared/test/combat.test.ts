@@ -8,7 +8,8 @@ import { Duel, IDLE, smashBonus, type DuelEvent, type DuelInput, type PlayerStat
 import { arrowDamage, bowPower, moveSelf } from '../src/sim/control.ts';
 import { spawnPlayer, countOf } from '../src/sim/state.ts';
 import { blastAt } from '../src/sim/explosion.ts';
-import { ARMOR, COMBAT, CRYSTAL, KITS, weaponStats, type KitId } from '../src/config/game.ts';
+import { throughArmor } from '../src/config/armor.ts';
+import { COMBAT, CRYSTAL, KITS, weaponStats, type KitId } from '../src/config/game.ts';
 
 const FLOOR = 9; // floor blocks at y = 9, so players stand at y = 10
 
@@ -29,7 +30,7 @@ function mover(): Mover {
   return {
     x: 32.5, y: FLOOR + 1, z: 8.5, vx: 0, vy: -0.0784, vz: 0, yaw: 0, pitch: 0, onGround: true, sneaking: false,
     sprinting: false, hCollision: false, fallDistance: 0, jumpDelay: 0, sprintTrigger: 0, prevForward: false,
-    armor: 'iron', fluid: 0, impulseY: NaN,
+    armor: 'iiii', fluid: 0, impulseY: NaN,
   };
 }
 const NONE: MoveInput = { forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: 0, pitch: 0 };
@@ -57,6 +58,8 @@ function lastHit(evs: DuelEvent[]) {
   return evs.filter((e) => e.t === 'hit').pop() as Extract<DuelEvent, { t: 'hit' }> | undefined;
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
+/** What is left of a hit on somebody in this kit's armor. */
+const on = (dmg: number, kit: KitId = 'sword') => r2(throughArmor(dmg, KITS[kit].armor));
 
 describe('movement', () => {
   it('using an item slows to 0.2', () => {
@@ -133,7 +136,7 @@ describe('swings and charge', () => {
     d.players[0].attackTicker = 8; // 9 at the swing: charge (9 + 0.5) / 20
     d.step([hitB(d), B()]);
     const ch = 9.5 / 20;
-    expect(20 - d.players[1].health).toBeCloseTo(r2(9 * (0.2 + 0.8 * ch * ch) * 0.8), 2);
+    expect(20 - d.players[1].health).toBeCloseTo(on(9 * (0.2 + 0.8 * ch * ch)), 2);
   });
 
   it('switching resets the charge', () => {
@@ -142,7 +145,7 @@ describe('swings and charge', () => {
     d.players[0].attackTicker = 100;
     d.step([hitB(d, { slot: 0 }), B()]); // back to the axe and swing on the same tick
     const ch = 0.5 / 20;
-    expect(20 - d.players[1].health).toBeCloseTo(r2(9 * (0.2 + 0.8 * ch * ch) * 0.8), 2);
+    expect(20 - d.players[1].health).toBeCloseTo(on(9 * (0.2 + 0.8 * ch * ch)), 2);
   });
 
   it('a miss waits 10 ticks', () => {
@@ -242,10 +245,12 @@ describe('knockback', () => {
   });
 
   it('netherite takes less knockback', () => {
-    const m = { ...mover(), vy: 0, armor: 'netherite' as const };
+    const m = { ...mover(), vy: 0, armor: 'nnnn' };
     knockback(m, 0.4, 0, 1);
-    expect(m.vz).toBeCloseTo(-0.4 * (1 - ARMOR.netherite.knockbackResist), 6);
-    expect(ARMOR.netherite.knockbackResist).toBe(0.4);
+    expect(m.vz).toBeCloseTo(-0.4 * 0.6, 6); // 0.1 for every piece
+    const boots = { ...mover(), vy: 0, armor: '---n' };
+    knockback(boots, 0.4, 0, 1);
+    expect(boots.vz).toBeCloseTo(-0.4 * 0.9, 6);
   });
 });
 
@@ -255,13 +260,13 @@ describe('damage rules', () => {
     d.players[0].attackTicker = 5; // 6 at the swing
     d.step([hitB(d), B()]);
     const c1 = 6.5 / 12, first = 7 * (0.2 + 0.8 * c1 * c1);
-    expect(20 - d.players[1].health).toBeCloseTo(r2(first * 0.8), 2);
+    expect(20 - d.players[1].health).toBeCloseTo(on(first), 2);
     const hp = d.players[1].health;
     Object.assign(d.players[1], { x: 32.5, z: d.players[0].z + 2, vx: 0, vz: 0 });
     d.step([A(), B()]);
     d.players[0].attackTicker = 100;
     d.step([hitB(d), B()]);
-    expect(hp - d.players[1].health).toBeCloseTo(r2((7 - first) * 0.8), 2);
+    expect(hp - d.players[1].health).toBeCloseTo(on(7 - first), 2);
   });
 
   it('sweep only when standing', () => {
@@ -280,13 +285,14 @@ describe('damage rules', () => {
   });
 
   it('armor cuts damage', () => {
-    for (const [kit, cut] of [['sword', 0.2], ['mace_spear', 0.16], ['nethop', 0.24]] as const) {
+    // Minecraft's own numbers for a hit of 7: 20 points and toughness 8, 12 points of chainmail, 20 and 12.
+    for (const [kit, left] of [['sword', 1.89], ['mace_spear', 4.62], ['nethop', 1.79], ['sumo', 7]] as const) {
+      expect(on(7, kit), kit).toBeCloseTo(left, 2);
+      if (kit === 'sumo') continue; // nothing hurts there
       const d = fight(['sword', kit]);
       d.step([hitB(d), B()]);
-      expect(20 - d.players[1].health).toBeCloseTo(r2(7 * (1 - cut)), 2);
+      expect(20 - d.players[1].health, kit).toBeCloseTo(left, 2);
     }
-    expect(ARMOR.medium.speedMul).toBe(1.05);
-    expect(KITS.smp.armor).toBe('netherite');
   });
 
   it('no hit over 14', () => {
@@ -404,13 +410,13 @@ describe('mace and spear', () => {
       d.step([hitB(d, { slot: 1, pitch: 30 }), B()]);
       return { dmg: 20 - d.players[1].health, ev: lastHit(events(d)) };
     };
-    // Half charge from 1.5 blocks: 5 x (0.2 + 0.8 c^2) + 6, through medium armor.
+    // Half charge from 1.5 blocks: 5 x (0.2 + 0.8 c^2) + 6, through chainmail.
     const c = 11.5 / 22;
     const half = smash(1.5, 10);
     expect(half.ev?.smash).toBe(true);
-    expect(half.dmg).toBeCloseTo(r2((5 * (0.2 + 0.8 * c * c) + 6) * 0.84), 2);
+    expect(half.dmg).toBeCloseTo(on(5 * (0.2 + 0.8 * c * c) + 6, 'mace_spear'), 2);
     // Full charge from 5 blocks: (5 + 16) x 1.5 is far over the cap of 12.
-    expect(smash(5, 100).dmg).toBeCloseTo(12 * 0.84, 2);
+    expect(smash(5, 100).dmg).toBeCloseTo(on(12, 'mace_spear'), 2);
   });
 
   it('smash forgives the fall', () => {
@@ -452,11 +458,11 @@ describe('mace and spear', () => {
       d.step([hitB(d, extra), B()]);
       return { d, dmg: 20 - d.players[1].health, ev: lastHit(events(d)) };
     };
-    expect(jab(3).dmg).toBeCloseTo(6 * 0.8, 2);
+    expect(jab(3).dmg).toBeCloseTo(on(6), 2);
     expect(jab(3, {}, 10).d.stats[0].swings).toBe(0); // not fully charged: no jab at all
-    expect(jab(1.5).dmg).toBeCloseTo(3 * 0.8, 2); // under 2 blocks: half
+    expect(jab(1.5).dmg).toBeCloseTo(on(3), 2); // under 2 blocks: half
     const run = jab(3, { sprinting: true, sprintSent: true, sprintServer: true }, 100, { forward: 1, sprintKey: true });
-    expect(run.dmg).toBeCloseTo(r2(6 * 1.15 * 0.8), 2);
+    expect(run.dmg).toBeCloseTo(on(6 * 1.15), 2);
     expect(run.ev?.sprint).toBe(false); // no sprint knockback
     const fall = jab(3, { onGround: false, fallDistance: 0.5, vy: -0.2 });
     expect(fall.ev?.crit).toBe(false);
@@ -478,7 +484,7 @@ describe('bow and wind charge', () => {
     for (let i = 0; i < 21; i++) d.step([A({ slot: 2, use: true }), B()]);
     expect(d.players[0].using).toBe('bow');
     d.step([A({ slot: 2, use: false }), B()]);
-    expect(d.players[0].arrows).toBe(7);
+    expect(d.players[0].arrows).toBe(11);
     const arrow = d.projectiles[0]!;
     expect(arrow.kind).toBe('arrow');
     expect(Math.hypot(arrow.vx, arrow.vy, arrow.vz)).toBeGreaterThan(2.8);
@@ -489,8 +495,8 @@ describe('bow and wind charge', () => {
       expect(d.projectiles[0].vz).toBeCloseTo(v0.vz * 0.99, 5);
     }
     for (let i = 0; i < 10; i++) d.step([A({ slot: 2 }), B()]);
-    // A full draw: 8 through iron.
-    expect(20 - d.players[1].health).toBeCloseTo(8 * 0.8, 2);
+    // A full draw: 8 through diamond.
+    expect(20 - d.players[1].health).toBeCloseTo(on(8), 2);
   });
 
   it('wind charge launch', () => {
@@ -526,7 +532,7 @@ describe('healing', () => {
     expect(ticks).toBeGreaterThanOrEqual(32);
     expect(ticks).toBeLessThanOrEqual(34);
     expect(d.players[0].absorption).toBe(4);
-    expect(countOf(d.players[0], 'golden_apple')).toBe(2);
+    expect(countOf(d.players[0], 'golden_apple')).toBe(3);
     for (let i = 0; i < 110; i++) d.step([A({ slot: 3 }), B()]);
     expect(d.players[0].health).toBe(14);
   });
@@ -569,7 +575,7 @@ describe('blocks and water', () => {
     const z = Math.floor(a.z + 2);
     expect(d.world.get(32, FLOOR + 1, z)).toBe(Block.Planks);
     expect(d.world.isPlaced(32, FLOOR + 1, z)).toBe(true);
-    expect(countOf(a, 'planks')).toBe(31);
+    expect(countOf(a, 'planks')).toBe(63);
     // Break it with the axe: 8 ticks.
     d.step([A({ slot: 1, pitch: DOWN }), B()]);
     let t = 0;
@@ -618,7 +624,7 @@ describe('blocks and water', () => {
     const d = fight(['uhc', 'sword'], 8);
     d.step([A({ slot: 4, pitch: DOWN, use: true }), B()]);
     expect(d.world.diff().length).toBe(1);
-    d.players[1].health = 1;
+    d.players[1].health = 0.1;
     Object.assign(d.players[1], { x: 32.5, z: d.players[0].z + 1.5 });
     d.step([A({ slot: 4 }), B()]); // let the new pose be recorded
     d.players[0].attackTicker = 100;
@@ -627,7 +633,7 @@ describe('blocks and water', () => {
     for (let i = 0; i < 200 && d.phase !== 'countdown'; i++) d.step([null, null]);
     expect(d.phase).toBe('countdown');
     expect(d.world.diff().length).toBe(0);
-    expect(countOf(d.players[0], 'planks')).toBe(32);
+    expect(countOf(d.players[0], 'planks')).toBe(64);
   });
 });
 
@@ -649,7 +655,7 @@ describe('crystal', () => {
   }
   const expected = (d: Duel, p: PlayerState) => {
     const c = d.crystals[0]!;
-    return Math.min(CRYSTAL.maxDamage, r2(blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p)!.damage * (1 - ARMOR.netherite.reduction)));
+    return Math.min(CRYSTAL.maxDamage, on(blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, p)!.damage, 'crystal'));
   };
 
   it('stands until it is hit, then goes off at once and hurts everyone close, the one who hit it too', () => {
@@ -675,14 +681,14 @@ describe('crystal', () => {
     expect(a.attackTicker).toBe(0); // and it uses up the charge, as a hit on a player does
   });
 
-  it('the blast is power 2.5: after armor at most 9 close by (three for a kill), about 4 at four blocks, nothing from five', () => {
+  it('the blast is power 2.5: through full netherite about 7 close by (three for a kill), 1.6 at four blocks, nothing from five', () => {
     const d = placed();
     const b = d.players[1];
-    for (const [z, want] of [[23.5, CRYSTAL.maxDamage], [26.5, 4.2], [27.6, 0]] as const) {
+    for (const [z, want] of [[23.5, 6.9], [26.5, 1.6], [27.6, 0]] as const) {
       Object.assign(b, { z });
       const c = d.crystals[0]!;
       const hit = blastAt(d.world, c.x, c.y, c.z, CRYSTAL.power, 1, true, b);
-      const got = hit && hit.impact > 0 ? Math.min(CRYSTAL.maxDamage, r2(hit.damage * (1 - ARMOR.netherite.reduction))) : 0;
+      const got = hit && hit.impact > 0 ? Math.min(CRYSTAL.maxDamage, on(hit.damage, 'crystal')) : 0;
       expect(got).toBeCloseTo(want, 0);
     }
   });

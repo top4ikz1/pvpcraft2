@@ -3,7 +3,8 @@
  * commands that change it. The same code runs on the server, which only takes commands from the owner's own connection,
  * and in the browser for training and bot duels. A duel in which any of them was used counts for nobody's record.
  */
-import { BODY, ITEMS, KITS, isKit, type ItemId, type KitId } from '../config/game.ts';
+import { BODY, ITEMS, isKit, type ItemId, type KitId } from '../config/game.ts';
+import type { DuelRules } from '../social/rules.ts';
 import { kitsFor } from '../config/modes.ts';
 import { Block } from '../world/world.ts';
 import { DUEL_MAPS, mapsFor } from '../world/maps.ts';
@@ -16,7 +17,9 @@ import type { Duel } from './duel.ts';
 export interface Tweak { speed: number; jump: number; gravity: number; fly: boolean; noclip: boolean; endless: boolean; quick: boolean; paused: boolean;
   /** Matches with a goal: no wind charges (carrying a flag), no jump pads (the owner's switch), the bridging button, and
    *  what can be broken here, in ticks (0: nothing). */
-  noWind?: boolean; noPads?: boolean; bridge?: boolean; digs?: (x: number, y: number, z: number) => number }
+  noWind?: boolean; noPads?: boolean; bridge?: boolean; digs?: (x: number, y: number, z: number) => number;
+  /** Rules of a match of their own: how long a charge takes, and what can be built and broken. */
+  wait?: number; build?: DuelRules['build'] }
 export const NO_TWEAK: Tweak = { speed: 1, jump: 1, gravity: 1, fly: false, noclip: false, endless: false, quick: false, paused: false };
 
 export interface PlayerMods { speed: number; jump: number; fly: boolean; noclip: boolean; god: boolean; endless: boolean; quick: boolean }
@@ -127,7 +130,7 @@ export function runMod(d: Duel, raw: unknown): string | null {
     case 'heal':
       for (const i of ids) {
         const p = d.players[i]!;
-        if (p.alive) p.health = BODY.maxHealth;
+        if (p.alive) p.health = d.full;
       }
       return ids.length ? `healed ${names}` : null;
     case 'refill':
@@ -225,7 +228,7 @@ export function runMod(d: Duel, raw: unknown): string | null {
       return 'swapped the teams';
     case 'next':
       // Flags, beds and Sumo have arenas of their own; anything else can be on every other one.
-      if (typeof c.map !== 'string' || ![...(d.goal || KITS[d.kits[0]!].push ? [] : DUEL_MAPS), ...mapsFor(d.mode, d.kits[0])].includes(c.map)) return null;
+      if (typeof c.map !== 'string' || ![...(d.goal || d.kitOf(0).push ? [] : DUEL_MAPS), ...mapsFor(d.mode, d.kits[0])].includes(c.map)) return null;
       d.nextMap = c.map;
       return `next map: ${c.map}`;
     case 'clear':

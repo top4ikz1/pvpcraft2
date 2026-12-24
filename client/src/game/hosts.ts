@@ -8,6 +8,7 @@
  *   tick that was on screen so the server can judge them as the attacker saw them. Placed blocks and water arrive as
  *   events and are applied to this side's copy of the world. A dropped connection retries for 30 s.
  */
+import type { ArmorCode } from '../../../shared/src/config/armor.ts';
 import { Duel, type Crystal, type DuelEvent, type DuelInput, type PlayerState, type Phase, type Projectile } from '../../../shared/src/sim/duel.ts';
 import { control, moveSelf, type Intents } from '../../../shared/src/sim/control.ts';
 import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/src/sim/state.ts';
@@ -55,6 +56,8 @@ export interface Pose {
   /** Ticks left on the shield's axe cooldown (shown to both players, section 26). */
   shieldCd: number;
   absorption: number;
+  /** What they wear (config/armor.ts). */
+  armor: ArmorCode;
 }
 
 /** What moves the bot: its own head, or one of the owner's drills. */
@@ -76,8 +79,8 @@ function predict(d: Duel, i: number, p: PlayerState, inp: DuelInput, locked: boo
   return it;
 }
 
-function itemPose(p: PlayerState): Pick<Pose, 'main' | 'off' | 'using' | 'useOff' | 'useTicks' | 'blocking' | 'shieldCd' | 'absorption'> {
-  return { main: mainItem(p), off: offItem(p), using: p.using, useOff: p.useOff, useTicks: p.useTicks, blocking: blocking(p), shieldCd: p.shieldCd, absorption: p.absorption };
+function itemPose(p: PlayerState): Pick<Pose, 'main' | 'off' | 'using' | 'useOff' | 'useTicks' | 'blocking' | 'shieldCd' | 'absorption' | 'armor'> {
+  return { main: mainItem(p), off: offItem(p), using: p.using, useOff: p.useOff, useTicks: p.useTicks, blocking: blocking(p), shieldCd: p.shieldCd, absorption: p.absorption, armor: p.armor };
 }
 
 export abstract class Host {

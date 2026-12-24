@@ -47,6 +47,16 @@ export function kitFx(e: DuelEvent, at: At, fx: Effects): boolean {
       at('hit-tin-strong', e.x, e.y, e.z, 0.5);
       fx.bits(e.x, e.y, e.z, [0.66, 0.69, 0.74], 14);
       return true;
+    case 'drink':
+      at('potion', e.x, e.y, e.z, 0.5);
+      return true;
+    case 'snowball':
+      at('throw', e.x, e.y, e.z, 0.7);
+      return true;
+    case 'splat':
+      at('arrow-land', e.x, e.y, e.z, 0.5);
+      fx.bits(e.x, e.y, e.z, [0.95, 0.98, 1], 10);
+      return true;
     case 'totem':
       at('round-win', e.x, e.y, e.z, 0.7);
       at('hit-bell-strong', e.x, e.y, e.z, 0.7);

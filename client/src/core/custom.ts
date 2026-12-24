@@ -7,7 +7,7 @@
 
 // ------------------------------------------------------------------ HUD layout (drag, resize, recolor, fade, hide)
 
-export type HudPart = 'score' | 'target' | 'ping' | 'charge' | 'combo' | 'hearts' | 'hotbar' | 'chat';
+export type HudPart = 'score' | 'target' | 'ping' | 'charge' | 'combo' | 'hearts' | 'armor' | 'effects' | 'hotbar' | 'chat';
 
 /** One element's changes from the default; anything left out stays as it was. */
 export interface HudPlace {
@@ -33,6 +33,8 @@ export const HUD_PARTS: { id: HudPart; label: string; color?: { v: string; def: 
   { id: 'score', label: 'Score and round', color: { v: '--you', def: '4c8dff' } },
   { id: 'target', label: "Opponent's hearts at the top", color: { v: '--them', def: 'ff5a5f' } },
   { id: 'hearts', label: 'Your health' },
+  { id: 'armor', label: 'Your armor' },
+  { id: 'effects', label: 'Potions and other effects' },
   { id: 'hotbar', label: 'Hotbar', color: { v: '--hc', def: '7fb0ff' } },
   { id: 'charge', label: 'Attack charge', color: { v: '--hc', def: 'c9d2e0' } },
   { id: 'combo', label: 'Combo counter', color: { v: '--hc', def: 'ffffff' }, setting: 'hudCombo' },
@@ -215,13 +217,15 @@ export function crossSvg(c: Cross): string {
 
 /** A kit's order: position i on the hotbar shows the kit's slot order[i]. Only rearranges: items stay the same. */
 export function cleanOrder(v: unknown): number[] | null {
-  if (!Array.isArray(v) || v.length !== 6) return null;
+  if (!Array.isArray(v) || (v.length !== 9 && v.length !== 6)) return null;
+  // Saved when the hotbar had six slots: the three new ones stay at the end.
+  if (v.length === 6) v = [...v, 6, 7, 8];
   const seen = new Set<number>();
-  for (const x of v) {
-    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x > 5 || seen.has(x)) return null;
+  for (const x of v as unknown[]) {
+    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 || x > 8 || seen.has(x)) return null;
     seen.add(x);
   }
-  return v.every((x, i) => x === i) ? null : [...(v as number[])];
+  return (v as number[]).every((x, i) => x === i) ? null : [...(v as number[])];
 }
 
 export function cleanSlotOrder(v: unknown, kits: readonly string[]): Record<string, number[]> {
@@ -236,7 +240,7 @@ export function cleanSlotOrder(v: unknown, kits: readonly string[]): Record<stri
 
 /** The order for a kit, the identity when none is saved. */
 export function orderOf(all: Record<string, number[]>, kit: string): number[] {
-  return all[kit] ?? [0, 1, 2, 3, 4, 5];
+  return all[kit] ?? [0, 1, 2, 3, 4, 5, 6, 7, 8];
 }
 
 // ------------------------------------------------------------------ profile banner

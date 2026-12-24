@@ -6,6 +6,7 @@
  * knocked out there follows a team mate (or whoever is left) until the round is over. Esc opens the pause menu (Resume, Settings, Controls, Leave);
  * online matches keep running behind it.
  */
+import { crumbOf } from '../game/surface.ts';
 import * as THREE from 'three';
 import { h, btn, clear, botTag, kbd, fmtTime, headImg, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
@@ -53,7 +54,7 @@ import { DuelChat } from './duel-chat.ts';
 import { ruleWords } from './duel-setup.ts';
 import { settingsPanel } from './settings.ts';
 import { skinButton } from './skin-report.ts';
-import { charge, weaponOf, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
+import { charge, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { bowPower } from '../../../shared/src/sim/control.ts';
 import { mainItem, offItem } from '../../../shared/src/sim/state.ts';
 import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts';
@@ -427,7 +428,7 @@ register({
     /** The weapon in the slot the controls point at (a new slot takes effect on this tick). */
     function heldWeapon(self: PlayerState) {
       const st = self.inv[slotAt(input.slot)];
-      return weaponStats(st && st.n > 0 ? st.id : null);
+      return host.duel.armed(st && st.n > 0 ? st.id : null);
     }
     host.sample = (): DuelInput => {
       const self = host.self();
@@ -469,7 +470,7 @@ register({
       let best = -1, near = reach;
       for (const { i } of bodies) {
         const o = host.pose(i);
-        if (!o.alive || !host.duel.foes(host.me, i)) continue;
+        if (!o.alive || !host.duel.harms(host.me, i)) continue;
         const d = rayBox(ox, oy, oz, dx, dy, dz, boxAt(o.x, o.y, o.z, o.sneaking ? BODY.sneakHeight : BODY.height));
         if (d < 0 || d > near) continue;
         near = d;
@@ -480,7 +481,7 @@ register({
 
     host.onTick = ({ swung }) => {
       const s = host.self();
-      const w = weaponOf(s);
+      const w = host.duel.armed(mainItem(s));
       vm.tick({ charge: Math.min(1, (s.attackTicker + 1) / w.cooldownTicks), swung, yaw: input.yaw, pitch: input.pitch, main: mainItem(s), off: offItem(s), using: s.using, useOff: s.useOff, useTicks: s.useTicks, pos: [s.x, s.y, s.z], onGround: s.onGround });
       vm.lightFrom(host.duel.world, s.x, s.y + eyeHeight(s), s.z);
       // Breaking a placed block swings the arm every 5 ticks, as in Minecraft.
@@ -563,13 +564,6 @@ register({
       return !(m && kinds.includes(ITEMS[m].use));
     }
 
-    /** The color of the bits when a block is set or broken: planks, or the wool of whoever builds (-1: any). */
-    function crumb(i: number): [number, number, number] {
-      if (goal !== 'bed' && !KITS[i < 0 ? host.kit : host.duel.kits[i] ?? host.kit].hotbar.some((s) => s?.[0] === 'wool')) return [0.66, 0.52, 0.32];
-      const c = i < 0 ? 0xd8dce6 : TEAM_HEX[host.duel.sides[i]! % TEAM_HEX.length] ?? 0xd8dce6;
-      return [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
-    }
-
     // ------------------------------------------------------------------ swing trails
     /** The arc of a swing in front of a player (from upper right to lower left, as Minecraft's arm swings). */
     function swingArc(x: number, y: number, z: number, yaw: number, pitch: number): [number, number, number][] {
@@ -621,7 +615,7 @@ register({
           if (e.what === 'totem') hud.totem();
           else if (e.what === 'trident') vm.threw();
           else if (e.what === 'caught') vm.caught();
-          else if (e.what !== 'uncart') vm.swingHand(useHand(host.self(), ['trident', 'riptide', 'fireball', 'cart']));
+          else if (e.what !== 'uncart' && e.what !== 'drink' && e.what !== 'splat') vm.swingHand(useHand(host.self(), ['trident', 'riptide', 'fireball', 'cart', 'snowball']));
         }
         return;
       }
@@ -776,12 +770,12 @@ register({
               break;
             case 'place':
               playAt('place', e.x, e.y, e.z, 0.8);
-              fx.bits(e.x, e.y, e.z, crumb(e.p), 6);
+              fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 6);
               if (mine) vm.swingHand(useHand(s, ['place']));
               break;
             case 'break':
               playAt('break', e.x, e.y, e.z, 0.8);
-              fx.bits(e.x, e.y, e.z, crumb(-1), 16);
+              fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 16);
               break;
             case 'bucket':
               playAt('bucket', e.x, e.y, e.z, 0.9);
@@ -1191,7 +1185,7 @@ register({
       hud.order = orderOf(settings.s.slotOrder, host.kit);
       if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y, online ? QUICK : []);
       if (online) hud.watching = online.watchers;
-      const w = weaponOf(s);
+      const w = host.duel.armed(mainItem(s));
       hud.update(host.duel, {
         myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w.cooldownTicks), slot: input.slot,
         oppHealth: host.pose(host.opp).health, ping: host.ping, oppPing: host.oppPing, hurt: hurt > 0,
@@ -1230,6 +1224,7 @@ register({
       const ground = groundBelow(o.x, o.y, o.z);
       model.setGear(host.who[b.i]!.gear);
       model.setItems(o.main, o.off);
+      model.setArmor(o.armor);
       let act: { id: string; t: number } | null = null;
       if (b.act) {
         const t = (performance.now() - b.act.at) / 1000;
@@ -1444,7 +1439,7 @@ register({
         kd.offhand ? row('Swap with off-hand', keyName(k.swap)) : null,
         has('healing_potion') ? row('Throw a potion at your feet', keyName(k.potion)) : null,
         goal ? row(goal === 'bed' ? 'Shop, at your base' : 'Another kit', keyName(k.shop)) : null, goal === 'bed' ? row('Bridge: hold it and walk', keyName(k.bridge)) : null,
-        row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot6)}`),
+        row('Hotbar', `${keyName(k.slot1)} to ${keyName(k.slot9)}`),
         row('Scoreboard', keyName(k.scoreboard)), learning ? null : row(online ? 'Emotes, reactions' : 'Emote wheel', keyName(k.emote)),
         chat && (online || settings.s.botChat) ? row('Chat', keyName(k.chat)) : null, row('Menu', 'Esc'));
     }

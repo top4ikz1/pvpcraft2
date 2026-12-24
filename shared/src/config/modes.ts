@@ -129,7 +129,7 @@ export function mvpPoints(x: MvpNumbers): number {
     + (x.caps ?? 0) * MVP.cap + (x.returns ?? 0) * MVP.ret + (x.beds ?? 0) * MVP.bed + (x.finals ?? 0) * MVP.final);
 }
 /** Helping counts when you did at least this much damage to someone a teammate then knocked out. */
-export const ASSIST_DAMAGE = 4;
+export const ASSIST_DAMAGE = 1.5; // one good hit through real armor (4 until 2026-12-23)
 
 export const TEAM_NAMES = ['Blue', 'Red', 'Green', 'Yellow'] as const;
 

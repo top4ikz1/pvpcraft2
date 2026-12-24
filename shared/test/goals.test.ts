@@ -4,7 +4,8 @@ import { Block, World, type MapDef } from '../src/world/world.ts';
 import { Duel, type DuelEvent, type DuelInput } from '../src/sim/duel.ts';
 import { FLAGS, MODES, balance, cleanShape, shapeOf, sidesOf, type ModeId } from '../src/config/modes.ts';
 import { BEDS, BED_CLOCK, GEMS, INCOME, SWORDS, ARMORS, TNT, WARES, waresOf } from '../src/config/bedwars.ts';
-import { ARMOR, COMBAT, WEAPON_STATS, type KitId } from '../src/config/game.ts';
+import { throughArmor } from '../src/config/armor.ts';
+import { COMBAT, WEAPON_STATS, type KitId } from '../src/config/game.ts';
 import { Flags } from '../src/sim/flags.ts';
 import { Beds, TEAM_WOOL } from '../src/sim/beds.ts';
 import { Reader, readInputs, readSnap, writeInputs, writeSnap } from '../src/net/protocol.ts';
@@ -82,7 +83,7 @@ describe('one long match', () => {
     expect(d.players[0]!.alive).toBe(false);
     const seen = run(d, 2);
     expect(seen.some((e) => e.t === 'back' && e.p === 0)).toBe(true);
-    expect(d.players[0]).toMatchObject({ alive: true, health: 20, arrows: 8 });
+    expect(d.players[0]).toMatchObject({ alive: true, health: 20, arrows: 12 });
     expect(d.players[0]!.protectedTicks).toBeGreaterThan(50);
     expect(d.stats[2]!.kills).toBe(1);
     expect(d.phase).toBe('fight');
@@ -224,7 +225,7 @@ describe('capture the flag', () => {
     expect(d.players[0]!.kit).toBe('sword');
     out(d, 0);
     run(d, 101);
-    expect(d.players[0]).toMatchObject({ kit: 'uhc', arrows: 8 });
+    expect(d.players[0]).toMatchObject({ kit: 'uhc', arrows: 12 });
     expect(d.act(0, { do: 'kit', kit: 'bed' })).not.toBe('');
     expect(d.players[2]!.kit).toBe('sword');
   });
@@ -273,12 +274,12 @@ describe('bedwars', () => {
     for (const id of ['sword', 'sword', 'armor', 'bow', 'apple', 'wool'] as const) expect(d.act(0, { do: 'buy', id }), id).toBe('');
     const p = d.players[0]!;
     expect(p.inv[0]!.id).toBe('iron_sword');
-    expect(p.armor).toBe('chain');
+    expect(p.armor).toBe('llcc');
     expect(p.arrows).toBe(6);
     out(d, 0, 2);
     run(d, 101);
-    expect(d.players[0]!.inv.map((s) => s.id)).toEqual(['iron_sword', null, 'bow', null, null, null]);
-    expect(d.players[0]).toMatchObject({ armor: 'chain', arrows: 0 });
+    expect(d.players[0]!.inv.map((s) => s.id)).toEqual(['iron_sword', null, 'bow', null, null, null, null, null, null]);
+    expect(d.players[0]).toMatchObject({ armor: 'llcc', arrows: 0 });
     expect(d.act(0, { do: 'buy', id: 'sword' })).toBe('');
     expect(d.act(0, { do: 'buy', id: 'sword' })).toMatch(/best/);
   });
@@ -412,7 +413,7 @@ describe('bedwars', () => {
   });
   it('no ware breaks the hard rule: a full-health player keeps 6 hearts of health after any one hit', () => {
     const top = Math.max(...Object.values(SWORDS).flat().map((s) => ({ wood_sword: 4, stone_sword: 5, iron_sword: 6 } as Record<string, number>)[s.id] ?? WEAPON_STATS.sword.damage)) + 1;
-    expect(top * COMBAT.critMul * (1 - ARMOR.cloth.reduction)).toBeLessThanOrEqual(COMBAT.maxHitDamage);
+    expect(throughArmor(top * COMBAT.critMul, 'llll')).toBeLessThanOrEqual(COMBAT.maxHitDamage);
     expect(TNT.maxDamage).toBeLessThanOrEqual(COMBAT.maxHitDamage);
   });
   it('Quick has a tiny shop of eight things, Full has them all', () => {
@@ -451,7 +452,7 @@ describe('over the net', () => {
     expect(g.purse!.map((p) => !!p)).toEqual(d.players.map((_, i) => i === 2));
     expect(g.purse![2]).toEqual(beds(d).purse[2]);
     expect(g.gems).toEqual(beds(d).gems);
-    expect(back(d, 2).players[9]!.armor).toBe('cloth');
+    expect(back(d, 2).players[9]!.armor).toBe('llll');
     // Twelve players still fit a slow connection: under 700 bytes a tick.
     expect(writeSnap({ tick: 1, phase: 'fight', phaseTicks: 1, round: 1, score: d.score, ack: 3, players: d.players, projectiles: [], crystals: [], ring: d.ring!.view, goal: d.goal!.view(2) }, 2).byteLength).toBeLessThan(800);
   });
