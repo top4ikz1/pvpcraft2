@@ -18,7 +18,7 @@ export interface Ctx {
   readonly gone: boolean;
 }
 
-export type TabId = 'play' | 'friends' | 'customize' | 'profile' | 'settings';
+export type TabId = 'play' | 'ranks' | 'friends' | 'customize' | 'events' | 'profile' | 'settings';
 export interface ScreenDef {
   id: string;
   title: string;
@@ -206,8 +206,10 @@ export function setCrashHandler(f: (e: unknown) => void): void {
 
 const TABS: { id: TabId; label: string; icon: string; go: () => void }[] = [
   { id: 'play', label: 'Play', icon: 'swords', go: () => nav.reset('home') },
+  { id: 'ranks', label: 'Rankings', icon: 'trophy', go: () => nav.go('ranks') },
   { id: 'friends', label: 'Friends', icon: 'people', go: () => nav.go('friends') },
   { id: 'customize', label: 'Customize', icon: 'tunic', go: () => nav.go('customize') },
+  { id: 'events', label: 'Events', icon: 'calendar', go: () => nav.go('events') },
   { id: 'profile', label: 'Profile', icon: 'head', go: () => nav.go('profile') },
   { id: 'settings', label: 'Settings', icon: 'gear', go: () => nav.go('settings') },
 ];
@@ -232,6 +234,12 @@ export function addTopButton(make: (keep: Keep) => HTMLElement): void {
 }
 /** What the top bar on screen listens to. It is built again after every match; without this each old one stayed. */
 let frameOffs: (() => void)[] = [];
+/** The line under the player's name in the top bar (level and coins: screens/purse.ts), and drawing it again. */
+let meLine: (() => (Node | string)[]) | null = null, meFill: (() => void) | null = null;
+export function setMeLine(f: () => (Node | string)[]): void {
+  meLine = f;
+}
+export const refreshMe = (): void => meFill?.();
 /** Keys that work on every menu screen, for the bar at the bottom. */
 const allHints: [string, string][] = [];
 export function addHint(key: string, label: string): void {
@@ -268,13 +276,14 @@ function menuFrame(): HTMLElement {
     if (!u) return;
     me.append(head(account.skin, 36), h('span', null,
       h('b', null, u.nick),
-      h('span', { class: 'w' }, icon('trophy', 's'), `${u.stats.wins} ${u.stats.wins === 1 ? 'win' : 'wins'}`)));
+      h('span', { class: 'w' }, ...(meLine?.() ?? []))));
   };
   me.addEventListener('click', () => {
     sound.ui('click');
     nav.go('profile');
   });
   fillMe();
+  meFill = fillMe;
   keep(account.on(fillMe));
   keep(settings.on((_, ch) => {
     if (ch.includes('skin')) fillMe();
@@ -301,8 +310,11 @@ function menuFrame(): HTMLElement {
   };
   fill();
   statusFill = fill;
-  const tabs = h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.map(navItem));
-  const right = h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f(keep)), me);
+  // Settings is the gear beside the name: seven tabs with words would push each other out.
+  const tabs = h('nav', { class: 'tabsbar', 'aria-label': 'Main' }, ...TABS.filter((t) => t.id !== 'settings').map(navItem));
+  const gear = navItem(TABS.find((t) => t.id === 'settings')!);
+  gear.classList.add('gearnav');
+  const right = h('div', { class: 'right' }, search, conn, ...topButtons.map((f) => f(keep)), gear, me);
   const top = h('header', { class: 'mtop' }, brand, tabs, h('div', { class: 'grow' }), right);
   // The bar measures itself: a long name, a lobby or the owner's tab need more room than the window's width can tell.
   // One step at a time (f1 to f4 in ds.css) the small things go, the words on the tabs last.

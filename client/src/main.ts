@@ -10,6 +10,7 @@ import './styles/social.css';
 import './styles/crowd.css';
 import './styles/goal.css';
 import './styles/settings.css';
+import './styles/progress.css';
 import { installHints } from './core/hint.ts';
 import { installErrorBoundary, note } from './core/errors.ts';
 import { setAuthLostHandler } from './core/api.ts';
@@ -20,6 +21,7 @@ import { nav, popup, searchOpen, closeSearch, openSearch, switchTab } from './co
 import { h } from './core/dom.ts';
 import { lobby } from './net/lobby.ts';
 import { social } from './net/social.ts';
+import { progress } from './net/progress.ts';
 import { resumableMatch } from './game/hosts.ts';
 import { engine } from './game/engine.ts';
 import { dropSkinCache, headUrl, skinRules } from './game/skin-art.ts';
@@ -31,6 +33,8 @@ import './screens/home.ts';
 import './screens/game.ts';
 import './screens/result.ts';
 import './screens/profile.ts';
+import './screens/ranks.ts';
+import './screens/purse.ts';
 import './screens/settings.ts';
 import './screens/setup.ts';
 import './screens/customize.ts';
@@ -229,6 +233,6 @@ async function start(): Promise<void> {
 }
 
 // Development builds expose the screen manager so the automated screen tests can visit every screen.
-if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby, engine, social } });
+if (import.meta.env.DEV) Object.assign(window, { __pvp: { nav, account, settings, lobby, engine, social, progress } });
 
 void start();

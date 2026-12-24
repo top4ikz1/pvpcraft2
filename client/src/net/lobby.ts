@@ -9,29 +9,38 @@ import { note } from '../core/errors.ts';
 import { settings } from '../core/settings.ts';
 import { MODE_ORDER } from '../../../shared/src/config/modes.ts';
 import { KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
+import { rankedKits } from '../../../shared/src/progress/ranks.ts';
 import type { VoteHow } from '../../../shared/src/world/maps.ts';
 import type { DuelRules, LiveMatch, RoomLine } from '../../../shared/src/social/social.ts';
 import type { ModeId } from '../../../shared/src/config/modes.ts';
 
-export interface OnlineEntry { username: string; nick: string; skin: string; nc?: string; state: string; kit: string; since: number; mode?: ModeId; modes?: ModeId[] }
+export interface OnlineEntry { username: string; nick: string; skin: string; nc?: string; state: string; kit: string; since: number; mode?: ModeId; modes?: ModeId[]; t?: string; /** Kits they look for, and whether for ranked duels. */ kits?: KitId[]; ranked?: boolean }
 /** `mode`: a match of more than two; the names are then the sides'. */
 export interface FeedItem { at: number; kind: 'duel'; mode?: ModeId; winner: { nick: string; bot: boolean }; loser: { nick: string; bot: boolean }; score: [number, number]; kit: string }
 /** `rules` and `code`: a challenge or a duel in a custom lobby. `how` then also says 'picked' or 'random' (no vote). */
-export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string };
+export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string; t?: string };
+  /** It moves tiers. */
+  ranked?: boolean;
   /** A match of more than two: everybody in seat order, and which one is you. */
   mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string }
-export interface Seat { username: string; nick: string; skin: string; gear?: string; bot?: boolean }
+export interface Seat { username: string; nick: string; skin: string; gear?: string; bot?: boolean; t?: string }
 /** The vote before a match of more than two (sections 14 and 16): one of three arenas and one of three kits. */
-export interface GroupVote { /** Your own kit so far, in the modes where everybody picks their own (Capture the Flag). */ kit?: KitId; id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string }
-export interface Offer { nick: string; username: string; skin: string }
+export interface GroupVote { /** Your own kit so far, in the modes where everybody picks their own (Capture the Flag). */ kit?: KitId; id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string; ranked?: boolean }
+export interface Offer { nick: string; username: string; skin: string; ranked?: boolean }
 /** Two players found each other: each votes for a map (section 16, a vote since 2026-12-21). */
-export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string }; rules?: DuelRules }
+export interface VoteStart { id: string; kit: KitId; maps: string[]; ms: number; last: string; opponent: { username: string; nick: string; skin: string; t?: string }; rules?: DuelRules; ranked?: boolean }
 
-/** The kits this player queues for: the ticked ones, in the usual order, never none. */
-export function queueKits(): KitId[] {
+/** The kits this player queues for: the ticked ones, in the usual order, never none. Ranked: only those that have tiers. */
+export function queueKits(ranked = false): KitId[] {
   const ticked = KIT_ORDER.filter((k) => settings.s.queueKits.includes(k));
+  if (ranked) {
+    const list = rankedKits(ticked.length ? ticked : [settings.s.lastKit]);
+    return list.length ? list : ['sword'];
+  }
   return ticked.length ? ticked : [settings.s.lastKit];
 }
+/** Quick Duel is among what is looked for, and it is set to ranked. */
+export const wantsRanked = (): boolean => settings.s.ranked && queueModes().includes('duel');
 /** The ways to play people on Home (a card each), and the modes behind each card. */
 export type PeopleMode = 'quick' | 'team' | 'last' | 'ctf' | 'bed';
 export const PEOPLE_MODES: PeopleMode[] = ['quick', 'team', 'last', 'ctf', 'bed'];
@@ -330,7 +339,9 @@ class Lobby {
   }
 
   private sendQueue(): boolean {
-    return this.send({ t: 'queue', kits: queueKits(), modes: queueModes(), last: settings.s.lastMap });
+    // The kits of a duel; bigger matches take all that are ticked, so without a duel nothing is left out.
+    const ranked = wantsRanked();
+    return this.send({ t: 'queue', kits: queueKits(ranked), modes: queueModes(), last: settings.s.lastMap, ...(ranked ? { ranked } : {}) });
   }
 
   /** What the party's leader looks for while I go along with them; empty when I look myself. */

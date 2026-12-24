@@ -17,7 +17,13 @@ import { register, nav, errorBox, toast, popup, addSearch, type Ctx } from '../c
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
-import { PEOPLE_MODES, isPeopleMode as isPeople, lobby, modesOf as behind, queueKits, queueModes, type FeedItem, type OnlineEntry, type PeopleMode } from '../net/lobby.ts';
+import { PEOPLE_MODES, isPeopleMode as isPeople, lobby, modesOf as behind, queueKits, queueModes, wantsRanked, type FeedItem, type OnlineEntry, type PeopleMode } from '../net/lobby.ts';
+import { progress } from '../net/progress.ts';
+import { crest, howFar, ladderName, tierBar, tierName, tierTag } from '../game/tier-art.ts';
+import { inOrder, questRow } from './quest-list.ts';
+import { RANKED_KITS, isRankedKit, type Ladder } from '../../../shared/src/progress/ranks.ts';
+import { dayModeAt } from '../../../shared/src/progress/events.ts';
+import type { NewsItem } from '../../../shared/src/social/social.ts';
 import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
@@ -89,6 +95,13 @@ function feedRow(f: FeedItem): HTMLElement {
     h('span', { class: 'ago' }, ago(f.at)));
 }
 
+/** News that is not a duel: a tier, a streak, the boss, the ladder, the winner of a week. */
+function newsRow(n: NewsItem): HTMLElement {
+  const [pic, text]: [HTMLElement, string] = n.kind === 'tier' ? [crest(n.tier, 18), ` reached ${tierName(n.tier)} in ${ladderName(n.ladder as Ladder)}`] : n.kind === 'streak' ? [icon('fire', 's'), ` won ${n.n} in a row`]
+    : n.kind === 'boss' ? [icon('bot', 's'), ` beat ${n.name}`] : n.kind === 'rung' ? [icon('stairs', 's'), n.n >= 12 ? ' climbed the whole bot ladder' : ` is on rung ${n.n} of the bot ladder`] : [icon('crown', 's'), ` won season ${n.n}`];
+  return h('li', { class: 'newsline' }, pic, h('span', { class: 't' }, h('b', null, n.who.nick), text), h('span', { class: 'ago' }, ago(n.at)));
+}
+
 /** Someone online: what they do, and the one thing you most likely want (Join, Watch or Challenge). */
 function onlineRow(o: OnlineEntry): HTMLElement {
   const d = doing(o.username), friend = !!social.friend(o.username);
@@ -107,6 +120,7 @@ function liveLine(l: LiveMatch): HTMLElement {
 function render(ctx: Ctx): void {
   void showMenuWorld();
   lobby.connect();
+  void progress.load();
   const u = account.user!;
   const st = u.stats;
   const p = ctx.params;
@@ -123,7 +137,28 @@ function render(ctx: Ctx): void {
   const num = (hc: string, ico: string, v: string, k: string, share: number | null = null) => h('div', { class: `lnum hc-${hc}` }, h('span', { class: 'itile' }, icon(ico)), h('b', null, v), h('span', null, k),
     share === null ? null : h('span', { class: 'share' }, h('i', { style: `width:${Math.round(share * 100)}%` })));
   const lastFive = h('div', { class: 'wl' });
-  const stats = h('div', { class: 'lstats' },
+  // Three things to do next (section 25): the quests closest to done, and all of them one click away.
+  const quests = h('div', { class: 'card lquests hc-green' });
+  const drawQuests = () => {
+    const all = progress.mine?.quests ?? [], open = all.filter((q) => !q.done), show = inOrder(open).slice(0, 3);
+    clear(quests);
+    const more = h('button', { class: 'allbtn', type: 'button' }, open.length > 3 ? `All ${open.length}` : 'Events');
+    more.addEventListener('click', () => { sound.ui('click'); nav.go('events', { tab: 'quests' }); });
+    quests.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('list')), h('h3', null, 'Quests'), h('span', { class: 'meta' }, more)));
+    if (!progress.mine) quests.append(h('div', { class: 'empty small muted' }, lobby.connecting ? 'Loading your quests' : 'They show when you are online.'));
+    else if (!show.length) quests.append(h('div', { class: 'empty small muted' }, 'All done. New ones come at 00:00 UTC.'));
+    for (const q of show) quests.append(questRow(q, { small: true }));
+  };
+  drawQuests();
+  let qSeen = '';
+  ctx.cleanup(progress.on(() => {
+    const k = JSON.stringify(progress.mine?.quests);
+    if (k !== qSeen) { qSeen = k; drawQuests(); }
+    drawLobby();
+    if (tierKey !== JSON.stringify(progress.mine?.tiers)) drawAll();
+  }));
+  let tierKey = JSON.stringify(progress.mine?.tiers);
+  const stats = h('div', { class: 'lstats' }, quests,
     h('div', { class: 'card lnums' },
       num('gold', 'trophy', String(st.wins), st.wins === 1 ? 'Win' : 'Wins'), num('orange', 'fire', String(st.bestStreak), 'Best streak'),
       num('blue', 'star', winRate, 'Win rate', st.played ? st.wins / st.played : null), num('red', 'target', acc, 'Accuracy', st.swings ? st.hits / st.swings : null), lastFive),
@@ -150,14 +185,14 @@ function render(ctx: Ctx): void {
   allBtn.addEventListener('click', () => { sound.ui('click'); nav.go('friends', { tab: 'friends' }); });
   const lobbyBox = h('div', { class: 'card lobbybox hc-teal' },
     h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('people')), h('h3', null, 'Online'), onlineMeta), onlineList, allBtn,
-    h('div', { class: 'ph sub hc-gold' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'Latest duels')), feedList);
+    h('div', { class: 'ph sub hc-gold' }, h('span', { class: 'itile' }, icon('bell')), h('h3', null, 'News')), feedList);
   let lobbyKey = '';
   const drawLobby = () => {
     // Friends first, then who can duel right now.
     const rank = (o: OnlineEntry) => (social.friend(o.username) ? 0 : 10) + (o.state === 'queue' ? 0 : o.state === 'menu' ? 1 : 2);
     const others = lobby.online.filter((o) => o.username !== u.username && !social.blocked(o.username)).sort((a, b) => rank(a) - rank(b));
     const live = lobby.live.filter((l) => !l.players.some((x) => x.username === u.username)).slice(0, 1);
-    const key = JSON.stringify([lobby.connected, lobby.connecting, lobby.problem, others.length, others.slice(0, 4).map((o) => [o.username, o.nick, o.skin, o.nc, doing(o.username).text, !!social.friend(o.username)]), live, !!social.room, social.party?.members.length,
+    const key = JSON.stringify([lobby.connected, lobby.connecting, lobby.problem, others.length, others.slice(0, 4).map((o) => [o.username, o.nick, o.skin, o.nc, doing(o.username).text, !!social.friend(o.username)]), live, !!social.room, social.party?.members.length, progress.news[0]?.at,
       lobby.feed.slice(0, 3).map((f) => [f.at, f.winner.nick, f.loser.nick, f.score]), Math.floor(Date.now() / 60000)]);
     if (key === lobbyKey) return;
     lobbyKey = key;
@@ -171,8 +206,12 @@ function render(ctx: Ctx): void {
     allBtn.dataset['n'] = String(others.length);
     allBtn.textContent = `Show all ${others.length}`;
     for (const l of live) feedList.append(liveLine(l));
-    if (!lobby.feed.length && !live.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
-    for (const f of lobby.feed.slice(0, 3 - live.length)) feedList.append(feedRow(f));
+    // Duels and other news by time, but the newest piece of other news always has a place.
+    const all = [...lobby.feed.slice(0, 3).map((f) => ({ at: f.at, el: () => feedRow(f), n: false })), ...progress.news.slice(0, 3).map((n) => ({ at: n.at, el: () => newsRow(n), n: true }))].sort((a, b) => b.at - a.at);
+    const room = 3 - live.length, first = all.slice(0, room), extra = all.find((x) => x.n);
+    if (extra && first.length === room && !first.some((x) => x.n)) first[room - 1] = extra;
+    if (!all.length && !live.length) feedList.append(h('li', { class: 'empty' }, lobby.connected ? 'No duels yet.' : 'Shows when you are online.'));
+    for (const x of first) feedList.append(x.el());
     fitLobby();
   };
   /** A low window: fewer lines in these two lists, so they never cover my numbers and the Updates button above them. */
@@ -241,7 +280,7 @@ function render(ctx: Ctx): void {
       const on = d.id === mode;
       const big = isPeople(d.id);
       const c = h('button', { class: `mode m-${d.id}${on ? ' on' : ''}${big ? '' : ' low'}`, type: 'button', role: 'radio', 'aria-checked': String(on), style: `background-image:url(${d.map})`, title: `${d.title.join(' ')} (key ${i + 1})` },
-        h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)),
+        h('span', { class: 'fade' }), h('span', { class: 'ic' }, icon(d.ico)), d.id === dayModeAt(Date.now()) ? h('span', { class: 'mx2', title: 'The mode of the day pays double coins' }, 'x2', icon('coin', 's')) : null,
         h('span', { class: 'tx' }, h('b', null, ...d.title.flatMap((t, j) => j ? [' ', h('br'), t.toUpperCase()] : [t.toUpperCase()])), line));
       c.addEventListener('click', () => pick(d.id));
       const cell = h('div', { class: `mcell${big ? '' : ' low'}` }, c);
@@ -276,30 +315,35 @@ function render(ctx: Ctx): void {
   const requeue = () => {
     if (queue.state === 'queued') lobby.queue();
   };
+  /** Ranked duels are picked here right now. */
+  const ranked = () => mode === 'quick' && settings.s.ranked;
   const setTicks = (list: KitId[]) => {
-    settings.set('queueKits', KIT_ORDER.filter((k) => list.includes(k)));
+    // The casual kits ticked before stay ticked while the ranked ones are chosen.
+    const keep = ranked() ? settings.s.queueKits.filter((k) => !isRankedKit(k)) : [];
+    settings.set('queueKits', KIT_ORDER.filter((k) => list.includes(k) || keep.includes(k)));
     requeue();
   };
-  /** The kits of this way to play: Sumo is one against one. */
-  const kitsHere = () => kitsFor(modesOf(mode)[0]!);
+  /** The kits of this way to play: Sumo is one against one, and only six have tiers. */
+  const kitsHere = (): readonly KitId[] => (ranked() ? RANKED_KITS : kitsFor(modesOf(mode)[0]!));
   const kitSlots = (withTicks: boolean) => {
-    const row = h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Kit' });
-    const ticked = queueKits();
+    const row = h('div', { class: `kslots${ranked() ? ' rk' : ''}`, role: 'radiogroup', 'aria-label': 'Kit' });
+    const ticked = queueKits(ranked());
     for (const id of kitsHere()) {
       const k = KITS[id], tick = ticked.includes(id), s = kitTile(id, id === kit);
       s.addEventListener('click', () => {
         if (kit === id) return;
         kit = id;
         settings.set('lastKit', id);
-        if (withTicks && !settings.s.queueKits.includes(id)) setTicks([...queueKits(), id]);
+        if (withTicks && !settings.s.queueKits.includes(id)) setTicks([...queueKits(ranked()), id]);
         sound.ui('toggle');
         drawAll();
       });
       const cell = h('div', { class: 'kcell' }, s);
+      if (ranked()) s.append(tierTag(progress.mine?.tiers[id as Ladder]?.tier ?? -1));
       if (withTicks) {
         const t = h('button', { class: `ktick${tick ? ' on' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(tick), 'aria-label': `Queue for ${k.name}`, title: tick ? `Queueing for ${k.name}. Click to stop.` : `Also queue for ${k.name}` });
         t.addEventListener('click', () => {
-          const now = queueKits();
+          const now = queueKits(ranked());
           if (tick && now.length === 1) {
             toast('Queue for at least one kit.', 'info');
             return;
@@ -313,6 +357,12 @@ function render(ctx: Ctx): void {
       row.append(cell);
     }
     return row;
+  };
+  /** My tier in this kit: the crest, the bar to the next one, and how far it is. */
+  const tierLine = (l: Ladder) => {
+    const x = progress.mine?.tiers[l], t = x?.tier ?? -1;
+    return h('div', { class: 'tline' }, crest(t, 38), h('div', { class: 'tlt' }, h('div', { class: 'row', style: 'gap:8px' }, h('b', { class: 'kname' }, ladderName(l)), h('span', { class: 'small muted' }, howFar(x)), x?.guard && t >= 0 ? h('span', { class: 'pill green', title: 'After a promotion you can not drop for three matches' }, 'Protected') : null), tierBar(x)),
+      h('div', { class: 'tlr' }, h('b', { class: 'num' }, x?.n ? `${x.wins} of ${x.n}` : '0'), h('span', { class: 'tiny muted' }, x?.n ? 'won' : 'played')));
   };
   const kitInfo = () => {
     const k = KITS[kit];
@@ -390,15 +440,27 @@ function render(ctx: Ctx): void {
   // ------------------------------------------------------------------ the panel for each way to play
   const qline = h('div', { class: 'qline' });
   const botNow = toggle(settings.s.fillBotNow, (v) => settings.set('fillBotNow', v), 'Offer a bot right away');
+  /** Ranked or casual: one switch, and it decides which kits can be picked. */
+  const rankSwitch = () => h('div', { class: 'seg rksw', role: 'radiogroup', 'aria-label': 'Ranked or casual' }, ...([[true, 'Ranked', 'Moves your tier. Six kits, normal rules, only people'], [false, 'Casual', 'Every kit. No tier changes']] as const).map(([v, label, title]) => {
+    const b = h('button', { type: 'button', class: settings.s.ranked === v ? 'on' : '', role: 'radio', 'aria-checked': String(settings.s.ranked === v), title }, v ? icon('crown', 's') : icon('smile', 's'), label);
+    b.addEventListener('click', () => {
+      if (settings.s.ranked === v) return;
+      settings.set('ranked', v);
+      sound.ui('toggle');
+      requeue();
+      drawAll();
+    });
+    return b;
+  }));
   const drawQuick = () => {
-    const ticked = queueKits();
+    const ticked = queueKits(ranked());
     const names = ticked.map((k) => KITS[k].short);
     panel.append(
-      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, 'Kit'),
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(ranked() ? 'crown' : 'chest')), rankSwitch(),
         h('span', { class: 'meta' }, ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : ticked.length > 4 ? `Queueing for ${ticked.length === KIT_ORDER.length ? 'every kit' : `${ticked.length} kits`}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)),
       kitSlots(true),
       h('div', { class: 'tiny dim khelp' }, 'Tick the corners to queue for more kits at once.'),
-      kitInfo(),
+      ranked() ? tierLine(kit as Ladder) : kitInfo(),
       h('div', { class: 'prow' },
         h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(false) }, icon('search', 's'), 'Maps'),
         h('label', { class: 'row small', style: 'gap:10px;margin-left:auto' }, h('span', { class: 'muted' }, 'Offer a bot right away'), botNow)),
@@ -433,7 +495,7 @@ function render(ctx: Ctx): void {
       return b;
     };
     panel.append(
-      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(team ? 'people' : 'crown')), h('h3', null, team ? 'Team Fight' : 'Last One Standing'), h('span', { class: 'meta' }, team ? 'First to 3 rounds' : 'First to 2 rounds')),
+      h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(team ? 'people' : 'crown')), h('h3', null, team ? 'Team Fight' : 'Last One Standing'), h('span', { class: 'meta' }, team ? [tierTag(progress.mine?.tiers.team?.tier ?? -1, howFar(progress.mine?.tiers.team)), 'Ranked when nobody is a bot'] : 'First to 2 rounds')),
       h('div', { class: 'crow' }, team ? h('div', { class: 'szs', role: 'group', 'aria-label': 'Team size' }, size('team2'), size('team3')) : null,
         h('span', { class: 'crule' }, team ? 'No coming back within a round, and you can not hurt your own team. After 3 minutes the arena shrinks.' : `Everybody for themselves. The arena shrinks, things to pick up lie on it. 4 people start it, bots fill it to ${LAST_FILL}.`)),
       ...partyLine(team),
@@ -488,6 +550,24 @@ function render(ctx: Ctx): void {
       qline, mapStrip(false));
     drawQline();
   };
+  /** Somebody waits for the other kind of duel (I look for ranked, they for casual, or the other way round) in a kit that fits. */
+  const othersWait = (): { o: OnlineEntry; kit: KitId } | null => {
+    if (mode !== 'quick') return null;
+    for (const o of waitingHere()) {
+      if (!!o.ranked === settings.s.ranked || (o.modes && !o.modes.includes('duel')) || social.blocked(o.username)) continue;
+      const theirs = o.kits ?? [o.kit as KitId], k = theirs.find((x) => queueKits(ranked()).includes(x)) ?? theirs[0];
+      if (k && (!o.ranked || isRankedKit(k))) return { o, kit: k };
+    }
+    return null;
+  };
+  const otherOffer = ({ o, kit: k }: { o: OnlineEntry; kit: KitId }) => h('div', { class: 'botoffer other' },
+    h('div', { class: 'row', style: 'gap:8px' }, headImg(o.skin, 24), h('b', null, `${o.nick} waits for a ${o.ranked ? 'ranked' : 'casual'} ${KITS[k].name} duel`)),
+    btn(`Play ${o.nick}`, { cls: 'primary sm', icon: 'swords', onClick: () => {
+      settings.patch({ ranked: !!o.ranked, lastKit: k, queueKits: [...new Set([...settings.s.queueKits, k])] });
+      if (queue.state === 'queued') lobby.queue();
+      else queue.start();
+      drawAll();
+    } }));
   let qKey = '';
   // The wait counts in place. Until 2026-12-21 every second made the whole box again, and the bot offer in it popped
   // in anew each time (owner 2026-12-17: "the menu thats offers u a bot when u click play is like flickering").
@@ -498,8 +578,9 @@ function render(ctx: Ctx): void {
     if (waitEl.textContent !== time) waitEl.textContent = time;
     const waiting = waitingHere(), big = queue.big, counts = big.map((m) => lobby.waiting[m] ?? 0).join();
     // While looking, only the state and the offer change the box; who else is waiting and the estimate show when idle.
-    const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.connecting} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit).join()}`
-      : `${queue.state} ${queue.offerBot} ${kit} ${settings.s.botLevel} ${queue.modes.join()} ${counts}`;
+    const other = othersWait();
+    const key = queue.state === 'idle' || !lobby.connected ? `${lobby.connected} ${lobby.connecting} ${lobby.problem} ${lobby.est} ${waiting.map((w) => w.username + w.kit + (w.ranked ? 'r' : '')).join()}`
+      : `${queue.state} ${other?.o.username} ${other?.kit} ${queue.offerBot} ${kit} ${settings.s.botLevel} ${queue.modes.join()} ${counts}`;
     if (key === qKey) return;
     qKey = key;
     clear(qline);
@@ -515,6 +596,7 @@ function render(ctx: Ctx): void {
         h('div', { class: 'row wrap', style: 'gap:8px' },
           btn('Warm up while you wait', { cls: 'sm', icon: 'target', onClick: () => nav.go('game', { mode: 'warmup', kit }) }),
           btn('Cancel', { cls: 'sm ghost', key: 'Esc', onClick: () => { queue.cancel(); sound.ui('back'); } })));
+      if (other) box.append(otherOffer(other));
       if (queue.offerBot && big.length) {
         box.append(h('div', { class: 'botoffer' },
           h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'Not enough people yet. Fill up with bots?')),
@@ -523,7 +605,7 @@ function render(ctx: Ctx): void {
       } else if (queue.offerBot) {
         box.append(h('div', { class: 'botoffer' },
           h('div', { class: 'row', style: 'gap:8px' }, botTag(), h('b', null, 'No one yet. Play a bot while you wait?')),
-          h('div', { class: 'tiny muted' }, 'If a person queues before round 1 ends, you can switch to them.'),
+          h('div', { class: 'tiny muted' }, settings.s.ranked ? 'It does not change your tier. If a person queues before round 1 ends, you can switch to them.' : 'If a person queues before round 1 ends, you can switch to them.'),
           btn(`Bot duel: ${BOT_LEVELS[settings.s.botLevel]!.name}, ${KITS[kit].name}`, { cls: 'primary sm', onClick: () => startBotFromQueue(kit) })));
       }
       qline.append(box);
@@ -531,6 +613,10 @@ function render(ctx: Ctx): void {
     }
     if (queue.state === 'vote') {
       qline.append(h('div', { class: 'qstate' }, h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'live' }), h('b', null, 'Found: vote for the arena'))));
+      return;
+    }
+    if (other) {
+      qline.append(otherOffer(other));
       return;
     }
     const e = lobby.est;
@@ -642,9 +728,9 @@ function render(ctx: Ctx): void {
     let busy = false;
     let ico = 'swords', label = 'PLAY', sub = '', off: string | null = null;
     if (isPeople(mode)) {
-      const ticked = queueKits(), looks = queue.state === 'idle' ? queueModes() : queue.modes, party = social.party;
+      const rk = wantsRanked(), ticked = queueKits(rk), looks = queue.state === 'idle' ? queueModes() : queue.modes, party = social.party;
       ico = ({ quick: 'swords', team: 'people', last: 'crown', ctf: 'flag', bed: 'bed' } as const)[mode];
-      sub = looks.length === 1 && looks[0] === 'duel' ? `Quick Duel: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}` : looks.map((m) => MODES[m].short).join(' + ');
+      sub = looks.length === 1 && looks[0] === 'duel' ? `${rk ? 'Ranked' : 'Casual'}: ${ticked.length === 1 ? KITS[ticked[0]!].short : `${ticked.length} kits`}` : looks.map((m) => MODES[m].short).join(' + ');
       if (queue.state === 'queued') {
         label = 'SEARCHING';
         sub = `${fmtTime(queue.waitedS)}, click to cancel`;
@@ -721,7 +807,8 @@ function render(ctx: Ctx): void {
 
   let drawCustom: (() => void) | null = null;
   const drawAll = () => {
-    kit = kitsHere().includes(settings.s.lastKit) ? settings.s.lastKit : 'sword';
+    kit = kitsHere().includes(settings.s.lastKit) ? settings.s.lastKit : queueKits(ranked())[0] ?? 'sword';
+    tierKey = JSON.stringify(progress.mine?.tiers);
     drawCards();
     clear(panel);
     panel.className = `card mpanel p-${mode}`;

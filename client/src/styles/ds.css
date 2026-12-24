@@ -133,7 +133,7 @@ img.ico.l { width: 48px; height: 48px; }
 /* Less room in the top bar, one step at a time (core/ui.ts measures it): the word Search and the region's name, then
    tighter tabs and a shorter name, then the game's name beside its icon, and the words on the tabs last. */
 .mtop.f1 .search span, .mtop.f1 .region .rn { display: none; }
-.mtop.f2 { gap: 10px; } .mtop.f2 .tabsbar { gap: 0; margin-left: 4px; } .mtop.f2 .nav { padding: 3px 11px 0; gap: 7px; } .mtop.f2 .mechip b { max-width: 104px; }
+.mtop.f2 { gap: 10px; } .mtop.f2 .tabsbar { gap: 0; margin-left: 4px; } .mtop.f2 .nav { padding: 3px 9px 0; gap: 6px; font-size: 15px; } .mtop.f2 .mechip b { max-width: 104px; }
 .mtop.f3 .brand .wm { display: none; }
 .mtop.f4 .nav span, .mtop.f4 .mechip .w, .mtop.f4 .region .ms { display: none; } .mtop.f4 .mechip b { max-width: 90px; }
 @media (max-width: 760px) { .mbar .hk:nth-of-type(n+3) { display: none; } .mpill.region { display: none; } }

@@ -140,6 +140,12 @@ export interface Settings {
   homeLesson: string;
   /** The kit shown on the Play screen and used for bot duels (section 20: preselected from last time). */
   lastKit: KitId;
+  /** Quick Duel looks for ranked duels (sections 36, 37). */
+  ranked: boolean;
+  /** Tier badges beside names in a match. */
+  showTiers: boolean;
+  /** Show which part of the world I play from in the rankings. */
+  pvRegion: boolean;
   /** Kits ticked for the Quick Duel queue (section 19: tick several, the first to fill wins). */
   queueKits: string[];
   /** The map of the last duel (section 16: Quick Duel never repeats it straight away). */
@@ -305,7 +311,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, showArmor: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), ownKits: [], botSetup: cleanSetup({ kit: 'sword', map: 'random' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), ownKits: [], botSetup: cleanSetup({ kit: 'sword', map: 'random' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null, ranked: true, showTiers: true, pvRegion: true,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -440,6 +446,7 @@ export const DEFS: Def[] = [
   { key: 'pvMessages', tab: 'social', group: 'Who can reach you', label: 'Private messages', help: 'Who can write to you. People you blocked never can.', type: 'choice', choices: WHO },
   { key: 'pvInvites', tab: 'social', group: 'Who can reach you', label: 'Challenges and invites', help: 'Who can challenge you, or invite you to a party or a lobby.', type: 'choice', choices: WHO },
   { key: 'pvWatch', tab: 'social', group: 'Who can reach you', label: 'Watching your duels', help: 'The stricter choice of the two players counts. You always see how many are watching.', type: 'choice', choices: WHO },
+  { key: 'pvRegion', tab: 'social', group: 'Who can reach you', label: 'Show my region', help: 'Two letters beside your name in the rankings, such as EU. Never more than that.', type: 'toggle' },
   { key: 'pvHidden', tab: 'social', group: 'Who can reach you', label: 'Appear offline', help: 'Nobody sees that you are here or what you are doing. Only the owner does.', type: 'toggle' },
   { key: 'dnd', tab: 'social', group: 'Corner cards', label: 'Do not disturb', help: 'No cards at all. Invites and requests still wait for you in Friends.', type: 'toggle' },
   { key: 'ntInvites', tab: 'social', group: 'Corner cards', label: 'Challenges and invites', help: 'Someone challenges you, or invites you to a party or a lobby.', type: 'toggle' },
@@ -500,7 +507,7 @@ class SettingsStore {
   importFrom(p: Record<string, unknown>): void {
     const next = merge({ ...this.s, ...p } as Partial<Settings>);
     // Progress stays as it is on this account, whatever the code says.
-    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'modMenu', 'unlockSeen', 'pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
+    for (const k of ['setupDone', 'setupStep', 'tipsSeen', 'tutorialDone', 'lessons', 'botRecord', 'lastMap', 'hiddenSkins', 'modMenu', 'unlockSeen', 'pvRequests', 'pvMessages', 'pvInvites', 'pvWatch', 'pvHidden', 'pvRegion'] as const) (next as unknown as Record<string, unknown>)[k] = this.s[k];
     // A code from someone else may hold rare items you have not earned: those become the default.
     next.gear = cleanGearCode(next.gear, this.earned());
     if (next.skin) next.skin = cleanSkinCode(next.skin, 's1', this.earned());
