@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (late night): new sounds, music, armor, and matches where you choose everything (live 2026-12-23: @@V@@)
+## 2026-12-23 (late night): new sounds, music, armor, and matches where you choose everything (live 2026-12-23: server 3d3b256e, site 50dd90f9)
 
 Your words: "rework ALL the sounds make them premium, clicky, and very clean, no AI bullshit", "rework the tridents", "add some
 music like actual good music", "rework these parts of the game because they are WAY too plain", "add like armor and stuff make
