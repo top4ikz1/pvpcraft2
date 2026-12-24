@@ -544,10 +544,10 @@ describe('healing', () => {
     d.step([A({ potion: true }), B()]);
     expect(d.players[0].health).toBe(16);
     expect(d.players[1].health).toBeCloseTo(10 + 6 * (1 - 2 / 4), 2);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(6);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(4);
     // 3 s between potions
     for (let i = 0; i < 58; i++) d.step([A({ potion: true }), B()]);
-    expect(countOf(d.players[0], 'healing_potion')).toBe(6);
+    expect(countOf(d.players[0], 'healing_potion')).toBe(4);
     d.step([A({ potion: true }), B()]);
     d.step([A({ potion: true }), B()]);
     expect(countOf(d.players[0], 'healing_potion')).toBe(5);

@@ -10,6 +10,7 @@
 | 6 | Team Fight and Last One Standing | Live 2026-12-23. Try docs/stage6/CHECKLIST.md |
 | 7 | Capture the Flag, then BedWars Lite | Live 2026-12-23. Try docs/stage7/CHECKLIST.md |
 | 7+ | Fourteen kits (your words of 2026-12-23: "more kits and actually fun kits ... u pick") | Live 2026-12-23. docs/kits/PLAN.md |
+| 7+ | New sounds, music, Minecraft armor and items, custom everything, Settings and pause menu made again (your words of 2026-12-23) | Live 2026-12-23. docs/custom/PLAN.md, try docs/custom/CHECKLIST.md |
 | 8 | Tiers, leaderboards, quests, achievements, seasons | Not started |
 | 9 | Replays, tournaments, clans | Not started |
 | 10 | Polish, load test, final bug pass | Not started |

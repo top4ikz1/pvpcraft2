@@ -20,7 +20,7 @@ import { KIT_ART, KIT_LINE } from './kit-art.ts';
 import { cloth } from './teams.ts';
 
 /** Pictures of the wares that are no item in your hand (from the icons of the interface). */
-const PIC: Partial<Record<WareId, string>> = { armor: 'ui/tunic', alarm: 'ui/bell', slow: 'ui/trap', money: 'ui/gold', sharp: 'ui/swords', guard: 'items/shield', heal: 'ui/heart', arrows: 'items/arrow' };
+const PIC: Partial<Record<WareId, string>> = { armor: 'items/chestplate-iron', alarm: 'ui/bell', slow: 'ui/trap', money: 'ui/gold', sharp: 'ui/swords', guard: 'items/shield', heal: 'ui/heart', arrows: 'items/arrow' };
 /** The picture of a ware under /assets, without its ending. */
 export const warePic = (id: WareId): string => PIC[id] ?? (id === 'sword' ? 'items/sword-iron' : `items/${ITEMS[wareOf(id)!.give![0]].sprite}`);
 
@@ -135,7 +135,7 @@ export class ShopPanel {
     if (w.id === 'armor') {
       const l = ARMORS[beds.kind];
       const a = l[Math.min(p.armor + 1, l.length - 1)]!;
-      return { name: a.name, pic: `items/chestplate-${wornAt(a.id, 1)}`, n: 0 };
+      return { name: a.name, pic: `items/boots-${wornAt(a.id, 3)}`, n: 0 };
     }
     return { name: w.name, pic: PIC[w.id] ?? item(w.give![0]), n: w.id === 'arrows' ? 6 : (w.give?.[1] ?? 0) };
   }

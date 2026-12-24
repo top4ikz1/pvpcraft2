@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-23 (late night): new sounds, music, armor, and matches where you choose everything (live 2026-12-23: @@V@@)
+
+Your words: "rework ALL the sounds make them premium, clicky, and very clean, no AI bullshit", "rework the tridents", "add some
+music like actual good music", "rework these parts of the game because they are WAY too plain", "add like armor and stuff make
+this game kits and the items like in minecraft", "for custom lobbies make it so u can choose, pick, ANYTHING out of the whole
+game", "i need briter colors". docs/custom/PLAN.md has the list.
+
+- **Every sound is new**: 111 sounds in 199 takes, all made of recordings by people (21 free packs, each one named in
+  CREDITS.md). A hit is a click, a knock and a body, over in a tenth of a second. What you hear often never sounds the same twice
+  in a row. Steps, placing and breaking sound like the block: grass, stone, wood, sand, snow, cloth, metal, glass. Menu clicks are
+  a real keyboard; Settings has five other sets.
+- **Music**: 11 songs by HoliznaCC0, a real musician: calm ones in the menus, driving ones in a fight. Own volumes, each song
+  can be turned off, next and pause in Settings and in the pause menu. The game file carries four of them, the website all.
+- **Tridents**: long and thin, bright, a sheen and a glowing gem, a real throw and catch, spinning in flight.
+- **Armor like in Minecraft**: helmet, chestplate, leggings and boots in leather, chainmail, gold, iron, diamond and netherite, on
+  every player, with Minecraft's armor points, toughness and knockback resistance, and the armor bar over your hearts.
+- **Kits and items like in Minecraft**: nine hotbar slots; diamond and netherite armor in the kits people know them from; all sword
+  and axe tiers, enchanted golden apples, potions of swiftness and strength, snowballs and cobwebs; Minecraft's item tooltips.
+- **A match of your own**: build a kit from any item in any slot with any armor, piece by piece (12 are kept), play on any of the
+  arenas, pick the time of day, and change every rule: health, damage, knockback, attack cooldown, reach, speed, jump, gravity,
+  healing, fall damage, criticals, friendly fire, endless items, things to pick up, building, taking the arena apart, a shrinking
+  arena. Nine ready mixes such as Moon and Giants. The same for a custom lobby, a challenge and a bot duel.
+- **Settings and the pause menu made again**: a picture on every row, cards with the real game on them for what changes how it
+  looks, and in the pause menu the arena, the score, both players, what you carry and the song that plays.
+- Netherite things and the armor are brighter.
+- New online version (protocol 14): an old downloaded game file has to be downloaded again to play online.
+
 ## 2026-12-23 (night): fourteen kits (live 2026-12-23: server 361695b8, site 44633db5)
 
 Your words: "i want u to make more kits and actually fun kits like in pvpclub or rework the old ones which ever one u think is

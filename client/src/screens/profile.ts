@@ -13,7 +13,7 @@ import { settings } from '../core/settings.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { errText } from './auth.ts';
 import { KIT_ART } from '../game/kit-art.ts';
-import { isKit } from '../../../shared/src/config/game.ts';
+import { anyKit, isKit } from '../../../shared/src/config/game.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { SHOWCASE, statValue } from '../core/custom.ts';
@@ -110,7 +110,7 @@ register({
       for (const r of show) {
         list.append(h('div', { class: 'match' },
           h('span', { class: `r ${r.won ? 'w' : 'l'}` }, r.won ? 'W' : 'L'),
-          r.mode && MODES[r.mode].goal === 'bed' ? h('img', { class: 'k', src: '/assets/ui/bed.png', alt: '' }) : item(isKit(r.kit) ? KIT_ART[r.kit] : 'sword', 'k'),
+          r.mode && MODES[r.mode].goal === 'bed' ? h('img', { class: 'k', src: '/assets/ui/bed.png', alt: '' }) : item(anyKit(r.kit) ? KIT_ART[r.kit] : 'sword', 'k'),
           h('span', { class: 'who' }, r.mode ? h('span', { class: 'modepill' }, icon(MODES[r.mode].icon, 's'), MODES[r.mode].short) : null, h('b', { title: r.opponent }, r.opponent), r.bot ? botTag() : null, r.forfeit ? h('span', { class: 'tiny muted' }, ' left early') : null),
           h('span', { class: 'num sc' }, r.place ? `${r.place}${['', 'st', 'nd', 'rd'][r.place] ?? 'th'}` : `${r.score[0]}-${r.score[1]}`),
           h('span', { class: 'tiny muted' }, `${r.caps !== undefined ? `${r.caps} flag${r.caps === 1 ? '' : 's'} · ` : r.beds !== undefined ? `${r.beds} bed${r.beds === 1 ? '' : 's'} · ` : ''}${r.mode ? `${r.kills ?? 0} knockout${r.kills === 1 ? '' : 's'}` : `${r.accuracy}% acc`} · ${r.dealt.toFixed(0)} dmg · ${fmtTime(r.durationS)}`),

@@ -223,23 +223,25 @@ function render(ctx: Ctx): void {
         opt('Teams', seg('Teams', MODES[mode].shapes!.teams.map((n): [number, string] => [n, String(n)]), shape!.teams, (teams) => reshape({ teams, per: Math.min(shape!.per, Math.floor(MODES[mode].max / teams)) }), '', 'teams')),
         opt('In each', seg('Players in each team', MODES[mode].shapes!.per.filter((n) => n * shape!.teams <= MODES[mode].max).map((n): [number, string] => [n, String(n)]), shape!.per, (per) => reshape({ per }), '', 'per'))] : [];
     const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : goal ? 'One of two, 10 s' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
+    if (!locked) map.append(h('span', { class: 'redit' }, icon('pencil', 's')));
     map.disabled = locked;
     map.addEventListener('click', () => edit('arena'));
     const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : goal === 'bed' ? 'Last team standing' : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
+    if (!locked) rules.append(h('span', { class: 'redit' }, icon('pencil', 's')));
     rules.disabled = locked;
     rules.addEventListener('click', () => edit('rules'));
     // A kit somebody built: the last tile. For the host it opens the editor, for the others it says what is in it.
-    const own = r.setup.rules.own, ownKit = own ? ownTile(own, true) : locked ? null : h('button', { class: 'kslot addkit', type: 'button', title: 'Build a kit from anything in the game' }, icon('hammer'), h('span', { class: 'kn' }, 'Your own'));
+    const own = r.setup.rules.own, ownKit = own ? ownTile(own, true) : locked ? null : h('button', { class: 'kslot addkit', type: 'button', title: 'Build a kit from anything in the game' }, icon('hammer'), h('span', { class: 'kn' }, 'Build'));
     if (ownKit) {
       ownKit.disabled = locked;
       ownKit.addEventListener('click', () => edit('kit'));
     }
     // The kit: the host's for everybody; in Capture the Flag everybody picks their own; in BedWars the shop has it all.
     const kits = goal === 'bed' ? h('div', { class: 'rshop' }, h('span', { class: 'tiny dim' }, 'Everybody starts with a wooden sword. In the shop:'), h('span', { class: 'khot' }, ...waresOf(mode === 'bedfull' ? 'full' : 'quick').map((w) => h('span', { class: 'hs', title: w.name }, h('img', { class: 'px', src: `/assets/${warePic(w.id)}.png`, alt: w.name })))))
-      : goal === 'flag' ? own ? ownKit : kitRow(() => settings.s.lastKit, (kit) => { settings.set('lastKit', kit); drawSetup(r); }, false, mode, ownKit) : kitRow(() => r.setup.kit, (kit) => change({ kit }), locked, mode, ownKit);
+      : goal === 'flag' ? own ? null : kitRow(() => settings.s.lastKit, (kit) => { settings.set('lastKit', kit); drawSetup(r); }, false, mode, ownKit) : own ? null : kitRow(() => r.setup.kit, (kit) => change({ kit }), locked, mode, ownKit);
     setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(goal ? MODES[mode].icon : 'chest')), h('h3', null, own ? own.name : goal === 'flag' ? `Your kit: ${KITS[settings.s.lastKit].name}` : goal ? MODES[mode].name : KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
       opts.length ? h('div', { class: 'ropts' }, ...opts) : '',
-      h('div', { class: 'rpick' }, h('div', { class: 'rkits' }, kits, own ? h('div', { class: 'rown' }, kitLine(asKit(own))) : null), map, rules));
+      h('div', { class: 'rpick' }, h('div', { class: 'rkits' }, own && goal !== 'bed' ? h('div', { class: 'rown' }, h('div', { class: 'kslots' }, ownKit), h('div', { class: 'col', style: 'gap:8px;min-width:0' }, kitLine(asKit(own)), h('span', { class: 'tiny muted' }, locked ? 'Everybody plays with this kit.' : 'Everybody plays with this kit. Click it to change it, or to take another.'))) : kits), map, rules));
   };
 
   // ---------------------------------------------------------------- the code, and who may find the lobby

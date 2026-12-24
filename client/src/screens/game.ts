@@ -6,6 +6,7 @@
  * knocked out there follows a team mate (or whoever is left) until the round is over. Esc opens the pause menu (Resume, Settings, Controls, Leave);
  * online matches keep running behind it.
  */
+import { kitLine } from '../game/inventory.ts';
 import { showOwnKit } from '../game/kit-art.ts';
 import { bigPicture } from '../game/map-info.ts';
 import { matchCard, pauseSide } from './pause-card.ts';
@@ -1508,10 +1509,11 @@ register({
         const what = goal ? `You are ${teamName(myTeam())}` : cm ? (host.team ? `You and ${host.who.filter((_, i) => i !== host.me && host.mate(i)).map((w) => w.nick).join(' and ')}` : `You against ${foes} others`) : mode === 'online' ? `vs ${host.who[host.opp]!.nick}` : mode === 'warmup' ? 'Warm-up while you wait' : named ? `vs ${named.name}, ${BOT_LEVELS[named.level]!.name}` : `${BOT_LEVELS[level]!.name} bot`;
         const kd = KITS[host.kit];
         overlay.append(h('div', { class: `gcard card start ${modeHc}` },
-          gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${ITEMS[kd.hotbar[0]![0]].sprite}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
+          gHead(goal ? icon(cm!.icon) : h('img', { class: 'ico', src: `/assets/items/${KIT_ART[host.kit]}.png`, alt: '', style: 'image-rendering:pixelated' }), cm ? cm.name : `${kd.name} duel`, [what, ', ', host.duel.map.name], mode !== 'online' ? botTag() : null),
           h('div', { class: 'small muted' }, goal === 'flag' ? 'Take the flag from their stand and carry it to yours. Your own flag has to be at home for it to count. You are back 5 seconds after a knockout, with any kit you like.'
             : goal === 'bed' ? `Money comes by itself: spend it in the shop. While your bed stands you are back 5 seconds after a knockout. Break the other beds, and be the last team left.` : cm ? `${cm.rule}. ${host.team ? 'You can not hurt your own team. Whoever is out watches until the round is over.' : 'Outside the ring you lose health.'} Kit: ${kd.name}.` : kd.rule),
           extraRules().length ? h('div', { class: 'grules' }, icon('gear', 's'), `Rules: ${extraRules().join(', ')}`) : null,
+          goal === 'bed' ? null : kitLine(host.duel.kitOf(host.me)),
           controlsList(),
           h('button', { class: 'btn primary xl resume', type: 'button', onclick: () => resume() }, 'Click to play'),
           h('div', { class: 'tiny dim' }, mode === 'online' ? `The countdown runs already. ${firstTo()}.` : `${firstTo()}. ${cm ? 'Matches with bots' : 'Bot duels'} never change ranked tiers.`)));

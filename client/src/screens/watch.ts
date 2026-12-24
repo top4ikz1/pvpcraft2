@@ -5,6 +5,7 @@
  * before the duel is over, so nobody can be coached). Watching sends nothing into the duel.
  * In a team fight or last one standing everybody has a small card with their hearts to click on, the teams left and right.
  */
+import { KIT_ART } from '../game/kit-art.ts';
 import { mainItem } from '../../../shared/src/sim/state.ts';
 import * as THREE from 'three';
 import { h, botTag, btn, clear, fmtTime, head, icon, item, kbd } from '../core/dom.ts';
@@ -251,7 +252,7 @@ register({
       }
       if (news) crowd?.who();
       const k = KITS[host.duel.kit];
-      kitPic.replaceChildren(item(ITEMS[k.hotbar[0]![0]].sprite, 'ico'));
+      kitPic.replaceChildren(item(KIT_ART[host.duel.kit], 'ico'));
       what.textContent = goal ? MODES[host.duel.mode].name : big ? `${MODES[host.duel.mode].name}, ${k.name}` : k.name;
       where.textContent = mapInfo(host.duel.map.id).name;
       const r = ruleWords(host.duel.rules, host.duel.mode);

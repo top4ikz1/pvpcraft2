@@ -252,3 +252,16 @@ fourteen. What stays as the prompt says it:
 - Elytra stay out. No fast clicking: a hit needs its charge, a crystal needs a place and a hit.
 - Ranked (stage 8) is for the six ranked kits of the prompt: Sword, Axe and Shield, Mace, UHC, Pot, SMP. The other eight are
   casual until you say otherwise.
+
+## Armor, nine slots, sounds, music and matches of your own, 2026-12-23 (late)
+
+Your words are at the top of docs/custom/PLAN.md. What they change in the prompt:
+
+- **Nine hotbar slots** instead of at most six (section 7), as in Minecraft.
+- **Minecraft's armor** instead of "iron 20%, medium 16%" (section 8): four pieces, six materials, points, toughness and knockback
+  resistance by Minecraft's own formula, seen on every player. A switch hides it on your screen; it protects either way.
+- **Custom matches choose everything** (sections 16, 28, 30): own kits, every rule, any arena, the time of day. Only the normal
+  rules count for records, and later for ranks. The server checks every number against its limits.
+- **Sounds and music by people** (section 11): only recordings under CC0, every one named in CREDITS.md. No sound is generated.
+- What stays: the same for both sides, no hit takes a player with full health below 6 HP with normal rules, elytra stay out,
+  ranked (stage 8) only with the ranked kits as they are.

@@ -1,6 +1,6 @@
 # Known problems
 
-Things that are not done, not checked, or only estimated. Updated every stage (last: the new kits, 2026-12-23).
+Things that are not done, not checked, or only estimated. Updated every stage (last: sounds, music, armor and custom matches, 2026-12-23).
 
 ## Not measured or not tested
 
@@ -24,10 +24,17 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   between people were not tested; they should last longer, up to the 8 and 15 minutes of the clock.
 - The bridging help was tried with a slow connection only in simulation (tests), not between two far away computers.
 
+- **Nobody has listened to the new sounds yet.** I can not hear. I chose and mixed them by measuring: how fast each one starts, how
+  long it lasts, how loud and how bright it is, and pictures of the sound. The songs were chosen by how often people play them on
+  the Free Music Archive, their tempo and their energy. If one annoys you, say which; each song also has its own switch.
+- With real armor a round between two bots lasts longer than before: 10 to 46 seconds in the middle, the longest with netherite,
+  apples and a totem (Crystal). The prompt aims for 15 to 30.
+- Own rules can make a match silly on purpose (one hit, 50 hearts, no gravity to speak of). Only normal rules keep the prompt's
+  promise that no hit takes a player with full health below 6 HP.
+- Bots play with own kits and rules, but not cleverly with every mix: they do not dig through an arena that can be broken.
+- The songs need a browser that plays WebM with Opus: Chrome and Edge do; an old Safari stays silent.
 - The numbers of the new kits (trident, fireball, cart, bow, speed, Sumo's push) come from Minecraft where it has them and from
   bots fighting bots otherwise. People have not played them yet; docs/kits/PLAN.md has the table.
-- Most rounds between two bots last 8 to 22 seconds, shorter than the 15 to 30 the prompt aims for (Sword too, as in stage 3).
-  Bots hardly miss; people do.
 
 ## Limits of the current build
 

@@ -32,7 +32,7 @@ import { kitLine } from '../game/inventory.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { kitTile } from '../game/kit-tile.ts';
 import { LESSONS, best } from '../game/coach.ts';
-import { BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
+import { anyKit, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { armorName, armorOf } from '../../../shared/src/config/armor.ts';
 import { ARENAS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { ARMORS, GROUP_NAMES, SWORDS, waresOf, type WareId } from '../../../shared/src/config/bedwars.ts';
@@ -83,7 +83,7 @@ export function playLast(): void {
 function feedRow(f: FeedItem): HTMLElement {
   const name = (p: { nick: string; bot: boolean }) => h('b', null, p.nick, p.bot ? ' ' : '', p.bot ? botTag() : null);
   const goal = f.mode ? MODES[f.mode].goal : undefined, one = f.mode === 'last' || goal === 'bed';
-  return h('li', null, goal ? icon(MODES[f.mode!].icon, 's') : item(isKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
+  return h('li', null, goal ? icon(MODES[f.mode!].icon, 's') : item(anyKit(f.kit) ? KIT_ART[f.kit] : 'sword', 'px ico s'),
     one ? h('span', { class: 't' }, name(f.winner), ` beat ${f.loser.nick}`) : h('span', { class: 't' }, name(f.winner), ' beat ', name(f.loser)),
     h('span', { class: 'sc num' }, one ? icon('crown', 's') : `${f.score[0]}-${f.score[1]}`),
     h('span', { class: 'ago' }, ago(f.at)));

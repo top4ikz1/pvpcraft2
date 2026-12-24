@@ -75,7 +75,7 @@ register({
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
     const bot = d.kind !== 'online' ? botById(d.botId) : null;
-    const modeText = d.rules ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot`;
+    const modeText = d.rules && d.kind === 'online' ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? 'Quick Duel' : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot${d.rules ? ', own rules' : ''}`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
     const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` },

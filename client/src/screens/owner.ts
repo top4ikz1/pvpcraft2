@@ -526,7 +526,7 @@ function render(ctx: Ctx): void {
     let key = '';
     const face = (p: Person | undefined, cls: string) => h('div', { class: `olp ${cls}` }, p ? headOf(p, 44, null) : null, p ? nameEl(p) : null);
     const card = (l: LiveMatch) => {
-      const k = isKit(l.kit) ? KITS[l.kit].name : l.kit;
+      const k = l.own?.name ?? (isKit(l.kit) ? KITS[l.kit].name : l.kit);
       return h('article', { class: 'olc', 'data-match': l.id }, h('header', null, h('span', { class: 'livetag' }, 'LIVE'), l.mode && MODES[l.mode].goal ? icon(MODES[l.mode].icon, 's') : isKit(l.kit) ? item(KIT_ART[l.kit], 'px ico s') : null, h('b', null, l.mode ? `${MODES[l.mode].name}${MODES[l.mode].goal ? '' : `, ${k}`}` : k), h('span', { class: 'small muted' }, mapInfo(l.map).name), l.custom ? h('span', { class: 'pill' }, 'Custom') : null, h('span', { class: 'grow' }), h('span', { class: 'small muted' }, l.watchers ? `${l.watchers} watching` : 'Nobody watches')),
         l.mode && l.sides ? h('div', { class: 'olv crowd' }, ...l.players.map((p, i) => h('span', { class: `olh ${MODES[l.mode!].goal ? `t${l.sides![i]}` : isTeam(l.mode!) ? `s${l.sides![i]}` : ''}`, title: p.nick }, headEl(p.skin, 30), h('b', null, p.nick), p.bot ? botTag() : null)), isTeam(l.mode) && MODES[l.mode].goal !== 'bed' ? h('b', { class: 'num' }, `${l.score[0]} - ${l.score[1]}`) : null)
         : h('div', { class: 'olv' }, face(l.players[0], 'you'), h('b', { class: 'num' }, `${l.score[0]} - ${l.score[1]}`), face(l.players[1], 'them')),
