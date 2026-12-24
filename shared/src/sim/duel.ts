@@ -214,6 +214,8 @@ export class Duel {
   /** Counts everything done to each player by others or the world (damage, knockback, blasts, blocked hits): the
    *  server undoes stood-in steps for a late player only if nothing touched them meanwhile (net/feed.ts). */
   readonly touched: number[];
+  /** What was put into each player's hands lately (hand), for the same: undoing a step must not take it away again. */
+  readonly gifts: ((p: PlayerState) => void)[][];
   private nextId = 1;
   /** Ticks each player's own screen is ahead of this duel (0 when it runs on their computer): see step and guards. */
   private lead: number[];
@@ -250,6 +252,7 @@ export class Duel {
     this.recap = each(n, newRecap);
     this.mods = newMods(n);
     this.touched = Array<number>(n).fill(0);
+    this.gifts = Array.from({ length: n }, () => []);
     this.lead = Array<number>(n).fill(0);
     this.upTicks = Array<number>(n).fill(-1);
     this.players = each(n, (i) => this.spawnState(i));
@@ -325,11 +328,21 @@ export class Duel {
   /** Put this kit on a player where they stand. */
   dress(i: number, kit: KitId): void {
     if (!anyKit(kit)) return;
-    const p = this.players[i]!, s = spawnPlayer(kit, p);
     this.kits[i] = kit;
     this.due[i] = [];
     this.projectiles = this.projectiles.filter((x) => x.kind !== 'trident' || x.owner !== i);
-    Object.assign(p, { kit, armor: s.armor, inv: s.inv, off: s.off, arrows: s.arrows, slot: 0, heldId: s.heldId, using: 'none', useTicks: 0 });
+    this.hand(i, (p) => {
+      const s = spawnPlayer(kit, p);
+      Object.assign(p, { kit, armor: s.armor, inv: s.inv, off: s.off, arrows: s.arrows, slot: 0, heldId: s.heldId, using: 'none', useTicks: 0 });
+    });
+  }
+  /** Something lands in a player's hands that their own keys did not do: another kit, a thing from the shop, a trident that
+   *  came back. `give` changes only the state it gets: when the server undoes stood-in steps, it is done to that state again. */
+  hand(i: number, give: (p: PlayerState) => void): void {
+    give(this.players[i]!);
+    const list = this.gifts[i]!;
+    list.push(give);
+    if (list.length > 40) list.shift();
   }
   /** Somebody is back in a match with a goal. */
   returned(i: number, s: { yaw: number }): void {
@@ -750,15 +763,17 @@ export class Duel {
   private refill(): void {
     this.players.forEach((p, i) => KITS[p.kit].refill?.forEach((r, k) => {
       if (!p.alive) return;
-      const all = [...p.inv, p.off], id = r.id, had = id === 'arrow' ? p.arrows : all.reduce((n, s) => n + (s.id === id ? s.n : 0), 0), due = this.due[i]!;
+      const id = r.id, had = id === 'arrow' ? p.arrows : [...p.inv, p.off].reduce((n, s) => n + (s.id === id ? s.n : 0), 0), due = this.due[i]!;
       due[k] = had >= r.max ? 0 : (due[k] ?? 0) + 1;
       if (due[k]! < r.every) return;
       due[k] = 0;
-      if (id === 'arrow') return void p.arrows++;
-      // Onto the ones they have, else back where the kit keeps it, else the first free place.
-      const home = KITS[p.kit].hotbar.findIndex((s) => s?.[0] === id), free = (s: Stack | undefined) => !!s && (!s.id || s.n <= 0);
-      const at = all.find((s) => s.id === id && s.n > 0) ?? (home >= 0 && free(p.inv[home]) ? p.inv[home] : home < 0 && free(p.off) ? p.off : all.find(free));
-      if (at) Object.assign(at, { id, n: (at.id === id ? Math.max(0, at.n) : 0) + 1 });
+      this.hand(i, (q) => {
+        if (id === 'arrow') return void q.arrows++;
+        // Onto the ones they have, else back where the kit keeps it, else the first free place.
+        const all = [...q.inv, q.off], home = KITS[q.kit].hotbar.findIndex((s) => s?.[0] === id), free = (s: Stack | undefined) => !!s && (!s.id || s.n <= 0);
+        const at = all.find((s) => s.id === id && s.n > 0) ?? (home >= 0 && free(q.inv[home]) ? q.inv[home] : home < 0 && free(q.off) ? q.off : all.find(free));
+        if (at) Object.assign(at, { id, n: (at.id === id ? Math.max(0, at.n) : 0) + 1 });
+      });
     }));
   }
 
@@ -864,12 +879,14 @@ export class Duel {
     if (kind === 'heal') {
       if (p.health >= BODY.maxHealth) return false;
       this.heal(i, PICKUPS.heal, 'pickup');
+      this.touch(i); // it is gone from the ground, so it stays theirs
       return true;
     }
     const id = kind === 'apple' ? 'golden_apple' : 'wind_charge', n = PICKUPS[kind], all = [...p.inv, p.off];
     const slot = all.find((s) => s.id === id && s.n > 0) ?? all.find((s) => !s.id || s.n <= 0);
     if (!slot || (slot.id === id && slot.n + n > ITEMS[id].stack)) return false;
     Object.assign(slot, { id, n: (slot.id === id ? Math.max(0, slot.n) : 0) + n });
+    this.touch(i);
     return true;
   }
 
@@ -1330,8 +1347,11 @@ export class Duel {
     if (d < TRIDENT.catchRadius || !p.alive) {
       pr.age = -1;
       if (!p.alive) return true;
-      const at = [p.inv[KITS[p.kit].hotbar.findIndex((s) => s?.[0] === 'trident')], p.inv[p.slot], ...p.inv, p.off].find((s) => s && (!s.id || s.n <= 0));
-      if (at) Object.assign(at, { id: 'trident', n: 1 });
+      this.hand(pr.owner, (q) => {
+        if ([...q.inv, q.off].some((s) => s.id === 'trident' && s.n > 0)) return;
+        const at = [q.inv[KITS[q.kit].hotbar.findIndex((s) => s?.[0] === 'trident')], q.inv[q.slot], ...q.inv, q.off].find((s) => s && (!s.id || s.n <= 0));
+        if (at) Object.assign(at, { id: 'trident', n: 1 });
+      });
       this.events.push({ t: 'use', p: pr.owner, what: 'caught', x: p.x, y: p.y + 1, z: p.z });
       return true;
     }

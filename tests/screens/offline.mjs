@@ -27,8 +27,8 @@ check(offer, 'the log in screen says the server is unreachable and offers offlin
 await page.waitForTimeout(800);
 await page.screenshot({ path: 'tests/screens/out/offline-login.png' });
 const opts = await page.evaluate(() => [...document.querySelectorAll('.offline select')].map((s) => s.options.length));
-// Maps: Random plus all 22 arenas.
-check(opts.length === 4 && opts[0] === 8 && opts[1] === 23 && opts[2] === 4 && opts[3] === 8, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
+// Maps: Random, all 22 arenas and the two for Sumo.
+check(opts.length === 4 && opts[0] === 14 && opts[1] === 25 && opts[2] === 4 && opts[3] === 14, `kit, map, bot level and lesson choices (${opts.join(', ')})`);
 
 async function inGame() {
   await page.waitForSelector('.gover.on .resume', { timeout: 20000 });

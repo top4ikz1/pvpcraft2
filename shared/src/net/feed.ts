@@ -36,12 +36,18 @@ export class Feed {
   next(d: Duel, connected: boolean, idle: DuelInput): DuelInput {
     const t = this.q.take(connected, idle);
     const p = d.players[this.i]!;
+    const gifts = d.gifts[this.i]!;
+    if (!this.saved) gifts.length = 0;
     if (t.standIn) {
       this.saved ??= { p: clonePlayer(p), touched: d.touched[this.i] ?? 0, round: d.round, phase: d.phase };
     } else if (this.saved) {
       const s = this.saved;
       this.saved = null;
-      if (connected && s.round === d.round && s.phase === d.phase && s.touched === (d.touched[this.i] ?? 0) && s.p.alive && p.alive) Object.assign(p, s.p);
+      if (connected && s.round === d.round && s.phase === d.phase && s.touched === (d.touched[this.i] ?? 0) && s.p.alive && p.alive) {
+        Object.assign(p, s.p);
+        for (const give of gifts) give(p); // a kit, a thing bought, a trident caught meanwhile: still theirs
+      }
+      gifts.length = 0;
     }
     for (const x of t.extra) d.catchUp(this.i, x);
     return t.input;

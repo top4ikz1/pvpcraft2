@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ARMOR, CART, COMBAT, CROWD_KITS, FIREBALL, ITEMS, KITS, KIT_LIST, KIT_ORDER, RIPTIDE, TOTEM, TRIDENT, type KitId } from '../src/config/game.ts';
 import { PEARL } from '../src/config/bedwars.ts';
 import { Duel, IDLE, type DuelEvent, type DuelInput } from '../src/sim/duel.ts';
+import { Feed } from '../src/net/feed.ts';
+import { MAPS } from '../src/world/maps.ts';
 import { countOf } from '../src/sim/state.ts';
 import { readSnap, Reader, writeSnap } from '../src/net/protocol.ts';
 import { Block, World, type MapDef } from '../src/world/world.ts';
@@ -222,5 +224,41 @@ describe('pearls', () => {
     run(d, 2, (i) => ({ slot: 2, use: i === 1, pitch: -20 }));
     expect(d.players[0]).toMatchObject({ pearlCd: PEARL.cooldown, windCd: 0 });
     expect(used(run(d, 6, (i) => ({ slot: 1, use: i === 5, pitch: 90 })), 'wind').length).toBe(1);
+  });
+});
+
+describe('what lands in your hands stays there when the connection hiccups (net/feed.ts)', () => {
+  /** Player 0 has no inputs for a moment (the server stands in), then they arrive: the stood-in steps are undone. */
+  const hiccup = (d: Duel, meanwhile: (t: number) => void) => {
+    const feed = new Feed(0, { ...IDLE }), step = () => { d.step([feed.next(d, true, IDLE), IDLE]); d.drain(); };
+    feed.q.push([{ ...IDLE, seq: 1 }], 20);
+    step();
+    for (let t = 0; t < 4; t++) { meanwhile(t); step(); }
+    expect(feed.provisional).toBe(true);
+    feed.q.push([2, 3, 4].map((seq) => ({ ...IDLE, seq })), 20);
+    step();
+    expect(feed.provisional).toBe(false);
+  };
+  it('another kit in Capture the Flag', () => {
+    const d = new Duel(MAPS['big_top']!(), ['sword', 'sword', 'sword', 'sword'], 1, undefined, { mode: 'ctf', sides: [0, 0, 1, 1] });
+    hiccup(d, (t) => { if (t === 1) d.act(0, { do: 'kit', kit: 'smp' }); });
+    expect(d.players[0]!.kit).toBe('smp');
+    expect(d.players[0]!.inv[0]!.id).toBe('netherite_sword');
+  });
+  it('a trident that came back, once; and an arrow of the bow kit', () => {
+    const d = new Duel(MAPS['sky_dojo']!(), 'trident', 1);
+    while (d.phase !== 'fight') d.step([IDLE, IDLE]), d.drain();
+    const p = d.players[0]!;
+    Object.assign(p.inv[0]!, { id: null, n: 0 });
+    d.projectiles.push({ id: 99, kind: 'trident', owner: 0, x: p.x, y: p.y + 1, z: p.z + 3, vx: 0, vy: 0, vz: 0, age: 9, stuck: false, dmg: 0 });
+    hiccup(d, () => {});
+    expect(d.projectiles).toEqual([]);
+    expect(p.inv.filter((s) => s.id === 'trident' && s.n > 0)).toHaveLength(1);
+    const b = new Duel(MAPS['sky_dojo']!(), 'bow', 1);
+    while (b.phase !== 'fight') b.step([IDLE, IDLE]), b.drain();
+    b.players[0]!.arrows = 3;
+    for (let t = 0; t < 27; t++) b.step([IDLE, IDLE]), b.drain();
+    hiccup(b, () => {});
+    expect(b.players[0]!.arrows).toBe(4);
   });
 });

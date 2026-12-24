@@ -22,6 +22,8 @@ the best idk u pick think like me". So I picked: six new kits and five old ones 
   of the ring, and throw a pearl back onto the island when you knock them off.
 - A lesson, a badge and a title for each new kit. Kits are named tiles in two rows everywhere.
 - No clouds inside rooms any more (Playroom, Giant's Table).
+- Fixed: after a short lag the server could take back a kit you had just picked in Capture the Flag, or a thing you had just
+  bought in BedWars.
 - New online version (protocol 13): an old downloaded game file has to be downloaded again to play online.
 
 ## 2026-12-23 (stage 7): Capture the Flag and BedWars (live 2026-12-23: server 0177ea8c, site 8b83efb7, game file, GitHub page, pvpcraft2.pages.dev, release stage7-2026-12-23)

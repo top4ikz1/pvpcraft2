@@ -8,7 +8,7 @@
  */
 import { chromium } from './browser.mjs';
 const API = 'http://127.0.0.1:8790', APP = 'http://127.0.0.1:5190';
-const ALL = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop'];
+const ALL = ['sword', 'axe_shield', 'mace_spear', 'uhc', 'pot', 'smp', 'crystal', 'nethop', 'speed', 'sumo', 'bow', 'trident', 'fireball', 'cart'];
 const MAPS = ['sky_dojo', 'stonewatch', 'colosseum'];
 const kits = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const SECS = Number(process.env.SECS ?? 25);
@@ -26,7 +26,7 @@ await page.evaluate(() => window.__pvp.settings.set('setupDone', true));
 let failed = false;
 
 for (const [i, kit] of kits.entries()) {
-  const map = MAPS[ALL.indexOf(kit) % 3];
+  const map = kit === 'sumo' ? 'thunder_drum' : MAPS[ALL.indexOf(kit) % 3];
   await page.evaluate(({ kit, map }) => window.__pvp.nav.reset('game', { mode: 'bot', level: 2, kit, map }), { kit, map });
   await page.waitForTimeout(1500);
   await page.click('.gover .resume');
@@ -72,7 +72,7 @@ for (const [i, kit] of kits.entries()) {
         if ((kit === 'pot' || kit === 'nethop') && st.hp <= 12 && st.inv.includes('healing_potion')) { await page.keyboard.press('KeyR'); lastUse = now; }
         else if (apple >= 0 && st.hp <= 10) { await page.keyboard.press(`Digit${apple + 1}`); await page.mouse.down({ button: 'right' }); rightUntil = now + 1900; lastUse = now; }
         else if (st.off === 'shield' && st.dist < 4 && Math.random() < 0.25) { await page.mouse.down({ button: 'right' }); rightUntil = now + 600; lastUse = now; }
-        else if (st.off === 'crystal' && st.dist < 3.6 && st.dist > 1.6) { placing = now + 250; await page.mouse.down({ button: 'right' }); rightUntil = now + 250; lastUse = now; }
+        else if (st.inv.includes('crystal') && st.dist < 3.6 && st.dist > 1.6) { await page.keyboard.press(`Digit${st.inv.indexOf('crystal') + 1}`); placing = now + 250; await page.mouse.down({ button: 'right' }); rightUntil = now + 250; lastUse = now; }
         else if (st.off === 'wind_charge' && st.dist > 4 && st.dist < 9) { await page.mouse.down({ button: 'right' }); rightUntil = now + 120; lastUse = now; }
       }
       if (rightUntil && now >= rightUntil) {

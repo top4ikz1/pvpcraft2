@@ -1,6 +1,6 @@
 /**
  * Crystal Lite in the game (owner 2026-12-09: "like real crystal but simplified", popped by a hit): the crystal held in
- * the off-hand, set on the ground by the dummy, seen up close, then hit and popped. Runs the Crystal placement lesson
+ * the hand (slot 2; the off-hand has the totem since 2026-12-23), set on the ground by the dummy, seen up close, then hit and popped. Runs the Crystal placement lesson
  * against the training dummy at 1366 x 768. Writes tests/screens/out/crystal-<name>.png.
  * Needs the dev API (8790) and client (5190). Run: node tests/screens/crystal.mjs
  */
@@ -60,7 +60,7 @@ const state = () => page.evaluate(() => {
   return {
     phase: d.phase, dist: Math.hypot(o.x - me.x, o.z - me.z), hp: me.health, them: d.players[1].health, cd: me.crystalCd,
     crystals: d.crystals.length, own: mine ? Math.hypot(mine.x - me.x, mine.z - me.z) : -1, aimed: !!(mine && d.crystalAimed(me, 3)),
-    off: me.off.n > 0 ? me.off.id : null,
+    held: me.inv[me.slot].n > 0 ? me.inv[me.slot].id : null, off: me.off.n > 0 ? me.off.id : null,
     score: Number(document.querySelector('.hud .coach .cscore b')?.textContent ?? 'NaN'),
   };
 });
@@ -75,9 +75,10 @@ for (let i = 0; i < 80; i++) {
   await page.waitForTimeout(50);
 }
 await page.keyboard.up('KeyW');
-await page.waitForTimeout(400);
+await page.keyboard.press('Digit2');
+await page.waitForTimeout(700);
 let st = await state();
-check(st.off === 'crystal', `crystal in the off-hand (${st.off}), ${st.dist.toFixed(1)} blocks from the dummy`);
+check(st.held === 'crystal' && st.off === 'totem', `crystal in hand, totem in the other (${st.held}, ${st.off}), ${st.dist.toFixed(1)} blocks from the dummy`);
 await page.screenshot({ path: `${OUT}/crystal-held.png` });
 const bar = await page.evaluate(() => { const r = document.querySelector('.hud .bottom').getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; });
 await page.screenshot({ path: `${OUT}/crystal-hotbar.png`, clip: bar });

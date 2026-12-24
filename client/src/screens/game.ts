@@ -1691,7 +1691,7 @@ register({
         // Capture the Flag: the kit I picked last is mine from the start, however the match was made.
         if (goal === 'flag' && !asked && online.state === 'playing') {
           asked = true;
-          if (online.kit !== settings.s.lastKit && online.duel.phase === 'countdown') online.act({ do: 'kit', kit: settings.s.lastKit });
+          if (online.kit !== settings.s.lastKit && kitsFor('ctf').includes(settings.s.lastKit) && online.duel.phase === 'countdown') online.act({ do: 'kit', kit: settings.s.lastKit });
         }
         hud.setMe(online.me);
         hud.setWho(online.who);

@@ -219,19 +219,18 @@ export class Beds extends Goal {
     this.pay(i, m, -n);
     if (id === 'sword') w.sword++;
     else if (id === 'armor') w.armor++;
-    else if (id === 'arrows') p.arrows += 6;
+    else if (id === 'arrows') d.hand(i, (q) => { q.arrows += 6; });
     else if (id === 'alarm' || id === 'slow') u[id] = 1;
     else if (id === 'money' || id === 'sharp' || id === 'guard' || id === 'heal') u[id]++;
     if (id === 'bow') w.bow = true;
-    if (p.alive) {
-      if (id === 'sword') this.reach(p, SWORDS[this.kind][w.sword - 1]!.id, SWORDS[this.kind][w.sword]!.id);
-      if (id === 'armor') p.armor = ARMORS[this.kind][w.armor]!.id;
-      if (id === 'bow') p.arrows += 6;
-      if (ware.give) {
-        const s = this.slotFor(p, ...ware.give)!;
-        Object.assign(s, { id: ware.give[0], n: (s.id === ware.give[0] ? Math.max(0, s.n) : 0) + ware.give[1] });
-      }
-    }
+    const { sword, armor } = w;
+    if (p.alive) d.hand(i, (q) => {
+      if (id === 'sword') this.reach(q, SWORDS[this.kind][sword - 1]!.id, SWORDS[this.kind][sword]!.id);
+      if (id === 'armor') q.armor = ARMORS[this.kind][armor]!.id;
+      if (id === 'bow') q.arrows += 6;
+      const s = ware.give && this.slotFor(q, ...ware.give);
+      if (s) Object.assign(s, { id: ware.give![0], n: (s.id === ware.give![0] ? Math.max(0, s.n) : 0) + ware.give![1] });
+    });
     // Only their own team hears of it.
     d.events.push({ t: 'bought', p: i, id, only: side });
     return '';
