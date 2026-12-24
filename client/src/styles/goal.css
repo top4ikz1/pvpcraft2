@@ -117,3 +117,15 @@
 /* Tips: under the team mates' hearts, clear of the chat. */
 .hud.goal .tipcard { top: 300px; }
 .olh.t0, .olh.t1, .olh.t2, .olh.t3 { box-shadow: inset 3px 0 0 var(--t); }
+
+/* ------------------------------------------------------------------ fourteen kits in two rows (2026-12-23), also on a low screen */
+@media (max-height: 760px) and (min-width: 901px) {
+  .mpanel { gap: 7px; padding-bottom: 8px; } .mpanel .ph { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
+  .mpanel .kslots { gap: 5px; } .mpanel .kslot { height: 44px; } .mpanel .kslot img { top: 3px; height: calc(100% - 21px); } .mpanel .kslot .kn { bottom: 5px; } .khelp { display: none; }
+  /* The kit in one row: its name, what is in it, and how you heal; the rest is on the tile's hint. */
+  .mpanel .kinfo { flex-direction: row; align-items: center; gap: 14px; } .mpanel .kinfo .khot { flex-wrap: nowrap; } .mpanel .kinfo .ichip:not(:first-child) { display: none; } .mpanel .kinfo .ichip { white-space: nowrap; }
+  .p-bot .lvl small, .p-bot .botprof:not(:has(.kname)), .p-bot .sublbl:not(.keep), .p-team .sublbl:not([style]), .p-last .sublbl:not([style]), .p-ctf .sublbl:not([style]) { display: none; }
+  .p-bot .lvl { height: 34px; } .p-bot .opp { height: 32px; } .p-bot .opp img { width: 24px; height: 24px; } .p-bot .opp img.ico { width: 21px; height: 21px; } .p-bot .prow .optbtn { min-height: 28px; }
+  .p-team .szb { padding: 6px 12px 5px; gap: 4px; } .p-team .prow .optbtn, .p-ctf .prow .optbtn { min-height: 28px; } .p-ctf .gstep { padding-top: 3px; padding-bottom: 3px; }
+  .p-ctf .gstep i { display: none; } .qidle { padding-top: 6px; }
+}
