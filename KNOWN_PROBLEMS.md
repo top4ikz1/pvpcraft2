@@ -26,6 +26,8 @@ Things that are not done, not checked, or only estimated. Updated every stage (l
   between people were not tested; they should last longer, up to the 8 and 15 minutes of the clock.
 - The bridging help was tried with a slow connection only in simulation (tests), not between two far away computers.
 
+- **Stage 8 went live without the full round of screen tests** (you wrote "no test"). The rules, the server and the new screens were
+  tested; the older screens were not clicked through again after the new tabs came in. docs/stage8/PLAN.md names what was never run.
 - **Tiers and coins were tuned by simulation, not by people.** A pretend group of five playing for three months stayed
   spread out; how fast it feels in yours is for you to say. All numbers are in `shared/src/progress/`.
 - Ranked works best with a few people. After 10 ranked duels a day with the same person in one kit no more count for the tier, so two
