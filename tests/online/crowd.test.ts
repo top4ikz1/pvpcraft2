@@ -5,7 +5,8 @@
  *   BASE=http://127.0.0.1:8790 npx vitest run --config vitest.online.config.ts crowd
  */
 import { describe, expect, it } from 'vitest';
-import { S2C, C2S, Writer } from '../../shared/src/net/protocol.ts';
+import { S2C, C2S, Writer, writeInputs } from '../../shared/src/net/protocol.ts';
+import { IDLE } from '../../shared/src/sim/duel.ts';
 import { ARENAS, SINKING_MAPS } from '../../shared/src/world/maps.ts';
 import { MODES, type ModeId } from '../../shared/src/config/modes.ts';
 import { NORMAL_RULES } from '../../shared/src/social/social.ts';
@@ -170,12 +171,45 @@ describe('in the match', () => {
     const st = (await call('/api/me', d.token)).j.user.stats;
     expect(st.modes.team2).toEqual([1, 0]);
     expect(st.played).toBe(0); // no duel
-    // Four people and no bot at the start: it was ranked (stage 8). It moves the Team Fight tier, and leaving is a loss.
+    // Four people and no bot at the start: it was ranked (stage 8). Who leaves loses; bots played on, so nobody else moves.
     const moved = async (p: Player) => (await call(`/api/progress?match=${id}`, p.token)).j.gains?.rank;
-    expect(await moved(a)).toMatchObject({ ladder: 'team', won: end.j.result.winner === 0, placed: 1 });
     expect(await moved(d)).toMatchObject({ ladder: 'team', won: false, placed: 1 });
+    expect(await moved(a)).toBeFalsy();
     bye([a, b, c]);
   }, 150000);
+  it('a team fight of four people is ranked: both sides move on the Team Fight ladder, no kit does', async () => {
+    const all = await many(4);
+    for (const p of all) look(p, ['team2']);
+    const { v, m } = await decide(all);
+    expect(v[0].ranked).toBe(true);
+    await join(all, m[0].matchId);
+    // Seats 0 and 1 run over and hit; 2 and 3 stand still and lose three rounds.
+    const seat = (i: number) => all[v.findIndex((x) => x.you === i)]!, stop = [0, 1].map((me) => {
+      const p = seat(me);
+      let seq = 1;
+      const t = setInterval(() => {
+        const s = p.snap, my = s?.players[me];
+        if (!s || !my || p.duel?.readyState !== 1) return;
+        const far = (i: number) => Math.hypot(s.players[i]!.x - my.x, s.players[i]!.z - my.z), foes = [2, 3].filter((i) => s.players[i]!.health > 0).sort((x, y) => far(x) - far(y)), to = foes[0];
+        if (s.phase !== 'fight' || to === undefined) return void p.duel.send(writeInputs([{ ...IDLE, seq: seq++ }]));
+        const q = s.players[to]!, near = far(to) < 2.7, yaw = (Math.atan2(-(q.x - my.x), q.z - my.z) * 180) / Math.PI, attack = near && seq % 14 === 0;
+        p.duel.send(writeInputs([{ ...IDLE, seq: seq++, yaw, pitch: 10, forward: near ? 0 : 1, sprint: !near, jump: !near && seq % 20 < 3, attack, target: attack ? to : -1, viewTick: s.tick, ahead: 1 }]));
+        if (p.game.length > 400) p.game.splice(0, 200);
+      }, 50);
+      return () => clearInterval(t);
+    });
+    const end = await seat(2).play((x) => x.type === S2C.Info && x.j.kind === 'result', 170_000);
+    stop.forEach((f) => f());
+    expect(end.j.result.winner).toBe(0);
+    for (const i of [0, 1, 2, 3]) {
+      const { gains, mine } = (await call(`/api/progress?match=${m[0].matchId}`, seat(i).token)).j;
+      expect(gains.rank).toMatchObject({ ladder: 'team', won: i < 2, placed: 1, by: null });
+      expect(Object.keys(mine.tiers)).toEqual(['team']);
+      expect(mine.tiers.team).toMatchObject({ tier: -1, n: 1, wins: i < 2 ? 1 : 0 });
+    }
+    bye(all);
+  }, 200_000);
+
   it('a dropped player comes back within 30 s to their own place', async () => {
     const all = await many(4);
     for (const p of all) look(p, ['team2']);

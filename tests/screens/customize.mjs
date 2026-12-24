@@ -1,7 +1,7 @@
 /**
  * Customize and the skin editor in a real browser (development build, stage 4): every category of the Character,
  * Weapons and effects and Profile tabs, picking items (saved to the account, checked by the server), your own colors,
- * a look for one weapon, trying on a rare item (never saved), undo, the filters, the Unlocks tab, presets, the pixel editor (paint, upload a file, save to the server), and layouts at
+ * a look for one weapon, trying on a rare item (never saved), undo, the filters, the achievements, the shop, presets, the pixel editor (paint, upload a file, save to the server), and layouts at
  * 1366x768, 1280x720 and 150% zoom. Screenshots go to tests/screens/out/cust-*.png. Needs the dev API and client.
  */
 // Usage: node tests/screens/customize.mjs [items] [colors] [editor] [layouts]   (nothing = all; each part takes under a minute)
@@ -141,21 +141,33 @@ console.log(`weapon looks: ${all.n} cards, ${lk.n} locked, ${nw.n} new`);
 if (!(lk.n > 0 && lk.locked >= lk.n - 1 && lk.n < all.n)) problems.push('the Locked filter shows the wrong cards');
 if (!(nw.n > 0 && nw.n < all.n)) problems.push('the New filter shows the wrong cards');
 
-// ---- unlocks: every goal says how far along you are; a click on a reward shows it on the character
-await page.click('.cust-head .tab:has-text("Unlocks")');
-const goals = await page.$$eval('.ugoals:not(.later) .ugoal', (els) => els.map((e) => ({ how: e.querySelector('.gt b')?.textContent, bar: !!e.querySelector('.gp'), rewards: e.querySelectorAll('.urew').length })));
-console.log(`unlocks: ${goals.length} goals, first: ${goals[0]?.how}`);
-if (goals.length < 60 || goals.some((g) => !g.how || !g.rewards)) problems.push('a goal has no text or no reward');
+// ---- the achievements (in the profile): every goal says how far along you are; a click on a reward shows it on the character
+await page.evaluate(() => window.__pvp.nav.go('customize', { tab: 'unlocks' }));
+await page.waitForSelector('.pgoals .ag', { timeout: 5000 });
+const goals = await page.$$eval('.ag', (els) => els.map((e) => ({ how: e.querySelector('.gt b')?.textContent, bar: !!e.querySelector('.gp'), rewards: e.querySelectorAll('.coins, .agi').length })));
+console.log(`achievements: ${goals.length} goals, first: ${goals[0]?.how}`);
+if (goals.length < 100 || goals.some((g) => !g.how || !g.rewards || !g.bar)) problems.push('a goal has no text, no bar or no reward');
 await page.screenshot({ path: 'tests/screens/out/cust-unlocks.png' });
 await page.selectOption('.kitpick', 'mace_spear');
-const mg = await page.$$eval('.ugoals:not(.later) .ugoal .gt b', (els) => els.map((e) => e.textContent));
-if (!mg.length || mg.length >= goals.length || !mg.some((x) => /mace/i.test(x))) problems.push('the kit filter on Unlocks does nothing');
+const mg = await page.$$eval('.ag .gt > b', (els) => els.map((e) => e.textContent));
+if (!mg.length || mg.length >= goals.length || !mg.some((x) => /mace/i.test(x))) problems.push('the kit filter on Achievements does nothing');
 await page.selectOption('.kitpick', '');
-const rname = await page.$eval('.ugoals:not(.later) .urew .nm', (e) => e.textContent);
-await page.click('.ugoals:not(.later) .urew');
-await page.waitForTimeout(200);
+const rname = await page.$eval('.agi span', (e) => e.textContent);
+await page.click('.agi');
+await page.waitForSelector('.cust-item', { timeout: 5000 });
+await page.waitForTimeout(300);
 const back = await page.$$eval('.cust-item', (els) => els.map((e) => e.querySelector('.nm')?.textContent));
 if (!back.includes(rname)) problems.push(`clicking the reward ${rname} did not show it in its list`);
+
+// ---- the shop: a window of five, a price on everything, and what is tried on says what is missing
+await page.click('.cust-head .tab:has-text("Shop")');
+const shop = await page.evaluate(() => ({ win: document.querySelectorAll('.shopwin .pickc').length, n: document.querySelectorAll('.cust-item').length, priced: document.querySelectorAll('.cust-item .price').length }));
+console.log(`shop: ${shop.win} in the window, ${shop.n} on the shelves, ${shop.priced} with a price`);
+if (shop.win !== 5 || shop.n < 90 || shop.priced !== shop.n) problems.push('the shop is not complete');
+await page.click('.shopwin .pickc');
+await page.waitForTimeout(300);
+if (!/coins to go/.test(await page.$eval('.cust-try', (e) => e.textContent)) || !(await page.$eval('.tryshop .btn.gold', (e) => e.disabled || e.classList.contains('disabled')))) problems.push('without coins the shop does not say how many are missing');
+await page.screenshot({ path: 'tests/screens/out/cust-shop.png' });
 
 // ---- presets: save, change, wear again
 await page.click('.cust-head .tab:has-text("Presets")');
