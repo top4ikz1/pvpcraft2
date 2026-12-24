@@ -226,3 +226,9 @@ export function download(name: string, text: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+/** The style of a name in its color: one color ("7cc4ff"), or running from one to another ("ff7ae0-7cc4ff"). */
+export function nameStyle(color: string | undefined): string {
+  const [a = 'f2f4f8', b] = (color || 'f2f4f8').split('-');
+  return b ? `color:transparent;background:linear-gradient(90deg,#${a},#${b});-webkit-background-clip:text;background-clip:text` : `color:#${a}`;
+}

@@ -97,11 +97,8 @@ function points(p: Prog, g: Gains, n: number): void {
   g.sp += v;
 }
 
-/**
- * Bring a player's progress to this moment: a new week, a new theme, new quests, and quests that waited too long. Returns the
- * season that ended for them with points in it, if one did (the server settles its race).
- */
-export function roll(p: Prog, uid: number, now: number, joined = 0): void {
+/** Bring a player's progress to this moment: a new week, a new theme, new quests, and quests that waited too long. */
+export function roll(p: Prog, uid: number, now: number): void {
   const season = seasonAt(now), day = dayAt(now), turn = turnOf(season);
   if (p.season !== season) {
     p.season = season;
@@ -114,9 +111,9 @@ export function roll(p: Prog, uid: number, now: number, joined = 0): void {
   }
   if (p.day.on !== day) p.day = { on: day, coins: 0, xp: 0, sp: 0, pair: {}, event: 0 };
   p.quests = p.quests.filter((q) => (q.week ? season - q.on < KEEP.weeks : day - q.on < KEEP.days));
-  // The days nobody looked are handed out too, as far back as quests are kept, but never from before they joined.
-  for (let d = Math.max(p.drawn.day + 1, day - KEEP.days + 1, dayAt(joined || now)); d <= day; d++) p.quests.push(...drawQuests(uid, d, false, p.quests.map((q) => q.id)));
-  for (let w = Math.max(p.drawn.week + 1, season - KEEP.weeks + 1, seasonAt(joined || now)); w <= season; w++) p.quests.push(...drawQuests(uid, w, true, p.quests.filter((q) => q.week).map((q) => q.id)));
+  // The days they did not look are handed out too, as far back as quests are kept; the first time only today's.
+  for (let d = p.drawn.day ? Math.max(p.drawn.day + 1, day - KEEP.days + 1) : day; d <= day; d++) p.quests.push(...drawQuests(uid, d, false, p.quests.map((q) => q.id)));
+  for (let w = p.drawn.week ? Math.max(p.drawn.week + 1, season - KEEP.weeks + 1) : season; w <= season; w++) p.quests.push(...drawQuests(uid, w, true, p.quests.filter((q) => q.week).map((q) => q.id)));
   p.drawn = { day, week: season };
 }
 

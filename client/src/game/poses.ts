@@ -9,7 +9,7 @@ type Ang = [number, number, number];
 export const POSE_SECONDS = 2.2;
 export const EMOTE_SECONDS = 2.4;
 /** The moment (seconds) an emote reads best in a still picture, where the middle of it does not. */
-export const SHOT_AT: Record<string, number> = { no: 0.17, jacks: 0.36, flap: 0.3, come: 0.5, laugh: 0.5, robot: 0.6, yawn: 0.8 };
+export const SHOT_AT: Record<string, number> = { no: 0.17, jacks: 0.36, flap: 0.3, come: 0.5, laugh: 0.5, robot: 0.6, yawn: 0.8, swim: 0.5, drums: 0.42, hop: 0.26, swing: 0.55 };
 
 /** Change the angles for pose or emote `id`, `t` seconds in. Returns how far to lower the whole model (pixels). */
 export function applyAct(A: Record<string, Ang>, P: Record<string, Ang>, id: string, t: number): number {
@@ -111,6 +111,36 @@ export function applyAct(A: Record<string, Ang>, P: Record<string, Ang>, id: str
       set('rarm', -1.95, -0.95, 0.2);
       set('larm', -0.25, 0, -2.15);
       set('head', 0.5, -0.45, 0);
+      break;
+    case 'nap': // sitting, the head on the chest, breathing slowly
+      set('rleg', -1.48, 0.12, 0);
+      set('lleg', -1.48, -0.12, 0);
+      set('rarm', -0.55, -0.55, 0);
+      set('larm', -0.55, 0.55, 0);
+      set('head', 0.55 + s(t * 2) * 0.05, null, 0.12);
+      lower = 10 * ease;
+      break;
+    case 'zen':
+      set('rleg', -1.35, 0.95, 0);
+      set('lleg', -1.35, -0.95, 0);
+      set('rarm', -0.75, 0.35, 0.35);
+      set('larm', -0.75, -0.35, -0.35);
+      set('head', 0.05, null, null);
+      lower = (9 - 1.2 * (1 + s(t * 2.2)) / 2) * ease;
+      break;
+    case 'archer': // the bow arm out, the other hand drawn back to the cheek
+      set('body', 0, 0.75, 0);
+      set('larm', -1.6, 0.25, 0);
+      set('rarm', -1.65, -0.95, 0.2);
+      set('rleg', 0.2, 0, 0.18);
+      set('lleg', -0.2, 0, -0.18);
+      break;
+    case 'victor':
+      set('rarm', -2.75, 0, 0.55);
+      set('larm', -2.75, 0, -0.55);
+      set('rleg', 0, 0, 0.14);
+      set('lleg', 0, 0, -0.14);
+      set('head', -0.3, null, null);
       break;
     // ---- emotes (moving)
     case 'wave':
@@ -226,6 +256,52 @@ export function applyAct(A: Record<string, Ang>, P: Record<string, Ang>, id: str
       set('lleg', 0, 0, -0.14);
       break;
     }
+    case 'zombie': {
+      const b = s(t * 5);
+      set('rarm', -1.55 + b * 0.08, 0.06, 0);
+      set('larm', -1.5 - b * 0.08, -0.06, 0);
+      set('head', 0.1, null, 0.22);
+      set('body', 0.08, b * 0.08, 0);
+      set('rleg', b * 0.45, 0, 0);
+      set('lleg', -b * 0.45, 0, 0);
+      break;
+    }
+    case 'swim': {
+      const a = t * 6;
+      set('rarm', -1.6 + s(a) * 1.5, 0, 0.35 + Math.cos(a) * 0.25);
+      set('larm', -1.6 - s(a) * 1.5, 0, -0.35 + Math.cos(a) * 0.25);
+      set('body', 0.3, s(a) * 0.18, 0);
+      set('head', -0.2, null, null);
+      break;
+    }
+    case 'drums': {
+      const b = s(t * 15);
+      set('rarm', -1.05 - Math.max(0, b) * 0.6, -0.32, 0);
+      set('larm', -1.05 - Math.max(0, -b) * 0.6, 0.32, 0);
+      set('head', 0.12 + s(t * 7.5) * 0.14, null, null);
+      break;
+    }
+    case 'hop': {
+      const c = Math.abs(s(t * 6));
+      set('rarm', -2.6, 0, 0.3 + c * 0.25);
+      set('larm', -0.3, 0, -0.5);
+      set('rleg', -0.7 * c, 0, 0);
+      set('lleg', 0.45 * c, 0, 0);
+      set('head', -0.2, null, null);
+      lower = -c * 3;
+      break;
+    }
+    case 'swing': {
+      // Arms swing across the hips, the other way each beat.
+      const b = Math.max(-1, Math.min(1, s(t * 8.5) * 1.8));
+      set('rarm', 0.12, 0, 0.1 - b * 0.75);
+      set('larm', 0.12, 0, -0.1 - b * 0.75);
+      set('body', 0, b * 0.2, 0);
+      set('rleg', 0, 0, b * 0.12);
+      set('lleg', 0, 0, b * 0.12);
+      lower = Math.abs(b) * 0.5;
+      break;
+    }
     default:
       break;
   }
@@ -233,5 +309,5 @@ export function applyAct(A: Record<string, Ang>, P: Record<string, Ang>, id: str
 }
 
 /** Every pose and emote drawn here (a test checks the catalog has each, and the other way round). */
-export const DRAWN_POSES = ['salute', 'raise', 'flex', 'bow', 'lean', 'kneel', 'arms', 'sky', 'hero', 'guard', 'stretch', 'welcome', 'sit', 'dab'];
-export const DRAWN_EMOTES = ['wave', 'clap', 'nod', 'shrug', 'point', 'cheer', 'think', 'dance', 'no', 'facepalm', 'laugh', 'hail', 'flap', 'yawn', 'come', 'jacks', 'robot', 'guitar'];
+export const DRAWN_POSES = ['salute', 'raise', 'flex', 'bow', 'lean', 'kneel', 'arms', 'sky', 'hero', 'guard', 'stretch', 'welcome', 'sit', 'dab', 'nap', 'zen', 'archer', 'victor'];
+export const DRAWN_EMOTES = ['wave', 'clap', 'nod', 'shrug', 'point', 'cheer', 'think', 'dance', 'no', 'facepalm', 'laugh', 'hail', 'flap', 'yawn', 'come', 'jacks', 'robot', 'guitar', 'zombie', 'swim', 'drums', 'hop', 'swing'];

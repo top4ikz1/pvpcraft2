@@ -6,7 +6,7 @@
  * saved at once and the step you were on comes back after a closed page. Next all the way through takes well under
  * 30 seconds. Settings opens the same setup again later (`again`).
  */
-import { h, btn, clear, icon, item } from '../core/dom.ts';
+import { h, btn, clear, icon, item, nameStyle } from '../core/dom.ts';
 import { register, nav, toast, addSearch } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type User } from '../core/account.ts';
@@ -113,7 +113,7 @@ register({
       view?.model.setGear(settings.s.gear);
       const g = gearOf(settings.s.gear);
       clear(nameTag);
-      nameTag.append(h('b', { style: `color:#${cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8'}` }, account.user?.nick ?? 'You'));
+      nameTag.append(h('b', { class: 'nmrun', style: nameStyle(cosItem('namecolor', g.namecolor)?.color) }, account.user?.nick ?? 'You'));
       if (g.title) nameTag.append(h('span', { class: 'tiny muted' }, cosItem('title', g.title)?.name ?? ''));
     };
 

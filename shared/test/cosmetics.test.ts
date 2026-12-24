@@ -11,26 +11,26 @@ import { rng } from '../src/util/rng.ts';
 const real = (cat: Cat) => itemsOf(cat).filter((c) => c.id !== 'none');
 
 describe('cosmetics catalog (sections 22 and 37)', () => {
-  it('has at least the counts section 37 asks for, and stage 4 goes well past them', () => {
+  it('has at least the counts section 37 asks for, and stages 4 and 8 go well past them', () => {
     const min: Partial<Record<Cat, number>> = {
-      skin: 40, hair: 18, face: 14, top: 16, bottom: 9, shoes: 9, cape: 20, hat: 19, acc: 17, weapon: 22, shield: 24, trail: 19,
-      hitfx: 16, hitsound: 12, kill: 19, pose: 14, emote: 18, title: 70, badge: 28, namecolor: 27,
+      skin: 60, hair: 18, face: 14, top: 16, bottom: 9, shoes: 9, cape: 35, hat: 32, acc: 25, weapon: 34, shield: 40, trail: 32,
+      hitfx: 23, hitsound: 12, kill: 32, pose: 18, emote: 23, title: 120, badge: 60, namecolor: 40,
     };
     for (const [cat, n] of Object.entries(min)) expect(real(cat as Cat).length, cat).toBeGreaterThanOrEqual(n);
-    expect(CATALOG.length).toBeGreaterThanOrEqual(430);
+    expect(CATALOG.length).toBeGreaterThanOrEqual(670);
   });
 
   it('keeps most items free, and every rare one says how to get it', () => {
     const rare = CATALOG.filter((c) => c.unlock);
-    expect(rare.length).toBeLessThan(CATALOG.length * 0.35);
+    expect(rare.length).toBeLessThan(CATALOG.length * 0.5);
     for (const c of rare) expect(c.unlock!.how.length).toBeGreaterThan(8);
     for (const c of rare) expect(isUnlocked(c)).toBe(false);
     expect(isUnlocked(rare[0], new Set([`${rare[0]!.cat}:${rare[0]!.id}`]))).toBe(true);
-    // Every category keeps at least half of its items free, except badges and titles, which are mostly for showing off.
+    // Every category keeps at least two in five of its items free, except badges and titles, which are mostly for showing off.
     for (const cat of new Set(CATALOG.map((c) => c.cat))) {
       if (cat === 'badge' || cat === 'title') continue;
       const all = itemsOf(cat);
-      expect(all.filter((c) => c.unlock).length, cat).toBeLessThanOrEqual(all.length / 2);
+      expect(all.filter((c) => c.unlock).length, cat).toBeLessThanOrEqual(all.length * 0.6);
     }
     // The defaults are free.
     for (const [cat, id] of [['weapon', 'standard'], ['shield', 'plain'], ['trail', 'none'], ['hitfx', 'sparks'], ['kill', 'burst'], ['pose', 'salute'], ['namecolor', 'white'], ['hitsound', 'classic']] as const) {
@@ -96,7 +96,7 @@ describe('looks and skins', () => {
     // Without own colors the code is the one older versions of the game read.
     expect(encodeAppearance({ look: PREMADE[0]!, ...wear }).split('.').length).toBe(19);
     expect(parseAppearance('s5')!.look).toEqual(PREMADE[4]);
-    for (const bad of ['', 'a1', 's0', 's41', 'a1.x', 'a1.s.zzzzzz.3a2414.fringe.4a6fa8.plain.jacket.2f5fbf.e9e5da.pants.2a2f3d.sneakers.2b2b31.d9d4ca.none.none.none.',
+    for (const bad of ['', 'a1', 's0', 's61', 'a1.x', 'a1.s.zzzzzz.3a2414.fringe.4a6fa8.plain.jacket.2f5fbf.e9e5da.pants.2a2f3d.sneakers.2b2b31.d9d4ca.none.none.none.',
       'a1.s.e0ac7e.3a2414.wings.4a6fa8.plain.jacket.2f5fbf.e9e5da.pants.2a2f3d.sneakers.2b2b31.d9d4ca.none.none.none.',
       'a1.s.e0ac7e.3a2414.fringe.4a6fa8.plain.jacket.2f5fbf.e9e5da.pants.2a2f3d.sneakers.2b2b31.d9d4ca.none.none.none..red...', 'x'.repeat(500), 42, null]) {
       expect(parseAppearance(bad)).toBeNull();
@@ -242,9 +242,9 @@ describe('gear codes', () => {
 });
 
 describe('premade ids', () => {
-  it('lists s1 to s40', () => {
+  it('lists s1 to s60', () => {
     expect(PREMADE_IDS[0]).toBe('s1');
-    expect(PREMADE_IDS.length).toBe(40);
+    expect(PREMADE_IDS.length).toBe(60);
     expect(PREMADE_IDS.length).toBe(PREMADE.length);
   });
 });

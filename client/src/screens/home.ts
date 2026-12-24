@@ -12,7 +12,7 @@
  * the bot offer after 15 s; four bot levels, the named bots with their style and your record, kit and map; the
  * tutorial and one lesson per kit with its goal and your best.
  */
-import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable, ago, item, headImg } from '../core/dom.ts';
+import { h, btn, icon, clear, head, botTag, kbd, fmtTime, toggle, disable, ago, item, headImg, nameStyle } from '../core/dom.ts';
 import { register, nav, errorBox, toast, popup, addSearch, type Ctx } from '../core/ui.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
@@ -136,7 +136,7 @@ function render(ctx: Ctx): void {
     const g = gearOf(settings.s.gear);
     const title = g.title ? cosItem('title', g.title)?.name : null;
     const badges = settings.s.badges.filter((id) => account.has('badge', id)).slice(0, 3);
-    plate.append(h('b', { style: `color:#${cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8'}` }, u.nick));
+    plate.append(h('b', { class: 'nmrun', style: nameStyle(cosItem('namecolor', g.namecolor)?.color) }, u.nick));
     if (title || badges.length) plate.append(h('span', { class: 'mysub' }, ...badges.map((id) => badgePicture(id, accentHex())), title ? h('span', null, title) : null));
   };
   drawPlate();

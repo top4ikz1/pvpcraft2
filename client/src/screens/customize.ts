@@ -5,7 +5,7 @@
  * every goal with what it earns, the closest first. The pickers themselves are in wardrobe.ts, shared with the
  * first-time setup.
  */
-import { h, btn, clear, icon, disable } from '../core/dom.ts';
+import { h, btn, clear, icon, disable, nameStyle } from '../core/dom.ts';
 import { register, nav, toast, confirmBox, popup, addSearch } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings, PRESETS_MAX, type Preset } from '../core/settings.ts';
@@ -130,7 +130,7 @@ register({
       const g = gearOf(w.shownGear);
       clear(nameTag);
       const nc = cosItem('namecolor', g.namecolor)?.color ?? 'f2f4f8';
-      nameTag.append(h('b', { style: `color:#${nc}` }, account.user?.nick ?? 'You'));
+      nameTag.append(h('b', { class: 'nmrun', style: nameStyle(nc) }, account.user?.nick ?? 'You'));
       if (g.title) nameTag.append(h('span', { class: 'tiny muted' }, cosItem('title', g.title)?.name ?? ''));
       clear(tryBar);
       const t = w.trying;

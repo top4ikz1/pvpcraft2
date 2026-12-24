@@ -28,7 +28,9 @@ interface WeaponLook {
   /** A second colour on the grip and how it is laid out. */
   second?: { c: Three; as: 'stripe' | 'bands' | 'studs' | 'half' | 'fade' };
   /** Along the blade or head: a darker line, alternating marks (runes), a zigzag, or points of light. */
-  engrave?: 'line' | 'runes' | 'zigzag' | 'stars';
+  engrave?: 'line' | 'runes' | 'zigzag' | 'stars' | 'glow';
+  /** What the glow shines in. */
+  light?: string;
   /** Guard and pommel colours, light to dark. */
   trim?: Three;
 }
@@ -56,6 +58,18 @@ const LOOKS: Record<string, WeaponLook> = {
   silver: { grip: ['8a9cba', '5c6d8c', '2a3448'], trim: ['ffffff', 'cfd6e2', '7c8698'] },
   starlit: { grip: ['3f4f86', '29365f', '10172e'], engrave: 'stars' },
   regal: { grip: ['9a5ad0', '6a3498', '2c1244'], trim: ['ffec92', 'e3b347', '8a6414'], wrap: true },
+  denim: { grip: ['7fa0cc', '4a6a9a', '22344e'], wrap: true },
+  sand: { grip: ['ecd8ae', 'c4a674', '6e5836'], wrap: true },
+  rose: { grip: ['ffb0c8', 'd87a98', '6e3448'], wrap: true },
+  jade: { grip: ['5ac08a', '2a8a5c', '0f3f2a'], band: ['e8f6d8', 'bcdca8', '6a8a5a'] },
+  bee: { grip: ['ffd84a', 'e0aa1e', '6a4c08'], second: { c: ['2e2a26', '1c1916', '0c0a08'], as: 'bands' }, trim: ['ffe88a', 'e8b82a', '7a5a10'] },
+  bone: { grip: ['f6f0de', 'd8ceb0', '8a7f62'], second: { c: ['a89a78', '8a7c5c', '50462e'], as: 'studs' }, engrave: 'runes' },
+  sunset: { grip: ['ffa04a', 'e0702a', '6a2c0c'], second: { c: ['7a3ab0', '4e2280', '220c3c'], as: 'fade' } },
+  neon: { grip: ['2e3040', '1c1d28', '0c0c12'], engrave: 'glow', light: '3affc8', trim: ['b0ffe8', '3affc8', '128a68'] },
+  galaxy: { grip: ['4a8aff', '2a58c0', '101f50'], second: { c: ['b05aff', '7a30c0', '341058'], as: 'fade' }, engrave: 'stars', trim: ['ffffff', 'cfd6e2', '7c8698'] },
+  dragon: { grip: ['e84a3a', 'a8261e', '46100c'], second: { c: ['ffd05a', 'd8982a', '6a440c'], as: 'bands' }, engrave: 'runes', trim: ['ffe08a', 'e0a53a', '7a5210'] },
+  monarch: { grip: ['3a4a9a', '22306c', '0c1230'], band: ['ffe08a', 'e0b03a', '7a5210'], engrave: 'runes', trim: ['ffec92', 'e3b347', '8a6414'] },
+  victor: { grip: ['ffffff', 'dfe4ee', '8a94a8'], second: { c: ['ffd84a', 'e0a82a', '7a5510'], as: 'stripe' }, engrave: 'glow', light: 'ffe27a', trim: ['fff2b0', 'f0c040', '8a6414'] },
 };
 
 type XY = [number, number];
@@ -140,6 +154,7 @@ export function applyWeaponLook(sprite: string, code: string, d: Uint8ClampedArr
       const i = (y * w + x) * 4;
       if (d[i + 3]! < 128) return;
       const c: RGB = [d[i]!, d[i + 1]!, d[i + 2]!];
+      if (look.engrave === 'glow') return put(d, i, mix(c, rgb(look.light ?? 'ffffff'), 0.85));
       if (look.engrave === 'stars') {
         if (n % 2 === 0) put(d, i, mix(c, [255, 255, 255], 0.88));
         return;
@@ -203,6 +218,22 @@ const DESIGNS: Record<string, Design> = {
   bands: { colors: ['3f7d4a', 'f0ece4'], at: (_x, y) => ((y - 2) % 4 < 2 ? 0 : 1) },
   spiral: { colors: ['f0ece4', '2a3a6a'], at: drawn(['........', '.######.', '.#....#.', '.#.##.#.', '.#.#..#.', '.#.####.', '.#......', '.######.', '........']) },
   bricks: { colors: ['a8503c', 'e0d0c0'], at: (x, y) => (y % 3 === 1 || (x + (Math.floor((y - 2) / 3) % 2) * 2) % 4 === 3 ? 1 : 0) },
+  clover: { colors: ['e8f0d8', '3f9a48', '2a6a32'], at: drawn(['........', '..#..#..', '.###.##.', '.######.', '..####..', '.######.', '.##.###.', '..#.+#..', '....+...', '...+....']) },
+  fish: { colors: ['1f5f8a', 'ff9a4a', '15181f'], at: drawn(['........', '........', '...###..', '#.#####.', '#####+##', '########', '#.#####.', '...###..', '........']) },
+  note: { colors: ['7a3a9a', 'ffe27a'], at: drawn(['........', '...####.', '...#..#.', '...#..#.', '...#..#.', '.###.###', '.###.###', '..#...#.', '........']) },
+  sword: { colors: ['3a4152', 'dfe6f2', 'e0a83a'], at: drawn(['...##...', '...##...', '...##...', '...##...', '...##...', '...##...', '.++++++.', '...++...', '...++...', '..++++..']) },
+  cat: { colors: ['f0b04a', '2b2b31', 'ff8aa6'], at: drawn(['#......#', '##....##', '########', '#.#..#.#', '#.#..#.#', '########', '###++###', '.######.', '..####..']) },
+  anchor: { colors: ['f0ece4', '1f3f6a'], at: drawn(['...##...', '..#..#..', '...##...', '.######.', '...##...', '...##...', '#..##..#', '##.##.##', '.######.', '...##...']) },
+  pizza: { colors: ['2f6a4a', 'f6c84a', 'd8382e'], at: drawn(['........', '########', '########', '.#++##+.', '.#++####', '..####..', '..#++#..', '...##...', '...##...', '........']) },
+  skull: { colors: ['23252e', 'f0ece4'], at: drawn(['........', '.######.', '########', '#..##..#', '#..##..#', '###..###', '.######.', '.#.##.#.', '.#.##.#.', '........']) },
+  gem: { colors: ['2a1f4a', '5ae0ff', 'd8fbff'], at: drawn(['........', '..####..', '.#++###.', '#++#####', '########', '.######.', '..####..', '...##...', '........']) },
+  eye: { colors: ['3a1a4a', 'f6f2e0', '4ae07a'], at: drawn(['........', '........', '..####..', '.######.', '##.++.##', '##.++.##', '.######.', '..####..', '........']) },
+  dragon: { colors: ['1c1c26', 'e84a3a', 'ffd84a'], at: drawn(['#......#', '##....##', '###..###', '.######.', '.#+##+#.', '.######.', '..####..', '..#..#..', '..####..', '...##...', '........']) },
+  bronze: { colors: ['4a2e1c', 'e0a070', 'ffd8b0'], at: (x, y, edge) => (edge ? 1 : drawn(['........', '........', '...++...', '..++++..', '.++++++.', '.++++++.', '..++++..', '...++...', '........', '........'])(x, y)) },
+  icicle: { colors: ['2a5f9a', 'e8f6ff', '9ad4ff'], at: drawn(['########', '########', '#+##+##+', '#+##.##.', '#.#+.#+.', '#.#..#..', '#.+..#..', '+....+..', '........', '...++...', '........']) },
+  gearwork: { colors: ['3a2a1c', 'e0a24a', '8a5a2a'], at: drawn(['...##...', '.#.##.#.', '.######.', '..#++#..', '###..###', '###..###', '..#++#..', '.######.', '.#.##.#.', '...##...']) },
+  tidewall: { colors: ['0f4a5a', '4fe0c8', 'e8fff8'], at: (x, y) => { const w = (y + [0, 0, 1, 2, 2, 1, 0, 0][x - 4]!) % 5; return w === 0 ? 2 : w === 1 || w === 2 ? 1 : 0; } },
+  galaxy: { colors: ['16103a', 'a06aff', 'fff2c0'], at: (x, y) => { const dx = x - 7.5, dy = (y - 7.5) * 0.8, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx); return r < 1.1 || (x * 7 + y * 5) % 23 === 0 ? 2 : Math.cos(2 * a - r * 1.5) > 0.35 && r < 5 ? 1 : 0; } },
 };
 
 /** Apply shield design `code` to the shield sprite's pixels (in place). 'plain' is the standard blue and white. */

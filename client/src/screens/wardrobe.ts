@@ -4,7 +4,7 @@
  * first-time setup (section 27) both use them, so they can never offer different things. A picker only says what
  * changed (`host.save`); undo, saving and telling the other players belong to the screen.
  */
-import { h, btn, icon, item } from '../core/dom.ts';
+import { h, btn, icon, item, nameStyle } from '../core/dom.ts';
 import { toast } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
@@ -61,6 +61,7 @@ const WEAPON_NAMES: Record<LookWeapon, string> = { axe: 'Axe', mace: 'Mace', spe
 /** Where an accessory shows best: on the head, the chest, or from behind. */
 const ACC_SEEN: Partial<Record<AccId, ['front' | 'back', Crop]>> = {
   glasses: ['front', 'head'], shades: ['front', 'head'], mask: ['front', 'head'], headphones: ['front', 'head'], flower: ['front', 'head'],
+  jetpack: ['back', 'chest'], guitar: ['back', 'chest'], shell: ['back', 'chest'], butterfly: ['back', 'chest'], dragonw: ['back', 'chest'], scroll: ['back', 'chest'], plush: ['back', 'chest'],
   backpack: ['back', 'chest'], quiver: ['back', 'chest'], wings: ['back', 'chest'], satchel: ['back', 'chest'], tail: ['back', 'chest'],
 };
 const onBack = (acc: string) => ACC_SEEN[acc as AccId]?.[0] === 'back';
@@ -335,7 +336,7 @@ export class Wardrobe {
         void poseShot(account.skin, settings.s.gear, KITS[this.host.kit()].hotbar[0]?.[0] ?? null, c.id, c.cat).then((url) => url && (im.src = url));
         return im;
       }
-      case 'namecolor': return h('span', { class: 'art nmc', style: `color:#${c.color}` }, account.user?.nick ?? 'You');
+      case 'namecolor': return h('span', { class: 'art nmc nmrun', style: nameStyle(c.color) }, account.user?.nick ?? 'You');
       case 'title': return null;
     }
   }

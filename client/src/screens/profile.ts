@@ -4,7 +4,7 @@
  * The header shows what the player chose in Customize (section 22): banner, name color, title, up to three badges
  * and up to four showcased stats.
  */
-import { h, btn, clear, botTag, fmtTime, ago, icon, item } from '../core/dom.ts';
+import { h, btn, clear, botTag, fmtTime, ago, icon, item, nameStyle } from '../core/dom.ts';
 import { MODES, MODE_ORDER } from '../../../shared/src/config/modes.ts';
 import { register, nav, errorBox } from '../core/ui.ts';
 import { api } from '../core/api.ts';
@@ -45,7 +45,7 @@ register({
       const title = g.title ? cosItem('title', g.title)?.name ?? '' : '';
       const badges = settings.s.badges.filter((id) => account.has('badge', id)).map((id) => cosItem('badge', id)).filter((b) => !!b);
       const show = settings.s.showcase.map((id) => SHOWCASE.find((x) => x.id === id)).filter((x) => !!x);
-      info.append(h('h1', { class: 'nick', style: `color:#${nc}` }, u.nick));
+      info.append(h('h1', { class: 'nick nmrun', style: nameStyle(nc) }, u.nick));
       if (title) info.append(h('div', { class: 'ptitle' }, title));
       info.append(h('div', { class: 'row wrap', style: 'gap:8px' }, h('span', { class: 'muted' }, `@${u.username}`), h('span', { class: 'pill' }, `Joined ${new Date(u.created).toLocaleDateString()}`)));
       if (badges.length) info.append(h('div', { class: 'pbadges' }, ...badges.map((b) => h('span', { class: 'pbadge', title: b.desc ?? b.name }, badgePicture(b.id, accentHex()), b.name))));

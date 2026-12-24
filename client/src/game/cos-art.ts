@@ -131,6 +131,7 @@ function figure(skin: string): Promise<HTMLImageElement> {
 
 /** The tick a kill effect is at its fullest, for its still picture (7 when not listed). */
 const STILL_AT: Record<string, number> = {
+  finale: 14, bosskey: 9, iceburst: 10, supernova: 13, rainbow: 12, tornado: 9, tentacles: 8, fountain: 13, cubes: 7, splash: 8, moths: 10,
   burst: 4, lightning: 3, firework: 10, souls: 12, hearts: 14, bubbles: 13, snowfall: 15, notes: 11, rings: 8, ash: 12, geyser: 9, coins: 9, vortex: 8, pillar: 3, confetti: 9, petals: 9,
 };
 
@@ -292,16 +293,41 @@ const RIM = { bronze: 'c98a5a', silver: 'c9d2e0', gold: 'f2c53d', diamond: '5ad8
 const RIMS: Record<string, keyof typeof RIM> = {
   tutorial: 'bronze', lessons: 'silver', botslayer: 'gold', win1: 'bronze', win10: 'silver', win50: 'gold', win100: 'diamond', streak5: 'silver', streak10: 'diamond',
   crit: 'silver', combo: 'silver', guard: 'silver', axe: 'silver', mace: 'silver', arrow: 'silver', blast: 'silver', maps: 'gold', bots: 'gold',
+  rank25: 'gold', scroll: 'silver', calendar: 'silver', ladder: 'gold', boss: 'gold', team: 'silver', last: 'silver', flag: 'silver', bed: 'silver', lvl10: 'bronze', lvl25: 'silver', lvl50: 'gold',
 };
+/** Badges for tiers: the crest itself. */
+const CREST: Record<string, string> = Object.fromEntries([1, 2, 3, 4, 5].flatMap((n) => [[`ht${n}`, `crest-${n}h`], [`lt${n}`, `crest-${n}l`]]));
 /** Badges that show an item from the game. */
 const BADGE_ITEM: Record<string, string> = { guard: 'shield', axe: 'axe', mace: 'mace', arrow: 'bow', blast: 'crystal' };
 const CUP = ['a.######.a..', 'aa######aa..', '.a######a...', '..a####a....', '....##......', '..######....'];
 const FLAME = ['.....#......', '....##..#...', '...####.#...', '..###a##....', '..##aaa##...', '...#aaa#....'];
 const cup = (n: string): Emblem => ({ rows: CUP, cols: { '#': 'f2c53d', a: 'c08a1e' }, n });
 const flame = (n: string): Emblem => ({ rows: FLAME, cols: { '#': 'f0742a', a: 'ffd36a' }, n });
-const DIGITS: Record<string, string[]> = { 0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 5: ['###', '#..', '###', '..#', '###'] };
+const DIGITS: Record<string, string[]> = { 0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['###', '..#', '###', '#..', '###'], 5: ['###', '#..', '###', '..#', '###'] };
 
+const STARS = ['.....##.....', '....####....', '.##########.', '..########..', '...######...', '..###..###..'];
+const star = (n: string): Emblem => ({ rows: STARS, cols: { '#': '8ae05a' }, n });
 const EMBLEMS: Record<string, Emblem> = {
+  lvl10: star('10'), lvl25: star('25'), lvl50: star('50'),
+  rank25: { rows: ['............', '.g........g.', '.gg......gg.', '..gg.##.gg..', '.g.######.g.', '.gg#aaaa#gg.', '..g#aaaa#g..', '...######...', '....####....', '.....##.....'], cols: { g: 'e8c040', '#': 'c9d2e0', a: '4c8dff' } },
+  scroll: { rows: ['............', '..wwwwwww...', '.w.wwwwwww..', '.w.wlllww...', '...wwwwww...', '...wllllw...', '...wwwwww...', '..wwwwwww.w.', '..wwwwwww.w.', '...wwwwwww..'], cols: { w: 'f0e2bc', l: '9a7f50' } },
+  calendar: { rows: ['..r......r..', '.rrrrrrrrrr.', '.rrrrrrrrrr.', '.wwwwwwwwww.', '.wgwgwgwgww.', '.wwwwwwwwww.', '.wgwgwgwwww.', '.wwwwwwwwww.', '............', '............'], cols: { r: 'e8504a', w: 'f2f4f8', g: '3f9a4a' } },
+  ladder: { rows: ['..b......b..', '..bbbbbbbb..', '..b......b..', '..bbbbbbbb..', '..b......b..', '..bbbbbbbb..', '..b......b..', '..bbbbbbbb..', '..b......b..', '............'], cols: { b: 'd99a4a' } },
+  boss: { rows: ['h..........h', 'hh........hh', '.hh.rrrr.hh.', '..rrrrrrrr..', '..rrrrrrrr..', '..ryyrryyr..', '..rryrryrr..', '..rrrrrrrr..', '...rwrrwr...', '....rrrr....'], cols: { h: 'f0e6d0', r: 'c8303a', y: 'ffe04a', w: 'ffffff' } },
+  team: { rows: ['............', '...bb..rr...', '...bb..rr...', '..bbbbrrrr..', '.bbbbbrrrrr.', '.b.bb..rr.r.', '...bb..rr...', '..b..br..r..', '..b..br..r..', '............'], cols: { b: '4c8dff', r: 'ff5a5f' } },
+  last: { rows: ['............', '#....##....#', '##..####..##', '###.####.###', '############', '#a##aa##a###', '############', '.##########.', '............', '............'], cols: { '#': 'f2c53d', a: 'e8505a' } },
+  flag: { rows: ['..p.........', '..prrrrrrr..', '..prrrrrrrr.', '..prrrrrrr..', '..prrrrrr...', '..prrrrrrr..', '..p.........', '..p.........', '..p.........', '.ppp........'], cols: { p: 'c9ced6', r: 'e8404e' } },
+  bed: { rows: ['............', '............', '.w..........', '.wwwrrrrrrr.', '.wwwrrrrrrr.', '.wwwrrrrrrr.', '.bbbbbbbbbb.', '.b........b.', '............', '............'], cols: { w: 'f2f2f2', r: 'd8303e', b: '8a5a32' } },
+  paw: { rows: ['............', '...##..##...', '...##..##...', '.##......##.', '.##.####.##.', '...######...', '..########..', '..########..', '...##..##...', '............'], cols: { '#': 'f0a86a' } },
+  bolt: { rows: ['......####..', '.....####...', '....####....', '...#######..', '..#######...', '.....###....', '....###.....', '...###......', '...#........', '............'], cols: { '#': 'ffd84a' } },
+  gem: { rows: ['............', '...ccccccc..', '..cwwcccccc.', '.cwwccccccc.', '.ccccccccdd.', '..ccccccdd..', '...ccccdd...', '....ccdd....', '.....cd.....', '............'], cols: { c: '4adcf0', w: 'e0fcff', d: '1f9ab8' } },
+  skull: { rows: ['...######...', '..########..', '.##########.', '.##..##..##.', '.##..##..##.', '.####..####.', '..########..', '...#.##.#...', '...#.##.#...', '............'], cols: { '#': 'f0ece4' } },
+  duck: { rows: ['............', '.....yyyy...', '....yykyy...', '....yyyyooo.', '....yyyyoo..', '.y...yyy....', '.yyyyyyyyy..', '.yyyyyyyyy..', '..yyyyyyy...', '............'], cols: { y: 'ffd84a', k: '1c1c22', o: 'ff8a2a' } },
+  crown: { rows: ['............', '.#...##...#.', '.##..##..##.', '.###.##.###.', '.##########.', '.##r##b##r#.', '.##########.', '.aaaaaaaaaa.', '............', '............'], cols: { '#': 'ffd84a', a: 'c8901e', r: 'ff4a5a', b: '4c8dff' } },
+  snowflake: { rows: ['.....ww.....', '..w..ww..w..', '...w.ww.w...', '....wwww....', '.wwwwwwwwww.', '.wwwwwwwwww.', '....wwww....', '...w.ww.w...', '..w..ww..w..', '.....ww.....'], cols: { w: 'bfe9ff' } },
+  cog: { rows: ['....#..#....', '..#.####.#..', '...######...', '.####..####.', '..##....##..', '..##....##..', '.####..####.', '...######...', '..#.####.#..', '....#..#....'], cols: { '#': 'e0a24a' } },
+  anchor: { rows: ['.....##.....', '....#..#....', '.....##.....', '...######...', '.....##.....', '.....##.....', '.#...##...#.', '.##..##..##.', '..########..', '....####....'], cols: { '#': '4fe0c8' } },
+  comet: { rows: ['.........ww.', '........www.', '.......www..', '..b...www...', '...b.www....', '....wwww....', '..bwwww.....', '...wwyy.....', '..wyyy......', '..wyy.......'], cols: { w: 'c8a0ff', y: 'fff2c0', b: '6a4ae0' } },
   win1: cup('1'), win10: cup('10'), win50: cup('50'), win100: cup('100'), streak5: flame('5'), streak10: flame('10'),
   heart: { rows: ['............', '..##....##..', '.#aa#..####.', '.#a########.', '.##########.', '..########..', '...######...', '....####....', '.....##.....', '............'], cols: { '#': 'e8405e', a: 'ff9aac' } },
   smile: { rows: ['...######...', '..########..', '.###a##a###.', '.###a##a###.', '.##########.', '.##a####a##.', '.###aaaa###.', '..########..', '...######...', '............'], cols: { '#': 'ffd84a', a: '4a3410' } },
@@ -327,6 +353,14 @@ const EMBLEMS: Record<string, Emblem> = {
 export function badgePicture(id: string, accent: string): HTMLCanvasElement {
   const c = css(24, 24, 'badge');
   const g = c.getContext('2d')!;
+  if (CREST[id]) {
+    void loadImage(`/assets/ui/${CREST[id]}.png`).then((im) => {
+      g.imageSmoothingEnabled = false;
+      const k = Math.min(24 / im.width, 24 / im.height), w = Math.round(im.width * k), hh = Math.round(im.height * k);
+      g.drawImage(im, Math.round((24 - w) / 2), Math.round((24 - hh) / 2), w, hh);
+    }).catch(() => undefined);
+    return c;
+  }
   // The plate: a little shield shape with a metal rim, or one in the accent colour.
   g.fillStyle = `#${RIMS[id] ? RIM[RIMS[id]!] : accent}`;
   g.fillRect(3, 1, 18, 16);
@@ -368,7 +402,7 @@ export function badgePicture(id: string, accent: string): HTMLCanvasElement {
 }
 
 /** Badges drawn here (a test checks the catalog has each, and the other way round). */
-export const DRAWN_BADGES = [...Object.keys(EMBLEMS), ...Object.keys(BADGE_ITEM), ...Object.keys(KIT_ART).filter(isKit).map((k) => `kit_${k}`)];
+export const DRAWN_BADGES = [...Object.keys(EMBLEMS), ...Object.keys(CREST), ...Object.keys(BADGE_ITEM), ...Object.keys(KIT_ART).filter(isKit).map((k) => `kit_${k}`)];
 
 // ------------------------------------------------------------------ poses and emotes: your character, rendered
 const shots = new Map<string, Promise<string>>();

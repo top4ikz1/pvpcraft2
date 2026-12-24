@@ -3,7 +3,7 @@
  * that fit (Challenge, Watch, Join, Message, Invite), their card with your head-to-head record, and mute, block and
  * report. Home, Friends, the chat and custom lobbies all use these, so a player looks and works the same everywhere.
  */
-import { h, append, btn, clear, head, icon, item, spinner } from '../core/dom.ts';
+import { h, append, btn, clear, head, icon, item, spinner, nameStyle } from '../core/dom.ts';
 import { confirmBox, errorBox, nav, popup, toast } from '../core/ui.ts';
 import { account } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
@@ -55,7 +55,7 @@ export function doing(username: string): Doing {
 
 /** A name in the color its player picked. */
 export function nameEl(p: Person, cls = 'nm'): HTMLElement {
-  return h('b', { class: cls, style: p.nc ? `color:#${p.nc}` : null }, p.nick);
+  return h('b', { class: p.nc ? `${cls} nmrun` : cls, style: p.nc ? nameStyle(p.nc) : null }, p.nick);
 }
 /** A head with the little square that says online, busy, waiting or offline. */
 export function headOf(p: Person, size: number, d: Doing | null = doing(p.username)): HTMLElement {

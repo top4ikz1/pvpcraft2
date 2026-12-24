@@ -9,7 +9,7 @@
  */
 
 /** Particle shapes, each an 8x8 pixel drawing ('#' filled). */
-export const SHAPE = { square: 0, star: 1, shard: 2, petal: 3, ring: 4, dot: 5, streak: 6, leaf: 7, heart: 8, note: 9, coin: 10, bubble: 11, flake: 12, disc: 13 } as const;
+export const SHAPE = { square: 0, star: 1, shard: 2, petal: 3, ring: 4, dot: 5, streak: 6, leaf: 7, heart: 8, note: 9, coin: 10, bubble: 11, flake: 12, disc: 13, gem: 14, gear: 15, bolt: 16, clover: 17, moth: 18, rune: 19 } as const;
 export type Shape = (typeof SHAPE)[keyof typeof SHAPE];
 
 export const SHAPE_PIXELS: string[][] = [
@@ -27,6 +27,12 @@ export const SHAPE_PIXELS: string[][] = [
   ['..####..', '.#....#.', '#.##...#', '#.#....#', '#......#', '#......#', '.#....#.', '..####..'],
   ['#..##..#', '.#.##.#.', '..####..', '########', '########', '..####..', '.#.##.#.', '#..##..#'],
   ['........', '..####..', '.######.', '.######.', '.######.', '.######.', '..####..', '........'],
+  ['........', '..####..', '.######.', '########', '.######.', '..####..', '...##...', '........'],
+  ['...##...', '.######.', '.######.', '###..###', '###..###', '.######.', '.######.', '...##...'],
+  ['....##..', '...##...', '..##....', '.######.', '....##..', '...##...', '..##....', '..#.....'],
+  ['..#.##..', '.######.', '.######.', '..####..', '.######.', '.##.###.', '....#...', '...#....'],
+  ['##....##', '###..###', '.######.', '..####..', '..####..', '.##..##.', '.#....#.', '........'],
+  ['.######.', '.#....#.', '...##...', '..####..', '...##...', '...##...', '.#.##.#.', '.######.'],
 ];
 
 /** One particle. `delay` holds it back for a few ticks (a trail drawn along the swing). */
@@ -131,13 +137,27 @@ export const TRAILS: Record<string, TrailStyle | null> = {
   rainbow: { colors: WHEEL, shape: SHAPE.square, n: 24, life: [4.5, 6], size: [0.055, 0.07], grav: 0, drift: 0.001, along: true },
   gold: { colors: ['ffe27a', 'f5c542', 'fff6cf'], shape: [SHAPE.dot, SHAPE.star], n: 20, life: [6, 11], size: [0.05, 0.075], grav: 0.003, drift: 0.008 },
   comet: { colors: ['5a8aff', '9ad4ff', 'ffffff'], shape: SHAPE.disc, n: 22, life: [3.5, 6], size: [0.035, 0.05], grav: 0, drift: 0.002, along: true, grow: true },
+  aqua: { colors: ['9affe8', '4ae0c8', 'e8fffa'], shape: SHAPE.square, n: 18, life: [3, 5], size: [0.045, 0.065], grav: 0, drift: 0.002 },
+  ghost: { colors: ['e8f4ff', 'c8d8ea', 'aebfd4'], shape: SHAPE.disc, n: 16, life: [10, 16], size: [0.05, 0.075], grav: -0.001, drift: 0.003 },
+  clover: { colors: ['4ab052', '2f8a3c', '8ad86a'], shape: SHAPE.clover, n: 9, life: [9, 13], size: [0.07, 0.09], grav: 0.004, drift: 0.01 },
+  candy: { colors: ['ff8ac2', '8af0d0', 'ffffff', 'ffd84a'], shape: [SHAPE.streak, SHAPE.dot], n: 20, life: [7, 11], size: [0.055, 0.075], grav: 0.006, drift: 0.01 },
+  duo: { colors: ['ff4a5a', 'ff4a5a', 'ff4a5a', '4a8aff', '4a8aff', '4a8aff'], shape: SHAPE.square, n: 22, life: [4.5, 6], size: [0.055, 0.07], grav: 0, drift: 0.001, along: true },
+  coins: { colors: ['f5c542', 'ffe27a', 'd99a1e'], shape: SHAPE.coin, n: 9, life: [9, 14], size: [0.07, 0.09], grav: 0.014, drift: 0.01 },
+  bolt: { colors: ['e8f8ff', '7ad8ff', '4aa8ff'], shape: [SHAPE.bolt, SHAPE.streak], n: 16, life: [2.5, 5], size: [0.07, 0.1], grav: 0, drift: 0.02 },
+  galaxy: { colors: ['b06aff', '6a4ae0', 'ff8af0', 'fff2c0'], shape: [SHAPE.star, SHAPE.dot, SHAPE.disc], n: 24, life: [7, 13], size: [0.045, 0.08], grav: -0.001, drift: 0.006 },
+  podium: { colors: ['ffd84a', 'ffd84a', 'e8eef8', 'e8eef8', 'e0945a', 'e0945a'], shape: SHAPE.square, n: 24, life: [5, 7], size: [0.055, 0.075], grav: 0, drift: 0.001, along: true },
+  frostline: { colors: ['ffffff', 'bfe9ff', '7cc8ff'], shape: [SHAPE.square, SHAPE.square, SHAPE.flake], n: 24, life: [5, 9], size: [0.045, 0.08], grav: 0.002, drift: 0.004 },
+  brass: { colors: ['ffd87a', 'e09a3a', 'b8662a', 'fff2c8'], shape: [SHAPE.streak, SHAPE.square, SHAPE.gear], n: 18, life: [4, 8], size: [0.05, 0.08], grav: 0.012, drift: 0.018 },
+  current: { colors: ['4fe0c8', '2aa8b8', 'c8fff4'], shape: [SHAPE.disc, SHAPE.bubble], n: 22, life: [6, 11], size: [0.045, 0.075], grav: -0.002, drift: 0.01 },
+  meteor: { colors: ['7a4ad8', 'b06aff', 'ff8a5a', 'ffd87a', 'fff8e0'], shape: SHAPE.disc, n: 26, life: [4, 8], size: [0.035, 0.055], grav: 0, drift: 0.003, along: true, grow: true },
 };
 
 /** Every style drawn here (a test checks the catalog has each, and the other way round). */
 export const DRAWN_TRAILS = Object.keys(TRAILS);
-export const DRAWN_HITS = ['sparks', 'stars', 'shards', 'puff', 'pixels', 'petals', 'hearts', 'bubbles', 'snow', 'leaves', 'notes', 'embers', 'ink', 'confetti', 'rings', 'coins'];
+export const DRAWN_HITS = ['sparks', 'stars', 'shards', 'puff', 'pixels', 'petals', 'hearts', 'bubbles', 'snow', 'leaves', 'notes', 'embers', 'ink', 'confetti', 'rings', 'coins', 'cubes', 'splash', 'clover', 'candy', 'bolts', 'gems', 'galaxy'];
 export const DRAWN_KILLS = [
   'burst', 'shatter', 'firework', 'smoke', 'lightning', 'leaves', 'souls', 'confetti', 'hearts', 'bubbles', 'snowfall', 'petals', 'notes', 'rings', 'ash', 'geyser', 'coins', 'vortex', 'pillar',
+  'cubes', 'splash', 'candy', 'fountain', 'moths', 'tornado', 'rainbow', 'finale', 'bosskey', 'iceburst', 'cogs', 'tentacles', 'supernova',
 ];
 
 /** Particles along a swing arc (points in order, from where the swing starts); the arc fills in over 3 ticks. */
@@ -195,6 +215,27 @@ export function hitStyle(code: string, to: Emitter, x: number, y: number, z: num
       return;
     case 'coins':
       burst(e, x, y, z, { n: Math.ceil(n * 0.6), colors: ['f5c542', 'ffe27a', 'd99a1e'], shape: SHAPE.coin, speed: 0.1, up: 0.17, life: [11, 17], size: [0.09, 0.12], grav: 0.03, spread: 0.35 });
+      return;
+    case 'cubes':
+      burst(e, x, y, z, { n: Math.ceil(n * 0.7), colors: ['9a9ea8', '7a7e88', 'b8bcc6', '6a5a48'], shape: SHAPE.square, speed: 0.1, up: 0.14, life: [10, 16], size: [0.1, 0.15], grav: 0.04, spread: 0.4 });
+      return;
+    case 'splash':
+      burst(e, x, y, z, { n, colors: ['5ab4f0', '9adcff', 'e8f8ff'], shape: SHAPE.disc, speed: 0.12, up: 0.15, life: [7, 12], size: [0.06, 0.1], grav: 0.035, spread: 0.35 });
+      return;
+    case 'clover':
+      burst(e, x, y, z, { n: Math.ceil(n * 0.6), colors: ['4ab052', '2f8a3c', '8ad86a'], shape: SHAPE.clover, speed: 0.08, up: 0.13, life: [11, 17], size: [0.1, 0.13], grav: 0.01, spread: 0.45 });
+      return;
+    case 'candy':
+      burst(e, x, y, z, { n, colors: ['ff8ac2', '8af0d0', 'ffffff', 'ffd84a'], shape: [SHAPE.streak, SHAPE.dot], speed: 0.12, up: 0.14, life: [9, 14], size: [0.08, 0.11], grav: 0.022, spread: 0.4 });
+      return;
+    case 'bolts':
+      burst(e, x, y, z, { n: Math.ceil(n * 0.8), colors: ['e8f8ff', '7ad8ff', '4aa8ff'], shape: [SHAPE.bolt, SHAPE.streak], speed: 0.17, up: 0.1, life: [4, 8], size: [0.09, 0.14], grav: 0, spread: 0.4 });
+      return;
+    case 'gems':
+      burst(e, x, y, z, { n: Math.ceil(n * 0.6), colors: ['ff4a6a', '4ae08a', '5ab4ff', 'c86aff'], shape: SHAPE.gem, speed: 0.1, up: 0.16, life: [11, 17], size: [0.09, 0.12], grav: 0.03, spread: 0.35 });
+      return;
+    case 'galaxy':
+      burst(e, x, y, z, { n, colors: ['b06aff', '6a4ae0', 'ff8af0', 'fff2c0'], shape: [SHAPE.star, SHAPE.disc, SHAPE.dot], speed: 0.08, up: 0.08, life: [10, 17], size: [0.06, 0.11], grav: -0.001, spread: 0.55 });
       return;
     case 'stars':
       burst(e, x, y, z, { n: Math.ceil(n * 0.8), colors: ['ffe27a', 'fff6cf', 'ffc94a'], shape: SHAPE.star, speed: 0.09, up: 0.14, life: [7, 12], size: [0.08, 0.11], grav: 0.02, spread: 0.4 });
@@ -295,6 +336,114 @@ export function killStyle(code: string, to: Emitter, x: number, y: number, z: nu
         one(bright ? pick(['fff6d0', 'ffffff', 'ffe9a0']) : 'ffe9a0', { x: x + rnd(-0.05, 0.05), y: y + f * 4, z: z + rnd(-0.05, 0.05), vx: 0, vy: 0.015, vz: 0, life: 7 + f * 9, size: 0.13, grav: 0, shape: SHAPE.square, delay: f * 2.5 });
       }
       burst(e, x, y + 0.1, z, { n: 14, colors: ['ffe9a0'], shape: SHAPE.star, speed: 0.12, life: [7, 11], size: [0.07, 0.1], grav: 0, spread: 0.2, flat: true });
+      return;
+    case 'cubes':
+      // The body falls apart into stone blocks, from the head down.
+      for (let i = 0; i < 30; i++) {
+        const h = 1.8 - (i / 30) * 1.7;
+        one(pick(['9a9ea8', '7a7e88', 'b8bcc6', '6a5a48']), { x: x + rnd(-0.32, 0.32), y: y + h, z: z + rnd(-0.32, 0.32), vx: rnd(-0.05, 0.05), vy: rnd(0.02, 0.1), vz: rnd(-0.05, 0.05), life: rnd(18, 26), size: rnd(0.14, 0.22), grav: 0.04, shape: SHAPE.square, delay: (i / 30) * 4 });
+      }
+      return;
+    case 'splash':
+      // A round crown of water, and drops that fall behind it.
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        one(pick(['5ab4f0', '9adcff', 'e8f8ff']), { x: x + Math.cos(a) * 0.25, y: y + 0.1, z: z + Math.sin(a) * 0.25, vx: Math.cos(a) * 0.075, vy: rnd(0.2, 0.25), vz: Math.sin(a) * 0.075, life: rnd(15, 20), size: rnd(0.1, 0.15), grav: 0.027, shape: SHAPE.disc });
+      }
+      burst(e, x, y + 0.4, z, { n: 14, colors: ['e8f8ff', '9adcff'], shape: SHAPE.dot, speed: 0.06, up: 0.3, life: [14, 22], size: [0.08, 0.12], grav: 0.028, spread: 0.3 });
+      return;
+    case 'candy':
+      for (let i = 0; i < 36; i++) {
+        one(pick(['ff8ac2', '8af0d0', 'ffffff', 'ffd84a', '9a8aff']), { x: x + rnd(-0.8, 0.8), y: y + rnd(2, 2.9), z: z + rnd(-0.8, 0.8), vx: rnd(-0.01, 0.01), vy: rnd(-0.12, -0.06), vz: rnd(-0.01, 0.01), life: rnd(16, 24), size: rnd(0.09, 0.13), grav: 0.004, shape: pick([SHAPE.streak, SHAPE.dot, SHAPE.disc]), delay: rnd(0, 8) });
+      }
+      return;
+    case 'fountain':
+      for (let i = 0; i < 36; i++) {
+        const a = i * 2.4, out = 0.03 + (i % 6) * 0.012;
+        one(pick(['ffe27a', 'fff6cf', 'ffc94a', '9ad4ff']), { x, y: y + 0.2, z, vx: Math.cos(a) * out, vy: rnd(0.24, 0.32), vz: Math.sin(a) * out, life: rnd(18, 25), size: rnd(0.09, 0.13), grav: 0.023, shape: SHAPE.star, delay: i * 0.28 });
+      }
+      return;
+    case 'moths':
+      for (let i = 0; i < 20; i++) {
+        const a = i * 2.4, r = rnd(0.1, 0.45);
+        one(pick(['ff8af0', '8ad0ff', 'ffd84a', 'b08cff', '8af0a8']), { x: x + Math.cos(a) * r, y: y + rnd(0.3, 1.6), z: z + Math.sin(a) * r, vx: Math.cos(a) * rnd(0.02, 0.06), vy: rnd(0.04, 0.09), vz: Math.sin(a) * rnd(0.02, 0.06), life: rnd(20, 32), size: rnd(0.12, 0.18), grav: -0.001, shape: SHAPE.moth, delay: rnd(0, 5) });
+      }
+      return;
+    case 'tornado':
+      // Wider toward the top, turning all the time.
+      for (let i = 0; i < 60; i++) {
+        const f = i / 60, a = f * Math.PI * 10, r = 0.15 + f * 0.75;
+        one(pick(['dfe6ee', 'b8c4d0', '8f9caa', 'f4f8fc']), { x: x + Math.cos(a) * r, y: y + f * 2.3, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 0.11, vy: 0.02, vz: Math.cos(a) * 0.11, life: rnd(9, 15), size: 0.07 + f * 0.07, grav: 0, shape: pick([SHAPE.disc, SHAPE.streak]), delay: f * 7 });
+      }
+      return;
+    case 'rainbow':
+      // An arch over the spot, one color inside the other.
+      for (let k = 0; k < 7; k++) for (let i = 0; i < 13; i++) {
+        const a = (i / 12) * Math.PI, r = 1.35 - k * 0.1;
+        one(WHEEL[k]!, { x: x + Math.cos(a) * r, y: y + 0.1 + Math.sin(a) * r, z, vx: 0, vy: 0.004, vz: 0, life: 18 + i * 0.5, size: 0.095, grav: 0, shape: SHAPE.square, delay: i * 0.55 });
+      }
+      burst(e, x, y + 0.6, z, { n: 10, colors: ['ffffff', 'fff2c0'], shape: SHAPE.star, speed: 0.08, up: 0.14, life: [14, 20], size: [0.08, 0.12], grav: 0.004, spread: 0.5 });
+      return;
+    case 'finale':
+      // Three rockets, one after the other, each its own colors.
+      [['ff5a5a', 'ffd36a'], ['6ad1ff', 'ffffff'], ['c86aff', 'ff8ad8']].forEach((cols, k) => {
+        const ox = [0, -0.8, 0.8][k]!, top = 2.6 + [0.5, 0, 0.1][k]!, wait = k * 6;
+        for (let i = 0; i < 9; i++) one('ffe2a0', { x: x + ox * (i / 9), y: y + 0.2 + (i / 9) * (top - 0.3), z, vx: 0, vy: 0.02, vz: 0, life: 4, size: 0.06, grav: 0, shape: SHAPE.dot, delay: wait + i * 0.6 });
+        for (let i = 0; i < 28; i++) {
+          const a = Math.random() * Math.PI * 2, el = Math.acos(rnd(-1, 1)), v = rnd(0.11, 0.16);
+          one(pick(cols), { x: x + ox, y: y + top, z, vx: Math.cos(a) * Math.sin(el) * v, vy: Math.cos(el) * v, vz: Math.sin(a) * Math.sin(el) * v, life: rnd(13, 20), size: rnd(0.08, 0.11), grav: 0.006, shape: SHAPE.star, delay: wait + 6 });
+        }
+      });
+      return;
+    case 'bosskey':
+      // Runes circle the body, tighter and faster, then one flash of them outward.
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 8) * Math.PI * 2, h = 0.4 + Math.floor(i / 8) * 0.6;
+        one(pick(['ff8a5a', 'ffd05a', 'ff5a4a']), { x: x + Math.cos(a) * 0.85, y: y + h, z: z + Math.sin(a) * 0.85, vx: -Math.sin(a) * 0.1 - Math.cos(a) * 0.05, vy: 0, vz: Math.cos(a) * 0.1 - Math.sin(a) * 0.05, life: 12, size: 0.16, grav: 0, shape: SHAPE.rune, delay: Math.floor(i / 8) * 2 });
+      }
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        one(bright ? 'fff2c8' : 'ffd05a', { x, y: y + 1, z, vx: Math.cos(a) * 0.17, vy: rnd(-0.02, 0.05), vz: Math.sin(a) * 0.17, life: rnd(9, 13), size: 0.1, grav: 0, shape: pick([SHAPE.rune, SHAPE.square]), delay: 14 });
+      }
+      return;
+    case 'iceburst':
+      // A block of ice for a blink, then shards.
+      for (let i = 0; i < 24; i++) one(pick(['bfe9ff', 'e8f8ff', '8fd4ff']), { x: x + (i % 3 - 1) * 0.28, y: y + 0.2 + Math.floor(i / 6) * 0.5, z: z + (Math.floor(i / 3) % 2 - 0.5) * 0.5, vx: 0, vy: 0, vz: 0, life: 6, size: 0.3, grav: 0, shape: SHAPE.square });
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2, v = rnd(0.06, 0.2);
+        one(pick(['ffffff', 'bfe9ff', '7cc8ff']), { x: x + rnd(-0.3, 0.3), y: y + rnd(0.2, 1.7), z: z + rnd(-0.3, 0.3), vx: Math.cos(a) * v, vy: rnd(0.02, 0.18), vz: Math.sin(a) * v, life: rnd(12, 20), size: rnd(0.09, 0.15), grav: 0.03, shape: pick([SHAPE.shard, SHAPE.shard, SHAPE.flake]), delay: 6 });
+      }
+      return;
+    case 'cogs':
+      burst(e, x, y + 1, z, { n: 20, colors: ['e0a24a', 'b8762a', 'c9ced6', '8a5a2a'], shape: SHAPE.gear, speed: 0.12, up: 0.22, life: [18, 28], size: [0.13, 0.22], grav: 0.03, spread: 0.5 });
+      burst(e, x, y + 1, z, { n: 16, colors: ['ffd87a', 'fff2c8'], shape: SHAPE.streak, speed: 0.2, up: 0.14, life: [5, 9], size: [0.06, 0.09], grav: 0.01, spread: 0.4 });
+      for (let i = 0; i < 10; i++) one('d8dce4', { x: x + rnd(-0.3, 0.3), y: y + 0.4 + i * 0.12, z: z + rnd(-0.3, 0.3), vx: rnd(-0.02, 0.02), vy: 0.04, vz: rnd(-0.02, 0.02), life: rnd(14, 22), size: rnd(0.16, 0.24), grav: -0.002, shape: SHAPE.disc, delay: 2 });
+      return;
+    case 'tentacles':
+      // Five arms curl up out of the ground and sink back.
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        for (let i = 0; i < 13; i++) {
+          const f = i / 12, r = 0.95 - Math.sin(f * 2.4) * 0.55;
+          one(i % 4 === 3 ? 'c8fff4' : pick(['1f8a8a', '2aa89a', '176a70']), { x: x + Math.cos(a + f * 0.8) * r, y: y + f * 1.7, z: z + Math.sin(a + f * 0.8) * r, vx: 0, vy: f > 0.5 ? -0.01 : 0, vz: 0, life: 17 - i * 0.5, size: 0.19 - f * 0.1, grav: 0.0015, shape: SHAPE.square, delay: i * 0.45 });
+        }
+      }
+      burst(e, x, y + 0.1, z, { n: 14, colors: ['bfe9ff', '4fe0c8'], shape: SHAPE.bubble, speed: 0.08, up: 0.12, life: [14, 22], size: [0.08, 0.13], grav: -0.001, spread: 0.6 });
+      return;
+    case 'supernova':
+      // Everything is pulled in, then a ring and stars fly out.
+      for (let i = 0; i < 26; i++) {
+        const a = Math.random() * Math.PI * 2, el = rnd(-0.6, 0.9), r = 1.4;
+        one(pick(['b08cff', '7a5ae0', 'ff9af0']), { x: x + Math.cos(a) * r, y: y + 1 + el, z: z + Math.sin(a) * r, vx: -Math.cos(a) * 0.17, vy: -el * 0.12, vz: -Math.sin(a) * 0.17, life: 8, size: 0.08, grav: 0, shape: SHAPE.disc, delay: rnd(0, 2) });
+      }
+      for (let i = 0; i < 30; i++) {
+        const a = (i / 30) * Math.PI * 2;
+        one(bright ? 'ffffff' : 'd0b0ff', { x, y: y + 1, z, vx: Math.cos(a) * 0.25, vy: 0, vz: Math.sin(a) * 0.25, life: 10, size: 0.12, grav: 0, shape: SHAPE.square, delay: 9 });
+      }
+      for (let i = 0; i < 26; i++) {
+        const a = Math.random() * Math.PI * 2, el = Math.acos(rnd(-1, 1)), v = rnd(0.07, 0.14);
+        one(pick(['ffd87a', 'ff9af0', 'b08cff', 'fff8e0']), { x, y: y + 1, z, vx: Math.cos(a) * Math.sin(el) * v, vy: Math.cos(el) * v, vz: Math.sin(a) * Math.sin(el) * v, life: rnd(16, 26), size: rnd(0.08, 0.13), grav: 0, shape: SHAPE.star, delay: 9 });
+      }
       return;
     case 'shatter':
       // Blocky shards fall away from the body.
