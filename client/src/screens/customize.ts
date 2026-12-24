@@ -1,8 +1,8 @@
 /**
  * Customize (spec sections 22, 25 and 37): a live 3D preview of your character, every cosmetic by category, search,
  * filters, undo, reset and saved presets. Everything is saved to your account the moment you pick it. Locked items
- * show exactly how to get them and how far along you are, and can be tried on in the preview; the Unlocks tab lists
- * every goal with what it earns, the closest first. The pickers themselves are in wardrobe.ts, shared with the
+ * show exactly how to get them and how far along you are, and can be tried on in the preview; what costs coins can be
+ * bought right there or in the Shop tab (shop.ts). The goals and what they earn are in the profile. The pickers themselves are in wardrobe.ts, shared with the
  * first-time setup.
  */
 import { h, btn, clear, icon, disable, nameStyle } from '../core/dom.ts';
@@ -10,19 +10,19 @@ import { register, nav, toast, confirmBox, popup, addSearch } from '../core/ui.t
 import { account } from '../core/account.ts';
 import { settings, PRESETS_MAX, type Preset } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
-import { countUp } from '../core/count.ts';
 import { lobby } from '../net/lobby.ts';
 import { characterView, showMenuWorld, type CharacterView } from '../game/menu-scene.ts';
 import { itemPicture, kitWeaponSprite } from '../game/cos-art.ts';
-import { CATALOG, CAT_NAMES, CAT_ONE, NEWEST, UNLOCK_WORD, cosItem, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
+import { CATALOG, CAT_NAMES, NEWEST, UNLOCK_WORD, cosItem, type Cat, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { cleanGearCode, cleanSkinCode, defaultGear, effectLook, encodeGear, gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { kitsFor } from '../../../shared/src/cosmetics/goals.ts';
-import { goalRows, type GoalRow } from '../../../shared/src/cosmetics/unlocks.ts';
+import { priceNow } from '../../../shared/src/progress/shop.ts';
+import { progress } from '../net/progress.ts';
+import { buyLine, shopPanel } from './shop.ts';
 import { KITS, KIT_ORDER, type KitId } from '../../../shared/src/config/game.ts';
 import { BANNER_DEFAULT, SHOWCASE_DEFAULT, encodeBanner } from '../core/custom.ts';
-import { GROUP_NAMES, Wardrobe, findItems, goalArt, goalBar, lookPicture, short, worn, type Group, type Worn } from './wardrobe.ts';
+import { GROUP_NAMES, Wardrobe, findItems, goalBar, lookPicture, worn, type Group, type Worn } from './wardrobe.ts';
 
-type TabId = 'character' | 'combat' | 'profile' | 'unlocks' | 'presets';
+type TabId = 'character' | 'combat' | 'profile' | 'shop' | 'presets';
 
 const TABS: { id: TabId; label: string; icon: string; hc: string; about: string; groups: Group[] }[] = [
   { id: 'character', label: 'Character', icon: 'tunic', hc: 'blue', about: 'Your skin, face, clothes and cape', groups: ['skin', 'body', 'hair', 'top', 'bottom', 'shoes', 'cape', 'hat', 'acc', 'draw'] },
@@ -30,7 +30,7 @@ const TABS: { id: TabId; label: string; icon: string; hc: string; about: string;
   // The accent colour and the menu background moved to Settings > Menus and colours (2026-12-15): how the game looks
   // is in Settings, what you wear is here.
   { id: 'profile', label: 'Profile', icon: 'crown', hc: 'gold', about: 'What other players see on your card', groups: ['banner', 'title', 'namecolor', 'badge', 'stats'] },
-  { id: 'unlocks', label: 'Unlocks', icon: 'trophy', hc: 'purple', about: 'What you can earn by playing', groups: [] },
+  { id: 'shop', label: 'Shop', icon: 'coin', hc: 'orange', about: 'Looks for the coins you earn by playing', groups: [] },
   { id: 'presets', label: 'Presets', icon: 'chest', hc: 'green', about: 'Save a whole look and switch back to it', groups: [] },
 ];
 const tabOf = (cat: Cat): TabId => TABS.find((t) => t.groups.includes(cat === 'face' ? 'body' : cat))!.id;
@@ -52,16 +52,22 @@ register({
   root: true,
   auth: true,
   render(ctx) {
+    // Goals are in the profile, with everything else you reached.
+    if (ctx.params['tab'] === 'unlocks') return void queueMicrotask(() => nav.replace('profile', { tab: 'goals' }));
     void showMenuWorld();
+    void progress.load();
     const p = ctx.params;
+    // One item, from a goal, the season's row or the search: open its shelf, try it on and bring it into view.
+    const [fcat, fid] = String(p['item'] ?? '').split(':'), found = cosItem(fcat as Cat, fid ?? '');
     let tab: TabId = (TABS.some((t) => t.id === p['tab']) ? p['tab'] : lastTab) as TabId;
     let group: Group = (p['group'] as Group) ?? (tab === lastTab ? lastGroup : TABS.find((t) => t.id === tab)!.groups[0] ?? 'skin');
+    if (found) {
+      tab = tabOf(found.cat);
+      group = found.cat === 'face' ? 'body' : found.cat;
+    }
     let query = '';
     let filter: Filter = (FILTERS.some(([f]) => f === p['filter']) ? p['filter'] : 'all') as Filter;
     let kit: KitId = settings.s.lastKit;
-    /** Unlocks: goals still open or done, and only those of one kit. */
-    let done = false;
-    let goalKit: KitId | '' = '';
 
     // ---------------------------------------------------------------- saving, undo
     const undo: Worn[] = [];
@@ -134,7 +140,9 @@ register({
       if (g.title) nameTag.append(h('span', { class: 'tiny muted' }, cosItem('title', g.title)?.name ?? ''));
       clear(tryBar);
       const t = w.trying;
-      if (t) {
+      tryBar.classList.toggle('shop', !!t && priceNow(t.item, Date.now()) !== null);
+      if (t && priceNow(t.item, Date.now()) !== null) tryBar.append(...buyLine(w, t.item, () => { w.trying = null; draw(); }, () => !ctx.gone && draw()));
+      else if (t) {
         const u = t.item.unlock!;
         const bar = goalBar(t.item);
         tryBar.append(icon('lock', 's'), h('div', { class: 'col', style: 'gap:6px;flex:1;min-width:0' }, h('span', null, h('b', null, `Trying on ${t.item.name}. `), `${UNLOCK_WORD[u.by]}: ${u.how}`), ...(bar ? [bar] : [])),
@@ -182,7 +190,7 @@ register({
       disable(undoBtn, undo.length ? null : 'Nothing to undo yet');
       randomBtn.hidden = tab !== 'character' && tab !== 'combat';
       randomBtn.querySelector('span')!.textContent = tab === 'combat' ? 'Randomize effects' : 'Randomize look';
-      resetBtn.hidden = tab === 'presets' || tab === 'unlocks';
+      resetBtn.hidden = tab === 'presets' || tab === 'shop';
     };
 
     // ---------------------------------------------------------------- the right side
@@ -197,7 +205,7 @@ register({
       right.className = `cust-right card solid hc-${t.hc}`;
       right.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(t.icon)), h('h3', null, t.label.toUpperCase()), h('span', { class: 'meta' }, t.about)));
       if (tab === 'presets') right.append(presetsPanel());
-      else if (tab === 'unlocks') right.append(...unlocksPanel());
+      else if (tab === 'shop') right.append(...shopPanel(w, () => draw()));
       else drawItems(t);
       if (at) right.querySelector<HTMLElement>(`[data-item="${at}"]`)?.focus({ preventScroll: true });
     };
@@ -261,66 +269,6 @@ register({
       });
       return s;
     };
-
-    // ---------------------------------------------------------------- unlocks
-    let counted = false;
-    const unlocksPanel = (): HTMLElement[] => {
-      const rows = goalRows(account.progress);
-      const have = CATALOG.filter((c) => account.owns(c)).length;
-      const later = CATALOG.filter((c) => c.unlock && !c.unlock.need);
-      const open = rows.filter((r) => r.f < 1), closed = rows.filter((r) => r.f >= 1);
-      const shown = (done ? closed : open).filter((r) => !goalKit || kitsFor(r.stat).includes(goalKit));
-      const list = h('div', { class: 'ugoals' });
-      for (const r of shown) list.append(goalRow(r));
-      if (!shown.length) {
-        list.append(h('p', { class: 'muted' }, done ? 'No goal finished yet. Play a duel or a lesson and the first ones come quickly.' : goalKit ? `Nothing left to earn with ${KITS[goalKit].name}.` : 'You have earned everything there is to earn by playing.'));
-      }
-      const out: HTMLElement[] = [
-        h('div', { class: 'usum' }, h('b', { class: 'num' }, `${have} / ${CATALOG.length}`), h('span', { class: 'muted' }, 'items are yours'),
-          h('span', { class: 'gp big' }, h('i', { style: `width:${((have / CATALOG.length) * 100).toFixed(1)}%` }))),
-        h('div', { class: 'cust-tools' },
-          w.seg([['open', `To earn (${open.length})`], ['done', `Done (${closed.length})`]], done ? 'done' : 'open', (v) => {
-            done = v === 'done';
-            draw();
-          }, 'Goals'),
-          h('div', { class: 'grow' }),
-          kitPick('Kit', 'Only goals you work on with this kit', goalKit, (k) => {
-            goalKit = k as KitId | '';
-            draw();
-          }, 'Every kit')),
-        list,
-      ];
-      if (!done && !goalKit && later.length) {
-        out.push(h('h3', { class: 'cust-sub' }, 'With ranked tiers and quests'),
-          h('p', { class: 'muted small' }, 'These wait for ranked play and quests, which are not in the game yet. You can already try them on.'),
-          h('div', { class: 'ugoals later' }, ...later.map((c) => h('div', { class: 'ugoal' }, h('span', { class: 'gi' }, icon(c.unlock!.by === 'tier' ? 'crown' : 'calendar')), h('div', { class: 'gt' }, h('b', null, c.unlock!.how)), h('div', { class: 'gr' }, reward(c))))));
-      }
-      if (!counted) {
-        counted = true;
-        queueMicrotask(() => countUp(out[0]!, 'b.num'));
-      }
-      return out;
-    };
-
-    const reward = (c: CosItem): HTMLElement => {
-      const b = h('button', { class: 'urew', type: 'button', title: `${c.name}: see it in ${CAT_NAMES[c.cat]}` }, w.picture(c) ?? icon(c.cat === 'title' ? 'crown' : 'star'), h('span', { class: 'nm' }, c.name), h('span', { class: 'tiny muted' }, CAT_ONE[c.cat]));
-      b.addEventListener('click', () => {
-        openGroup(tabOf(c.cat), c.cat === 'face' ? 'body' : c.cat);
-        filter = 'all';
-        if (account.owns(c)) {
-          sound.ui('toggle');
-          draw();
-        } else w.pick(c);
-        right.querySelector<HTMLElement>(`[data-item="${c.cat}:${c.id}"]`)?.scrollIntoView({ block: 'center' });
-      });
-      return b;
-    };
-
-    const goalRow = (r: GoalRow): HTMLElement => h('div', { class: `ugoal${r.f >= 1 ? ' done' : ''}` },
-      h('span', { class: 'gi' }, goalArt(r.stat, r.n)),
-      h('div', { class: 'gt' }, h('b', null, r.how),
-        r.f >= 1 ? h('span', { class: 'tiny good' }, 'Done') : h('span', { class: 'gp', role: 'img', 'aria-label': `${r.have} of ${r.n}` }, h('i', { style: `width:${(r.f * 100).toFixed(1)}%` }), h('b', { class: 'num' }, `${short(r.have)} / ${short(r.n)}`))),
-      h('div', { class: 'gr' }, ...r.items.map(reward)));
 
     // ---------------------------------------------------------------- presets
     const presetsPanel = (): HTMLElement => {
@@ -407,15 +355,27 @@ register({
     };
 
     draw();
+    if (found) {
+      if (account.owns(found)) w.face(group);
+      else queueMicrotask(() => !ctx.gone && w.pick(found));
+      setTimeout(() => { if (!ctx.gone) right.querySelector<HTMLElement>(`[data-item="${found.cat}:${found.id}"]`)?.scrollIntoView({ block: 'center' }); }, 60);
+    }
+    // Coins came in or went out: prices you can reach change.
+    let coins = progress.mine?.coins;
+    ctx.cleanup(progress.on(() => {
+      if (ctx.gone || progress.mine?.coins === coins) return;
+      coins = progress.mine?.coins;
+      if (tab === 'shop' || w.trying) draw();
+    }));
   },
 });
 
 // The / search finds cosmetics too (section 25).
 addSearch(() => CATALOG.filter((c) => c.id !== 'none').map((c) => ({
   label: `${c.name}`, hint: `Customize · ${CAT_NAMES[c.cat]}`, icon: 'head', keywords: `${c.tags ?? ''} cosmetic ${CAT_NAMES[c.cat]}`,
-  run: () => nav.go('customize', { tab: tabOf(c.cat), group: c.cat === 'face' ? 'body' : c.cat }),
+  run: () => nav.go('customize', { item: `${c.cat}:${c.id}` }),
 })));
 addSearch(() => [
   { label: 'Customize', hint: 'Skins, capes, trails, titles', icon: 'head', keywords: 'skin look character cosmetics cape hat', run: () => nav.go('customize') },
-  { label: 'Unlocks', hint: 'What you can earn by playing', icon: 'trophy', keywords: 'goals achievements rewards rare earn progress', run: () => nav.go('customize', { tab: 'unlocks' }) },
+  { label: 'Shop', hint: 'Spend your coins on looks', icon: 'coin', keywords: 'shop store buy coins cosmetics', run: () => nav.go('customize', { tab: 'shop' }) },
 ]);

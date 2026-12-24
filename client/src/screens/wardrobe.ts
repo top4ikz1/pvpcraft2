@@ -26,6 +26,9 @@ import { appearanceOf, encodeAppearance, premadeOf, randomLook, wearPremade, typ
 import { LOOK_WEAPONS, effectLook, encodeGear, gearOf, shieldLook, type Gear, type GearColor, type LookWeapon } from '../../../shared/src/cosmetics/gear.ts';
 import type { StatKey } from '../../../shared/src/cosmetics/goals.ts';
 import { goalProgress } from '../../../shared/src/cosmetics/unlocks.ts';
+import { priceNow } from '../../../shared/src/progress/shop.ts';
+import { rarityOf } from '../../../shared/src/progress/coins.ts';
+import { comma } from './purse.ts';
 import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { openSkinEditor } from './skin-editor.ts';
 
@@ -265,6 +268,7 @@ export class Wardrobe {
       // Try it on: the character shows it, but it cannot be worn until it is earned.
       this.trying = { item: c, ...w };
       this.host.redraw();
+      this.face(c.cat === 'face' ? 'body' : c.cat, c.id as AccId);
       this.show(c, w.gear);
       if (c.cat === 'hitsound') sound.hit(c.id);
       return;
@@ -353,15 +357,16 @@ export class Wardrobe {
     const g = h('div', { class: `cust-grid g-${cat}`, role: 'listbox', 'aria-label': CAT_NAMES[cat], 'aria-multiselectable': multi ? 'true' : null });
     if (first) g.append(first);
     for (const c of items) {
-      const on = this.isOn(c), locked = !account.owns(c), trying = this.trying?.item === c;
+      const on = this.isOn(c), locked = !account.owns(c), trying = this.trying?.item === c, price = locked ? priceNow(c, Date.now()) : null;
       const b = h('button', {
-        class: `cust-item${on && !locked ? ' on' : ''}${locked ? ' locked' : ''}${trying ? ' trying' : ''}`, type: 'button', role: 'option', 'aria-selected': String(on && !locked),
-        'data-item': `${c.cat}:${c.id}`, title: locked ? `${UNLOCK_WORD[c.unlock!.by]}: ${c.unlock!.how}` : c.desc ?? null,
+        class: `cust-item${on && !locked ? ' on' : ''}${locked ? ' locked' : ''}${trying ? ' trying' : ''}${price ? ' sale' : ''}`, type: 'button', role: 'option', style: price ? `--ra:#${rarityOf(price).color}` : null, 'aria-selected': String(on && !locked),
+        'data-item': `${c.cat}:${c.id}`, title: price ? `${rarityOf(price).name}: ${comma(price)} coins. Click to try it on` : locked ? `${UNLOCK_WORD[c.unlock!.by]}: ${c.unlock!.how}` : c.desc ?? null,
       });
       const art = this.art(c, () => b.isConnected && (b.matches(':hover') || b.classList.contains('on') || b.classList.contains('trying')));
       if (art) b.append(art);
       b.append(h('span', { class: 'nm' }, c.name));
-      if (locked) {
+      if (price) b.append(h('span', { class: 'price' }, icon('coin', 's'), comma(price)));
+      else if (locked) {
         b.append(h('span', { class: 'how lk' }, icon('lock', 's'), c.unlock!.how));
         const bar = goalBar(c);
         if (bar) b.append(bar);

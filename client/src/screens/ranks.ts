@@ -14,7 +14,7 @@ import { lobby } from '../net/lobby.ts';
 import { showMenuWorld } from '../game/menu-scene.ts';
 import { ladderIcon, ladderName, ladderShort, tierName, tierNo, tierTag, isHigh } from '../game/tier-art.ts';
 import { lookPicture } from './wardrobe.ts';
-import { challenge, doing, headOf, nameEl, openPerson, rivalBar } from './people.ts';
+import { challenge, doing, headOf, nameEl, tierTiles, openPerson, rivalBar } from './people.ts';
 import { queue } from '../net/queue.ts';
 import { settings } from '../core/settings.ts';
 import { LADDERS, RANKED_KITS, RANKS, TIER_POINTS, TITLES, tierIn, titleOf, type Ladder } from '../../../shared/src/progress/ranks.ts';
@@ -171,7 +171,7 @@ register({
       const c = h('div', { class: 'card solid rkcard' }, pic, h('div', { class: 'rcn' }, nameEl(r, 'nick')), h('div', { class: `rcpill tt${titleOf(points)}` }, h('i', { class: 'tshield' }), TITLES[titleOf(points)]!.name),
         h('div', { class: 'small muted' }, [REGIONS[r.region] ?? '', r.lv ? `level ${r.lv}` : ''].filter(Boolean).join(', ')),
         h('div', { class: `ovr${place && place < 4 ? ` p${place}` : ''}` }, h('b', { class: 'opl' }, place ? `${place}.` : '--'), h('b', null, 'Overall'), h('span', null, place ? `${points} ${points === 1 ? 'point' : 'points'}` : 'No tier yet')),
-        h('div', { class: 'kts wide' }, ...LADDERS.map((k) => { const t = tierIn(r.t, k), b = tierIn(p, k); return h('span', { class: `kt${t < 0 ? ' none' : ''}`, title: `${ladderName(k)}: ${t < 0 ? 'no tier yet' : tierName(t)}${b > t ? `, best ${tierName(b)}` : ''}` }, h('span', { class: 'ki' }, ladderIcon(k)), tierTag(t)); })));
+        tierTiles(r.t, p));
       if (mine) append(c, [next(data, r, points)]);
       else {
         if (card?.username === r.username) c.append(rivalBar(card, card.nick));

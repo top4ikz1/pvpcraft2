@@ -130,7 +130,7 @@ export function runMod(d: Duel, raw: unknown): string | null {
     case 'heal':
       for (const i of ids) {
         const p = d.players[i]!;
-        if (p.alive) p.health = d.full;
+        if (p.alive) p.health = d.fullOf(i);
       }
       return ids.length ? `healed ${names}` : null;
     case 'refill':

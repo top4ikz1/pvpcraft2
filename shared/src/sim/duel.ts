@@ -297,6 +297,15 @@ export class Duel {
   get full(): number {
     return this.rules.health;
   }
+  /** Somebody with a full health of their own, by seat: the boss of the week (progress/events.ts). */
+  private fulls: (number | undefined)[] = [];
+  setFull(i: number, hp: number): void {
+    this.fulls[i] = hp;
+    this.players[i]!.health = hp;
+  }
+  fullOf(i: number): number {
+    return this.fulls[i] ?? this.rules.health;
+  }
   /** What is in a kit: one of the game's, or the one these rules bring along. */
   kitDef(id: KitId): Kit {
     return id === 'custom' && this.rules.own ? (this.ownKit ??= asKit(this.rules.own)) : KITS[id];
@@ -429,7 +438,7 @@ export class Duel {
   }
 
   private spawnState(i: number): PlayerState {
-    return spawnPlayer(this.kits[i]!, this.spots[i]!, this.kitDef(this.kits[i]!), this.full);
+    return spawnPlayer(this.kits[i]!, this.spots[i]!, this.kitDef(this.kits[i]!), this.fullOf(i));
   }
 
   /** Full reset of health, items, cooldowns, projectiles and the map between rounds (section 13). */
@@ -564,7 +573,7 @@ export class Duel {
     const p = this.players[i]!;
     if (!p.alive || hp <= 0) return;
     const before = p.health;
-    p.health = Math.min(this.full, Math.round((p.health + hp) * 100) / 100);
+    p.health = Math.min(this.fullOf(i), Math.round((p.health + hp) * 100) / 100);
     if (p.health > before) this.events.push({ t: 'heal', p: i, hp: Math.round((p.health - before) * 100) / 100, cause });
   }
 
@@ -710,7 +719,7 @@ export class Duel {
           p.regenTicks--;
         }
         const back = this.rules.heal < 0 ? Number(this.kitOf(k).naturalRegen) : this.rules.heal;
-        if (back > 0 && p.health < this.full) {
+        if (back > 0 && p.health < this.fullOf(k)) {
           if (++p.natRegen >= NATURAL_REGEN_TICKS / back) {
             p.natRegen = 0;
             this.heal(k, 1, 'regen');
@@ -913,7 +922,7 @@ export class Duel {
   private give(i: number, kind: PickupKind): boolean {
     const p = this.players[i]!;
     if (kind === 'heal') {
-      if (p.health >= this.full) return false;
+      if (p.health >= this.fullOf(i)) return false;
       this.heal(i, PICKUPS.heal, 'pickup');
       this.touch(i); // it is gone from the ground, so it stays theirs
       return true;

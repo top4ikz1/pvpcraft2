@@ -13,13 +13,17 @@ import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
 import { KIT_ART } from '../game/kit-art.ts';
 import { poseShot } from '../game/cos-art.ts';
-import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { KITS, isKit, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { REASON_NAMES, REPORT_REASONS, cleanSetup, type ChatMsg, type LiveMatch, type Person, type PlayerCard, type ReportReason } from '../../../shared/src/social/social.ts';
 import { customBox } from './custom-box.ts';
 import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
 import { openChat } from './chat.ts';
+import { regionTag, titleLine } from './ranks.ts';
+import { levelEl } from './purse.ts';
+import { ladderIcon, ladderName, tierName, tierTag } from '../game/tier-art.ts';
+import { LADDERS, bestTier, tierIn } from '../../../shared/src/progress/ranks.ts';
 
 /** What someone does right now, as every list says it. */
 export interface Doing { on: boolean; busy: boolean; cls: 'on' | 'game' | 'wait' | 'off'; text: string; kit: KitId | null; live?: LiveMatch }
@@ -57,6 +61,16 @@ export function doing(username: string): Doing {
 export function nameEl(p: Person, cls = 'nm'): HTMLElement {
   return h('b', { class: p.nc ? `${cls} nmrun` : cls, style: p.nc ? nameStyle(p.nc) : null }, p.nick);
 }
+/** A name with the player's best tier beside it, for lists. */
+export function nameLine(p: Person): HTMLElement {
+  const t = settings.s.showTiers ? bestTier(p.t) : -1;
+  return t < 0 ? nameEl(p) : h('span', { class: 'nmt' }, nameEl(p), tierTag(t, `Best tier: ${tierName(t)}`));
+}
+/** Every kit's tier in a row of small tiles, Team Fight last. `best`: the tiers at their best. */
+export const tierTiles = (now: string | undefined, best = ''): HTMLElement => h('div', { class: 'kts wide' }, ...LADDERS.map((k) => {
+  const t = tierIn(now, k), b = tierIn(best, k);
+  return h('span', { class: `kt${t < 0 ? ' none' : ''}`, title: `${ladderName(k)}: ${t < 0 ? 'no tier yet' : tierName(t)}${b > t ? `, best ${tierName(b)}` : ''}` }, h('span', { class: 'ki' }, ladderIcon(k)), tierTag(t));
+}));
 /** A head with the little square that says online, busy, waiting or offline. */
 export function headOf(p: Person, size: number, d: Doing | null = doing(p.username)): HTMLElement {
   const el = head(p.skin || 's1', size);
@@ -65,9 +79,9 @@ export function headOf(p: Person, size: number, d: Doing | null = doing(p.userna
 }
 
 /** A player's picture for a card: standing, or in the pose they picked themselves. */
-export function portrait(p: Person, size = 1): Promise<string> {
+export function portrait(p: Person, size = 1, item: ItemId = 'diamond_sword'): Promise<string> {
   const g = gearOf(p.gear ?? '');
-  return poseShot(p.skin || 's1', p.gear ?? '', 'diamond_sword', g.pose === 'salute' ? 'stand' : g.pose, 'pose', size);
+  return poseShot(p.skin || 's1', p.gear ?? '', item, g.pose === 'salute' ? 'stand' : g.pose, 'pose', size);
 }
 
 /** May I watch this duel? Only what the server also allows. */
@@ -183,12 +197,13 @@ export function openPerson(p: Person): void {
     append(body, [
       h('div', { class: 'pctop' }, pic,
         h('div', { class: 'pcinfo' },
-          h('div', { class: 'row wrap', style: 'gap:8px' }, nameEl(c, 'pcname'), c.owner ? h('span', { class: 'ownertag' }, icon('crown', 's'), 'OWNER') : null, c.friend ? h('span', { class: 'pill green' }, 'Friend') : null),
+          h('div', { class: 'row wrap', style: 'gap:8px' }, nameEl(c, 'pcname'), c.lv ? levelEl(c.lv, 'big') : null, c.owner ? h('span', { class: 'ownertag' }, icon('crown', 's'), 'OWNER') : null, c.friend ? h('span', { class: 'pill green' }, 'Friend') : null),
           title ? h('div', { class: 'ptitle' }, title) : null,
           h('div', { class: 'small muted' }, `@${c.username}, plays since ${new Date(c.created).toLocaleDateString()}`),
           h('div', { class: `pcdo ${d.cls}` }, h('span', { class: `dot ${d.cls}` }), d.kit ? item(KIT_ART[d.kit], 'px ico s') : null, d.text),
+          c.points ? h('div', { class: 'pcrank' }, h('b', { class: `pcplace p${c.place ?? 0}` }, `#${c.place}`), titleLine(c.points), regionTag(c.region ?? '')) : null,
           h('div', { class: 'pstats' }, stat('gold', 'trophy', String(c.stats.wins), 'wins'), stat('blue', 'swords', String(c.stats.played), 'duels'), stat('orange', 'fire', String(c.stats.bestStreak), 'best streak'), stat('red', 'target', `${c.stats.accuracy}%`, 'accuracy')))),
-      rivalBar(c, c.nick), main, more]);
+      c.points || bestTier(c.p) >= 0 || tierIn(c.t, 'team') >= 0 ? tierTiles(c.t, c.p) : null, rivalBar(c, c.nick), main, more]);
   };
   const load = async () => {
     try {

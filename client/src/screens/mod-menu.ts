@@ -21,7 +21,7 @@ import { ModTools, prefs, savePrefs, type Target } from '../game/mod-tools.ts';
 import { LocalHost, OnlineHost } from '../game/hosts.ts';
 import { teamName } from '../game/teams.ts';
 import { kitRow } from './duel-setup.ts';
-import { kick, punish } from './owner.ts';
+import { coinsBox, kick, punish } from './owner.ts';
 
 type Page = ModCat | 'fav' | 'sets';
 const PAGES: { id: Page; name: string; icon: string; hc: string }[] = [
@@ -471,6 +471,7 @@ export class ModMenu {
         box.append(...host.who.flatMap((x, i) => (x.bot ? [] : [i])).map((i) => {
           const w = host.who[i]!, p = { username: w.username, nick: w.nick, skin: w.skin }, mine = !m.p.watching && i === host.me;
           return h('div', { class: 'mline' }, headImg(w.skin, 26), h('b', null, w.nick), h('span', { class: 'dim' }, `@${w.username}`), pings[i]!, h('span', { class: 'sp' }),
+            btn('Coins and tiers', { cls: 'sm', icon: 'coin', onClick: () => coinsBox(p) }),
             ...(mine ? [h('span', { class: 'dim small' }, 'This is you')] : [btn('Mute', { cls: 'sm', icon: 'mute', onClick: () => punish('mute', p, () => {}) }), btn('Kick', { cls: 'sm danger', icon: 'door', onClick: () => kick(p) })]));
         }), h('p', { class: 'muted small', style: 'margin:0' }, `${host.watchers} watching. The server only lets the newest version of the game in, so everybody plays the same one.`));
         const draw = () => pings.forEach((e, i) => { const v = m.p.watching ? 0 : i === host.me ? host.ping : host.pings[i] ?? 0; e.textContent = v ? `${v} ms` : m.p.watching ? '' : '...'; });

@@ -17,9 +17,11 @@ import { KIT_ART } from '../game/kit-art.ts';
 import { BOT_LEVELS, KITS, weaponStats } from '../../../shared/src/config/game.ts';
 import type { ResultData } from './game.ts';
 import { botById, coachTip } from '../../../shared/src/bot/roster.ts';
+import { LADDER, bossById } from '../../../shared/src/progress/events.ts';
 import { settings } from '../core/settings.ts';
 import { countUp, menusMove } from '../core/count.ts';
 import { rewardsPanel } from './unlock-show.ts';
+import { startRung } from './challenges.ts';
 import { gainCard, rankBox, rankUp, watchGains } from './gains.ts';
 import { rankedTag, tierTag } from '../game/tier-art.ts';
 import { tierFor } from '../../../shared/src/progress/ranks.ts';
@@ -77,8 +79,8 @@ register({
     const online = d.kind === 'online' ? heldMatch() : null;
     const s = d.stats[me]!;
     const acc = s.swings ? Math.round((s.hits / s.swings) * 100) : 0;
-    const bot = d.kind !== 'online' ? botById(d.botId) : null;
-    const modeText = d.rules && d.kind === 'online' ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? (d.ranked ? 'ranked' : 'Quick Duel') : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot${d.rules ? ', own rules' : ''}`;
+    const boss = d.special?.kind === 'boss' ? bossById(d.special.id) : null, bot = d.kind !== 'online' ? boss ?? botById(d.botId) : null;
+    const modeText = d.special ? (d.special.kind === 'daily' ? "today's event" : boss ? 'boss of the week' : `bot ladder, rung ${d.special.rung}`) : d.rules && d.kind === 'online' ? (d.code ? 'custom lobby' : 'challenge') : d.kind === 'online' ? (d.ranked ? 'ranked' : 'Quick Duel') : d.kind === 'warmup' ? 'Warm-up' : `${BOT_LEVELS[d.level ?? 1]!.name} bot${d.rules ? ', own rules' : ''}`;
     const record = bot ? settings.s.botRecord[bot.id] : undefined;
 
     // What it gave: the tier in the banner, the rest in a card under the numbers.
@@ -238,7 +240,7 @@ register({
     }
     let leftForGame = false;
 
-    const again = btn(d.kind === 'online' || d.kind === 'warmup' ? 'Queue again' : 'Find a player', {
+    const again = d.special ? btn('Back to Events', { icon: 'calendar', onClick: () => { nav.reset('home'); nav.go('events', { tab: 'challenges' }); } }) : btn(d.kind === 'online' || d.kind === 'warmup' ? 'Queue again' : 'Find a player', {
       onClick: () => {
         queue.start();
         nav.reset('home');
@@ -247,7 +249,12 @@ register({
     });
     // From a custom lobby you go back to it, with the same people.
     const lob = d.code && social.room?.code === d.code ? btn('Back to the lobby', { cls: 'primary', icon: 'door', key: 'Enter', onClick: () => nav.reset('room') }) : null;
-    if (!account.user) disable(again, 'Log in to play people online.');
+    // Climbed: the next bot of the ladder comes first.
+    const up = won && d.special?.kind === 'ladder' ? LADDER[d.special.rung!] : undefined;
+    const next = up ? btn(`Next: ${up.name}`, { cls: 'primary', icon: 'stairs', key: 'Enter', onClick: () => startRung(d.special!.rung! + 1, true) }) : null;
+    if (next) rem.classList.remove('primary');
+    if (d.special) { /* Events works without other people. */ }
+    else if (!account.user) disable(again, 'Log in to play people online.');
     else if (!lobby.connected) disable(again, "Can't reach the game server right now.");
     const menu = btn('Main menu', { onClick: () => nav.reset(account.user ? 'home' : 'login') });
 
@@ -273,7 +280,7 @@ register({
     ctx.root.append(h('div', { class: `rwrap${menusMove() && settings.s.screenFx ? ' reveal' : ''}` }, h('div', { class: 'res' },
       banner, left,
       h('div', { class: 'col', style: 'gap:12px' }, stats, tip, gains?.el ?? null),
-      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, rem), lob ?? again, menu),
+      h('div', { class: 'actions' }, h('div', { class: 'forge', style: 'flex:1;min-width:280px' }, next ?? rem), next ? rem : null, lob ?? again, menu),
       talk ? h('div', { class: 'rbelow' }, talk, rewards?.el ?? null) : rewards?.el ?? null)));
     if (gains) ctx.cleanup(watchGains(d.matchId, () => ctx.gone, (g) => {
       gains.show(g);
@@ -295,7 +302,7 @@ register({
   },
   onKey(e) {
     if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement)) {
-      const b = [...document.querySelectorAll<HTMLButtonElement>('.actions .btn')].find((x) => x.textContent?.startsWith('Back to the lobby'));
+      const b = [...document.querySelectorAll<HTMLButtonElement>('.actions .btn')].find((x) => /^(Back to the lobby|Next: )/.test(x.textContent ?? ''));
       if (!b) return false;
       b.click();
       return true;

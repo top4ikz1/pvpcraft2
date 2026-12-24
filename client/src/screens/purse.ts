@@ -7,6 +7,8 @@ import { progress } from '../net/progress.ts';
 
 /** 1234 as "1,234". */
 export const comma = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+/** 1 as "1st", 22 as "22nd", 113 as "113th". */
+export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 /** Coins with their picture. */
 export const coinsEl = (n: number, cls = ''): HTMLElement => h('span', { class: `coins ${cls}`.trim() }, icon('coin', 's'), comma(n));
 /** The level on a small green star, as Minecraft shows experience. */

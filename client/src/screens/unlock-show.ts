@@ -12,6 +12,8 @@ import { sound } from '../core/sound.ts';
 import { menusMove } from '../core/count.ts';
 import { BADGES_MAX } from '../core/custom.ts';
 import { lobby } from '../net/lobby.ts';
+import { progress } from '../net/progress.ts';
+import { coinsEl, nth } from './purse.ts';
 import { CAT_ONE, NEWEST, cosItem, type CosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import type { Progress } from '../../../shared/src/cosmetics/goals.ts';
 import { goalRows, newlyEarned, type GoalRow } from '../../../shared/src/cosmetics/unlocks.ts';
@@ -35,7 +37,7 @@ const closet = () => new Wardrobe({
 });
 
 /** Put an item on at once. A full list of emotes or badges gives up its last one. */
-function putOn(w: Wardrobe, c: CosItem): void {
+export function putOn(w: Wardrobe, c: CosItem): void {
   if (w.isOn(c)) return;
   if (c.cat === 'emote') settings.set('emotes', [...settings.s.emotes.slice(0, 3), c.id]);
   else if (c.cat === 'badge') settings.set('badges', [...settings.s.badges.filter((x) => account.has('badge', x)).slice(0, BADGES_MAX - 1), c.id]);
@@ -72,7 +74,7 @@ export function itemCards(items: CosItem[], max = SHOWN, leave: () => void = () 
     more.addEventListener('click', () => {
       sound.ui('click');
       leave();
-      nav.go('customize', { tab: 'unlocks' });
+      nav.go('profile', { tab: 'goals' });
     });
     list.append(more);
   }
@@ -119,7 +121,7 @@ export function rewardsPanel(before: Progress | undefined, max = SHOWN): { el: H
     if (items.length) {
       el.append(h('div', { class: 'card hc-gold unlbox' },
         h('div', { class: 'ph' }, h('span', { class: 'itile sm' }, icon('chest')), h('h3', null, items.length === 1 ? 'New item' : `${items.length} new items`),
-          h('span', { class: 'meta' }, btn('See all', { cls: 'ghost sm', onClick: () => nav.go('customize', { tab: 'unlocks' }) }))),
+          h('span', { class: 'meta' }, btn('See all', { cls: 'ghost sm', onClick: () => nav.go('profile', { tab: 'goals' }) }))),
         itemCards(items, max)));
     }
     if (goals.length) {
@@ -135,16 +137,46 @@ export function rewardsPanel(before: Progress | undefined, max = SHOWN): { el: H
   return { el, update };
 }
 
-/** Anything earned that no result screen showed (another computer, a closed tab): one popup on Home, once. */
+/** A big picture, what it is, and the coins, for the popups below. */
+const medal = (ic: string, big: string, line: string, coins: number): HTMLElement => h('div', { class: 'wonbox' }, h('span', { class: 'wonpic' }, icon(ic)), h('div', null, h('b', { class: 'wbig' }, big), h('span', { class: 'muted' }, line)), coinsEl(coins, 'huge'));
+
+/**
+ * What happened while no result screen could show it (another computer, a closed tab, a week that ended): one popup on
+ * Home, once. The weekly race first, then coins for what was done before there were coins, then new items.
+ */
 export function showWaiting(): void {
   if (popup.open) return;
+  const { note, start } = progress.mine ?? {};
   const items = freshItems();
+  if (note) {
+    if (start) delete progress.mine!.note;
+    else progress.seen();
+    popup.show({
+      title: `Week ${note.season} is over`, icon: 'trophy',
+      body: medal(note.place <= 3 ? 'crown' : 'trophy', `You came ${nth(note.place)}`, `of ${note.of} players, with ${note.points} points`, note.coins),
+      actions: [{ label: 'See the race', cls: 'ghost', run: () => nav.go('ranks', { tab: 'week' }) }, { label: 'Nice', cls: 'primary', key: 'Enter' }],
+    });
+    sound.play('round-win', 'ui', { vol: 0.5 });
+    return;
+  }
+  if (start) {
+    progress.seen();
+    if (items.length) told();
+    popup.show({
+      title: 'Coins are here', icon: 'coin', wide: items.length > 3,
+      body: h('div', { class: 'col', style: 'gap:14px' }, medal('coin', 'You already had it coming', start.goals === 1 ? 'for a goal you reached before' : `for the ${start.goals} goals you reached before`, start.coins),
+        h('p', { class: 'muted small', style: 'margin:0' }, 'Ranked, quests, a season, a boss and a shop are open now. Coins buy looks, never power.'), items.length ? itemCards(items, 10, () => popup.close()) : null),
+      actions: [{ label: 'Open the shop', cls: 'ghost', run: () => nav.go('customize', { tab: 'shop' }) }, { label: 'Nice', cls: 'primary', key: 'Enter' }],
+    });
+    sound.play('round-win', 'ui', { vol: 0.5 });
+    return;
+  }
   if (!items.length) return;
   told();
   popup.show({
     title: items.length === 1 ? 'You earned a new item' : `You earned ${items.length} new items`, icon: 'chest', wide: true,
     body: h('div', { class: 'col', style: 'gap:10px' }, h('p', { class: 'muted small' }, 'Earned by playing. Wear them now, or find them later in Customize.'), itemCards(items, 10, () => popup.close())),
-    actions: [{ label: 'See all goals', cls: 'ghost', run: () => nav.go('customize', { tab: 'unlocks' }) }, { label: 'Close', cls: 'primary' }],
+    actions: [{ label: 'See all goals', cls: 'ghost', run: () => nav.go('profile', { tab: 'goals' }) }, { label: 'Close', cls: 'primary' }],
   });
   sound.play('round-win', 'ui', { vol: 0.5 });
 }

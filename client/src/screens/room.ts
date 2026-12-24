@@ -30,7 +30,7 @@ import { kitName, kitRow, mapPickName, ownTile, ruleWords, setupLine } from './d
 import { customBox } from './custom-box.ts';
 import { kitLine } from '../game/inventory.ts';
 import { pickPerson } from './friends.ts';
-import { headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
+import { headOf, mayWatch, nameEl, nameLine, openPerson, watchDuel } from './people.ts';
 
 const me = () => account.user?.username ?? '';
 /** The ways to play as the lobby lists them, and the mode each one starts with. */
@@ -166,7 +166,7 @@ function render(ctx: Ctx): void {
       clear(s.foot);
       if (bot) s.foot.append(h('b', { class: 'sname' }, bot.nick), botTag(), ...(host && !r.playing ? [botTools(i, lv)] : []));
       else if (m) {
-        const n = h('button', { class: 'sname', type: 'button', title: m.username === me() ? 'You' : `Open ${m.nick}'s card` }, m.username === r.host ? icon('crown', 's') : null, nameEl(m));
+        const n = h('button', { class: 'sname', type: 'button', title: m.username === me() ? 'You' : `Open ${m.nick}'s card` }, m.username === r.host ? icon('crown', 's') : null, nameLine(m));
         n.addEventListener('click', () => m.username !== me() && openPerson(m));
         s.foot.append(n, h('span', { class: 'sready' }, !m.online ? 'Away' : m.username === r.host ? 'Host' : m.ready ? 'Ready' : 'Not ready'));
       } else {
@@ -271,7 +271,7 @@ function render(ctx: Ctx): void {
   };
   const memberRow = (r: RoomView, m: RoomMember, host: boolean) => {
     const at = r.seats.indexOf(m.username), mine = m.username === me();
-    const name = h('button', { class: 'who', type: 'button' }, nameEl(m), h('span', { class: 'stt' }, !m.online ? 'Away' : at >= 0 ? (r.playing ? (modeOf(r) === 'duel' ? 'In the duel' : 'Playing') : `Seat ${at + 1}`) : 'Watching'));
+    const name = h('button', { class: 'who', type: 'button' }, nameLine(m), h('span', { class: 'stt' }, !m.online ? 'Away' : at >= 0 ? (r.playing ? (modeOf(r) === 'duel' ? 'In the duel' : 'Playing') : `Seat ${at + 1}`) : 'Watching'));
     name.addEventListener('click', () => !mine && openPerson(m));
     const tools = h('div', { class: 'pbtns' });
     const tool = (ico: string, title: string, run: () => void) => {

@@ -18,6 +18,7 @@ import { goalsTab } from './goals-tab.ts';
 import { api } from '../core/api.ts';
 import { account, type HistoryRow } from '../core/account.ts';
 import { settings } from '../core/settings.ts';
+import { nth } from './purse.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { errText } from './auth.ts';
 import { KIT_ART } from '../game/kit-art.ts';
@@ -135,7 +136,7 @@ register({
       r.mode && MODES[r.mode].goal === 'bed' ? icon('bed', 'k') : item(anyKit(r.kit) ? KIT_ART[r.kit] : 'sword', 'k'),
       h('span', { class: 'who' }, r.mode ? h('span', { class: 'modepill' }, icon(MODES[r.mode].icon, 's'), MODES[r.mode].short) : r.event ? h('span', { class: 'modepill ev' }, icon('calendar', 's'), r.event) : r.rank ? h('span', { class: 'modepill rk' }, icon('crown', 's'), 'Ranked') : null, h('b', { title: r.opponent }, r.opponent), r.bot ? botTag() : null, r.forfeit ? h('span', { class: 'tiny muted' }, ' left early') : null),
       r.rank ? h('span', { class: `mrank ${r.rank.by === null || !r.rank.by ? '' : r.rank.by > 0 ? 'good' : 'bad'}` }, r.rank.t >= 0 ? tierTag(r.rank.t) : null, r.rank.by === null ? 'Placement' : r.rank.by ? `${r.rank.by > 0 ? '+' : ''}${r.rank.by}` : '0') : h('span', { class: 'mrank' }),
-      h('span', { class: 'num sc' }, r.place ? `${r.place}${['', 'st', 'nd', 'rd'][r.place] ?? 'th'}` : `${r.score[0]}-${r.score[1]}`),
+      h('span', { class: 'num sc' }, r.place ? nth(r.place) : `${r.score[0]}-${r.score[1]}`),
       h('span', { class: 'tiny muted' }, `${r.caps !== undefined ? `${r.caps} flag${r.caps === 1 ? '' : 's'} · ` : r.beds !== undefined ? `${r.beds} bed${r.beds === 1 ? '' : 's'} · ` : ''}${r.mode ? `${r.kills ?? 0} knockout${r.kills === 1 ? '' : 's'}` : `${r.accuracy}% acc`} · ${r.dealt.toFixed(0)} dmg · ${fmtTime(r.durationS)}`),
       h('span', { class: 'd' }, ago(r.ended)));
     const history = (): HTMLElement => {

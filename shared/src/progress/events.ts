@@ -42,39 +42,40 @@ export const isDayMode = (m: ModeId, now: number): boolean => ({ team: m === 'te
 export interface Boss extends NamedBot { title: string; color: string; /** Its health in HP; yours is 20. */ health: number; own: OwnKit; /** What you fight it with. */ yours: KitId; tip: string }
 const say = (hello: string, won: string, lost: string, matchWon: string, matchLost: string, low: string) => ({ hello: [hello], roundWon: [won], roundLost: [lost], matchWon: [matchWon], matchLost: [matchLost], combo: ['Again!'], low: [low] });
 
+/** Health and level were set with bots in the player's place: an Expert bot wins about half, a Normal one hardly ever. */
 export const BOSSES: Boss[] = [
   {
-    id: 'boss_frost', name: 'Rimeguard', title: 'Keeper of the Ice', color: '7cc8ff', style: 'defender', level: 3, kit: 'custom', map: 'frost_fair', health: 90, yours: 'smp',
+    id: 'boss_frost', name: 'Rimeguard', title: 'Keeper of the Ice', color: '7cc8ff', style: 'defender', level: 2, kit: 'custom', map: 'frost_fair', health: 50, yours: 'smp',
     skin: 'a1.c.b8d4e8.f4fbff.bald.5ad0ff.beard.armor.5a7a9a.d8f1ff.pants.2a3a52.boots.d8f1ff.7a92a6.frost.horns.pads..5a9ad8.e8f4ff.d8f1ff.d8f1ff', gear: 'g1.glacier.cross.frost.snow.snowfall.guard..ice',
     own: own('Rimeguard', 'netherite_axe', [['netherite_axe', 1], ['snowball', 16], ['golden_apple', 2]], ['shield', 1], 'dndd'),
     blurb: 'A wall of ice with an axe. Its shield is nearly always up.', tip: 'Break the shield with your axe, then hit until it is back.', lines: say('You will not get past the ice.', 'Frozen solid.', 'A crack in the ice.', 'The ice holds.', 'The ice is broken. Well fought.', 'I am melting...'),
   },
   {
-    id: 'boss_mace', name: 'Skybreaker', title: 'Falls Like Thunder', color: 'ffd34d', style: 'trickster', level: 3, kit: 'custom', map: 'moonfall', health: 70, yours: 'smp',
+    id: 'boss_mace', name: 'Skybreaker', title: 'Falls Like Thunder', color: 'ffd34d', style: 'trickster', level: 3, kit: 'custom', map: 'colosseum', health: 60, yours: 'smp',
     skin: 'a1.c.c98d62.2e2238.mohawk.ffe14a.paint.armor.3a3e48.ffd84a.track.23252e.boots.ffd84a.2b2b31.bolt.none.wings..23252e.ffd84a..ffe9a0', gear: 'g1.starlit.bolt.spark.stars.lightning.sky..sun',
-    own: own('Skybreaker', 'mace', [['mace', 1], ['diamond_sword', 1], ['wind_charge', 16]], null, 'iiii'),
+    own: own('Skybreaker', 'mace', [['diamond_spear', 1], ['mace', 1], ['golden_apple', 2]], ['wind_charge', 64], 'iiii'),
     blurb: 'Up with a wind charge, down with a mace. Do not stand still.', tip: 'Step aside when it is in the air, and hit when it lands.', lines: say('Look up.', 'Thunder!', 'You heard me coming.', 'From the sky to the ground.', 'Grounded at last. Well fought.', 'One more jump...'),
   },
   {
-    id: 'boss_king', name: 'The Gilded King', title: 'Rich, and Rude', color: 'ffb52e', style: 'rusher', level: 3, kit: 'custom', map: 'colosseum', health: 100, yours: 'nethop',
+    id: 'boss_king', name: 'The Gilded King', title: 'Rich, and Rude', color: 'ffb52e', style: 'rusher', level: 3, kit: 'custom', map: 'giants_table', health: 104, yours: 'nethop',
     skin: 'a1.c.e0ac7e.8f5a2e.long.3a2616.beard.robe.8a1f2a.f5c542.leggings.5a1420.boots.d9a62b.7a5210.royal.crown.medal..8a1f2a.f5c542..', gear: 'g1.gilded.crown.gold.coins.coins.hero..gold',
     own: own('The Gilded King', 'gold_sword', [['netherite_sword', 1], ['god_apple', 1], ['golden_apple', 4], ['strength_potion', 1]], null, 'gngg'),
     blurb: 'Gold armor, gold apples, no manners. Runs straight at you.', tip: 'Do not let it eat: hit it when it lifts an apple.', lines: say('Kneel.', 'As expected of a king.', 'My crown slipped. That is all.', 'You may go now.', 'Take the crown. Well fought.', 'Guards? Guards!'),
   },
   {
-    id: 'boss_storm', name: 'Captain Brine', title: 'Terror of the Cove', color: '3fd0c0', style: 'trickster', level: 3, kit: 'custom', map: 'krakens_cove', health: 80, yours: 'trident',
+    id: 'boss_storm', name: 'Captain Brine', title: 'Terror of the Cove', color: '3fd0c0', style: 'trickster', level: 2, kit: 'custom', map: 'krakens_cove', health: 44, yours: 'trident',
     skin: 'a1.c.7ab8a0.1f4f4a.long.f6cf4a.eyepatch.jacket.16323a.3fd0c0.patched.1c2430.boots.241a14.120c0a.waves.pirate.none..10404a.3fd0c0.1c2a30.', gear: 'g1.ocean.waves.bubble.bubbles.geyser.lean..teal',
     own: own('Captain Brine', 'trident', [['trident', 1], ['riptide', 1], ['iron_sword', 1], ['golden_apple', 3]], null, 'cicc'),
     blurb: 'Two tridents and a bad temper. Throws, flies in, throws again.', tip: 'Stay close: up there it can not throw.', lines: say('Walk the plank!', 'Down you go.', 'A lucky wave.', 'The sea always wins.', 'Take my hat. Well fought.', 'Man overboard!'),
   },
   {
-    id: 'boss_witch', name: 'Morwen', title: 'The Potion Queen', color: 'b46bff', style: 'coach', level: 3, kit: 'custom', map: 'storybook', health: 60, yours: 'pot',
+    id: 'boss_witch', name: 'Morwen', title: 'The Potion Queen', color: 'b46bff', style: 'coach', level: 2, kit: 'custom', map: 'storybook', health: 32, yours: 'pot',
     skin: 'a1.s.a8c88a.2e1a3a.wavy.c07aff.plain.robe.3a1f52.b46bff.skirt.24142f.wraps.1c1024.0e0814.moon.wizard.lantern..24142f.c07aff.3a1f52.b46bff', gear: 'g1.violet.spiral.smoke.puff.souls.welcome..violet',
     own: own('Morwen', 'healing_potion', [['diamond_sword', 1], ['healing_potion', 12], ['speed_potion', 2], ['strength_potion', 2]], null, 'dddd'),
     blurb: 'Fast, strong, and always one potion ahead.', tip: 'Hit without a break. Every pause is another potion.', lines: say('Something is brewing.', 'Drink up.', 'Hm. Wrong bottle.', 'Sweet dreams.', 'You broke the spell. Well fought.', 'Where is that bottle?'),
   },
   {
-    id: 'boss_engine', name: 'Old Piston', title: 'Runs on Gunpowder', color: 'ff8a3a', style: 'rusher', level: 3, kit: 'custom', map: 'clockface', health: 85, yours: 'smp',
+    id: 'boss_engine', name: 'Old Piston', title: 'Runs on Gunpowder', color: 'ff8a3a', style: 'rusher', level: 2, kit: 'custom', map: 'clockface', health: 50, yours: 'smp',
     skin: 'a1.c.b8863a.4a4e58.bald.ff8a3a.mustache.overalls.4a4e58.c8803a.patched.2e3038.boots.6a4a2a.2a1d14.none.miner.pads....d9a62b.b8863a', gear: 'g1.copper.bricks.ash.embers.ash.flex..copper',
     own: own('Old Piston', 'fireball', [['iron_axe', 1], ['fireball', 6], ['golden_apple', 2]], ['shield', 1], 'iiii'),
     blurb: 'A walking engine that throws fire.', tip: 'Fireballs need room. Stay in its face.', lines: say('Steam is up!', 'Full pressure!', 'A loose screw.', 'Back to work.', 'Out of steam. Well fought.', 'Losing pressure...'),

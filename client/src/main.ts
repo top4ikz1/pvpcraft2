@@ -35,6 +35,7 @@ import './screens/result.ts';
 import './screens/profile.ts';
 import './screens/ranks.ts';
 import './screens/purse.ts';
+import './screens/events.ts';
 import './screens/settings.ts';
 import './screens/setup.ts';
 import './screens/customize.ts';

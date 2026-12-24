@@ -16,7 +16,7 @@ import { KITS, isKit } from '../../../shared/src/config/game.ts';
 import { SOCIAL, type Friend, type Invite, type Person } from '../../../shared/src/social/social.ts';
 import { chatView, talkHead, talkRows, type ChatView } from './chat.ts';
 import { setupLine } from './duel-setup.ts';
-import { actButtons, challenge, doing, headOf, nameEl, openPerson, portrait, type Doing } from './people.ts';
+import { actButtons, challenge, doing, headOf, nameEl, nameLine, openPerson, portrait, type Doing } from './people.ts';
 
 type Tab = 'friends' | 'requests' | 'messages' | 'party' | 'blocked';
 const TABS: { id: Tab; label: string; icon: string; hc: string }[] = [
@@ -33,7 +33,7 @@ const ROW_COLOR: Record<Doing['cls'], string> = { wait: 'var(--gold)', on: 'var(
 /** One player as a row: who, what they do, and the buttons that fit. */
 export function personRow(p: Person, o: { side?: Node | null; more?: Node | null; text?: string; acts?: boolean } = {}): HTMLElement {
   const d = doing(p.username);
-  const name = h('button', { class: 'who', type: 'button', title: `Open ${p.nick}'s card` }, nameEl(p),
+  const name = h('button', { class: 'who', type: 'button', title: `Open ${p.nick}'s card` }, nameLine(p),
     h('span', { class: 'stt' }, d.kit && !o.text ? item(KIT_ART[d.kit], 'px ico s') : null, o.text ?? d.text));
   const r = h('li', { class: `frow ${d.cls}`, style: `--k:${ROW_COLOR[d.cls]}`, 'data-user': p.username }, headOf(p, 40, d), name, o.side ?? null, o.more ?? null, o.acts === false ? null : actButtons(p));
   name.addEventListener('click', () => { sound.ui('click'); openPerson(p); });
@@ -114,7 +114,7 @@ function render(ctx: Ctx): void {
       return;
     }
     rows.forEach((r, i) => {
-      const li = h('li', { class: `m${i + 1}${r.me ? ' me' : ''}` }, h('b', { class: 'pl num' }, String(i + 1)), headOf(r, 26, null), h('span', { class: 'who' }, nameEl(r)), h('b', { class: 'num' }, String(r.won)), h('span', { class: 'tiny dim' }, `of ${r.played}`));
+      const li = h('li', { class: `m${i + 1}${r.me ? ' me' : ''}` }, h('b', { class: 'pl num' }, String(i + 1)), headOf(r, 26, null), h('span', { class: 'who' }, nameLine(r)), h('b', { class: 'num' }, String(r.won)), h('span', { class: 'tiny dim' }, `of ${r.played}`));
       if (!r.me) { li.classList.add('can'); li.addEventListener('click', () => openPerson(r)); }
       week.append(li);
     });

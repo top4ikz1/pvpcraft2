@@ -19,7 +19,10 @@ import { CATALOG, CAT_NAMES, CAT_ONE, cosItem, type Cat, type CosItem } from '..
 import { BAN_HOURS, CHAT, EVENT_ICONS, REASON_NAMES, type Board, type LiveMatch, type Person, type ReportReason } from '../../../shared/src/social/social.ts';
 import { openChat } from './chat.ts';
 import { kitRow } from './duel-setup.ts';
-import { doing, headOf, nameEl, portrait, watchDuel } from './people.ts';
+import { doing, headOf, nameEl, portrait, tierTiles, watchDuel } from './people.ts';
+import { coinsEl } from './purse.ts';
+import { ladderIcon, ladderName, tierTag } from '../game/tier-art.ts';
+import { LADDERS, RANKS, TIER_NAMES, packTiers, type Ladder } from '../../../shared/src/progress/ranks.ts';
 import { reportedSkins } from './skin-report.ts';
 import { itemThumb } from './wardrobe.ts';
 import { modSetup } from './mod-menu.ts';
@@ -27,7 +30,8 @@ import { modSetup } from './mod-menu.ts';
 // ------------------------------------------------------------------ what the server answers
 
 interface Line extends Person { created: number; owner: boolean; seen: number; banned: number; reason: string; hush: number; reports: number }
-interface Full extends Line { wins: number; played: number; botPlayed: number; given: string[]; taken: string[]; temp: boolean; earned: string[]; log: { at: number; kind: string }[] }
+interface Full extends Line { wins: number; played: number; botPlayed: number; given: string[]; taken: string[]; temp: boolean; earned: string[]; log: { at: number; kind: string }[]; progress: Purse }
+interface Purse { coins: number; made: number; level: number; tiers: Record<Ladder, { tier: number; name: string; n: number } | null> }
 interface Report { id: number; about: Line; by: string; reason: ReportReason; note: string; proof: string; message: number; at: number; done: number; result: string }
 interface Numbers { players: number; newWeek: number; activeDay: number; activeWeek: number; duels: number; duelsWeek: number; botDuels: number; openReports: number; posts: number; bytes: number }
 interface Server { usage: { requests: number; gbs: number; matches: number; matchSeconds: number }; limits: { requests: number; gbs: number }; hoursLeft: number | null; resetAt: number }
@@ -55,7 +59,7 @@ const LOG: Record<string, [icon: string, hc: string, text: string]> = {
   'owner-claim': ['crown', 'gold', 'Entered the owner code'], 'owner-code-wrong': ['lock', 'red', 'Tried a wrong owner code'], 'owner-code-used': ['lock', 'red', 'Tried an owner code that was used already'],
   'owner-ban': ['block', 'red', 'Banned'], 'owner-unban': ['undo', 'green', 'Took back the ban of'], 'owner-kick': ['door', 'orange', 'Kicked'],
   'owner-mute': ['mute', 'orange', 'Muted'], 'owner-unmute': ['chat', 'green', 'Unmuted'], 'owner-password': ['key', 'pink', 'One-time password:'],
-  'owner-give': ['gift', 'gold', 'Gave'], 'owner-take': ['undo', 'slate', 'Took back'], 'owner-report-done': ['check', 'green', 'Finished'],
+  'owner-coins': ['coin', 'gold', 'Coins:'], 'owner-tier': ['crown', 'gold', 'Set a tier,'], 'owner-give': ['gift', 'gold', 'Gave'], 'owner-take': ['undo', 'slate', 'Took back'], 'owner-report-done': ['check', 'green', 'Finished'],
   'owner-message-remove': ['trash', 'red', 'Deleted a message by'], 'owner-announce': ['horn', 'gold', 'Announced'], 'owner-announce-remove': ['trash', 'slate', 'Took down announcement'],
   'owner-event': ['calendar', 'purple', 'New event'], 'owner-event-remove': ['trash', 'slate', 'Took down event'], 'owner-mod': ['hammer', 'purple', 'Mod menu:'],
   'skin-removed': ['tunic', 'red', 'Removed a skin'], 'feedback-remove': ['trash', 'red', 'Took down a post'], 'feedback-pics-ok': ['picture', 'green', 'Showed reported pictures again'],
@@ -242,6 +246,50 @@ function itemsBox(p: Full, done: (now: Full) => void): void {
   draw();
 }
 
+// ------------------------------------------------------------------ coins and tiers
+
+/** Give or take coins, and put somebody on a tier or back to their placement matches. They see it right away. */
+export function coinsBox(who: Person, done: (now: Full) => void = () => undefined): void {
+  const box = h('div', { class: 'ocoins' }, h('div', { class: 'row muted', style: 'justify-content:center;padding:26px 0' }, spinner(), 'Loading'));
+  const err = h('div', { class: 'formerr', role: 'alert' });
+  const send = async (action: 'coins' | 'tier', body: object, say: string) => {
+    err.textContent = '';
+    try {
+      const r = await boss<{ player: Full }>(action, { username: who.username, ...body });
+      sound.ui('toggle');
+      toast(say, 'good');
+      draw(r.player);
+      done(r.player);
+    } catch (e) {
+      err.textContent = (e as Error).message;
+    }
+  };
+  const draw = (p: Full) => {
+    const x = p.progress, coins = (n: number) => send('coins', { n }, n > 0 ? `${p.nick} got ${big(n)} coins.` : `Took ${big(-n)} coins from ${p.nick}.`);
+    const inp = h('input', { class: 'field num', type: 'number', min: '1', max: '1000000', step: '1', placeholder: 'How many', 'aria-label': 'How many coins' });
+    const own = (sign: 1 | -1) => () => { const n = Math.round(Number(inp.value)); if (n > 0) void coins(n * sign); else { err.textContent = 'Write how many coins first.'; inp.focus(); } };
+    clear(box);
+    append(box, [
+      h('div', { class: 'ocrow' }, h('span', { class: 'itile' }, icon('coin')), h('div', { class: 'ocnow' }, h('b', { class: 'num' }, big(x.coins)), h('span', { class: 'small muted' }, `coins now, ${big(x.made)} earned in all, level ${x.level}`)),
+        ...[100, 500, 2000].map((n) => btn(`+${big(n)}`, { cls: 'sm', onClick: () => void coins(n) }))),
+      h('div', { class: 'row', style: 'gap:8px' }, inp, btn('Give', { cls: 'primary sm', icon: 'plus', onClick: own(1) }), btn('Take away', { cls: 'sm danger', onClick: own(-1) })),
+      h('h3', { class: 'kh hc-gold' }, 'Tiers'),
+      h('div', { class: 'octiers' }, ...LADDERS.map((l) => {
+        const now = x.tiers[l], s = h('select', { class: 'field', 'aria-label': `Tier in ${ladderName(l)}`, 'data-ladder': l }, h('option', { value: '-1' }, now && now.tier < 0 ? `Placement, ${now.n} of ${RANKS.placements}` : 'Placement'), ...TIER_NAMES.map((n, i) => h('option', { value: String(i) }, n)));
+        s.value = String(now ? now.tier : -1);
+        s.addEventListener('change', () => { const t = Number(s.value); void send('tier', { ladder: l, tier: t }, t < 0 ? `${p.nick} plays placement again in ${ladderName(l)}.` : `${p.nick} is ${TIER_NAMES[t]} in ${ladderName(l)}.`); });
+        return h('label', { class: 'octier' }, ladderIcon(l), h('b', null, ladderName(l)), tierTag(now?.tier ?? -1), s);
+      })),
+    ]);
+  };
+  popup.show({
+    title: `Coins and tiers of ${who.nick}`, icon: 'coin', wide: true,
+    body: h('div', { class: 'col', style: 'gap:10px' }, h('p', { class: 'muted small', style: 'margin:0' }, 'They see it right away. A higher tier also gives the badge and the item that come with it.'), box, err),
+    actions: [{ label: 'Done', cls: 'primary' }],
+  });
+  boss<{ player: Full }>('player', { username: who.username }).then((r) => draw(r.player), (e: Error) => { clear(box); err.textContent = e.message; });
+}
+
 // ------------------------------------------------------------------ the screen
 
 function render(ctx: Ctx): void {
@@ -425,6 +473,8 @@ function render(ctx: Ctx): void {
           h('div', { class: `pcdo ${d.cls}` }, h('span', { class: `dot ${d.cls}` }), d.kit ? item(KIT_ART[d.kit], 'px ico s') : null, d.on ? d.text : p.seen ? `Last here ${past(p.seen)}` : 'Never came back'),
           h('div', { class: 'pstats' }, stat('gold', 'trophy', String(p.wins), 'wins'), stat('blue', 'swords', String(p.played), 'duels'), stat('teal', 'bot', String(p.botPlayed), 'bot duels'), stat('red', 'flag', String(p.reports), 'open reports')))),
         acts,
+        h('h3', { class: 'kh hc-orange' }, 'Coins and tiers', h('span', { class: 'khm' }, btn('Change', { cls: 'sm', icon: 'coin', onClick: () => coinsBox(p, now) }))),
+        h('div', { class: 'opurse' }, h('div', { class: 'ocnow' }, coinsEl(p.progress.coins, 'big'), h('span', { class: 'small muted' }, `level ${p.progress.level}`)), tierTiles(packTiers((l) => p.progress.tiers[l]?.tier ?? -1))),
         h('div', { class: 'osplit' },
           h('div', null, h('h3', { class: 'kh hc-gold' }, 'Items', h('span', { class: 'khm' }, btn('Give or take items', { cls: 'sm', icon: 'gift', onClick: () => itemsBox(p, now) }))),
             p.given.length ? h('div', { class: 'osub' }, 'You gave') : null, p.given.length ? chips(p.given, 'take', 'Take it back') : null,

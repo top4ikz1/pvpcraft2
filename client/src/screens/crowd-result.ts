@@ -7,6 +7,7 @@
 import { h, btn, clear, botTag, disable, fmtTime, head, icon, item, kbd } from '../core/dom.ts';
 import { nav, type Ctx } from '../core/ui.ts';
 import { account } from '../core/account.ts';
+import { nth } from './purse.ts';
 import { settings } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
 import { lobby } from '../net/lobby.ts';
@@ -72,7 +73,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   if (engine.renderer) engine.showWorld = true;
   const { mode, sides } = d.table!, M = MODES[mode], team = isTeam(mode), me = d.me, won = d.winner === sides[me], online = d.kind === 'online' ? heldMatch() : null;
   const nums: CrowdNumbers = { who: d.who, sides, mode, score: d.score, stats: d.stats, winner: d.winner, me, ...(d.places ? { places: d.places } : {}) }, best = mvpOf(nums);
-  const goal = M.goal, teams = Math.max(...sides) + 1, myPlace = d.places?.[sides[me]!] ?? 0, nth = (n: number) => `${n}${['', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+  const goal = M.goal, teams = Math.max(...sides) + 1, myPlace = d.places?.[sides[me]!] ?? 0;
   const other = Math.max(...d.score.filter((_, i) => i !== sides[me])), winner = d.who[sides.indexOf(d.winner)];
   // Rounds first, then points.
   const rank = (i: number) => d.score[sides[i]!]! * 1e5 + mvpPoints(d.stats[i]!), place = team ? 0 : 1 + d.who.filter((_, i) => rank(i) > rank(me)).length;
@@ -81,7 +82,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   const banner = h('div', { class: `rbanner ${won ? 'win' : 'lose'}` }, h('img', { class: 'ico l', src: `/assets/ui/${won ? 'trophy' : 'swords'}.png`, alt: '' }),
     h('div', null, h('div', { class: 'sub' }, goal === 'bed' ? icon('bed', 's') : item(KIT_ART[d.kit]), `${M.name}${goal === 'bed' ? '' : `, ${KITS[d.kit].name}`} on ${mapInfo(d.map).name}`), h('div', { class: 'big' }, won ? 'VICTORY' : d.winner < 0 && !d.early ? 'DRAW' : 'DEFEAT'),
       goal && !won ? h('div', { class: 'small', style: 'color:#ffd0d2' }, d.early ? `You left before it was over: ${nth(myPlace)} of ${teams}.` : d.winner < 0 ? 'Nobody did more than the other.' : `${teamName(d.winner)} won.${teams > 2 ? ` Your team came ${nth(myPlace)} of ${teams}.` : ''}`) : null,
-      !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${place}${['', 'st', 'nd', 'rd'][place] ?? 'th'} of ${d.who.length}.`) : null),
+      !team && !won && winner ? h('div', { class: 'small', style: 'color:#ffd0d2' }, `${winner.nick} won. You came ${nth(place)} of ${d.who.length}.`) : null),
     goal === 'bed' ? h('div', { class: 'rplace' }, ...Array.from({ length: teams }, (_, s) => s).sort((a, b) => (d.places?.[a] || 9) - (d.places?.[b] || 9)).map((s) => h('span', { class: `rpl t${s}${s === sides[me] ? ' me' : ''}` }, h('i', { class: 'num' }, String(d.places?.[s] || '-')), teamName(s)))) :
     h('div', { class: 'rscore' }, h('div', { class: 'score' }, h('span', { class: 'n' }, String(d.score[sides[me]!])), h('span', { class: 'dim n', style: 'font-size:24px' }, '-'), h('span', { class: 'n', style: 'color:var(--text-2)' }, String(other)))),
     rankd ? rankd.el : d.modded ? h('div', { class: 'rnote' }, icon('hammer', 's'), h('span', { class: 'small' }, 'Owner tools were used', h('br'), h('span', { class: 'dim' }, "Counts for nobody's record")))

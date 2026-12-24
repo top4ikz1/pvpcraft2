@@ -16,6 +16,8 @@ import { QUESTS, countQuest, drawQuests, questText, swapQuest, type Facts, type 
 import { collect, coinsOf, newProg, roll, settle, spend, swap, type Prog } from '../src/progress/engine.ts';
 import { BOSSES, DAY_EVENTS, LADDER, bossAt, dayModeAt, eventAt, eventRules, isDayMode } from '../src/progress/events.ts';
 import { rng } from '../src/util/rng.ts';
+import { Duel } from '../src/sim/duel.ts';
+import { mapOf } from '../src/world/maps.ts';
 
 const NOW = Date.UTC(2026, 11, 29, 15); // a Tuesday in season 2
 const facts = (o: Partial<Facts> = {}): Facts => ({
@@ -330,7 +332,7 @@ describe('events (section 34)', () => {
       expect(cleanRules({ own: b.own }).own, b.id).toEqual(b.own);
       expect(customMaps('duel')).toContain(b.map);
       expect(ROSTER.some((x) => x.name === b.name)).toBe(false);
-      expect(b.health).toBeGreaterThan(40);
+      expect(b.health).toBeGreaterThan(30);
     }
   });
   it('the ladder has every named bot once, easier ones first', () => {
@@ -339,5 +341,18 @@ describe('events (section 34)', () => {
     LADDER.forEach((b, i) => i && expect(b.level).toBeGreaterThanOrEqual(LADDER[i - 1]!.level));
     expect(EARN.rung.length).toBe(LADDER.length);
     expect(MODES.duel.firstTo).toBe(3);
+  });
+});
+
+describe('the boss in a duel', () => {
+  it('has more health than the player, its own kit, and heals up to its own full health', () => {
+    for (const b of BOSSES) {
+      const d = new Duel(mapOf(b.map), [b.yours, 'custom'], 3, cleanRules({ firstTo: 1, own: b.own }));
+      d.setFull(1, b.health);
+      expect(d.players.map((p) => p.health), b.id).toEqual([20, b.health]);
+      expect(d.players[1]!.armor, b.id).toBe(b.own.armor);
+      expect(d.players[0]!.inv[0]!.id, b.id).toBe(KITS[b.yours].hotbar[0]![0]);
+      expect([d.fullOf(0), d.fullOf(1)]).toEqual([20, b.health]);
+    }
   });
 });

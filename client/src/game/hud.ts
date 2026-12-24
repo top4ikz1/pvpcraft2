@@ -107,6 +107,19 @@ export class Hud {
   watching = 0;
   /** The badge everybody sees while the owner's tools are used here (section 42). */
   private modEl = h('div', { class: 'modtag', role: 'status' });
+  /** The boss's health across the top, as Minecraft shows one; its name plate has no hearts then. */
+  private bossEl: { fill: HTMLElement; num: HTMLElement } | null = null;
+  setBoss(name: string, color: string): void {
+    const fill = h('i'), num = h('span', { class: 'num' });
+    this.root.append(h('div', { class: 'bossbar', style: `--bc:#${color}`, role: 'img', 'aria-label': `${name}'s health` }, h('div', null, h('b', null, name), botTag(), num), h('span', { class: 'bbar' }, fill)));
+    this.root.classList.add('boss');
+    this.bossEl = { fill, num };
+  }
+  boss(hp: number, full: number): void {
+    if (!this.bossEl || !this.set('boss', Math.ceil(hp))) return;
+    this.bossEl.fill.style.width = `${Math.max(0, (hp / full) * 100).toFixed(1)}%`;
+    this.bossEl.num.textContent = `${Math.max(0, Math.ceil(hp))} / ${full}`;
+  }
   private last: Record<string, string | number | boolean> = {};
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private hitmTimer: ReturnType<typeof setTimeout> | null = null;

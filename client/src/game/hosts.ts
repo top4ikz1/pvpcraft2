@@ -16,6 +16,7 @@ import { IDLE, blocking, clonePlayer, mainItem, offItem } from '../../../shared/
 import { Bot, type BotStyle } from '../../../shared/src/bot/bot.ts';
 import { Dummy } from '../../../shared/src/bot/dummy.ts';
 import type { NamedBot } from '../../../shared/src/bot/roster.ts';
+import type { Boss } from '../../../shared/src/progress/events.ts';
 import { MAPS, mapOf } from '../../../shared/src/world/maps.ts';
 import { BOT_LEVELS, NET, TICK_MS, anyKit, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
 import {
@@ -206,6 +207,8 @@ export abstract class Host {
 // ------------------------------------------------------------------------------------------------ local
 
 export class LocalHost extends Host {
+  /** The boss of the week, with its own kit and more health (progress/events.ts). */
+  readonly boss: Boss | null;
   readonly kind: HostKind;
   readonly level: number;
   /** The bots by seat; mine is empty. */
@@ -228,7 +231,7 @@ export class LocalHost extends Host {
    * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
    * training) the bot is the level's plain one, called "<Level> bot". `crowd`: a match of more than two with these bots.
    */
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean; teams?: number }, rules?: DuelRules) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean; teams?: number }, rules?: DuelRules, boss?: Boss) {
     if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
@@ -236,8 +239,10 @@ export class LocalHost extends Host {
       ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
       : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
     const seated = crowd ? seat(crowd.mode, crowd.bots, crowd.teams) : [], goal = crowd && MODES[crowd.mode].goal;
-    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, goal === 'bed' ? 'bed' : goal === 'flag' ? [kit, ...seated.map((b) => b.kit)] : kit, seed, rules,
+    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, goal === 'bed' ? 'bed' : goal === 'flag' ? [kit, ...seated.map((b) => b.kit)] : boss ? [boss.yours, 'custom'] : kit, seed, rules,
       crowd ? { mode: crowd.mode, sides: crowd.versus && !isTeam(crowd.mode) ? [me, ...seated].map((_, i) => Math.min(1, i)) : sidesOf(crowd.mode, seated.length + 1, crowd.teams) } : undefined);
+    this.boss = boss ?? null;
+    if (boss) this.duel.setFull(1, boss.health);
     this.kind = kind;
     this.level = level;
     this.botLevel = level;

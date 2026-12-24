@@ -12,6 +12,7 @@ import { AGAIN, collect, newProg, roll, settle, spend, swap, type Gains, type Pr
 import { levelOf } from '../../shared/src/progress/coins.ts';
 import type { Facts } from '../../shared/src/progress/quests.ts';
 import { LADDERS, RANKS, TIER_NAMES, isLadder, newRating, packTiers, pointsOf, progressIn, rate, type Ladder, type RankMove, type Rating } from '../../shared/src/progress/ranks.ts';
+import { priceNow } from '../../shared/src/progress/shop.ts';
 import { RACE, dayAt, seasonAt, themeOf, themeOfItem } from '../../shared/src/progress/season.ts';
 import { bossAt } from '../../shared/src/progress/events.ts';
 import type { NewsItem, Person } from '../../shared/src/social/social.ts';
@@ -231,10 +232,9 @@ export class Progression {
   }
 
   private buy(u: UserRow, key: string): Out {
-    const [cat, id] = key.split(':'), item = cosItem(cat as Cat, id ?? ''), price = item?.unlock?.price;
-    if (!item || !price) return bad('That is not for sale.');
-    const now = Date.now(), at = themeOfItem(key);
-    if (at && at.theme === themeOf(seasonAt(now))) return bad(`Play for it: it is step ${at.step + 1} of this season.`, 409);
+    const [cat, id] = key.split(':'), item = cosItem(cat as Cat, id ?? ''), now = Date.now(), price = priceNow(item, now), at = themeOfItem(key);
+    if (item && price === null && at) return bad(at.theme === themeOf(seasonAt(now)) ? `Play for it: it is step ${at.step + 1} of this season.` : 'That comes with a later season.', 409);
+    if (!item || price === null) return bad('That is not for sale.');
     const o = ownedItems(u.items);
     if ((o.got.includes(key) || o.give.includes(key)) && !o.take.includes(key)) return bad('You have that already.', 409);
     const p = this.load(u.id);

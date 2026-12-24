@@ -120,7 +120,7 @@ export const MOD_TOOLS: ToolInfo[] = [
   T('ghosts', 'debug', 'switch', 'mirror', 'Server ghosts', 'Boxes where the server has the players right now.', { where: 'online' }),
   T('lagms', 'debug', 'number', 'clock', 'Fake ping', 'Slows down your own connection only.', { where: 'online', min: 0, max: 500, step: 10, normal: 0, quick: 100, unit: 'ms' }),
   T('lagloss', 'debug', 'number', 'signal', 'Fake packet loss', 'That share of your messages gets lost and comes late.', { where: 'online', min: 0, max: 0.3, step: 0.01, normal: 0, quick: 0.05, unit: '%' }),
-  T('people', 'debug', 'panel', 'people', 'Players here', 'Their ping, with mute and kick.', { where: 'online' }),
+  T('people', 'debug', 'panel', 'people', 'Players here', 'Their ping, coins, tiers, mute and kick.', { where: 'online' }),
   T('limits', 'debug', 'panel', 'bars', 'Free server time today', 'How much of the free limit is used.', { where: 'online' }),
   T('errors', 'debug', 'panel', 'list', 'Error log', 'What went on in this browser, ready to copy.'),
 ];

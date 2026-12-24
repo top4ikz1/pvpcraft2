@@ -13,7 +13,7 @@ import { sound } from '../core/sound.ts';
 import { lobby } from '../net/lobby.ts';
 import { chatKey, social } from '../net/social.ts';
 import { CHAT, EMOJI, type Channel, type ChatMsg, type Person } from '../../../shared/src/social/social.ts';
-import { actButtons, askBlock, doing, headOf, nameEl, openPerson, reportBox } from './people.ts';
+import { actButtons, askBlock, doing, headOf, nameEl, nameLine, openPerson, reportBox } from './people.ts';
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 function dayName(at: number): string {
@@ -324,7 +324,7 @@ export function openChat(ch?: Channel, with_ = ''): void {
 
 /** Who a private conversation is with: their head, what they do, and what you can do with them. */
 export function talkHead(p: Person, back: Node | null = null): HTMLElement {
-  const d = doing(p.username), name = h('button', { class: 'who', type: 'button', title: `Open ${p.nick}'s card` }, nameEl(p), h('span', { class: 'stt' }, d.text));
+  const d = doing(p.username), name = h('button', { class: 'who', type: 'button', title: `Open ${p.nick}'s card` }, nameLine(p), h('span', { class: 'stt' }, d.text));
   name.addEventListener('click', () => openPerson(p));
   return h('div', { class: 'talkhead' }, back, headOf(p, 34, d), name, actButtonsNoChat(p));
 }

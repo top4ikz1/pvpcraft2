@@ -61,6 +61,7 @@ import { skinButton } from './skin-report.ts';
 import { crest, rankedTag, tierName } from '../game/tier-art.ts';
 import { progress } from '../net/progress.ts';
 import type { Gains } from '../../../shared/src/progress/engine.ts';
+import { bossById } from '../../../shared/src/progress/events.ts';
 import { tierFor } from '../../../shared/src/progress/ranks.ts';
 import { charge, type DuelEvent, type DuelInput, type PlayerState, type RoundRecap } from '../../../shared/src/sim/duel.ts';
 import { bowPower } from '../../../shared/src/sim/control.ts';
@@ -214,6 +215,8 @@ register({
     showOwnKit(own?.own);
     const kit: KitId = goal === 'bed' ? 'bed' : p['kit'] === 'custom' && own?.own ? 'custom' : lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
       : ((k: KitId) => (kitsFor(crowdMode ?? table?.mode ?? 'duel').includes(k) ? k : 'sword'))(isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit);
+    /** Today's event, the boss of the week, or a rung of the bot ladder (screens/events.ts). */
+    const special = mode === 'bot' ? (p['special'] as Special | undefined) : undefined, boss = special?.kind === 'boss' ? bossById(special.id) : null;
     let host: Host, forFun = false;
     let coach: Coach | null = null;
     // More than two: with bots on this computer (`crowd`), or on the server (`table`).
@@ -240,7 +243,7 @@ register({
       if (p['tools']) host.duel.modded = true; // the owner's own match: it counts for nothing
       host.paused = true;
     } else {
-      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random'), own ? customMaps('duel') : mapsFor('duel', kit)), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null, undefined, own ?? undefined);
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random'), own ? customMaps('duel') : mapsFor('duel', kit)), boss ?? (mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null), undefined, own ?? undefined, boss ?? undefined);
       // Other rules than the game's: it is for fun, like a match with the owner's tools.
       if (own && !countsFor(own)) forFun = true;
       host.paused = true; // until the first click
@@ -252,7 +255,7 @@ register({
     ctx.cleanup(() => engine.forceTime(null));
     /** Both players side by side on the loading screen, with their tiers in this kit. */
     const faceOff = () => {
-      const one = (w: Who, cls: string) => { const t = tierFor(w.t, kit); return h('div', { class: `ldp ${cls}` }, headImg(w.skin, 0, 'hh'), h('div', null, h('b', null, w.nick), t >= 0 || online?.ranked ? h('span', null, crest(t, 18), t >= 0 ? tierName(t) : 'In placement') : h('span', null, w === me ? 'You' : `@${w.username}`))); };
+      const one = (w: Who, cls: string) => { const t = tierFor(w.t, kit); return h('div', { class: `ldp ${cls}` }, headImg(w.skin, 0, 'hh'), h('div', null, h('b', null, w.nick), t >= 0 || online?.ranked ? h('span', null, crest(t, 18), t >= 0 ? tierName(t) : 'In placement') : h('span', null, w === me ? 'You' : boss ? boss.title : `@${w.username}`))); };
       return h('div', { class: 'ldvs' }, one(host.who[host.me]!, 'me'), h('i', null, 'VS'), one(host.who[host.opp]!, 'them'));
     };
     /** "First to 3 rounds", and what else is different in a custom duel. */
@@ -262,7 +265,7 @@ register({
     const training = mode === 'training' || learning;
     // The loading screen (owner 2026-12-15) covers building the arena and, online, joining the duel; it fades once
     // the first picture of the match is ready, instead of a black screen or a freeze.
-    loading.show({ map: host.duel.map.id, versus: online && !host.crowd ? faceOff() : null, mode: online?.ranked ? `Ranked ${host.crowd ? MODES[host.duel.mode].name : 'duel'}` : host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd', ...(goal === 'flag' ? { tips: ['flag', 'pad'] } : {}) });
+    loading.show({ map: host.duel.map.id, versus: (online || boss) && !host.crowd ? faceOff() : null, mode: special ? (special.kind === 'daily' ? "Today's event" : special.kind === 'boss' ? 'Boss of the week' : `Bot ladder, rung ${special.rung}`) : online?.ranked ? `Ranked ${host.crowd ? MODES[host.duel.mode].name : 'duel'}` : host.crowd ? MODES[host.duel.mode].name : lesson ? lesson.title : p['rules'] ? 'Custom duel' : MODE_NAMES[mode], kit, tone: mode === 'bot' ? 'bt' : learning ? 'tr' : 'qd', ...(goal === 'flag' ? { tips: ['flag', 'pad'] } : {}) });
     engine.covered = true;
     let built = false;
     // The duel's own world is the one drawn, so placed blocks and water show (and a rejoin can swap it).
@@ -293,6 +296,7 @@ register({
     const myTeam = () => host.duel.sides[host.me]!;
     const ghud = goal ? new GoalHud(hud.root, hud.partEl('score'), host) : null;
     const fx = new Effects(layer);
+    if (boss) hud.setBoss(boss.name, boss.color);
     const vm = new ViewModel(me.skin);
     const removeView = engine.addView({ scene: vm.scene, camera: vm.camera, el: root });
     /** Everybody else, by seat. */
@@ -1023,8 +1027,8 @@ register({
         rec[named.id] = won ? [w + 1, l] : [w, l + 1];
         settings.set('botRecord', rec);
       }
-      if (mode === 'bot' && account.user && !host.modded && !forFun) {
-        const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}), ...(places ? { teams: places.length, places } : {}) };
+      if (mode === 'bot' && account.user && !host.modded && (!forFun || special)) {
+        const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(special ? { special } : {}), ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}), ...(places ? { teams: places.length, places } : {}) };
         const match = `bot-${account.user.id}-${local.id}`;
         api<{ gains?: Gains }>('POST', '/api/bot-result', body).then((r) => { progress.took(match, r.gains); return account.refresh(); }, () => note('bot result not saved'));
       }
@@ -1110,7 +1114,7 @@ register({
       return {
         kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides] } } : {}), stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId ?? (host instanceof LocalHost ? `bot-${account.user?.id ?? 0}-${host.id}` : undefined), region: online?.region, ...(online?.ranked ? { ranked: true } : {}),
-        kit: host.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
+        ...(special ? { special } : {}), kit: host.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
         ...(online ? (online.code || p['rules'] ? { rules: host.duel.rules, code: online.code } : {}) : own ? { rules: own } : {}),
       };
     }
@@ -1216,6 +1220,7 @@ register({
       if (input.wheel) hud.emoteWheel(emoteList().map((e) => e.name), wheelPick(), input.wheel.x, input.wheel.y, online ? QUICK : []);
       if (online) hud.watching = online.watchers;
       const w = host.duel.armed(mainItem(s));
+      if (boss) hud.boss(host.duel.players[host.opp]!.health, boss.health);
       hud.update(host.duel, {
         myHealth: host.duel.players[host.me]!.health, myAlive: alive, charge: charge(s, w.cooldownTicks), slot: input.slot,
         oppHealth: host.pose(host.opp).health, ping: host.ping, oppPing: host.oppPing, hurt: hurt > 0,

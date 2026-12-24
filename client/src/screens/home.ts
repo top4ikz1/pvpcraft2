@@ -27,7 +27,7 @@ import type { NewsItem } from '../../../shared/src/social/social.ts';
 import { showWaiting } from './unlock-show.ts';
 import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
-import { actButtons, doing, headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
+import { actButtons, doing, headOf, mayWatch, nameEl, nameLine, openPerson, watchDuel } from './people.ts';
 import { createRoom, customPanel } from './room.ts';
 import { customBox } from './custom-box.ts';
 import type { LiveMatch } from '../../../shared/src/social/social.ts';
@@ -105,7 +105,7 @@ function newsRow(n: NewsItem): HTMLElement {
 /** Someone online: what they do, and the one thing you most likely want (Join, Watch or Challenge). */
 function onlineRow(o: OnlineEntry): HTMLElement {
   const d = doing(o.username), friend = !!social.friend(o.username);
-  const who = h('button', { class: 'who', type: 'button', title: `Open ${o.nick}'s card` }, nameEl(o), h('span', { class: 'stt' }, d.text));
+  const who = h('button', { class: 'who', type: 'button', title: `Open ${o.nick}'s card` }, nameLine(o), h('span', { class: 'stt' }, d.text));
   who.addEventListener('click', () => { sound.ui('click'); openPerson(o); });
   return h('li', { class: `friend${friend ? ' mine' : ''}` }, headOf(o, 30, d), who, actButtons(o, 1));
 }
@@ -878,7 +878,13 @@ function render(ctx: Ctx): void {
   ctx.cleanup(() => view?.dispose());
   ctx.cleanup(settings.on((s2, ch) => ch.includes('skin') && view?.setSkin(s2.skin)));
   // Items earned while no result screen could show them (another computer, a closed tab), once the screen has settled.
-  const waiting = setTimeout(() => !ctx.gone && queue.state === 'idle' && showWaiting(), 900);
+  const tell = () => {
+    if (ctx.gone || queue.state !== 'idle') return;
+    if (progress.mine) return showWaiting();
+    const off = progress.on(() => { if (!progress.mine) return; off(); tell(); });
+    ctx.cleanup(off);
+  };
+  const waiting = setTimeout(tell, 900);
   ctx.cleanup(() => clearTimeout(waiting));
   ctx.cleanup(() => { startFn = null; pickFn = null; });
 }
