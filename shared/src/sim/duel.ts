@@ -1127,6 +1127,7 @@ export class Duel {
     if (it.throws) {
       const [dx, dy, dz] = lookVector(p.yaw, p.pitch), s = TRIDENT.speed;
       this.projectiles.push({ id: this.nextId++, kind: 'trident', owner: i, x: eye.x, y: eye.y - 0.1, z: eye.z, vx: dx * s + p.vx, vy: dy * s + (p.onGround ? 0 : p.vy), vz: dz * s + p.vz, age: 0, stuck: false, dmg: TRIDENT.damage });
+      p.swingTick = this.tick; // the arm goes through with the throw, on everybody's screen
       this.events.push({ t: 'use', p: i, what: 'trident', x: eye.x, y: eye.y, z: eye.z });
     }
     if (it.dash) {

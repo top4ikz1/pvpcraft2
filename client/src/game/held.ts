@@ -9,11 +9,12 @@ import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
 import { shieldLook, weaponLook, type Gear } from '../../../shared/src/cosmetics/gear.ts';
 import { weaponKind } from './item-looks.ts';
 import { itemGeometry, loadImage } from './textures.ts';
+import { tridentClock, tridentGeometry, tridentMaterial } from './trident-model.ts';
 
 /** `left`: the turn in the left hand, for items that have their own; the others mirror `rot`. */
 export interface Display { rot: [number, number, number]; tr: [number, number, number]; sc: number; left?: [number, number, number] }
 
-export type HeldKind = 'handheld' | 'generated' | 'bow' | 'block' | 'shield';
+export type HeldKind = 'handheld' | 'generated' | 'bow' | 'block' | 'shield' | 'trident';
 
 /** Items that are a small cube in the hand. */
 const isCube = (id: ItemId): boolean => id === 'planks' || id === 'wool' || id === 'tough' || id === 'tnt';
@@ -22,6 +23,7 @@ export function heldKind(id: ItemId): HeldKind {
   if (isCube(id)) return 'block';
   if (id === 'shield') return 'shield';
   if (id === 'bow') return 'bow';
+  if (id === 'trident' || id === 'riptide') return 'trident';
   return ITEMS[id].weapon ? 'handheld' : 'generated';
 }
 
@@ -41,6 +43,8 @@ export const FIRST_PERSON: Record<HeldKind, Display> = {
   bow: { rot: [0, -90, 25], tr: [1.13, 3.2, 1.13], sc: 0.68, left: [0, -90, 25] },
   block: { rot: [0, 45, 0], tr: [0, 0, 0], sc: 0.4 },
   shield: { rot: [0, 0, 0], tr: [1, 1, -1], sc: 0.82 },
+  // Upright beside the view like a staff, its points a little ahead and inward.
+  trident: { rot: [-12, 104, 0], tr: [1.5, 3.4, -1], sc: 0.74, left: [-12, -104, 0] },
 };
 /** First person, shield raised: closer to the middle and higher, covering part of the view, still facing ahead. */
 export const FIRST_PERSON_BLOCKING: Display = { rot: [0, 0, 0], tr: [-5.5, 4.5, -1.5], sc: 0.82 };
@@ -53,14 +57,16 @@ export const THIRD_PERSON: Record<HeldKind, Display> = {
   // Upright on the outside of the forearm, its face turned outward (with no turn it lay flat like a tray and showed
   // only its edge to the other player).
   shield: { rot: [72, 90, 0], tr: [2, -2.5, 3], sc: 0.85 },
+  // Held at its middle, standing up beside them with the points a little forward.
+  trident: { rot: [62, 0, 0], tr: [0, 1, 1], sc: 1, left: [62, 0, 0] },
 };
 /** Third person, shield raised: upright in front of the chest, its face toward whoever the player is looking at. */
 export const THIRD_PERSON_BLOCKING: Display = { rot: [36, 150, 0], tr: [-0.5, 0, 2], sc: 0.85 };
 
 /** A trident drawn back to throw: in first person level with the eyes on that side, its points ahead; on the model turned
  *  round in the raised hand, so that it points where the player looks. */
-export const FIRST_PERSON_THROW: Display = { rot: [0, 90, -45], tr: [0, 0, 0], sc: 0.8, left: [0, 90, -45] };
-export const THIRD_PERSON_THROW: Display = { rot: [0, -90, 235], tr: [0, -1.5, 0.5], sc: 0.95, left: [0, -90, 235] };
+export const FIRST_PERSON_THROW: Display = { rot: [-90, 62, 0], tr: [0, 0, 0], sc: 0.8, left: [-90, -62, 0] };
+export const THIRD_PERSON_THROW: Display = { rot: [180, 0, 0], tr: [0, 0, 0.5], sc: 1, left: [180, 0, 0] };
 
 /** Between two holds, `f` 0 to 1 (a shield on its way up). */
 export function lerpDisplay(a: Display, b: Display, f: number): Display {
@@ -104,11 +110,22 @@ export function heldLook(g: Gear, id: ItemId): string {
   return kind ? weaponLook(g, kind) : '';
 }
 
+const shining = new Map<ItemId, THREE.MeshLambertMaterial>();
+/** The material an item needs for itself (the tridents shimmer), or null: then it takes its owner's. */
+export function heldMaterial(id: ItemId): THREE.MeshLambertMaterial | null {
+  if (id !== 'trident' && id !== 'riptide') return null;
+  tridentClock();
+  let m = shining.get(id);
+  if (!m) shining.set(id, (m = tridentMaterial(id === 'riptide')));
+  return m;
+}
+
 const blocks = new Map<string, Promise<THREE.BufferGeometry>>();
 
 /** The 3D shape of an item; `look` is a weapon look for weapons, a design for the shield (item-looks.ts), and the team's
  *  color for wool. */
 export function heldGeometry(id: ItemId, look = ''): Promise<THREE.BufferGeometry> {
+  if (id === 'trident' || id === 'riptide') return Promise.resolve(tridentGeometry(id === 'riptide'));
   if (!isCube(id)) return itemGeometry(ITEMS[id].sprite, 0.6, look);
   const tile = id === 'tough' ? 'stone_bricks' : id === 'wool' ? `wool_${look || 'white'}` : id;
   let p = blocks.get(tile);

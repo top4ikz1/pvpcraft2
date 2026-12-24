@@ -284,6 +284,16 @@ export class Effects implements Emitter {
     });
   }
 
+  /** Water thrown off behind a trident in the air. */
+  wake(x: number, y: number, z: number, water = false): void {
+    this.spray(x, y, z, 2, water || Math.random() < 0.5 ? [0.62, 0.9, 1] : [0.5, 1, 0.86], { speed: 0.035, up: 0.02, life: 11, size: 0.085, grav: 0.006, spread: 0.22 });
+  }
+  /** It bites: a splash and a few hard bits. */
+  bite(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 16, [0.6, 0.95, 1], { speed: 0.17, up: 0.16, life: 13, size: 0.085, grav: 0.022, spread: 0.2 });
+    this.spray(x, y, z, 6, [1, 1, 1], { speed: 0.2, up: 0.1, life: 6, size: 0.07, spread: 0.1 });
+  }
+
   /** Behind a fireball in the air. */
   ember(x: number, y: number, z: number): void {
     this.spray(x, y, z, 1, Math.random() < 0.6 ? [1, 0.6, 0.15] : [0.45, 0.42, 0.42], { speed: 0.03, up: 0.03, life: 12, size: 0.16, grav: -0.002, spread: 0.3 });

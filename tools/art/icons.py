@@ -501,22 +501,32 @@ def letters(rows, pal):
     return out
 
 
+TRIDENT = [
+    '.........oo.....',
+    '........otHo.oo.',
+    '.......otHo.otHo',
+    '.......oHho.oHho',
+    '......oHhooototo',
+    '......oHyoHhoo..',
+    '.......oBHho.oo.',
+    '......oSybHooto.',
+    '.....oSs.obHtHo.',
+    '....oSs...oHho..',
+    '...oBy.....oo...',
+    '..oSs...........',
+    '.oSs............',
+    'oBy.............',
+    'oyo.............',
+    '.o..............',
+]
+
+
 def trident(water=False):
-    """Three barbed points on a long shaft, its tip at the top right as on the arrow: sea green and gold, or (the one that
-    throws you) bright water blue and silver."""
-    g = Sprite()
-    head = ['effcff', '9fe9ff', '46b8f5', '1c74cf'] if water else ['f0fff2', '9df0cf', '3fc29d', '1b7f6b']
-    band = ['ffffff', 'cfd8e6', '7f8ba3'] if water else ['fff1a8', 'f0c23c', 'a8700f']
-    dark, shaft = ('0d2a58', ['6d8fe0', '4562b8', '26357a']) if water else ('0a3a33', ['5f8f9a', '3c6673', '234450'])
-    g.diag(-14, 1, {14: shaft[0], 15: shaft[1], 16: shaft[2]}, '131c30' if water else '10252b')
-    for p in (-13, -12, -5, -4):
-        g.diag(p, p, {14: band[0], 15: band[1], 16: band[2]}, '3a4152' if water else '4f3305')
-    g.diag(2, 3, {k: head[0] if k < 12 else head[1] if k < 15 else head[2] if k < 18 else head[3] for k in range(10, 21)}, dark)  # the crosspiece
-    g.diag(2, 3, {14: band[0], 15: band[1], 16: band[2]}, dark)
-    g.diag(4, 13, {15: head[0], 16: head[2]}, dark)                   # the middle point is the longest
-    g.diag(4, 9, {10: head[0], 11: head[1]}, dark)
-    g.diag(4, 9, {19: head[2], 20: head[3]}, dark)
-    return g.outline()
+    """A long thin shaft and three slim points (owner 2026-12-23: "they are long and thin"), sea green and gold, or (the
+    one that throws you) water blue and silver."""
+    sea = dict(o='0b4a45', t='ffffff', H='8dffe2', h='22d3ab', S='7deede', s='1fa6a0', B='ffe05a', y='e79a1c', b='22d3ab')
+    blue = dict(o='123a8a', t='ffffff', H='a6e2ff', h='2f9bff', S='9fd0ff', s='2f7bff', B='ffffff', y='a9c6ff', b='2f9bff')
+    return letters(TRIDENT, blue if water else sea)
 
 
 TOTEM = [

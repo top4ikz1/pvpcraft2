@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
 import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
-import { THIRD_PERSON, THIRD_PERSON_BLOCKING, THIRD_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
+import { THIRD_PERSON, THIRD_PERSON_BLOCKING, THIRD_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, heldMaterial, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
 import { TEAM_HEX, cloth } from './teams.ts';
 import { SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
@@ -511,7 +511,7 @@ export class PlayerModel {
       if (!id) continue;
       void heldGeometry(id, this.lookFor(id)).then((g) => {
         if (slot.id !== id) return;
-        slot.mesh = new THREE.Mesh(g, this.itemMat);
+        slot.mesh = new THREE.Mesh(g, heldMaterial(id) ?? this.itemMat);
         slot.mesh.matrixAutoUpdate = false;
         slot.mesh.matrix.copy(heldMatrix(id, i === 1, 0, this.slim));
         this.parts[i === 0 ? 'rarm' : 'larm']!.add(slot.mesh);

@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { APPLE, SHIELD, TRIDENT, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { tridentClock } from './trident-model.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 import { engine } from './engine.ts';
@@ -28,7 +29,7 @@ function myGear(): ReturnType<typeof gearOf> {
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 import { armGeometry } from './player-model.ts';
-import { FIRST_PERSON, FIRST_PERSON_BLOCKING, FIRST_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
+import { FIRST_PERSON, FIRST_PERSON_BLOCKING, FIRST_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, heldMaterial, lerpDisplay, raiseEase } from './held.ts';
 
 const D = Math.PI / 180;
 const DAY_LIGHT = { day: [1, 0xffffff], sunset: [0.86, 0xffd9c0], night: [0.62, 0xaebde6] } as const;
@@ -246,7 +247,7 @@ export class ViewModel {
     if (!id) return;
     void heldGeometry(id, look).then((geo) => {
       if (h.loading !== want) return;
-      h.mesh = new THREE.Mesh(geo, this.mat);
+      h.mesh = new THREE.Mesh(geo, heldMaterial(id) ?? this.mat);
       h.mesh.matrixAutoUpdate = false;
       root.add(h.mesh);
     });
@@ -256,6 +257,7 @@ export class ViewModel {
   render(alpha: number, bob: THREE.Matrix4, yaw: number, pitch: number, aspect: number): void {
     this.mainRoot.visible = this.offRoot.visible = this.visible;
     if (!this.visible) return;
+    tridentClock();
     this.camera.aspect = aspect;
     const base = new THREE.Matrix4().copy(bob);
     // Arm lag: the hands trail the view by a tenth of the difference.
@@ -274,6 +276,26 @@ export class ViewModel {
     this.place(1, base, alpha);
   }
 
+  /** The trident leaves my hand now: it is gone from it at once, and the arm goes through with the throw. */
+  threw(): void {
+    const h = this.hands[0]!;
+    h.shown = null;
+    h.height = h.oHeight = 1;
+    this.load(h, this.mainRoot);
+    this.threwAt = performance.now();
+  }
+  /** And it is back: it slaps into the hand and settles. */
+  caught(): void {
+    const h = this.hands[0]!;
+    if (h.want !== null && h.want !== 'trident') return;
+    h.want = h.shown = 'trident';
+    h.height = h.oHeight = 1;
+    this.load(h, this.mainRoot);
+    this.caughtAt = performance.now();
+  }
+  private threwAt = -1e9;
+  private caughtAt = -1e9;
+
   private place(i: 0 | 1, base: THREE.Matrix4, alpha: number): void {
     const h = this.hands[i]!;
     const root = i === 0 ? this.mainRoot : this.offRoot;
@@ -289,6 +311,18 @@ export class ViewModel {
       const f = Math.sin(Math.PI * Math.max(0, it));
       m.multiply(t.makeTranslation(0, 0.012 * f, 0.045 * f));
       m.multiply(t.makeRotationX(5 * D * f));
+    }
+    // The throw goes through (the arm shoots out and comes back), the catch knocks the hand back and spins out.
+    const th = (performance.now() - this.threwAt) / 260, ca = (performance.now() - this.caughtAt) / 420;
+    if (i === 0 && th < 1) {
+      const f = Math.sin(Math.PI * Math.sqrt(th));
+      m.multiply(t.makeTranslation(-0.1 * f, 0.16 * f, -0.34 * f));
+      m.multiply(t.makeRotationX(-24 * D * f));
+    } else if (i === 0 && ca < 1 && h.shown === 'trident') {
+      const f = Math.exp(-5 * ca) * Math.cos(ca * 17);
+      m.multiply(t.makeTranslation(0, -0.05 * f, 0.13 * f));
+      m.multiply(t.makeRotationX(13 * D * f));
+      m.multiply(t.makeRotationZ(9 * D * f));
     }
     const equip = 1 - (h.oHeight + (h.height - h.oHeight) * alpha);
     const p = h.sinceSwing < SWING_TICKS ? Math.min(1, (h.sinceSwing + alpha) / SWING_TICKS) : 0;
@@ -341,9 +375,11 @@ export class ViewModel {
       m.multiply(t.makeRotationY(k * -45 * D));
     } else if (using && using.kind === 'trident') {
       // Drawn back over the shoulder, pointing ahead; it trembles once it can fly.
-      const f = Math.min(1, (using.ticks + alpha) / TRIDENT.holdTicks), ease = f * (2 - f);
-      m.multiply(t.makeTranslation(k * (0.62 - 0.06 * ease), -0.52 + 0.36 * ease + equip * -0.6, -0.95 + 0.3 * ease));
-      if (f >= 1) m.multiply(t.makeTranslation(0, Math.sin((using.ticks + alpha) * 1.3) * 0.004, 0));
+      // It swings up over the shoulder, dips forward a touch first, and is pulled back further the longer it is held.
+      const now = using.ticks + alpha, f = Math.min(1, now / TRIDENT.holdTicks), ease = f * f * (3 - 2 * f), dip = Math.sin(Math.PI * Math.min(1, f * 1.6)) * (1 - f);
+      m.multiply(t.makeTranslation(k * (0.62 - 0.06 * ease), -0.52 + 0.38 * ease - 0.05 * dip + equip * -0.6, -0.95 + 0.4 * ease - 0.12 * dip));
+      m.multiply(t.makeRotationX((1 - ease) * 74 * D));
+      if (f >= 1) m.multiply(t.makeTranslation(Math.sin(now * 2.1) * 0.0025, Math.sin(now * 1.3) * 0.005, 0));
       m.multiply(t.makeRotationY(k * 7 * D));
       m.multiply(t.makeRotationX(4 * D));
       m.multiply(t.makeRotationZ(k * -28 * D));

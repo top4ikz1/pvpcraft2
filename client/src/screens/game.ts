@@ -619,7 +619,9 @@ register({
           if (near > 0) fx.kick(near * 0.7);
         } else if (e.t === 'use' && e.p === meI) {
           if (e.what === 'totem') hud.totem();
-          else if (e.what !== 'caught' && e.what !== 'uncart') vm.swingHand(useHand(host.self(), ['trident', 'riptide', 'fireball', 'cart']));
+          else if (e.what === 'trident') vm.threw();
+          else if (e.what === 'caught') vm.caught();
+          else if (e.what !== 'uncart') vm.swingHand(useHand(host.self(), ['trident', 'riptide', 'fireball', 'cart']));
         }
         return;
       }

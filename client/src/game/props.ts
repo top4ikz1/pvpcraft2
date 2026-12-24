@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { itemGeometry } from './textures.ts';
-import { heldGeometry } from './held.ts';
+import { heldGeometry, heldMaterial } from './held.ts';
+import { TRIDENT_TIP, tridentClock, tridentGeometry } from './trident-model.ts';
 import type { Effects } from './effects.ts';
 import { TNT } from '../../../shared/src/config/bedwars.ts';
 import { TRIDENT } from '../../../shared/src/config/game.ts';
@@ -136,7 +137,7 @@ export class Props {
   /** `fx`: where sparks behind a fireball go. */
   constructor(private fx: Effects | null = null) {
     engine.dynamic.add(this.group);
-    void itemGeometry('trident').then((g) => (this.geo['trident'] = g));
+    this.geo['trident'] = tridentGeometry(false);
     void itemGeometry('fireball', 2).then((g) => (this.geo['fireball'] = g));
     void itemGeometry('arrow').then((g) => (this.geo['arrow'] = g));
     void itemGeometry('wind-charge').then((g) => (this.geo['wind'] = g));
@@ -149,6 +150,7 @@ export class Props {
     this.seen.clear();
     const spark = time - this.last > 0.025;
     if (spark) this.last = time;
+    tridentClock();
     for (const p of list.projectiles) {
       this.seen.add(p.id);
       const geo = this.geo[p.kind];
@@ -156,7 +158,7 @@ export class Props {
       const map = p.kind === 'arrow' ? this.arrows : p.kind === 'tnt' ? this.tnts : p.kind === 'trident' ? this.tridents : p.kind === 'fireball' ? this.balls : this.winds;
       let m = map.get(p.id);
       if (!m) {
-        m = new THREE.Mesh(geo, p.kind === 'wind' || p.kind === 'fireball' ? this.glowMat : this.mat);
+        m = new THREE.Mesh(geo, p.kind === 'trident' ? heldMaterial('trident')! : p.kind === 'wind' || p.kind === 'fireball' ? this.glowMat : this.mat);
         if (p.kind === 'fireball') {
           const glow = new THREE.Sprite(this.fireGlow);
           glow.scale.setScalar(40);
@@ -170,6 +172,8 @@ export class Props {
       const a = p.stuck ? 0 : alpha;
       const x = p.x + p.vx * a, y = p.y + p.vy * a, z = p.z + p.vz * a;
       const mat = new THREE.Matrix4().makeTranslation(x, y, z);
+      // A trident starts at the thrower's eyes: not drawn until it is out of their face.
+      m.visible = p.kind !== 'trident' || Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) > 2.4;
       if (p.kind === 'arrow') {
         // Point the sprite's diagonal (tip at the top right) along the flight.
         const v = new THREE.Vector3(p.vx, p.vy, p.vz);
@@ -182,13 +186,22 @@ export class Props {
       } else if (p.kind === 'trident') {
         // Its points ahead on the way out and where it sticks; on the way back it comes home shaft first.
         const v = new THREE.Vector3(p.vx, p.vy, p.vz), sp = v.length(), was = m.userData['q'] as THREE.Quaternion | undefined;
-        const home = !p.stuck && sp <= TRIDENT.backSpeed + 0.01;
-        const q = sp < 1e-3 && was ? was : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), sp < 1e-3 ? new THREE.Vector3(0, -1, 0) : v.multiplyScalar((home ? -1 : 1) / sp));
+        const home = !p.stuck && sp <= TRIDENT.backSpeed + 0.01, now = performance.now();
+        const q = sp < 1e-3 && was ? was : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sp < 1e-3 ? new THREE.Vector3(0, -1, 0) : v.multiplyScalar((home ? -1 : 1) / sp));
         m.userData['q'] = q;
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
-        mat.multiply(new THREE.Matrix4().makeRotationZ(-45 * D));
-        mat.multiply(new THREE.Matrix4().makeScale(1.7 / 22.6, 1.7 / 22.6, 1.7 / 22.6));
-        mat.multiply(new THREE.Matrix4().makeTranslation(-4, -4, 0)); // what hits is its points
+        // It spins as it flies, throws water off, and quivers where it bites.
+        if (p.stuck) {
+          if (m.userData['bit'] === undefined) { m.userData['bit'] = now; this.fx?.bite(x, y, z); }
+          const since = (now - (m.userData['bit'] as number)) / 1000;
+          mat.multiply(new THREE.Matrix4().makeRotationX(Math.sin(since * 52) * 0.2 * Math.exp(-since * 7)));
+        } else {
+          delete m.userData['bit'];
+          if (spark && m.visible) this.fx?.wake(x - p.vx * 0.4, y - p.vy * 0.4, z - p.vz * 0.4);
+        }
+        mat.multiply(new THREE.Matrix4().makeRotationY(p.id + (p.stuck ? 0 : time * (home ? -9 : 19))));
+        mat.multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16));
+        mat.multiply(new THREE.Matrix4().makeTranslation(0, -TRIDENT_TIP + 2, 0)); // what hits is its points
       } else if (p.kind === 'fireball') {
         const size = 0.72 + 0.06 * Math.sin(time * 30);
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(camera.quaternion));
