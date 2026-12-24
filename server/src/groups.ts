@@ -32,7 +32,7 @@ export interface GroupVote {
   deadline: number;
   region: string;
   waits: number[];
-  custom?: { code: string; rules: DuelRules; pickups?: boolean };
+  custom?: { code: string; rules: DuelRules };
 }
 
 /** How strong a player is on the scale of the bot levels (0 Easy to 3 Expert), until ratings come (stage 8). */
@@ -141,7 +141,7 @@ export class Groups {
 
   /** The kit this player has when they say nothing: in Capture the Flag the first one they ticked. */
   private own(v: GroupVote, a: LobbyUser): KitId {
-    return MODES[v.mode].goal === 'flag' ? a.kits?.find((k) => v.kits.includes(k)) ?? 'sword' : v.kits[0]!;
+    return MODES[v.mode].goal === 'flag' && v.kits.length > 1 ? a.kits?.find((k) => v.kits.includes(k)) ?? 'sword' : v.kits[0]!;
   }
   private async load(id: string): Promise<GroupVote | null> {
     const v = this.votes.get(id) ?? (await this.store.get<GroupVote>(`group:${id}`)) ?? null;
@@ -193,7 +193,7 @@ export class Groups {
       return b as Player;
     });
     // Capture the Flag: everybody their own kit, a bot its favourite.
-    const own = MODES[v.mode].goal !== 'flag' ? null : players.map((p) => { const s = here.find((x) => x.a.uid === p.uid); return s ? v.votes[p.uid]?.kit ?? this.own(v, s.a) : rosterBot(p.bot ?? '')?.kit ?? 'sword'; });
+    const own = MODES[v.mode].goal !== 'flag' ? null : v.kits.length < 2 ? players.map(() => v.kits[0]!) : players.map((p) => { const s = here.find((x) => x.a.uid === p.uid); return s ? v.votes[p.uid]?.kit ?? this.own(v, s.a) : rosterBot(p.bot ?? '')?.kit ?? 'sword'; });
     this.lobby.waited(v.waits);
     if (await this.lobby.launch(here, { kit: kit.pick as KitId, map: map.pick, region: v.region, players, mode: v.mode, sides: v.sides, how: map.how, kitHow: kit.how, custom: v.custom, ...(own ? { kits: own } : {}) })) return;
     for (const s of here) {

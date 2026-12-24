@@ -16,8 +16,8 @@ import { poseShot } from '../game/cos-art.ts';
 import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { REASON_NAMES, REPORT_REASONS, type ChatMsg, type LiveMatch, type Person, type PlayerCard, type ReportReason } from '../../../shared/src/social/social.ts';
-import { duelSetupBox } from './duel-setup.ts';
+import { REASON_NAMES, REPORT_REASONS, cleanSetup, type ChatMsg, type LiveMatch, type Person, type PlayerCard, type ReportReason } from '../../../shared/src/social/social.ts';
+import { customBox } from './custom-box.ts';
 import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
 import { openChat } from './chat.ts';
 
@@ -89,7 +89,9 @@ export function challenge(p: Person): void {
   social.invite('challenge', p.username, settings.s.duelSetup);
 }
 export function challengeWith(p: Person): void {
-  duelSetupBox({ title: `Challenge ${p.nick}`, yes: 'Send challenge', run: (s) => void social.invite('challenge', p.username, s) });
+  // A challenge is one against one, whatever the last lobby was.
+  const { mode: _, shape: __, ...last } = settings.s.duelSetup;
+  customBox({ title: `Challenge ${p.nick}`, yes: 'Send challenge', setup: cleanSetup(last), run: (s) => { settings.set('duelSetup', s); void social.invite('challenge', p.username, s); } });
 }
 /** Someone waits in the queue: wait for the same, and you meet. */
 export function joinQueue(kit: KitId, modes: ModeId[] = []): void {

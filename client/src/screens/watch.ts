@@ -89,6 +89,7 @@ register({
     engine.covered = true;
     let built = false, asked = false;
     const showWorld = (again = false) => {
+      engine.forceTime(host.duel.rules.sky === 'own' ? null : host.duel.rules.sky); // the sky their rules want
       if (again === true) engine.dropMap(); // whole again after it had sunk
       const first = !asked;
       asked = true;
@@ -213,6 +214,7 @@ register({
     const hud = h('div', { class: `hud whud${settings.s.noFlash ? ' noflash' : ''}`, style: `--gui:${settings.s.guiScale}`, 'aria-label': 'Match display' }, top, ...wings, info, ...plates.map((x) => x.el), cross, banner, notice, modEl, chatbox, bar, card);
     root.append(hud);
     const crowd = big ? new CrowdHud(hud, host, true) : null;
+    ctx.cleanup(() => engine.forceTime(null));
     const chat = new DuelChat(() => (ended ? 'everybody here' : 'the others watching'));
     chatbox.append(chat.el);
     input.onChat = () => chat.show();

@@ -23,6 +23,7 @@ import { queue } from '../net/queue.ts';
 import { social } from '../net/social.ts';
 import { actButtons, doing, headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
 import { createRoom, customPanel } from './room.ts';
+import { customBox } from './custom-box.ts';
 import type { LiveMatch } from '../../../shared/src/social/social.ts';
 import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { boardLine } from './board.ts';
@@ -539,6 +540,11 @@ function render(ctx: Ctx): void {
       waiting.length ? h('span', { class: 'heads', title: waiting.map((w) => w.nick).join(', ') }, ...waiting.slice(0, 4).map((w) => headImg(w.skin, 0))) : null));
   };
 
+  /** A duel of your own against a bot: the same editor as in a custom lobby. */
+  const ownBot = () => customBox({ title: 'Your own bot duel', yes: 'Start the duel', alone: true, setup: { ...settings.s.botSetup, map: settings.s.botSetup.map === 'vote' ? 'random' : settings.s.botSetup.map }, run: (s) => {
+    settings.set('botSetup', s);
+    nav.go('game', { mode: 'bot', level, bot: botById(settings.s.botPick)?.level === level ? settings.s.botPick : undefined, kit: s.kit, map: s.map, rules: s.rules });
+  } });
   const drawBot = () => {
     const levels = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Bot level' });
     BOT_LEVELS.forEach((l, i) => {
@@ -597,6 +603,7 @@ function render(ctx: Ctx): void {
       kitSlots(false),
       h('div', { class: 'prow' },
         h('button', { class: 'optbtn', type: 'button', onclick: () => openMaps(true) }, icon('search', 's'), `Map: ${mapId === 'random' ? (settings.s.favMaps.some((m) => ARENAS.includes(m)) ? 'random favorite' : 'random') : mapInfo(mapId).name}`),
+        h('button', { class: 'optbtn own', type: 'button', 'data-own': '1', title: 'Your own kit, any arena and every rule, against a bot', onclick: () => ownBot() }, icon('hammer', 's'), 'Change everything'),
         h('span', { class: 'tiny dim', style: 'margin-left:auto' }, `${KITS[kit].name}, first to 3`)),
       mapStrip(true));
   };

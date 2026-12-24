@@ -108,7 +108,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
   let firstVote = 0, leftForGame = false;
   /** People other than me who are still here. */
   const others = () => (online ? online.who.flatMap((w, i) => (i !== online.me && !w.bot && w.connected ? [i] : [])) : []);
-  const solo = () => nav.replace('game', { mode: 'bot', crowd: mode, level: d.level ?? settings.s.botLevel, kit: d.kit, map: d.next ?? d.map, size: d.who.length, ...(goal ? { shape: { teams, per: Math.round(d.who.length / teams) } } : {}), ...(d.table!.pickups ? { pickups: true } : {}), bots: d.who.slice(1).map((w) => ROSTER.find((b) => b.name === w.nick)?.id ?? '') });
+  const solo = () => nav.replace('game', { mode: 'bot', crowd: mode, level: d.level ?? settings.s.botLevel, kit: d.kit, map: d.next ?? d.map, size: d.who.length, ...(goal ? { shape: { teams, per: Math.round(d.who.length / teams) } } : {}), bots: d.who.slice(1).map((w) => ROSTER.find((b) => b.name === w.nick)?.id ?? ''), ...(d.rules ? { rules: d.rules } : {}) });
   const drawRem = () => {
     clear(remLabel);
     if (!online || !online.connected || !others().length) return void remLabel.append(d.kind === 'online' ? 'With bots: the others have left' : 'Same bots');
@@ -135,7 +135,7 @@ export function renderCrowdResult(ctx: Ctx, d: ResultData): void {
       if (ctx.gone) return;
       if (m.kind === 'rematch' && m.next) {
         leftForGame = true;
-        const table = { mode, sides: [...sides], ...(d.table!.pickups ? { pickups: true } : {}) };
+        const table = { mode, sides: [...sides] };
         holdMatch(null);
         nav.replace('game', { mode: 'online', matchId: m.next, region: d.region ?? '', kit: d.kit, map: d.map, table, players: online.who, you: me, ...(d.rules ? { rules: d.rules, code: d.code ?? '' } : {}) });
         return;

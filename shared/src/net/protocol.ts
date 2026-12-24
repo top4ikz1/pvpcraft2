@@ -312,8 +312,6 @@ export interface Welcome {
   /** Which mode it is, and who is on which side. Left out for a duel. */
   mode?: ModeId;
   sides?: number[];
-  /** Things to pick up lie on the arena although the mode has none of its own (custom lobbies). */
-  pickups?: boolean;
   /** A custom duel's rules (sections 16 and 30), the owner's tools in use, and how many are watching. */
   rules?: DuelRules;
   mods?: ModsMsg;

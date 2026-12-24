@@ -120,8 +120,8 @@ export * from './rules.ts';
 /** How a custom duel gets its map: both vote, a random one that was not just played, or this one. */
 export type MapPick = 'vote' | 'random' | string;
 /** `mode`: which way to play (a duel when it is left out: saved setups from before stage 6). `shape`: teams and players in
- *  each, and `pickups`: things lie on the arena, both for the modes with a goal (stage 7). */
-export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId; shape?: Shape; pickups?: boolean }
+ *  each, for the modes with a goal (stage 7). */
+export interface DuelSetup { kit: KitId; map: MapPick; rules: DuelRules; mode?: ModeId; shape?: Shape }
 export function cleanSetup(v: unknown): DuelSetup {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const mode = isMode(o['mode']) ? o['mode'] : 'duel', rules = cleanRules(o['rules']);
@@ -129,11 +129,14 @@ export function cleanSetup(v: unknown): DuelSetup {
   const kit: KitId = o['kit'] === 'custom' && rules.own && MODES[mode].goal !== 'bed' ? 'custom' : kitsFor(mode).includes(o['kit'] as KitId) ? (o['kit'] as KitId) : 'sword';
   if (kit !== 'custom') delete rules.own;
   const map = o['map'] === 'vote' || o['map'] === 'random' || customMaps(mode).includes(o['map'] as string) ? (o['map'] as string) : 'random';
+  // Until 2026-12-23 things to pick up were a part of the setup, not of the rules. BedWars has gems instead.
+  if (o['pickups'] === true) rules.pickups = true;
+  if (MODES[mode].goal === 'bed' || MODES[mode].pickups) rules.pickups = false;
   const given = (o['rules'] as { firstTo?: unknown } | undefined)?.firstTo;
   if (MODES[mode].goal === 'bed') rules.firstTo = 1;
   else if (typeof given !== 'number') rules.firstTo = MODES[mode].firstTo;
   return { kit, map, rules, ...(mode === 'duel' ? {} : { mode }),
-    ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}), ...(MODES[mode].goal !== 'bed' && !MODES[mode].pickups && o['pickups'] === true ? { pickups: true } : {}) };
+    ...(MODES[mode].goal ? { shape: cleanShape(mode, o['shape']) } : {}) };
 }
 
 /** A bot in a seat of a custom lobby: "bot:<level>". A player's name never has a colon in it. */
@@ -157,7 +160,7 @@ export interface RoomView {
 }
 export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; mode?: ModeId; shape?: Shape; players: number; seatsFree: number; playing: boolean }
 /** `players`: in seat order, bots too; `sides` says who is with whom (left out for a duel). `score`: rounds won by side. */
-export interface LiveMatch { id: string; kit: string; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
+export interface LiveMatch { id: string; kit: string; /** The name and the picture of a kit somebody built. */ own?: { name: string; icon: string }; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
 /** One private conversation in the list: the other player, the last message and how many are new. */
 export interface Talk { with: Person; last: ChatMsg; unread: number }
 /** What Accounts tells the Lobby about a player: who may reach them, and who may not. */

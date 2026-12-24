@@ -366,10 +366,10 @@ class Popup {
   }
 
   /** `cancel`: closed without picking a button. `closed`: gone in any way, for what has to be tidied up. */
-  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; closed?: () => void; wide?: boolean; icon?: string }): void {
+  show(o: { title: string; body?: Node | string; actions: PopupAction[]; cancel?: () => void; closed?: () => void; wide?: boolean; icon?: string; /** One more class for the box. */ cls?: string }): void {
     this.closeAll();
     sound.ui('open');
-    const box = h('div', { class: `pop card${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title });
+    const box = h('div', { class: `pop card${o.wide ? ' wide' : ''}${o.cls ? ` ${o.cls}` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title });
     const acts = h('div', { class: 'acts' });
     for (const a of o.actions) {
       const b = btn(a.label, {

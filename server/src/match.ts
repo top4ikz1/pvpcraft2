@@ -37,8 +37,6 @@ export interface MatchConfig {
   sides?: number[];
   /** Capture the Flag: everybody plays their own kit (by seat). */
   kits?: KitId[];
-  /** A custom lobby wants things to pick up in Capture the Flag. */
-  pickups?: boolean;
   /** A challenge or custom lobby duel: its rules, and the lobby's code ('' for a challenge). */
   rules?: DuelRules;
   code?: string;
@@ -124,7 +122,7 @@ export class Match extends DurableObject<Env> {
     if (!this.duel) {
       const cfg = this.cfg!;
       const mode = cfg.mode ?? 'duel';
-      this.duel = new Duel(mapOf(cfg.map), cfg.kits?.map((k) => (anyKit(k) ? k : 'sword')) ?? (anyKit(cfg.kit) ? cfg.kit : 'sword'), 1, cfg.rules ?? { ...NORMAL_RULES, firstTo: MODES[mode].firstTo as DuelRules['firstTo'] }, cfg.sides ? { mode, sides: [...cfg.sides], ...(cfg.pickups ? { pickups: true } : {}) } : {});
+      this.duel = new Duel(mapOf(cfg.map), cfg.kits?.map((k) => (anyKit(k) ? k : 'sword')) ?? (anyKit(cfg.kit) ? cfg.kit : 'sword'), 1, cfg.rules ?? { ...NORMAL_RULES, firstTo: MODES[mode].firstTo as DuelRules['firstTo'] }, cfg.sides ? { mode, sides: [...cfg.sides] } : {});
       this.duel.drain();
       this.slots = cfg.players.map((p, i) => {
         const s = this.newSlot(i);
@@ -231,7 +229,7 @@ export class Match extends DurableObject<Env> {
     const cfg = this.cfg!, duel = this.duel!;
     return {
       you: idx, matchId: cfg.id, map: cfg.map, kits: [...duel.kits], world: duel.changes(), tick: duel.tick, region: REGION_NAMES[cfg.region] ?? cfg.region,
-      ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null, ...(cfg.pickups ? { pickups: true } : {}) } : {}),
+      ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null } : {}),
       players: cfg.players.map((p, i) => {
         const s = this.slots[i]!, now = this.stand.get(i);
         return { name: now ? '' : p.username, nick: now?.nick ?? p.nick, skin: now?.skin ?? p.skin ?? 's1', gear: now?.gear ?? p.gear ?? '', bot: !!s.bot, connected: !!s.ws || !!s.bot || i === idx };

@@ -8,6 +8,7 @@
  *   tick that was on screen so the server can judge them as the attacker saw them. Placed blocks and water arrive as
  *   events and are applied to this side's copy of the world. A dropped connection retries for 30 s.
  */
+import { showOwnKit } from './kit-art.ts';
 import type { ArmorCode } from '../../../shared/src/config/armor.ts';
 import { Duel, type Crystal, type DuelEvent, type DuelInput, type PlayerState, type Phase, type Projectile } from '../../../shared/src/sim/duel.ts';
 import { control, moveSelf, type Intents } from '../../../shared/src/sim/control.ts';
@@ -31,9 +32,8 @@ import { NORMAL_RULES, REACTIONS, cleanRules, type DuelRules } from '../../../sh
 import { socketUrl, ApiError } from '../core/api.ts';
 import { note } from '../core/errors.ts';
 
-/** A match of more than two (stage 6): which mode, and the side of each player. `pickups`: things lie on the arena although
- *  the mode has none of its own. */
-export interface Table { mode: ModeId; sides: number[]; pickups?: boolean }
+/** A match of more than two (stage 6): which mode, and the side of each player. */
+export interface Table { mode: ModeId; sides: number[] }
 
 /** A player in the match. `gear`: weapon look, shield, trail, hit particles, kill effect and pose (cosmetics/gear.ts). */
 export interface Who { nick: string; username: string; skin: string; gear: string; bot: boolean; connected: boolean }
@@ -68,7 +68,7 @@ export type HostKind = 'online' | 'bot' | 'warmup' | 'training';
 export const BOT_SKINS = ['s3', 's5', 's6', 's8'];
 
 function makeDuel(map: string, kits: readonly KitId[], seed = 1, rules?: DuelRules, table?: Table): Duel {
-  return new Duel(mapOf(map), kits, seed, rules, table ? { mode: table.mode, sides: [...table.sides], ...(table.pickups ? { pickups: true } : {}) } : {});
+  return new Duel(mapOf(map), kits, seed, rules, table ? { mode: table.mode, sides: [...table.sides] } : {});
 }
 
 /** The same controls and movement the server applies to player `i` in Duel.step, with the duel's rules and tools. */
@@ -227,7 +227,7 @@ export class LocalHost extends Host {
    * `named`: one of the named bots (section 35), with its own name, skin, personality and level. Without it (warm-up,
    * training) the bot is the level's plain one, called "<Level> bot". `crowd`: a match of more than two with these bots.
    */
-  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean; teams?: number; pickups?: boolean }) {
+  constructor(kind: 'bot' | 'warmup' | 'training', level: number, me: Who, kit: KitId, map: string, readonly named: NamedBot | null = null, crowd?: { mode: ModeId; bots: NamedBot[]; versus?: boolean; teams?: number }, rules?: DuelRules) {
     if (named) level = named.level;
     const L = BOT_LEVELS[Math.max(0, Math.min(3, level))]!;
     const seed = (Date.now() & 0xffff) + 1;
@@ -235,8 +235,8 @@ export class LocalHost extends Host {
       ? { nick: named.name, username: 'bot', skin: named.skin, gear: named.gear ?? '', bot: true, connected: true }
       : { nick: `${L.name} bot`, username: 'bot', skin: BOT_SKINS[level] ?? 's5', gear: '', bot: true, connected: true };
     const seated = crowd ? seat(crowd.mode, crowd.bots, crowd.teams) : [], goal = crowd && MODES[crowd.mode].goal;
-    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, goal === 'bed' ? 'bed' : goal === 'flag' ? [kit, ...seated.map((b) => b.kit)] : kit, seed, undefined,
-      crowd ? { mode: crowd.mode, sides: crowd.versus && !isTeam(crowd.mode) ? [me, ...seated].map((_, i) => Math.min(1, i)) : sidesOf(crowd.mode, seated.length + 1, crowd.teams), ...(crowd.pickups ? { pickups: true } : {}) } : undefined);
+    super(crowd ? [me, ...seated.map(botWho)] : [me, who], map, goal === 'bed' ? 'bed' : goal === 'flag' ? [kit, ...seated.map((b) => b.kit)] : kit, seed, rules,
+      crowd ? { mode: crowd.mode, sides: crowd.versus && !isTeam(crowd.mode) ? [me, ...seated].map((_, i) => Math.min(1, i)) : sidesOf(crowd.mode, seated.length + 1, crowd.teams) } : undefined);
     this.kind = kind;
     this.level = level;
     this.botLevel = level;
@@ -544,14 +544,15 @@ export class OnlineHost extends Host {
         // The match's own map and kits (a refresh can rejoin without knowing them), then the blocks and water that
         // changed since the round began.
         const kits = w.players.map((_, i) => (anyKit(w.kits?.[i]) ? w.kits[i]! : this.duel.kits[i] ?? this.duel.kits[0]));
-        const table: Table | undefined = w.sides && w.mode ? { mode: w.mode, sides: w.sides, ...(w.pickups ? { pickups: true } : {}) } : undefined, d = this.duel;
+        const table: Table | undefined = w.sides && w.mode ? { mode: w.mode, sides: w.sides } : undefined, d = this.duel;
         const rules = w.rules ? cleanRules(w.rules) : { ...NORMAL_RULES, firstTo: MODES[table?.mode ?? 'duel'].firstTo as DuelRules['firstTo'] };
         // Everybody's own kit in Capture the Flag comes with the players themselves: no need for a new arena.
         if (d.goal) kits.forEach((k, i) => { d.kits[i] = k; });
-        if (w.map !== d.map.id || kits.join() !== d.kits.join() || (table?.mode ?? 'duel') !== d.mode || table?.pickups !== (d.withPickups && !MODES[d.mode].pickups || undefined) || (!!d.goal && table?.sides.join() !== d.sides.join())) this.duel = this.adopt(makeDuel(MAPS[w.map] ? w.map : d.map.id, kits, 1, rules, table));
+        if (w.map !== d.map.id || kits.join() !== d.kits.join() || (table?.mode ?? 'duel') !== d.mode || rules.pickups !== d.rules.pickups || rules.shrink !== d.rules.shrink || JSON.stringify(rules.own) !== JSON.stringify(d.rules.own) || (!!d.goal && table?.sides.join() !== d.sides.join())) this.duel = this.adopt(makeDuel(MAPS[w.map] ? w.map : d.map.id, kits, 1, rules, table));
         // The owner may have swapped the teams.
         table?.sides.forEach((s, i) => { this.duel.sides[i] = s; });
         this.duel.rules = rules;
+        showOwnKit(rules.own);
         this.code = w.code ?? '';
         this.watchers = w.watchers ?? 0;
         if (w.mods) this.takeMods(w.mods);

@@ -19,7 +19,7 @@ export interface FeedItem { at: number; kind: 'duel'; mode?: ModeId; winner: { n
 /** `rules` and `code`: a challenge or a duel in a custom lobby. `how` then also says 'picked' or 'random' (no vote). */
 export interface Matched { matchId: string; kit: string; map: string; how?: VoteHow | 'picked' | 'random'; rules?: DuelRules; code?: string; votes?: [string | null, string | null]; region: string; regionName: string; opponent: { username: string; nick: string; skin: string };
   /** A match of more than two: everybody in seat order, and which one is you. */
-  mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string; pickups?: boolean }
+  mode?: ModeId; sides?: number[]; players?: Seat[]; you?: number; kitHow?: string }
 export interface Seat { username: string; nick: string; skin: string; gear?: string; bot?: boolean }
 /** The vote before a match of more than two (sections 14 and 16): one of three arenas and one of three kits. */
 export interface GroupVote { /** Your own kit so far, in the modes where everybody picks their own (Capture the Flag). */ kit?: KitId; id: string; mode: ModeId; maps: string[]; kits: KitId[]; ms: number; players: Seat[]; sides: number[]; you: number; rules?: DuelRules; code?: string }

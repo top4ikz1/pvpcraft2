@@ -235,13 +235,13 @@ export class Duel {
   private cut = { late: 0, armor: 0, capped: false, soak: 0 };
 
   /** `match`: which mode it is and who is on which side; a duel of two without it. */
-  constructor(readonly map: MapDef, kit: KitId | readonly KitId[], seed = 1, rules?: DuelRules, match: { mode?: ModeId; sides?: number[]; pickups?: boolean } = {}) {
+  constructor(readonly map: MapDef, kit: KitId | readonly KitId[], seed = 1, rules?: DuelRules, match: { mode?: ModeId; sides?: number[] } = {}) {
     this.mode = match.mode ?? 'duel';
     this.sides = match.sides ?? [0, 1];
     const n = this.sides.length, m = MODES[this.mode];
     this.rules = rules ?? { ...NORMAL_RULES, firstTo: m.firstTo as DuelRules['firstTo'] };
     this.world = map.world;
-    this.withPickups = match.pickups ?? m.pickups;
+    this.withPickups = m.pickups || this.rules.pickups;
     this.goal = m.goal === 'flag' ? new Flags(this) : m.goal === 'bed' ? new Beds(this) : null; // beds are part of the arena
     this.world.seal();
     this.kits = each(n, (i) => (typeof kit === 'string' ? kit : kit[i] ?? kit[0]!));

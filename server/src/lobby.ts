@@ -81,7 +81,7 @@ interface Pending {
   players: { uid: number; username: string; nick: string; skin: string; gear: string; emotes?: string[] }[];
   waits: number[];
   /** A challenge or a duel in a custom lobby (its code, or ''), with its own rules. */
-  custom?: { code: string; rules: DuelRules; pickups?: boolean };
+  custom?: { code: string; rules: DuelRules };
 }
 export interface Side { ws: WebSocket; a: LobbyUser }
 
@@ -577,7 +577,7 @@ export class Lobby extends DurableObject<Env> {
   /** Make the room for a match and send its players there. `sides`: the people in it (bots have no window). */
   async launch(sides: Side[], p: { kit: KitId; map: string; region: string; players: MatchConfig['players']; votes?: (string | null)[]; how: string; kitHow?: string; mode?: ModeId; sides?: number[]; kits?: KitId[]; custom?: Pending['custom'] }): Promise<boolean> {
     const id = crypto.randomUUID(), now = Date.now();
-    const cfg: MatchConfig = { id, kit: p.kit, map: p.map, region: p.region, players: p.players, ...(p.sides ? { mode: p.mode ?? 'duel', sides: p.sides } : {}), ...(p.kits ? { kits: p.kits } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code, ...(p.custom.pickups ? { pickups: true } : {}) } : {}) };
+    const cfg: MatchConfig = { id, kit: p.kit, map: p.map, region: p.region, players: p.players, ...(p.sides ? { mode: p.mode ?? 'duel', sides: p.sides } : {}), ...(p.kits ? { kits: p.kits } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}) };
     try {
       await this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: p.region as DurableObjectLocationHint }).init(cfg);
     } catch (e) {
@@ -599,7 +599,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(me.ws, me.a);
       me.ws.send(JSON.stringify({
         t: 'matched', matchId: id, kit: p.kits?.[i] ?? p.kit, map: p.map, how: p.how, ...(p.votes ? { votes: [p.votes[i], p.votes[1 - i]] } : {}), region: p.region, regionName: REGION_NAMES[p.region],
-        opponent: opp, ...(p.sides ? { mode: p.mode, sides: p.sides, players: shown, you: i, kitHow: p.kitHow } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code, ...(p.custom.pickups ? { pickups: true } : {}) } : {}),
+        opponent: opp, ...(p.sides ? { mode: p.mode, sides: p.sides, players: shown, you: i, kitHow: p.kitHow } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}),
       }));
     }
     this.broadcast();
@@ -648,14 +648,14 @@ export class Lobby extends DurableObject<Env> {
       taken.push(b.bot!);
       return b;
     });
-    const custom = { code: from.code, rules: setup.rules, ...(setup.pickups ? { pickups: true } : {}) }, maps = mapsFor(mode, setup.kit), goal = MODES[mode].goal, teams = setup.shape?.teams, kit: KitId = goal === 'bed' ? 'bed' : setup.kit;
+    const custom = { code: from.code, rules: setup.rules }, maps = mapsFor(mode, setup.kit), goal = MODES[mode].goal, teams = setup.shape?.teams, kit: KitId = goal === 'bed' ? 'bed' : setup.kit;
     if (setup.map === 'vote') {
-      await this.groups.vote(mode, sides as Side[], players, groupMaps(mode, [from.last], Math.random), goal === 'flag' ? [...kitsFor(mode)] : [kit], custom, teams);
+      await this.groups.vote(mode, sides as Side[], players, groupMaps(mode, [from.last], Math.random), goal === 'flag' && kit !== 'custom' ? [...kitsFor(mode)] : [kit], custom, teams);
       return '';
     }
     const fresh = maps.filter((m) => m !== from.last || maps.length < 2), map = setup.map === 'random' ? fresh[Math.floor(Math.random() * fresh.length)]! : setup.map;
     // Capture the Flag: everybody the kit they had last, a bot its favourite; it can be changed during the countdown.
-    const kits = goal === 'flag' ? players.map((p) => { const k = p.uid > 0 ? sides.find((s) => s!.a.uid === p.uid)!.a.kits?.[0] : rosterBot(p.bot ?? '')?.kit; return k && kitsFor(mode).includes(k) ? k : 'sword'; }) : null;
+    const kits = goal === 'flag' ? players.map((p) => { if (kit === 'custom') return kit; const k = p.uid > 0 ? sides.find((s) => s!.a.uid === p.uid)!.a.kits?.[0] : rosterBot(p.bot ?? '')?.kit; return k && kitsFor(mode).includes(k) ? k : 'sword'; }) : null;
     for (const s of sides) s!.a.kit = kit;
     const a = sides[0]!.a;
     const ok = await this.launch(sides as Side[], { kit, map, region: regionFor(a.cont, a.lon), players, mode, sides: sidesOf(mode, players.length, teams), ...(kits ? { kits } : {}), how: setup.map === 'random' ? 'random' : 'picked', custom });

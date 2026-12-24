@@ -22,7 +22,7 @@ type Listener = () => void;
 export function gameParams(m: Matched): Record<string, unknown> {
   return {
     mode: 'online', matchId: m.matchId, region: m.regionName, opponent: m.opponent, kit: m.kit, map: m.map, ...(m.rules ? { rules: m.rules, code: m.code ?? '' } : {}),
-    ...(m.sides && m.mode ? { table: { mode: m.mode, sides: m.sides, ...(m.pickups ? { pickups: true } : {}) }, players: m.players, you: m.you ?? 0 } : {}),
+    ...(m.sides && m.mode ? { table: { mode: m.mode, sides: m.sides }, players: m.players, you: m.you ?? 0 } : {}),
   };
 }
 

@@ -34,8 +34,12 @@ export class CrowdHud {
   private last: Record<string, string> = {};
   private lastBeep = 0;
 
-  /** `watching`: nobody here is me. */
-  constructor(private root: HTMLElement, private host: Host, private watching = false) {
+  /** `watching`: nobody here is me. `ringOnly`: a duel whose rules let the arena shrink shows the ring and no more. */
+  constructor(private root: HTMLElement, private host: Host, private watching = false, ringOnly = false) {
+    if (ringOnly) {
+      root.append(this.ringEl, this.edge, this.warn);
+      return;
+    }
     root.classList.add('crowd');
     root.dataset['mode'] = host.duel.mode;
     root.append(this.roster, this.ringEl, this.mates, this.feed, this.edge, this.warn, this.outEl);

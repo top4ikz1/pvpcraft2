@@ -11,7 +11,7 @@ import type { UnlockSeen } from '../../../shared/src/cosmetics/unlocks.ts';
 import { ARENAS, DUEL_MAPS, mapsFor, HOME_MAP } from '../../../shared/src/world/maps.ts';
 import { isMode, type ModeId } from '../../../shared/src/config/modes.ts';
 import { SHOP_FAVS, wareOf, type WareId } from '../../../shared/src/config/bedwars.ts';
-import { cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
+import { cleanOwnKit, type OwnKit, cleanSetup, privacyOf, type DuelSetup, type Privacy } from '../../../shared/src/social/social.ts';
 import {
   BADGES_MAX, BANNER_DEFAULT, CROSS_DEFAULT, MENU_CAMS, MENU_TIMES, SHOWCASE, SHOWCASE_DEFAULT, SHOWCASE_MAX, cleanBanner, cleanCross, cleanLayout,
   cleanSlotOrder, encodeBanner, pickList, type Cross, type HudLayout, type MenuCam, type MenuTime,
@@ -128,6 +128,9 @@ export interface Settings {
   shopFavs: WareId[];
   /** Kit, map and rules of your last challenge or custom lobby, and whether that lobby was public. */
   duelSetup: DuelSetup;
+  /** The kits you built (screens/custom-box.ts), and the last duel of your own against a bot. */
+  ownKits: OwnKit[];
+  botSetup: DuelSetup;
   lobbyOpen: boolean;
   /** The owner's mod menu: its key, favorites, a key per tool, saved sets and teleport spots (game/mod-list.ts). */
   modMenu: ModPrefs;
@@ -302,7 +305,7 @@ export function defaults(): Settings {
   const q = guessQuality();
   return {
     v: 1, skin: '', gear: encodeGear(defaultGear()), presets: [], emotes: ['wave', 'clap', 'nod', 'cheer'], hitSound: 'classic', showCustomSkins: true, showArmor: true, hiddenSkins: [],
-    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
+    setupDone: false, setupStep: 0, lastMode: 'quickduel', homeMode: 'quick', teamSizes: ['team2'], alsoModes: [], bedKinds: ['bedquick'], shopFavs: [...SHOP_FAVS], duelSetup: cleanSetup({ kit: 'sword', map: 'vote' }), ownKits: [], botSetup: cleanSetup({ kit: 'sword', map: 'random' }), lobbyOpen: true, modMenu: modPrefs(), benchWatch: true, homeLesson: '', lastKit: 'sword', botLevel: 1, botPick: '', botChat: true, botRecord: {}, fillBotNow: false, unlockSeen: null,
     queueKits: ['sword'], lastMap: '', botMap: 'random', favMaps: [], tips: true, tipsSeen: [], tutorialDone: false, lessons: {},
     preset: 'mouse', sens: 1, invertY: false, toggleSprint: false, toggleSneak: false, holdAttack: false, keys: { ...DEFAULT_KEYS },
     quality: q, ...WORLD_FX[q], colour: 'natural', renderScale: 1, fov: 70, guiScale: 1, autoLower: true, viewBob: true, fovFx: 1, showFps: false,
@@ -639,6 +642,9 @@ function merge(p: Partial<Settings>): Settings {
   out['glow'] = Math.max(0, Math.min(1, Number(out['glow']) || 0));
   if (!['block', 'crafted', 'smooth', 'glass'].includes(out['uiLook'] as string)) out['uiLook'] = 'block';
   out['duelSetup'] = cleanSetup(p.duelSetup ?? d.duelSetup);
+  out['botSetup'] = cleanSetup(p.botSetup ?? d.botSetup);
+  // Every name once: a kit is known by it.
+  out['ownKits'] = (Array.isArray(p.ownKits) ? p.ownKits : []).flatMap((k) => cleanOwnKit(k) ?? []).filter((k, i, l) => l.findIndex((x) => x.name === k.name) === i).slice(0, 12);
   out['modMenu'] = cleanModPrefs(p.modMenu);
   const pv = privacyOf(out);
   Object.assign(out, { pvRequests: pv.requests, pvMessages: pv.messages, pvInvites: pv.invites, pvWatch: pv.watch });

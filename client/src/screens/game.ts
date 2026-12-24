@@ -6,6 +6,7 @@
  * knocked out there follows a team mate (or whoever is left) until the round is over. Esc opens the pause menu (Resume, Settings, Controls, Leave);
  * online matches keep running behind it.
  */
+import { showOwnKit } from '../game/kit-art.ts';
 import { bigPicture } from '../game/map-info.ts';
 import { matchCard, pauseSide } from './pause-card.ts';
 import { crumbOf, stepOn, surfaceOf, swingOf } from '../game/surface.ts';
@@ -63,10 +64,10 @@ import { boxAt, eyeHeight, lookVector } from '../../../shared/src/sim/physics.ts
 import { rayBox, rayBlock } from '../../../shared/src/sim/ray.ts';
 import { PICKUPS } from '../../../shared/src/config/modes.ts';
 import { BODY, BOT_LEVELS, BOW, ITEMS, KITS, SHIELD, isKit, weaponStats, type ItemId, type KitId, type UseKind } from '../../../shared/src/config/game.ts';
-import { ARENAS, HOME_MAP, MAPS, mapsFor } from '../../../shared/src/world/maps.ts';
+import { ARENAS, HOME_MAP, MAPS, mapsFor, customMaps } from '../../../shared/src/world/maps.ts';
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
-import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
+import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules, countsFor } from '../../../shared/src/social/social.ts';
 import { MODES, cleanShape, isMode, kitsFor, mvpPoints, type Shape } from '../../../shared/src/config/modes.ts';
 import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { LinePicker, botById, botsAtLevel, pickBots, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
@@ -197,9 +198,11 @@ register({
     const crowdMode = isMode(p['crowd']) && p['crowd'] !== 'duel' ? p['crowd'] : null, table = p['table'] as Table | undefined;
     /** Flags or beds: one long match in which you come back. */
     const goal = MODES[crowdMode ?? table?.mode ?? 'duel'].goal ?? null;
-    const kit: KitId = goal === 'bed' ? 'bed' : lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
+    const own = p['rules'] ? cleanRules(p['rules']) : null;
+    showOwnKit(own?.own);
+    const kit: KitId = goal === 'bed' ? 'bed' : p['kit'] === 'custom' && own?.own ? 'custom' : lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
       : ((k: KitId) => (kitsFor(crowdMode ?? table?.mode ?? 'duel').includes(k) ? k : 'sword'))(isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit);
-    let host: Host;
+    let host: Host, forFun = false;
     let coach: Coach | null = null;
     // More than two: with bots on this computer (`crowd`), or on the server (`table`).
     if (mode === 'online') {
@@ -221,14 +224,20 @@ register({
       const m = MODES[crowdMode], again = (Array.isArray(p['bots']) ? p['bots'] : []).flatMap((id) => botById(id) ?? []);
       const shape: Shape | null = goal ? cleanShape(crowdMode, p['shape']) : null;
       const n = (shape ? shape.teams * shape.per : Math.max(m.min, Math.min(m.max, Number(p['size']) || (crowdMode === 'last' ? 8 : m.max)))) - 1;
-      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', mapsFor(crowdMode, kit)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner, ...(shape ? { teams: shape.teams } : {}), ...(p['pickups'] === true ? { pickups: true } : {}) });
+      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', own ? customMaps(crowdMode) : mapsFor(crowdMode, kit)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner, ...(shape ? { teams: shape.teams } : {}) }, own ?? undefined);
       if (p['tools']) host.duel.modded = true; // the owner's own match: it counts for nothing
       host.paused = true;
     } else {
-      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random'), mapsFor('duel', kit)), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null);
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random'), own ? customMaps('duel') : mapsFor('duel', kit)), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null, undefined, own ?? undefined);
+      // Other rules than the game's: it is for fun, like a match with the owner's tools.
+      if (own && !countsFor(own)) forFun = true;
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
+    /** The sky these rules want, for everybody; else as the arena has it. */
+    const sky = () => engine.forceTime(host.duel.rules.sky === 'own' ? null : host.duel.rules.sky);
+    sky();
+    ctx.cleanup(() => engine.forceTime(null));
     /** "First to 3 rounds", and what else is different in a custom duel. */
     const firstTo = () => (goal === 'bed' ? 'Last team standing' : `First to ${host.duel.rules.firstTo} ${goal ? 'flag' : 'round'}${host.duel.rules.firstTo > 1 ? 's' : ''}`);
     const extraRules = () => ruleWords({ ...host.duel.rules, firstTo: 3 }).map((w) => w.toLowerCase());
@@ -256,14 +265,14 @@ register({
     /** "duel" or "match", for the words on the cards. */
     const word = host.crowd ? 'match' : 'duel';
     host.onSink = (cells) => sunk(cells);
-    host.onWorld = showWorld;
+    host.onWorld = () => { sky(); showWorld(); };
     showWorld();
 
     // ------------------------------------------------------------------ scene pieces
     const layer = h('div', { class: 'glayer' });
     root.append(layer);
     const hud = new Hud(root, host, !!online);
-    const crowd = host.crowd ? new CrowdHud(hud.root, host) : null, extras = host.crowd ? new ArenaExtras() : null, chase = new Chase();
+    const crowd = host.crowd ? new CrowdHud(hud.root, host) : null, extras = host.crowd || host.duel.ring || host.duel.withPickups ? new ArenaExtras() : null, ringHud = !host.crowd && host.duel.ring ? new CrowdHud(hud.root, host, false, true) : null, chase = new Chase();
     const myTeam = () => host.duel.sides[host.me]!;
     const ghud = goal ? new GoalHud(hud.root, hud.partEl('score'), host) : null;
     const fx = new Effects(layer);
@@ -991,13 +1000,13 @@ register({
       }
       const durationS = Math.round((Date.now() - local.startedAt) / 1000);
       // With the owner's tools it counts for nothing: no record against the bot, no goals, no history (section 42).
-      if (named && !host.modded) {
+      if (named && !host.modded && !forFun) {
         const rec = { ...settings.s.botRecord };
         const [w, l] = rec[named.id] ?? [0, 0];
         rec[named.id] = won ? [w + 1, l] : [w, l + 1];
         settings.set('botRecord', rec);
       }
-      if (mode === 'bot' && account.user && !host.modded) {
+      if (mode === 'bot' && account.user && !host.modded && !forFun) {
         const body = { id: local.id, level: local.level, botName: host.who[1]!.nick, kit: host.kit, map: host.duel.map.id, won, score: [...score], stats: stats[0], durationS, ...(host.crowd ? { mode: host.duel.mode, names: host.who.slice(1).map((w) => w.nick), winner } : {}), ...(places ? { teams: places.length, places } : {}) };
         api('POST', '/api/bot-result', body).then(() => account.refresh(), () => note('bot result not saved'));
       }
@@ -1081,10 +1090,10 @@ register({
     const value = (i: number) => mvpPoints(host.duel.stats[i]!);
     function resultData(winner: number, score: number[], stats: MatchResult['stats'], durationS: number, forfeit: boolean): ResultData {
       return {
-        kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides], ...(host.duel.withPickups && !MODES[host.duel.mode].pickups ? { pickups: true } : {}) } } : {}), stats, rounds, durationS, forfeit,
+        kind: mode as ResultData['kind'], me: host.me, winner, score, who: host.who.map((w) => ({ ...w })), ...(host.crowd ? { table: { mode: host.duel.mode, sides: [...host.duel.sides] } } : {}), stats, rounds, durationS, forfeit,
         level: host instanceof LocalHost ? host.level : undefined, botId: named?.id, matchId: online?.matchId, region: online?.region,
         kit: host.kit, map: host.duel.map.id, next: host.duel.nextMap || undefined, before: startProgress, modded: host.modded,
-        ...(online && (online.code || p['rules']) ? { rules: host.duel.rules, code: online.code } : {}),
+        ...(online ? (online.code || p['rules'] ? { rules: host.duel.rules, code: online.code } : {}) : own ? { rules: own } : {}),
       };
     }
 
@@ -1182,7 +1191,7 @@ register({
         hud.plate(b.i, (tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight, inView && (canSee(cam.position, o.x, topY - 0.2, o.z) || canSee(cam.position, o.x, o.y + 0.9, o.z)),
           { hp: o.health, abs: pl.absorption, prot: fighting && pl.protectedTicks > 0 });
       });
-      crowd?.frame({ x: pos.x, z: pos.z, yaw });
+      (crowd ?? ringHud)?.frame({ x: pos.x, z: pos.z, yaw });
 
       // HUD.
       hud.order = orderOf(settings.s.slotOrder, host.kit);

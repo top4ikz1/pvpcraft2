@@ -202,7 +202,7 @@ register({
         online?.rematch();
         return;
       }
-      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.next ?? d.map });
+      nav.replace('game', { mode: d.kind, level: d.level ?? 1, bot: d.botId, kit: d.kit, map: d.next ?? d.map, ...(d.rules ? { rules: d.rules } : {}) });
     };
     rem.addEventListener('click', doRematch);
     drawRem();

@@ -43,6 +43,8 @@ export interface DuelRules {
   endless: boolean;
   quick: boolean;
   friendly: boolean;
+  /** Apples, health and wind charges lie on the arena, the same for everybody. */
+  pickups: boolean;
   /** What can be broken: what players placed, the whole arena, or nothing (and nothing can be placed). */
   build: 'placed' | 'all' | 'none';
   /** The sky: as each player likes it, or this for everybody. */
@@ -51,11 +53,11 @@ export interface DuelRules {
   own?: OwnKit;
 }
 export type NumRule = 'firstTo' | 'health' | 'damage' | 'knockback' | 'wait' | 'reach' | 'gravity' | 'speed' | 'jump' | 'heal' | 'shrink';
-export type SwitchRule = 'fall' | 'crits' | 'push' | 'endless' | 'quick' | 'friendly';
+export type SwitchRule = 'fall' | 'crits' | 'push' | 'endless' | 'quick' | 'friendly' | 'pickups';
 
 export const NORMAL_RULES: DuelRules = {
   firstTo: 3, health: 20, damage: 1, knockback: 1, wait: 1, reach: 1, gravity: 1, speed: 1, jump: 1, heal: -1, shrink: -1,
-  fall: true, crits: true, push: false, endless: false, quick: false, friendly: false, build: 'placed', sky: 'own',
+  fall: true, crits: true, push: false, endless: false, quick: false, friendly: false, pickups: false, build: 'placed', sky: 'own',
 };
 /** The least, the most and the step of every number. */
 export const RULE_RANGE: Record<NumRule, readonly [number, number, number]> = {
@@ -64,7 +66,7 @@ export const RULE_RANGE: Record<NumRule, readonly [number, number, number]> = {
 };
 export const BUILD_RULES = ['placed', 'all', 'none'] as const;
 export const SKY_RULES = ['own', 'day', 'sunset', 'night'] as const;
-const NUMS = Object.keys(RULE_RANGE) as NumRule[], SWITCHES: SwitchRule[] = ['fall', 'crits', 'push', 'endless', 'quick', 'friendly'];
+const NUMS = Object.keys(RULE_RANGE) as NumRule[], SWITCHES: SwitchRule[] = ['fall', 'crits', 'push', 'endless', 'quick', 'friendly', 'pickups'];
 
 const cleanSlot = (v: unknown): Slot => {
   if (!Array.isArray(v) || !ITEM_LIST.includes(v[0] as ItemId) || !v[0]) return null;
@@ -105,8 +107,8 @@ export function cleanRules(r: unknown): DuelRules {
   return out;
 }
 /** Which rules are not the normal ones (rounds and the sky do not change the fight itself). */
-export const changedRules = (r: DuelRules): (keyof DuelRules)[] => (Object.keys(NORMAL_RULES) as (keyof DuelRules)[]).filter((k) => k !== 'firstTo' && k !== 'sky' && r[k] !== NORMAL_RULES[k]);
+export const changedRules = (r: DuelRules): (keyof DuelRules)[] => (Object.keys(NORMAL_RULES) as (keyof DuelRules)[]).filter((k) => k !== 'firstTo' && k !== 'sky' && k !== 'pickups' && r[k] !== NORMAL_RULES[k]);
 /** The fight itself is changed (not just the number of rounds). */
-export const changedFight = (r: DuelRules): boolean => !!r.own || changedRules(r).length > 0;
+export const changedFight = (r: DuelRules): boolean => !!r.own || r.pickups || changedRules(r).length > 0;
 /** Only a normal match, to as many rounds as its mode has or more, counts for records, unlocks and later ratings. */
-export const countsFor = (r: DuelRules, mode: ModeId = 'duel'): boolean => r.firstTo >= MODES[mode].firstTo && !changedFight(r);
+export const countsFor = (r: DuelRules, mode: ModeId = 'duel'): boolean => r.firstTo >= MODES[mode].firstTo && !r.own && !changedRules(r).length && (!r.pickups || !!MODES[mode].goal);

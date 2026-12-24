@@ -14,7 +14,7 @@ import { social } from '../net/social.ts';
 import { characterView, showMenuWorld, type CharacterView } from '../game/menu-scene.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
 import { mapInfo } from '../game/map-info.ts';
-import { KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { ITEMS, KITS, anyKit, isKit, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { MODES, cleanShape, isTeam, sidesOf, type ModeId, type Shape } from '../../../shared/src/config/modes.ts';
 import { waresOf } from '../../../shared/src/config/bedwars.ts';
 import { PEOPLE_MODES, cardOf, type PeopleMode } from '../net/lobby.ts';
@@ -24,9 +24,11 @@ import { BOT_LEVELS } from '../../../shared/src/config/game.ts';
 import { BOT_SKINS } from '../game/hosts.ts';
 import { portrait } from './people.ts';
 import { mapsFor } from '../../../shared/src/world/maps.ts';
-import { SOCIAL, botSeat, type DuelSetup, type LiveMatch, type Person, type RoomLine, type RoomMember, type RoomView } from '../../../shared/src/social/social.ts';
+import { SOCIAL, asKit, botSeat, type DuelSetup, type LiveMatch, type Person, type RoomLine, type RoomMember, type RoomView } from '../../../shared/src/social/social.ts';
 import { chatView, type ChatView } from './chat.ts';
-import { countsNote, kitRow, mapBox, mapPickName, ruleRows, ruleWords, setupLine } from './duel-setup.ts';
+import { kitName, kitRow, mapPickName, ownTile, ruleWords, setupLine } from './duel-setup.ts';
+import { customBox } from './custom-box.ts';
+import { kitLine } from '../game/inventory.ts';
 import { pickPerson } from './friends.ts';
 import { headOf, mayWatch, nameEl, openPerson, watchDuel } from './people.ts';
 
@@ -40,7 +42,6 @@ const mapArt = (s: DuelSetup) => {
   const all = mapsFor(s.mode ?? 'duel', s.kit);
   return mapInfo(s.map !== 'vote' && s.map !== 'random' ? s.map : all.length < 6 ? all[0]! : 'dragons_rest').img;
 };
-const mainItem = (kit: KitId) => KITS[kit].hotbar[0]?.[0] ?? null;
 
 // ------------------------------------------------------------------ the lobby
 
@@ -146,7 +147,7 @@ function render(ctx: Ctx): void {
     r.seats.forEach((u, i) => {
       const lv = botSeat(u), bot = lv >= 0 ? { username: '', nick: `${BOT_LEVELS[lv]!.name} bot`, skin: BOT_SKINS[lv]!, gear: '', ready: true, online: true } : null;
       const s = seatEls[i]!, m = bot ?? r.members.find((x) => x.username === u) ?? null;
-      const look = m ? `${m.skin}|${m.gear}|${r.setup.kit}` : null;
+      const look = m ? `${m.skin}|${m.gear}|${r.setup.kit}|${JSON.stringify(r.setup.rules.own ?? '')}` : null;
       if (s.who !== look) {
         s.who = look;
         views[i]?.dispose();
@@ -154,7 +155,9 @@ function render(ctx: Ctx): void {
         if (m) {
           const v = characterView(s.pic, m.skin || 's1', { yaw: i ? 26 : -26 });
           v?.model.setGear(m.gear ?? '');
-          v?.setHeld(mainItem(r.setup.kit), KITS[r.setup.kit].offhand?.[0] ?? null);
+          const k = r.setup.rules.own ? asKit(r.setup.rules.own) : KITS[r.setup.kit];
+          v?.setHeld(k.hotbar.find((x) => !!x)?.[0] ?? null, k.offhand?.[0] ?? null);
+          v?.model.setArmor(k.armor);
           views[i] = v;
         }
       }
@@ -190,17 +193,13 @@ function render(ctx: Ctx): void {
     const r = social.room;
     if (!r) return;
     const next = { ...r.setup, ...s };
+    // A normal kit leaves the one somebody built behind.
+    if (next.kit !== 'custom' && next.rules.own) { const { own: _, ...rules } = next.rules; next.rules = rules; }
     settings.set('duelSetup', next);
     social.roomDo('setup', { setup: next });
   };
-  const rulesBox = () => {
-    const mode = modeOf(social.room!);
-    let cur = structuredClone(social.room!.setup.rules);
-    const box = h('div', { class: 'col', style: 'gap:10px' });
-    const draw = () => { clear(box); box.append(ruleRows(() => cur, (x) => { cur = x; draw(); }, false, mode), countsNote(cur, mode)); };
-    draw();
-    popup.show({ title: 'Rules', icon: 'gear', body: box, wide: true, actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Use these rules', cls: 'primary', run: () => change({ rules: cur }) }] });
-  };
+  /** The editor for all of it (custom-box.ts), opened where the click was. */
+  const edit = (tab: 'kit' | 'arena' | 'rules') => customBox({ title: 'Your match', yes: 'Use this', setup: social.room!.setup, tab, run: (s) => change(s) });
   const drawSetup = (r: RoomView) => {
     const host = r.host === me(), locked = !host || !!r.playing, mode = modeOf(r), words = ruleWords(r.setup.rules, mode);
     clear(setup);
@@ -219,23 +218,28 @@ function render(ctx: Ctx): void {
     const opt = (name: string, el: HTMLElement) => h('span', { class: 'ropt' }, h('span', null, name), el);
     // What only this way to play has: the size of the teams, which shop, things to pick up.
     const opts = card === 'team' ? [opt('Size', seg<ModeId>('Size', [['team2', '2v2'], ['team3', '3v3']], mode, to, '', 'size'))]
-      : goal === 'flag' ? [opt('Size', seg('Size', MODES.ctf.shapes!.per.map((n): [number, string] => [n, `${n}v${n}`]), shape!.per, (per) => reshape({ per }), '', 'per')),
-        opt('Things to pick up', seg('Things to pick up', [[false, 'Off'], [true, 'On', 'Apples, health and wind charges lie on the arena, the same for both']], !!r.setup.pickups, (v) => { sound.ui('toggle'); change({ pickups: v }); }, '', 'pickups'))]
+      : goal === 'flag' ? [opt('Size', seg('Size', MODES.ctf.shapes!.per.map((n): [number, string] => [n, `${n}v${n}`]), shape!.per, (per) => reshape({ per }), '', 'per'))]
       : goal === 'bed' ? [opt('Shop', seg<ModeId>('Shop', [['bedquick', 'Quick', MODES.bedquick.rule], ['bedfull', 'Full', MODES.bedfull.rule]], mode, to, '', 'size')),
         opt('Teams', seg('Teams', MODES[mode].shapes!.teams.map((n): [number, string] => [n, String(n)]), shape!.teams, (teams) => reshape({ teams, per: Math.min(shape!.per, Math.floor(MODES[mode].max / teams)) }), '', 'teams')),
         opt('In each', seg('Players in each team', MODES[mode].shapes!.per.filter((n) => n * shape!.teams <= MODES[mode].max).map((n): [number, string] => [n, String(n)]), shape!.per, (per) => reshape({ per }), '', 'per'))] : [];
     const map = h('button', { class: 'rmap', type: 'button', style: `background-image:url(${mapArt(r.setup)})`, title: host ? 'Change the map' : 'The host picks the map' }, h('span', { class: 't' }, h('b', null, mapPickName(r.setup.map, mode)), h('span', null, r.setup.map === 'vote' ? (mode === 'duel' ? '10 seconds to vote' : goal ? 'One of two, 10 s' : 'One of three, 10 s') : r.setup.map === 'random' ? 'Never the last one' : mapInfo(r.setup.map).theme)));
     map.disabled = locked;
-    map.addEventListener('click', () => mapBox(r.setup.map, (m) => change({ map: m }), mode, r.setup.kit));
+    map.addEventListener('click', () => edit('arena'));
     const rules = h('button', { class: 'rrules', type: 'button', title: host ? 'Change the rules' : 'The host sets the rules' }, h('b', null, words.length ? words[0]! : goal === 'bed' ? 'Last team standing' : `First to ${MODES[mode].firstTo}`), h('span', null, words.length > 1 ? words.slice(1).join(', ') : words.length ? 'Everything else normal' : 'Normal rules, counts for your record'));
     rules.disabled = locked;
-    rules.addEventListener('click', rulesBox);
+    rules.addEventListener('click', () => edit('rules'));
+    // A kit somebody built: the last tile. For the host it opens the editor, for the others it says what is in it.
+    const own = r.setup.rules.own, ownKit = own ? ownTile(own, true) : locked ? null : h('button', { class: 'kslot addkit', type: 'button', title: 'Build a kit from anything in the game' }, icon('hammer'), h('span', { class: 'kn' }, 'Your own'));
+    if (ownKit) {
+      ownKit.disabled = locked;
+      ownKit.addEventListener('click', () => edit('kit'));
+    }
     // The kit: the host's for everybody; in Capture the Flag everybody picks their own; in BedWars the shop has it all.
     const kits = goal === 'bed' ? h('div', { class: 'rshop' }, h('span', { class: 'tiny dim' }, 'Everybody starts with a wooden sword. In the shop:'), h('span', { class: 'khot' }, ...waresOf(mode === 'bedfull' ? 'full' : 'quick').map((w) => h('span', { class: 'hs', title: w.name }, h('img', { class: 'px', src: `/assets/${warePic(w.id)}.png`, alt: w.name })))))
-      : goal === 'flag' ? kitRow(() => settings.s.lastKit, (kit) => { settings.set('lastKit', kit); drawSetup(r); }, false, mode) : kitRow(() => r.setup.kit, (kit) => change({ kit }), locked, mode);
-    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(goal ? MODES[mode].icon : 'chest')), h('h3', null, goal === 'flag' ? `Your kit: ${KITS[settings.s.lastKit].name}` : goal ? MODES[mode].name : KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
+      : goal === 'flag' ? own ? ownKit : kitRow(() => settings.s.lastKit, (kit) => { settings.set('lastKit', kit); drawSetup(r); }, false, mode, ownKit) : kitRow(() => r.setup.kit, (kit) => change({ kit }), locked, mode, ownKit);
+    setup.append(h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon(goal ? MODES[mode].icon : 'chest')), h('h3', null, own ? own.name : goal === 'flag' ? `Your kit: ${KITS[settings.s.lastKit].name}` : goal ? MODES[mode].name : KITS[r.setup.kit].name), h('span', { class: 'meta' }, modes)),
       opts.length ? h('div', { class: 'ropts' }, ...opts) : '',
-      h('div', { class: 'rpick' }, kits, map, rules));
+      h('div', { class: 'rpick' }, h('div', { class: 'rkits' }, kits, own ? h('div', { class: 'rown' }, kitLine(asKit(own))) : null), map, rules));
   };
 
   // ---------------------------------------------------------------- the code, and who may find the lobby
@@ -414,9 +418,9 @@ function joinBox(): HTMLElement {
 }
 
 function roomRow(r: RoomLine): HTMLElement {
-  const kit = isKit(r.kit) ? r.kit : 'sword', mode = r.mode ?? 'duel', words = ruleWords(r.rules, mode), goal = MODES[mode].goal, sh = goal ? cleanShape(mode, r.shape) : null;
-  const el = h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-code': r.code }, h('span', { class: 'kpic' }, goal ? icon(MODES[mode].icon) : item(KIT_ART[kit])),
-    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [...(mode === 'duel' ? [] : [MODES[mode].short]), sh ? (goal === 'flag' ? `${sh.per}v${sh.per}` : `${sh.teams} teams of ${sh.per}`) : KITS[kit].name, mapPickName(r.map, mode), ...(words.length || goal === 'bed' ? words : [`First to ${MODES[mode].firstTo}`])].join(', '))),
+  const kit = anyKit(r.kit) ? r.kit : 'sword', own = r.rules.own, mode = r.mode ?? 'duel', words = ruleWords(r.rules, mode), goal = MODES[mode].goal, sh = goal ? cleanShape(mode, r.shape) : null;
+  const el = h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-code': r.code }, h('span', { class: 'kpic' }, goal ? icon(MODES[mode].icon) : item(own ? ITEMS[own.icon].sprite : KIT_ART[kit])),
+    h('span', { class: 'who' }, h('b', { class: 'nm' }, `${r.host.nick}'s lobby`), h('span', { class: 'stt' }, [...(mode === 'duel' ? [] : [MODES[mode].short]), sh ? (goal === 'flag' ? `${sh.per}v${sh.per}` : `${sh.teams} teams of ${sh.per}`) : kitName(kit, own), mapPickName(r.map, mode), ...(words.length || goal === 'bed' ? words : [`First to ${MODES[mode].firstTo}`])].join(', '))),
     h('span', { class: 'vsrec num', title: 'Players in the lobby' }, icon('people', 's'), `${r.players}/${SOCIAL.roomSize}`));
   const full = r.players >= SOCIAL.roomSize;
   const b = btn(full ? 'Full' : r.seatsFree && !r.playing ? 'Join' : 'Watch', { cls: `sm ${full ? '' : 'primary'}`, icon: r.seatsFree && !r.playing ? 'swords' : 'eye', onClick: () => void social.roomDo('join', { code: r.code }) });
@@ -427,9 +431,9 @@ function roomRow(r: RoomLine): HTMLElement {
 
 /** A duel going on: both players, the score, and Watch when both allow it. */
 export function liveRow(l: LiveMatch): HTMLElement {
-  const kit = isKit(l.kit) ? l.kit : 'sword', [a, b] = l.players, ok = mayWatch(l);
+  const kit = anyKit(l.kit) ? l.kit : 'sword', pic = l.own && ITEMS[l.own.icon as ItemId] ? ITEMS[l.own.icon as ItemId].sprite : KIT_ART[kit], [a, b] = l.players, ok = mayWatch(l);
   const goal = l.mode ? MODES[l.mode].goal : undefined;
-  const where = `${goal ? '' : `${KITS[kit].name} on `}${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`;
+  const where = `${goal ? '' : `${kitName(kit, l.own)} on `}${mapInfo(l.map).name}${l.watchers ? `, ${l.watchers} watching` : ''}`;
   const w = btn('Watch', { cls: 'sm', icon: 'eye', onClick: () => watchDuel(l) });
   disable(w, ok ? null : 'These players do not let everybody watch.');
   if (l.mode && l.sides) {
@@ -437,7 +441,7 @@ export function liveRow(l: LiveMatch): HTMLElement {
     return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, icon(MODES[l.mode].icon)), h('span', { class: 'who' },
       h('span', { class: 'lvs' }, h('b', { class: 'nm' }, MODES[l.mode].name), ...(isTeam(l.mode) && goal !== 'bed' ? [...side(0), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), ...side(1)] : goal ? [h('span', { class: 'num sc' }, `${Math.max(...l.sides) + 1} teams`)] : [h('span', { class: 'num sc' }, `${l.players.length} players`)])), h('span', { class: 'stt' }, where)), w);
   }
-  return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, item(KIT_ART[kit])),
+  return h('li', { class: 'frow lob', style: `--k:${KIT_COLOR[kit]}`, 'data-live': l.id }, h('span', { class: 'kpic' }, item(pic)),
     h('span', { class: 'who' }, h('span', { class: 'lvs' }, a ? headEl(a.skin, 22) : null, h('b', { class: 'nm' }, a?.nick ?? ''), h('span', { class: 'num sc' }, `${l.score[0]}-${l.score[1]}`), h('b', { class: 'nm' }, b?.nick ?? ''), b ? headEl(b.skin, 22) : null),
       h('span', { class: 'stt' }, where)), w);
 }

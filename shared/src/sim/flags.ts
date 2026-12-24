@@ -121,6 +121,7 @@ export class Flags extends Goal {
     return !this.bases.some((b, side) => near(this.stand(side)) || b.spawns.some(near));
   }
   act(i: number, a: Act): string {
+    if (this.d.rules.own) return 'Everybody has the same kit here.';
     if (a.do !== 'kit' || !isKit(a.kit) || !kitsFor('ctf').includes(a.kit)) return 'That is not a kit.';
     this.want[i] = a.kit === this.d.kits[i] ? null : a.kit;
     // Before the fight, and while waiting to come back, there is nothing to wait for.
