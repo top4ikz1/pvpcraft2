@@ -318,6 +318,8 @@ export interface Welcome {
   watchers?: number;
   /** The custom lobby this duel was started from. */
   code?: string;
+  /** It moves tiers (sections 36, 40). */
+  ranked?: boolean;
   phase?: Phase;
   score?: number[];
   /** How far the ground of a sinking arena still stands. */
@@ -329,7 +331,7 @@ export interface Welcome {
   tick: number;
   /** Blocks and water that differ from the map as built (for a player joining mid-round). */
   world: [number, number, number, number, number][];
-  players: { name: string; nick: string; skin: string; gear?: string; bot: boolean; connected: boolean }[];
+  players: { name: string; nick: string; skin: string; gear?: string; bot: boolean; connected: boolean; t?: string }[];
   region: string;
 }
 

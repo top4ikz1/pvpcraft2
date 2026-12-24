@@ -43,7 +43,7 @@ describe('items earned by playing', () => {
     expect(e.has('title:rising')).toBe(false);
     const item = CATALOG.find((c) => c.cat === 'title' && c.id === 'rising')!;
     expect(goalProgress(item, progressOf(st))).toEqual({ have: 10, n: 25, f: 0.4 });
-    expect(goalProgress(CATALOG.find((c) => c.id === 'royal')!, progressOf(st))).toBeNull();
+    expect(goalProgress(CATALOG.find((c) => c.id === 'wyvern')!, progressOf(st))).toBeNull();
   });
 
   it('adds up a duel: people, bots by level, sweeps, flawless wins, kits and arenas', () => {
@@ -85,7 +85,7 @@ describe('telling you what you earned', () => {
     expect(newlyEarned(after, { v: NEWEST, p: after })).toEqual([]);
   });
   it('tells a returning player about everything they had already earned, new items after an update included', () => {
-    const now = at({ wins: 100, played: 150, bestStreak: 10 });
+    const now = at({ wins: 100, played: 150, bestStreak: 10, rankWins: 30, level: 25, dailies: 5 });
     expect(newlyEarned(now, null).length).toBe(earnedFrom(now).size);
     // Seen before this batch existed: only the batch's items are news.
     const news = newlyEarned(now, { v: NEWEST - 1, p: now });

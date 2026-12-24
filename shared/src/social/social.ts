@@ -17,7 +17,8 @@ export const CHAT = { maxLen: 200, burst: 5, windowMs: 6000, page: 40, keepDays:
 export const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 /** A person as the lists show them. `nc`: the color of their name (hex), when they picked one. */
-export interface Person { username: string; nick: string; skin: string; nc?: string; gear?: string }
+/** `t`: their tiers as a short code (progress/ranks.ts packTiers). */
+export interface Person { username: string; nick: string; skin: string; nc?: string; gear?: string; t?: string }
 /** The name color inside a gear code, or undefined for the plain one. */
 export function nameColorOf(gear: string): string | undefined {
   const id = gearOf(gear).namecolor;
@@ -75,6 +76,12 @@ export interface PlayerCard extends Person {
   lost: number;
   streak: number;
   kit: string;
+  /** Tiers now and at their best, points and place in the rankings, level and part of the world. */
+  p?: string;
+  points?: number;
+  place?: number;
+  lv?: number;
+  region?: string;
 }
 
 // ------------------------------------------------------------------ reports (section 41)
@@ -160,7 +167,11 @@ export interface RoomView {
 }
 export interface RoomLine { code: string; host: Person; kit: string; map: string; rules: DuelRules; mode?: ModeId; shape?: Shape; players: number; seatsFree: number; playing: boolean }
 /** `players`: in seat order, bots too; `sides` says who is with whom (left out for a duel). `score`: rounds won by side. */
-export interface LiveMatch { id: string; kit: string; /** The name and the picture of a kit somebody built. */ own?: { name: string; icon: string }; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; /** The stricter of the two players' choices. */ watch: Who }
+export interface LiveMatch { id: string; kit: string; /** The name and the picture of a kit somebody built. */ own?: { name: string; icon: string }; map: string; mode?: ModeId; sides?: number[]; players: (Person & { bot?: boolean })[]; score: number[]; since: number; watchers: number; custom: boolean; ranked?: boolean; /** The stricter of the two players' choices. */ watch: Who }
+/** News on Home besides the duels (section 34): tiers reached, streaks, the boss of the week, the bot ladder, a week's winner. */
+export type NewsItem = { at: number; who: { username: string; nick: string } } & (
+  | { kind: 'tier'; ladder: string; tier: number } | { kind: 'streak'; n: number } | { kind: 'boss'; name: string } | { kind: 'rung'; n: number } | { kind: 'season'; n: number; points: number }
+);
 /** One private conversation in the list: the other player, the last message and how many are new. */
 export interface Talk { with: Person; last: ChatMsg; unread: number }
 /** What Accounts tells the Lobby about a player: who may reach them, and who may not. */

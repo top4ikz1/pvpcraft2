@@ -16,6 +16,7 @@ import { pickBots, rosterBot } from '../../shared/src/bot/roster.ts';
 import { rng } from '../../shared/src/util/rng.ts';
 import type { DuelRules } from '../../shared/src/social/social.ts';
 import type { UserStats } from '../../shared/src/cosmetics/unlocks.ts';
+import { bestTier, tierIn } from '../../shared/src/progress/ranks.ts';
 
 type Player = MatchConfig['players'][number];
 /** One block in the queue: a player, or a party that stays together. */
@@ -35,8 +36,13 @@ export interface GroupVote {
   custom?: { code: string; rules: DuelRules };
 }
 
-/** How strong a player is on the scale of the bot levels (0 Easy to 3 Expert), until ratings come (stage 8). */
-export function powerOf(s: Pick<UserStats, 'played' | 'wins'> | undefined): number {
+/**
+ * How strong a player is on the scale of the bot levels (0 Easy to 3 Expert), to make teams even (section 14: "balance teams
+ * by rating"): their Team Fight tier, else the best one in a kit, else their record.
+ */
+export function powerOf(s: Pick<UserStats, 'played' | 'wins'> | undefined, t?: string): number {
+  const tier = tierIn(t, 'team') >= 0 ? tierIn(t, 'team') : bestTier(t);
+  if (tier >= 0) return 0.4 + (tier / 9) * 2.6;
   const played = s?.played ?? 0, wins = s?.wins ?? 0;
   return 1 + 2 * ((wins + 2) / (played + 4) - 0.5) + Math.min(1, played / 60) * 0.5;
 }
@@ -95,7 +101,7 @@ export class Groups {
   }
 
   private player(a: LobbyUser): Player {
-    return { uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear, emotes: a.emotes };
+    return { uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear, emotes: a.emotes, ...(a.t ? { t: a.t } : {}) };
   }
   /** `n` bots for these seats, none twice. */
   bots(n: number, level: number, taken: string[] = []): (Player & { power: number })[] {
@@ -131,14 +137,18 @@ export class Groups {
     this.votes.set(id, v);
     await this.store.put(`group:${id}`, v);
     await this.lobby.wake(v.deadline);
-    const shown = players.map((p) => ({ username: p.username, nick: p.nick, skin: p.skin, gear: p.gear, bot: !!p.bot }));
+    const shown = players.map((p) => ({ username: p.username, nick: p.nick, skin: p.skin, gear: p.gear, bot: !!p.bot, ...(p.t ? { t: p.t } : {}) }));
     for (const s of sides) {
       Object.assign(s.a, { state: 'vote', pend: id, kit: this.own(v, s.a), since: now, switchable: false, mode });
       this.lobby.keep(s);
-      s.ws.send(JSON.stringify({ t: 'gvote', id, mode, maps, kits, ms: QUEUE.voteMs, players: shown, sides: v.sides, ...(MODES[mode].goal ? { kit: this.own(v, s.a) } : {}), you: players.findIndex((p) => p.uid === s.a.uid), ...(custom ? { rules: custom.rules, code: custom.code } : {}) }));
+      s.ws.send(JSON.stringify({ t: 'gvote', id, mode, maps, kits, ms: QUEUE.voteMs, players: shown, sides: v.sides, ...(MODES[mode].goal ? { kit: this.own(v, s.a) } : {}), you: players.findIndex((p) => p.uid === s.a.uid), ...(this.counts(v, players) ? { ranked: true } : {}), ...(custom ? { rules: custom.rules, code: custom.code } : {}) }));
     }
   }
 
+  /** A Team Fight from the queue is ranked when every place is a person (section 36, conflict C13). */
+  private counts(v: Pick<GroupVote, 'mode' | 'custom'>, players: Player[]): boolean {
+    return (v.mode === 'team2' || v.mode === 'team3') && !v.custom && players.every((p) => p.uid > 0);
+  }
   /** The kit this player has when they say nothing: in Capture the Flag the first one they ticked. */
   private own(v: GroupVote, a: LobbyUser): KitId {
     return MODES[v.mode].goal === 'flag' && v.kits.length > 1 ? a.kits?.find((k) => v.kits.includes(k)) ?? 'sword' : v.kits[0]!;
@@ -195,7 +205,7 @@ export class Groups {
     // Capture the Flag: everybody their own kit, a bot its favourite.
     const own = MODES[v.mode].goal !== 'flag' ? null : v.kits.length < 2 ? players.map(() => v.kits[0]!) : players.map((p) => { const s = here.find((x) => x.a.uid === p.uid); return s ? v.votes[p.uid]?.kit ?? this.own(v, s.a) : rosterBot(p.bot ?? '')?.kit ?? 'sword'; });
     this.lobby.waited(v.waits);
-    if (await this.lobby.launch(here, { kit: kit.pick as KitId, map: map.pick, region: v.region, players, mode: v.mode, sides: v.sides, how: map.how, kitHow: kit.how, custom: v.custom, ...(own ? { kits: own } : {}) })) return;
+    if (await this.lobby.launch(here, { kit: kit.pick as KitId, map: map.pick, region: v.region, players, mode: v.mode, sides: v.sides, how: map.how, kitHow: kit.how, custom: v.custom, ranked: this.counts(v, players), ...(own ? { kits: own } : {}) })) return;
     for (const s of here) {
       Object.assign(s.a, { state: 'menu', pend: '' });
       this.lobby.keep(s);

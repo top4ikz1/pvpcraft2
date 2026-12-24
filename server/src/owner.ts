@@ -8,6 +8,8 @@ import type { Host, Social } from './social.ts';
 import { earnedOf } from './accounts.ts';
 import { pbkdf2, randomToken, sameString, sha256 } from './crypto.ts';
 import type { PublicUser } from './accounts.ts';
+import type { Progression } from './progress.ts';
+import { TIER_NAMES, isLadder } from '../../shared/src/progress/ranks.ts';
 import { cosItem, type Cat } from '../../shared/src/cosmetics/catalog.ts';
 import { KIT_ORDER } from '../../shared/src/config/game.ts';
 import { BAN_HOURS, EVENT_ICONS, cleanChat, type Announcement, type Board, type GameEvent } from '../../shared/src/social/social.ts';
@@ -22,13 +24,14 @@ export const FOREVER = 8_640_000_000_000;
 /** A one-time password works for a day. */
 export const TEMP_MS = 24 * HOUR;
 
-export interface OwnedItems { give: string[]; take: string[] }
+/** `give` and `take`: by the owner. `got`: bought with coins, or a step of a season. */
+export interface OwnedItems { give: string[]; take: string[]; got: string[] }
 export function ownedItems(json: string): OwnedItems {
   try {
     const o = JSON.parse(json) as Partial<OwnedItems>;
-    return { give: Array.isArray(o.give) ? o.give : [], take: Array.isArray(o.take) ? o.take : [] };
+    return { give: Array.isArray(o.give) ? o.give : [], take: Array.isArray(o.take) ? o.take : [], got: Array.isArray(o.got) ? o.got : [] };
   } catch {
-    return { give: [], take: [] };
+    return { give: [], take: [], got: [] };
   }
 }
 
@@ -40,7 +43,7 @@ export function untilText(t: number): string {
 }
 
 export class Owner {
-  constructor(private h: Host, private social: Social) {}
+  constructor(private h: Host, private social: Social, private progress: Progression) {}
   private get sql(): SqlStorage {
     return this.h.sql;
   }
@@ -85,7 +88,7 @@ export class Owner {
   async run(me: PublicUser, action: string, b: Body): Promise<Out> {
     if (!me.owner) return bad('Only the owner can do this.', 403);
     const s = (k: string) => String(b[k] ?? '').trim();
-    const needs = ['player', 'ban', 'unban', 'kick', 'mute', 'unmute', 'password', 'give', 'take'];
+    const needs = ['player', 'ban', 'unban', 'kick', 'mute', 'unmute', 'password', 'give', 'take', 'coins', 'tier'];
     let u: UserRow | undefined;
     if (needs.includes(action)) {
       u = this.h.userByName(s('username'));
@@ -141,13 +144,30 @@ export class Owner {
         const o = ownedItems(u!.items);
         const from = action === 'give' ? 'take' : 'give', to = action === 'give' ? 'give' : 'take';
         o[from] = o[from].filter((k) => k !== key);
-        const earned = earnedOf(JSON.parse(u!.stats) as object, u!.settings);
+        const earned = earnedOf(JSON.parse(u!.stats) as object, u!.settings, JSON.stringify({ got: o.got }));
         // Giving back an item they had earned, or taking back one that was only given, needs no entry of its own.
         if (action === 'give' ? !earned.has(key) : earned.has(key)) o[to] = [...new Set([...o[to], key])].slice(0, 500);
         this.sql.exec('UPDATE users SET items = ? WHERE id = ?', JSON.stringify(o), u!.id);
         this.social.push(u!.id);
         this.h.later(this.lobby().tell(u!.id, { t: action === 'give' ? 'gift' : 'taken', item: key, name: item.name, cat }));
         this.log(me, action, `${key} ${action === 'give' ? 'to' : 'from'} ${u!.username}`);
+        return { ok: true, player: this.player(this.h.userById(u!.id)!) };
+      }
+      case 'coins': {
+        const n = Math.round(Number(b['n']) || 0);
+        if (!n || Math.abs(n) > 1_000_000) return bad('Write how many coins, up to a million. With a minus they are taken away.');
+        const now = this.progress.coins(u!.id, n);
+        this.h.later(this.lobby().tell(u!.id, { t: 'coins', n, coins: now }));
+        this.log(me, action, `${n > 0 ? '+' : ''}${n} coins for ${u!.username} (now ${now})`);
+        return { ok: true, player: this.player(this.h.userById(u!.id)!) };
+      }
+      case 'tier': {
+        const ladder = s('ladder'), tier = Math.round(Number(b['tier'] ?? -1));
+        if (!isLadder(ladder) || !(tier >= -1 && tier < TIER_NAMES.length)) return bad('Pick a kit and a tier.');
+        this.progress.setTier(u!.id, ladder, tier);
+        this.social.push(u!.id);
+        this.h.later(this.lobby().tell(u!.id, { t: 'coins', n: 0 }));
+        this.log(me, action, `${u!.username}: ${ladder} ${tier < 0 ? 'back to placement' : TIER_NAMES[tier]}`);
         return { ok: true, player: this.player(this.h.userById(u!.id)!) };
       }
       case 'reports': return { ok: true, reports: this.reports(b['done'] === true), skins: this.skins() };
@@ -220,7 +240,7 @@ export class Owner {
     const p = this.h.pub(u), o = ownedItems(u.items);
     return {
       ...this.line(u), wins: p.stats.wins, played: p.stats.played, botPlayed: p.stats.botPlayed, given: o.give, taken: o.take,
-      temp: u.temp_until > Date.now(),
+      temp: u.temp_until > Date.now(), progress: this.progress.card(u.id),
       earned: [...earnedOf(p.stats, u.settings)],
       log: this.sql.exec<{ at: number; kind: string }>("SELECT at, kind FROM log WHERE user_id = ? AND kind IN ('register', 'login', 'password', 'recover', 'recovery-codes', 'nick') ORDER BY at DESC LIMIT 12", u.id).toArray(),
     };

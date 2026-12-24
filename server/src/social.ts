@@ -21,6 +21,8 @@ export interface Host {
   limited(key: string, max: number, windowMs: number): number;
   tooMany(retryS: number): { ok: false; status: number; error: string; retryS: number };
   log(userId: number | null, kind: string, detail: string): void;
+  /** Tell the Lobby about somebody's new name, look, tiers or relations. */
+  push(...ids: number[]): void;
 }
 
 const bad = (error: string, status = 400): { ok: false; status: number; error: string } => ({ ok: false, status, error });
@@ -41,7 +43,7 @@ type Body = Record<string, unknown>;
 type Out = R<Record<string, unknown>>;
 
 export class Social {
-  constructor(private h: Host) {
+  constructor(private h: Host, private place: (uid: number) => Partial<PlayerCard>) {
     this.fillRivals();
   }
   private get sql(): SqlStorage {
@@ -173,6 +175,7 @@ export class Social {
         requested: this.asked(me.id, u.id), asked: this.asked(u.id, me.id),
         stats: { wins: s.wins, played: s.played, bestStreak: s.bestStreak, longestCombo: s.longestCombo, accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0 },
         ...this.rival(me.id, u.id),
+        ...this.place(u.id),
       },
     };
   }

@@ -18,7 +18,7 @@ interface Party { id: string; lead: number; uids: number[]; off: Record<string, 
 interface Room { code: string; open: boolean; host: number; setup: DuelSetup; /** A player, a bot ("bot:<level>", social.ts botSeat) or nobody. */ seats: (number | string | null)[]; uids: number[]; ready: number[]; off: Record<string, number>; playing: string | null; last: string; out: number[] }
 interface Stored { from: Person; text: string; re?: ChatMsg['re']; owner?: boolean; to?: number[]; w?: boolean; team?: boolean }
 /** `uids`: in seat order; a bot is a number below 0 and stands in `bots`. */
-interface Live { id: string; kit: string; /** A kit somebody built: its name and picture. */ own?: { name: string; icon: string }; map: string; mode?: ModeId; sides?: number[]; bots?: Record<string, Person>; uids: number[]; score: number[]; since: number; watchers: number; custom: boolean; watch: Who; code: string }
+interface Live { id: string; kit: string; /** A kit somebody built: its name and picture. */ own?: { name: string; icon: string }; map: string; mode?: ModeId; sides?: number[]; bots?: Record<string, Person>; uids: number[]; score: number[]; since: number; watchers: number; custom: boolean; ranked?: boolean; watch: Who; code: string }
 type Msg = Record<string, unknown>;
 
 const NO_REL: Relations = { friends: [], blocks: [], mutes: [], privacy: OPEN, hush: 0, owner: false };
@@ -662,7 +662,7 @@ export class Hall {
     const uids = c.players.map((p) => p.uid), strict: Who[] = uids.filter((u) => u > 0).map((u) => this.rel(u).privacy.watch);
     const bots = Object.fromEntries(c.players.filter((p) => p.uid < 0).map((p) => [p.uid, { username: '', nick: p.nick, skin: p.skin ?? 's1', gear: p.gear ?? '' }]));
     const watch: Who = strict.includes('none') ? 'none' : strict.includes('friends') ? 'friends' : 'all';
-    const l: Live = { id: c.id, kit: c.kit, ...(rules.own ? { own: { name: rules.own.name, icon: rules.own.icon } } : {}), map: c.map, ...(c.sides ? { mode: c.mode, sides: c.sides, bots } : {}), uids, score: Array<number>(c.sides ? Math.max(...c.sides) + 1 : 2).fill(0), since: Date.now(), watchers: 0, custom, watch, code: c.code ?? '' };
+    const l: Live = { id: c.id, kit: c.kit, ...(rules.own ? { own: { name: rules.own.name, icon: rules.own.icon } } : {}), map: c.map, ...(c.sides ? { mode: c.mode, sides: c.sides, bots } : {}), uids, score: Array<number>(c.sides ? Math.max(...c.sides) + 1 : 2).fill(0), since: Date.now(), watchers: 0, custom, ...(c.ranked ? { ranked: true } : {}), watch, code: c.code ?? '' };
     this.sql.exec('INSERT OR REPLACE INTO live (id, data, at) VALUES (?, ?, ?)', c.id, JSON.stringify(l), l.since);
     const r = this.room(c.code ?? '');
     if (r) {
@@ -707,6 +707,6 @@ export class Hall {
   lives(all: boolean): LiveMatch[] {
     return this.sql.exec<{ data: string }>('SELECT data FROM live ORDER BY at DESC LIMIT 30').toArray().map((r) => JSON.parse(r.data) as Live)
       .filter((l) => all || !l.uids.some((u) => u > 0 && this.rel(u).privacy.hidden))
-      .map((l) => ({ id: l.id, kit: l.kit, ...(l.own ? { own: l.own } : {}), map: l.map, ...(l.sides ? { mode: l.mode, sides: l.sides } : {}), players: l.uids.map((u) => (u < 0 ? { bot: true, ...l.bots![u]! } : this.person(u))), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, watch: l.watch }));
+      .map((l) => ({ id: l.id, kit: l.kit, ...(l.own ? { own: l.own } : {}), map: l.map, ...(l.sides ? { mode: l.mode, sides: l.sides } : {}), players: l.uids.map((u) => (u < 0 ? { bot: true, ...l.bots![u]! } : this.person(u))), score: l.score, since: l.since, watchers: l.watchers, custom: l.custom, ...(l.ranked ? { ranked: true } : {}), watch: l.watch }));
   }
 }

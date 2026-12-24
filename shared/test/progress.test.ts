@@ -12,7 +12,7 @@ import { parseAppearance } from '../src/cosmetics/look.ts';
 import { LADDERS, RANKED_KITS, RANKS, TIER_NAMES, TIER_POINTS, TITLES, TOP_TIER, bestTier, newRating, packTiers, pointsOf, progressIn, rate, tierAt, tierFor, tierIn, titleOf, type Rating } from '../src/progress/ranks.ts';
 import { DAY, SEASON_ONE, THEMES, WEEK, dayAt, seasonAt, seasonEnd, seasonStart, themeEnds, themeOf } from '../src/progress/season.ts';
 import { EARN, LIMITS, levelOf, rarityOf, xpFor } from '../src/progress/coins.ts';
-import { QUESTS, countQuest, drawQuests, questText, swapQuest, type Facts } from '../src/progress/quests.ts';
+import { QUESTS, countQuest, drawQuests, questText, swapQuest, type Facts, type Quest } from '../src/progress/quests.ts';
 import { collect, coinsOf, newProg, roll, settle, spend, swap, type Prog } from '../src/progress/engine.ts';
 import { BOSSES, DAY_EVENTS, LADDER, bossAt, dayModeAt, eventAt, eventRules, isDayMode } from '../src/progress/events.ts';
 import { rng } from '../src/util/rng.ts';
@@ -179,7 +179,7 @@ describe('quests (sections 36, 40)', () => {
     expect(seen.size).toBeGreaterThan(25);
   });
   it('count matches, the best of one, and different ones', () => {
-    const q = (id: string, n: number) => ({ id, week: false, on: 1, n, have: 0 });
+    const q = (id: string, n: number): Quest => ({ id, week: false, on: 1, n, have: 0 });
     const a = q('hits', 30), b = q('combo', 5), c = q('arenas', 2), d = q('kit:trident', 1), e = q('team', 1);
     expect([a, b, c, d, e].map((x) => countQuest(x, facts()))).toEqual([true, true, true, false, false]);
     expect(countQuest(c, facts())).toBe(false); // the same arena again

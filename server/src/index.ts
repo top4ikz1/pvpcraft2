@@ -151,6 +151,12 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
       return out(await acc.ownerRemoveSkin(token, s('id')));
     case 'GET /api/social':
       return out(await acc.socialDo(token, 'list', {}));
+    case 'GET /api/progress':
+      return out(await acc.progressDo(token, 'mine', { match: url.searchParams.get('match') ?? '' }));
+    case 'GET /api/ranks':
+      return out(await acc.progressDo(token, 'ranks', {}));
+    case 'GET /api/stats':
+      return out(await acc.progressDo(token, 'stats', {}));
     case 'GET /api/history':
       return out(await acc.history(token));
     case 'GET /api/feedback':
@@ -183,8 +189,8 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
     }
     default: {
       // Friends and the owner's tools: one address per action, all checked inside Accounts.
-      const act = /^\/api\/(social|owner)\/([a-z-]{2,20})$/.exec(url.pathname);
-      if (req.method === 'POST' && act) return out(act[1] === 'social' ? await acc.socialDo(token, act[2]!, b) : await acc.ownerDo(token, act[2]!, b, ip));
+      const act = /^\/api\/(social|owner|progress)\/([a-z-]{2,20})$/.exec(url.pathname);
+      if (req.method === 'POST' && act) return out(act[1] === 'social' ? await acc.socialDo(token, act[2]!, b) : act[1] === 'progress' ? await acc.progressDo(token, act[2]!, b) : await acc.ownerDo(token, act[2]!, b, ip));
       return json({ ok: false, error: 'Not found.' }, 404);
     }
   }
@@ -202,9 +208,9 @@ function refuseSocket(code: number, reason: string): Response {
 async function socket(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
   if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return refuseSocket(4001, 'A new version of PvPCraft 2 is out. Reload the page, or download the new game file.');
-  const r = await env.ACCOUNTS.getByName('main').redeem(url.searchParams.get('ticket') ?? '');
-  if (!r.ok) return refuseSocket(4401, r.error);
   const cf = (req as Request & { cf?: { continent?: string; longitude?: string } }).cf;
+  const r = await env.ACCOUNTS.getByName('main').redeem(url.searchParams.get('ticket') ?? '', cf?.continent ?? '');
+  if (!r.ok) return refuseSocket(4401, r.error);
   const headers = new Headers(req.headers);
   // Nicknames may hold any letters or emoji, and headers only plain ones.
   headers.set('X-User', encodeURIComponent(JSON.stringify(r.user)));

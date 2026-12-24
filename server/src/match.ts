@@ -31,7 +31,7 @@ export interface MatchConfig {
   map: string;
   region: string;
   /** The players in seat order (one side after the other). `bot`: a named bot (bot/roster.ts); its uid is below 0. */
-  players: { uid: number; username: string; nick: string; skin?: string; gear?: string; emotes?: string[]; bot?: string }[];
+  players: { uid: number; username: string; nick: string; skin?: string; gear?: string; emotes?: string[]; bot?: string; /** Their tiers (progress/ranks.ts). */ t?: string }[];
   /** A match of more than two: which mode, and the side of each player. Left out for a duel. */
   mode?: ModeId;
   sides?: number[];
@@ -40,6 +40,8 @@ export interface MatchConfig {
   /** A challenge or custom lobby duel: its rules, and the lobby's code ('' for a challenge). */
   rules?: DuelRules;
   code?: string;
+  /** It moves tiers (sections 36, 40). */
+  ranked?: boolean;
 }
 
 /** At most this many people watch one duel (their snapshots cost the room time). */
@@ -232,9 +234,9 @@ export class Match extends DurableObject<Env> {
       ...(cfg.sides ? { mode: cfg.mode ?? 'duel', sides: duel.sides, ring: duel.ring?.view ?? null } : {}),
       players: cfg.players.map((p, i) => {
         const s = this.slots[i]!, now = this.stand.get(i);
-        return { name: now ? '' : p.username, nick: now?.nick ?? p.nick, skin: now?.skin ?? p.skin ?? 's1', gear: now?.gear ?? p.gear ?? '', bot: !!s.bot, connected: !!s.ws || !!s.bot || i === idx };
+        return { name: now ? '' : p.username, nick: now?.nick ?? p.nick, skin: now?.skin ?? p.skin ?? 's1', gear: now?.gear ?? p.gear ?? '', bot: !!s.bot, connected: !!s.ws || !!s.bot || i === idx, ...(p.t && !now ? { t: p.t } : {}) };
       }),
-      ...(cfg.rules ? { rules: cfg.rules, code: cfg.code ?? '' } : {}), mods: this.modsNow(), watchers: this.watchers().length, phase: duel.phase, score: [...duel.score],
+      ...(cfg.ranked ? { ranked: true } : {}), ...(cfg.rules ? { rules: cfg.rules, code: cfg.code ?? '' } : {}), mods: this.modsNow(), watchers: this.watchers().length, phase: duel.phase, score: [...duel.score],
     };
   }
 
@@ -448,11 +450,14 @@ export class Match extends DurableObject<Env> {
     const accounts = this.env.ACCOUNTS.getByName('main');
     const lobby = this.env.LOBBY.getByName('main');
     try {
-      await accounts.recordMatch({
+      const tiers = await accounts.recordMatch({
+        ...(cfg.ranked ? { ranked: true } : {}),
         id: cfg.id, kit: cfg.kit, map: cfg.map, players: cfg.players.map((p, i) => ({ uid: Math.max(0, p.uid), name: p.nick, bot: !!p.bot, ...(this.slots[i]?.standin ? { left: true } : {}) })),
         ...(cfg.sides ? { mode: cfg.mode, sides: this.duel!.sides } : {}),
         winner: result.winner, score: result.score, ...(result.places ? { places: result.places } : {}), forfeit: result.forfeit, durationS, stats: result.stats, ...(cfg.rules ? { rules: cfg.rules } : {}), modded,
       });
+      // A rematch shows the tiers as they are now.
+      if (this.cfg) this.cfg = { ...this.cfg, players: this.cfg.players.map((p) => (tiers[p.uid] ? { ...p, t: tiers[p.uid]! } : p)) };
       const w = result.winner;
       if (this.crowd && w >= 0 && !modded) {
         const names = (side: number) => cfg.players.filter((_, i) => this.duel!.sides[i] === side).map((p) => p.nick), one = cfg.mode === 'last';

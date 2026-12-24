@@ -23,6 +23,13 @@ import { PIC_MAX_BYTES, cleanJpeg } from './jpeg.ts';
 
 import { Social } from './social.ts';
 import { Owner, ownedItems, untilText } from './owner.ts';
+import { Progression, regionOf } from './progress.ts';
+import { pointsOf, packTiers } from '../../shared/src/progress/ranks.ts';
+import { LADDER, bossAt, bossById, eventAt, eventRules } from '../../shared/src/progress/events.ts';
+import type { RankMove } from '../../shared/src/progress/ranks.ts';
+import type { Gains } from '../../shared/src/progress/engine.ts';
+import type { Facts } from '../../shared/src/progress/quests.ts';
+import { cleanRules } from '../../shared/src/social/rules.ts';
 import { MODES, isMode, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
 import { countsFor, nameColorOf, privacyOf, type Board, type DuelRules, type Person, type Relations } from '../../shared/src/social/social.ts';
 
@@ -68,7 +75,7 @@ export function earnedOf(stats: Partial<UserStats>, settings: string, items = ''
   const out = earnedFrom(progressOf(stats, s));
   if (items) {
     const o = ownedItems(items);
-    for (const k of o.give) out.add(k);
+    for (const k of [...o.give, ...o.got]) out.add(k);
     for (const k of o.take) out.delete(k);
   }
   return out;
@@ -88,7 +95,9 @@ export interface PublicUser {
   /** Rare emotes this player has earned (a match passes on only free ones and these). */
   emotes: string[];
   /** Items the owner gave them or took away (category:id). */
-  items: { give: string[]; take: string[] };
+  items: { give: string[]; take: string[]; got: string[] };
+  /** Tiers as a short code (progress/ranks.ts), when they have any. */
+  t?: string;
   /** They logged in with a one-time password and must choose their own now (section 40). */
   mustChange?: boolean;
   stats: UserStats;
@@ -122,6 +131,12 @@ export interface HistoryRow {
   teams?: number;
   /** You left before the end. */
   left?: boolean;
+  crits?: number;
+  blocked?: number;
+  /** A ranked match: the ladder, by how much it moved you (null in placement), your tier after it and how far through it. */
+  rank?: { l: string; by: number | null; t: number; f: number };
+  /** Today's event, the boss of the week or the bot ladder: its name. */
+  event?: string;
 }
 
 export interface MatchRecord {
@@ -144,12 +159,22 @@ export interface MatchRecord {
   /** A custom duel's own rules, and whether the owner's tools were used in it. */
   rules?: DuelRules;
   modded?: boolean;
+  /** Everybody came to play ranked. */
+  ranked?: boolean;
+  /** Played against a bot as today's event, the boss of the week, or this rung of the ladder. */
+  special?: { kind: 'daily' | 'boss' | 'ladder'; name: string; rung?: number };
 }
 
 /** The level of a bot in a saved duel from before levels were saved: named bots by name, others say it in theirs. */
 function levelByName(name: string): number {
   const named = ROSTER.find((b) => b.name === name);
   return named ? named.level : Math.max(0, BOT_LEVELS.findIndex((l) => `${l.name} bot` === name));
+}
+
+/** The same fight: sky and rounds aside, every rule and the kit that came with them. */
+function sameRules(a: DuelRules, b: DuelRules): boolean {
+  const f = (r: DuelRules) => JSON.stringify({ ...cleanRules(r), sky: 'own', firstTo: 0 });
+  return f(a) === f(b);
 }
 
 const DAY = 86_400_000;
@@ -216,6 +241,14 @@ const MIGRATIONS: string[] = [
    CREATE INDEX reports_about ON reports(about_id, done);
    CREATE TABLE announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL);
    CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, icon TEXT NOT NULL, kit TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL);`,
+  // Stage 8: tiers, coins, levels, quests, seasons (sections 36, 37). `region`: the part of the world, two letters.
+  `ALTER TABLE users ADD COLUMN region TEXT NOT NULL DEFAULT '';
+   CREATE TABLE ratings (user_id INTEGER NOT NULL, ladder TEXT NOT NULL, rating REAL NOT NULL, n INTEGER NOT NULL, wins INTEGER NOT NULL, tier INTEGER NOT NULL, peak INTEGER NOT NULL, guard INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, ladder));
+   CREATE TABLE progress (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL, xp INTEGER NOT NULL, data TEXT NOT NULL);
+   CREATE TABLE season (season INTEGER NOT NULL, user_id INTEGER NOT NULL, points INTEGER NOT NULL, wins INTEGER NOT NULL, played INTEGER NOT NULL, PRIMARY KEY (season, user_id));
+   CREATE INDEX season_points ON season(season, points);
+   CREATE TABLE gains (user_id INTEGER NOT NULL, match_id TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, match_id));
+   CREATE TABLE coin_log (at INTEGER NOT NULL, user_id INTEGER NOT NULL, n INTEGER NOT NULL, why TEXT NOT NULL);`,
 ];
 
 export type FeedbackKind = 'idea' | 'bug' | 'other';
@@ -235,7 +268,7 @@ const PICS_TOTAL = 200_000_000;
 export type UserRow = {
   id: number; username: string; nick: string; pw_hash: string; pw_salt: string; created: number; settings: string;
   q1: string | null; a1: string | null; q2: string | null; a2: string | null; q_salt: string | null; owner: number; deleted: number; stats: string;
-  friend_code: string; banned_until: number; ban_reason: string; hush_until: number; temp_until: number; items: string;
+  friend_code: string; banned_until: number; ban_reason: string; hush_until: number; temp_until: number; items: string; region: string;
 };
 
 export class Accounts extends DurableObject<Env> {
@@ -243,6 +276,7 @@ export class Accounts extends DurableObject<Env> {
   private calls = 0;
   private social!: Social;
   private boss!: Owner;
+  private progress!: Progression;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -253,9 +287,11 @@ export class Accounts extends DurableObject<Env> {
         sql: this.sql, env, later: (p: Promise<unknown>) => ctx.waitUntil(p.catch((e: unknown) => console.log('to the lobby failed', String(e)))),
         userByName: (n: string) => this.userByName(n), userById: (id: number) => this.userById(id), person: (u: UserRow) => this.person(u), pub: (u: UserRow) => this.pub(u),
         limited: (k: string, max: number, ms: number) => this.limited(k, max, ms), tooMany: (s: number) => this.tooMany(s), log: (id: number | null, k: string, d: string) => this.log(id, k, d),
+        push: (...ids: number[]) => this.social.push(...ids),
       };
-      this.social = new Social(host);
-      this.boss = new Owner(host, this.social);
+      this.progress = new Progression(host);
+      this.social = new Social(host, (uid) => this.standing(uid));
+      this.boss = new Owner(host, this.social, this.progress);
       await this.ensureAlarm();
     });
   }
@@ -324,14 +360,23 @@ export class Accounts extends DurableObject<Env> {
       id: u.id, username: u.username, nick: u.nick, created: u.created, owner: u.owner === 1,
       hasQuestions: !!u.q1, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), gear: gearOfSettings(u.settings, earned), stats,
       emotes: [...earned].filter((k) => k.startsWith('emote:')).map((k) => k.slice(6)),
-      items: ownedItems(u.items), ...(u.temp_until ? { mustChange: true } : {}),
+      items: ownedItems(u.items), ...(u.temp_until ? { mustChange: true } : {}), ...this.tiersOf(u.id),
     };
+  }
+  private tiersOf(uid: number): { t?: string } {
+    const t = this.progress.tiers(uid);
+    return t ? { t } : {};
+  }
+  /** Tiers, points, place, level and part of the world, for a player's card. */
+  private standing(uid: number): { t?: string; p?: string; points: number; place: number; lv: number; region: string } {
+    const r = this.progress.ratings(uid), p = packTiers((l) => r[l]?.peak ?? -1), points = pointsOf(p), rows = this.progress.board().rows;
+    return { ...this.tiersOf(uid), p, points, place: points ? rows.filter((x) => x.points > points).length + 1 : 0, lv: this.progress.levelFor(uid), region: regionOf(this.userById(uid)!) };
   }
   /** A player as the lists show them. */
   private person(u: UserRow): Person {
     const earned = earnedOf(JSON.parse(u.stats) as Partial<UserStats>, u.settings, u.items);
     const nc = nameColorOf(gearOfSettings(u.settings, earned));
-    return { username: u.username, nick: u.nick, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), ...(nc ? { nc } : {}) };
+    return { username: u.username, nick: u.nick, skin: skinOf(u.id, u.settings, earned, (sid) => this.skinLive(sid)), ...(nc ? { nc } : {}), ...this.tiersOf(u.id) };
   }
   /** Why this account may not play right now, or null. */
   private barred(u: UserRow): { ok: false; status: number; error: string } | null {
@@ -785,6 +830,7 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('DELETE FROM feedback WHERE user_id = ?', u.id);
     this.sql.exec("UPDATE users SET owner = 0, friend_code = '', items = '' WHERE id = ?", u.id);
     this.social.forget(u.id);
+    this.progress.forget(u.id);
     this.log(u.id, 'delete', '');
     return { ok: true };
   }
@@ -899,6 +945,13 @@ export class Accounts extends DurableObject<Env> {
     return { ok: true, ticket: t };
   }
 
+  /** Coins, quests, tiers, rankings, the shop (server/src/progress.ts). */
+  async progressDo(token: string, action: string, b: Record<string, unknown>): Promise<R<object>> {
+    this.tally();
+    const a = await this.auth(token);
+    if (!a.ok) return a;
+    return this.progress.run(a.user, action, b);
+  }
   /** Friends, blocks, reports (server/src/social.ts). */
   async socialDo(token: string, action: string, b: Record<string, unknown>): Promise<R<object>> {
     this.tally();
@@ -929,7 +982,8 @@ export class Accounts extends DurableObject<Env> {
     return this.boss.board();
   }
 
-  async redeem(ticket: string): Promise<R<{ user: PublicUser; rel: Relations }>> {
+  /** `region`: the continent Cloudflare sees the connection come from, two letters; shown beside names in the rankings. */
+  async redeem(ticket: string, region = ''): Promise<R<{ user: PublicUser; rel: Relations }>> {
     this.tally();
     const r = this.sql.exec<{ user_id: number; expires: number }>('SELECT user_id, expires FROM tickets WHERE ticket = ?', String(ticket ?? '')).toArray()[0];
     if (!r || r.expires < Date.now()) return { ok: false, status: 401, error: 'Please log in again.' };
@@ -938,19 +992,47 @@ export class Accounts extends DurableObject<Env> {
     if (!u) return { ok: false, status: 401, error: 'Please log in again.' };
     const no = this.barred(u);
     if (no) return no;
+    if (/^[A-Z]{2}$/.test(region) && region !== u.region) this.sql.exec('UPDATE users SET region = ? WHERE id = ?', region, u.id);
     return { ok: true, user: this.pub(u), rel: this.social.relations(u) };
   }
 
   /** Called by a Match when it ends (and by the browser for its own bot duels via botResult). */
-  async recordMatch(m: MatchRecord): Promise<void> {
+  async recordMatch(m: MatchRecord): Promise<Record<number, string>> {
     this.tally();
-    if (this.sql.exec('SELECT 1 FROM matches WHERE id = ?', m.id).toArray().length) return;
+    if (this.sql.exec('SELECT 1 FROM matches WHERE id = ?', m.id).toArray().length) return {};
     const now = Date.now();
     this.sql.exec('INSERT INTO matches (id, ended, kit, map, data) VALUES (?, ?, ?, ?, ?)', m.id, now, m.kit, m.map, JSON.stringify(m));
     const anyBot = m.players.some((p) => p.bot);
     // Changed rules or the owner's tools: the duel is in the history, but counts for nobody's record (sections 30, 42).
     const counts = !m.modded && (!m.rules || countsFor(m.rules, m.mode));
-    if (m.sides && m.mode && m.mode !== 'duel') return this.recordCrowd(m, now, counts);
+    const moves = counts ? this.progress.rank(m) : new Map<number, RankMove>();
+    if (m.sides && m.mode && m.mode !== 'duel') this.recordCrowd(m, now, counts, moves);
+    else this.recordDuel(m, now, counts, moves);
+    const people = m.players.filter((p) => !p.bot && p.uid > 0).map((p) => p.uid);
+    // New tiers show in everybody's lists, and the game of each player fetches what the match gave.
+    if (moves.size) this.social.push(...moves.keys());
+    if (!anyBot || m.sides) for (const uid of people) this.ctx.waitUntil(this.env.LOBBY.getByName('main').tell(uid, { t: 'gains', match: m.id }).catch(() => undefined));
+    return Object.fromEntries(people.map((uid) => [uid, this.progress.tiers(uid) ?? '']));
+  }
+
+  /** What quests and rewards read from a match, for the player in this seat. */
+  private factsOf(m: MatchRecord, i: number, now: number): Facts {
+    const s = m.stats[i]!, sides = m.sides ?? m.players.map((_, k) => k), side = sides[i]!, me = m.players[i]!, duel = !m.mode || m.mode === 'duel', bot = duel ? m.players[1 - i]! : null;
+    const others = m.players.filter((p, k) => k !== i && !p.bot && p.uid > 0).map((p) => p.uid);
+    const friend = others.length > 0 && this.sql.exec(`SELECT 1 FROM friends WHERE user_id = ? AND other_id IN (${others.map(() => '?').join(', ')})`, me.uid, ...others).toArray().length > 0;
+    return {
+      at: now, mode: m.mode ?? 'duel', kit: m.kit, map: m.map, won: m.winner === side && !me.left, left: duel ? m.forfeit && m.winner !== side : !!me.left, people: m.players.every((p) => !p.bot),
+      bot: bot?.bot ? m.botLevel ?? levelByName(bot.name) : null, ranked: !!m.ranked && !m.modded, lost: Math.max(0, ...m.score.filter((_, k) => k !== side)), durationS: m.durationS, friend,
+      ...(m.special?.kind === 'daily' || (m.rules && !m.modded && sameRules(m.rules, eventRules(eventAt(now)))) ? { event: true } : {}), ...(m.special?.kind === 'boss' ? { boss: true } : {}), ...(m.special?.rung ? { rung: m.special.rung } : {}),
+      s,
+    };
+  }
+  private rankOf(r: RankMove | undefined): { rank?: HistoryRow['rank'] } {
+    return r ? { rank: { l: r.ladder, by: r.by, t: r.after.tier, f: Math.round(r.after.f * 100) / 100 } } : {};
+  }
+
+  private recordDuel(m: MatchRecord, now: number, counts: boolean, moves: Map<number, RankMove>): void {
+    const anyBot = m.players.some((p) => p.bot);
     if (counts && !anyBot && (m.winner === 0 || m.winner === 1)) this.social.addRival(m.players[m.winner]!.uid, m.players[1 - m.winner]!.uid, m.kit);
     m.players.forEach((p, i) => {
       if (p.bot || p.uid <= 0) return;
@@ -965,11 +1047,12 @@ export class Accounts extends DurableObject<Env> {
         id: m.id, ended: now, kit: m.kit, map: m.map, opponent: o.name, bot: o.bot, won,
         score: i === 0 ? [m.score[0]!, m.score[1]!] : [m.score[1]!, m.score[0]!], forfeit: m.forfeit,
         dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
-        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
-        ...(counts ? {} : { counts: false }),
+        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS, crits: s.crits, blocked: s.blocked ?? 0,
+        ...(counts ? {} : { counts: false }), ...this.rankOf(moves.get(u.id)), ...(m.special ? { event: m.special.name } : {}),
       };
       this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
-      if (!counts) return;
+      const f = this.factsOf(m, i, now), more = { counts, foe: o.bot ? '' : String(o.uid), rank: moves.get(u.id) };
+      if (!counts) return void this.progress.match(u, st, f, m.id, more);
       if (anyBot) {
         st.botPlayed++;
         if (won) st.botWins++;
@@ -986,12 +1069,12 @@ export class Accounts extends DurableObject<Env> {
       }
       this.tallyHits(st, s);
       addDuel(st, { kit: m.kit, map: m.map, won, bot: o.bot ? m.botLevel ?? levelByName(o.name) : null, forfeit: m.forfeit, lost: m.score[1 - i] ?? 0 }, s);
-      this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
+      this.progress.match(u, st, f, m.id, more);
     });
   }
 
   /** A team fight or last one standing: in everybody's history, counted per mode; the hits count toward the goals. */
-  private recordCrowd(m: MatchRecord, now: number, counts: boolean): void {
+  private recordCrowd(m: MatchRecord, now: number, counts: boolean, moves: Map<number, RankMove>): void {
     const mode = m.mode!, sides = m.sides!, anyBot = m.players.some((p) => p.bot);
     m.players.forEach((p, i) => {
       const u = p.bot || p.uid <= 0 ? null : this.userById(p.uid);
@@ -1003,16 +1086,16 @@ export class Accounts extends DurableObject<Env> {
         opponent: MODES[mode].perSide > 1 ? against.map((o) => o.name).join(', ').slice(0, 80) : `${against.length} others`, bot: anyBot, won,
         score: [m.score[side] ?? 0, Math.max(0, ...m.score.filter((_, k) => k !== side))], forfeit: !!p.left,
         dealt: Math.round(s.damageDealt * 10) / 10, taken: Math.round(s.damageTaken * 10) / 10,
-        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS,
-        ...(p.left ? { left: true } : {}), ...(counts ? {} : { counts: false }),
+        accuracy: s.swings ? Math.round((s.hits / s.swings) * 100) : 0, longestCombo: s.longestCombo, durationS: m.durationS, crits: s.crits, blocked: s.blocked ?? 0,
+        ...(p.left ? { left: true } : {}), ...(counts ? {} : { counts: false }), ...this.rankOf(moves.get(u.id)),
       };
       this.sql.exec('INSERT INTO user_matches (user_id, match_id, ended, row) VALUES (?, ?, ?, ?)', u.id, m.id, now, JSON.stringify(row));
-      if (!counts) return;
-      const st = this.record(u), [played, wins] = st.modes?.[mode] ?? [0, 0];
+      const st = this.record(u), [played, wins] = st.modes?.[mode] ?? [0, 0], f = this.factsOf(m, i, now), more = { counts, foe: '', rank: moves.get(u.id) };
+      if (!counts) return void this.progress.match(u, st, f, m.id, more);
       st.modes = { ...st.modes, [mode]: [played + 1, wins + (won ? 1 : 0)] };
       this.tallyHits(st, s);
       addDuel(st, { kit: m.kit, map: m.map, won, bot: anyBot ? 1 : null, forfeit: false, lost: 0, crowd: true }, s);
-      this.sql.exec('UPDATE users SET stats = ? WHERE id = ?', JSON.stringify(st), u.id);
+      this.progress.match(u, st, f, m.id, more);
     });
   }
   private tallyHits(st: UserStats, s: DuelCounts): void {
@@ -1025,7 +1108,7 @@ export class Accounts extends DurableObject<Env> {
   }
 
   /** A duel against an in-browser bot, reported by the browser. Bot results never change anything ranked. */
-  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: number[]; stats: MatchRecord['stats'][number]; durationS: number; mode?: string; names?: string[]; winner?: number; teams?: number; places?: number[] }): Promise<R<object>> {
+  async botResult(token: string, r: { id: string; level: number; botName: string; kit?: string; map?: string; won: boolean; score: number[]; stats: MatchRecord['stats'][number]; durationS: number; mode?: string; names?: string[]; winner?: number; teams?: number; places?: number[]; special?: { kind?: string; id?: string; rung?: number } }): Promise<R<object>> {
     this.tally();
     const a = await this.auth(token);
     if (!a.ok) return a;
@@ -1053,16 +1136,40 @@ export class Accounts extends DurableObject<Env> {
         winner: r.won ? 0 : Math.round(clamp(r.winner, Math.max(...sides))) || 1, score: Array.from({ length: Math.max(...sides) + 1 }, (_, i) => Math.round(clamp(r.score?.[i], 5))), forfeit: false, durationS: clamp(r.durationS, 3600),
         stats: [{ ...stats, kills: clamp(s.kills, 200), deaths: clamp(s.deaths, 200), assists: clamp(s.assists, 200), caps: clamp(s.caps, 5), returns: clamp(s.returns, 100), beds: clamp(s.beds, 3), finals: clamp(s.finals, 12) }, ...names.map(() => none)],
       });
-      return { ok: true };
+      return { ok: true, ...this.gained(a.user.id, `bot-${a.user.id}-${r.id}`) };
     }
-    const sc: [number, number] = [clamp(r.score?.[0], 3), clamp(r.score?.[1], 3)];
+    // Today's event (or the one that was on when it began), the boss of the week, or a rung of the bot ladder.
+    const now = Date.now(), sp = r.special, rung = Math.round(clamp(sp?.rung, LADDER.length)), foe = LADDER[rung - 1];
+    let special: MatchRecord['special'], rules: DuelRules | undefined;
+    if (sp?.kind === 'daily') {
+      const e = [eventAt(now), eventAt(now - 1_800_000)].find((x) => x.id === sp.id);
+      if (!e) return { ok: false, status: 409, error: 'That event is over.' };
+      special = { kind: 'daily', name: e.name };
+      rules = eventRules(e);
+    } else if (sp?.kind === 'boss') {
+      const b = [bossAt(now), bossAt(now - 1_800_000)].find((x) => x.id === sp.id) && bossById(sp.id);
+      if (!b) return { ok: false, status: 409, error: 'That boss has left.' };
+      special = { kind: 'boss', name: b.name };
+      rules = cleanRules({ firstTo: 1, own: b.own });
+    } else if (sp?.kind === 'ladder') {
+      if (!foe || r.botName !== foe.name || r.kit !== foe.kit) return { ok: false, status: 400, error: 'Bad result.' };
+      special = { kind: 'ladder', name: `Bot ladder, rung ${rung}`, rung };
+    }
+    const sc: [number, number] = [clamp(r.score?.[0], 5), clamp(r.score?.[1], 5)];
     await this.recordMatch({
-      id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP,
+      ...(special ? { special } : {}), ...(rules ? { rules } : {}),
+      id: `bot-${a.user.id}-${r.id}`, kit: isKit(r.kit) || r.kit === 'custom' ? r.kit : 'sword', map: typeof r.map === 'string' && r.map in MAPS ? r.map : HOME_MAP,
       players: [{ uid: a.user.id, name: a.user.nick, bot: false }, { uid: 0, name: String(r.botName).slice(0, 24), bot: true }],
       winner: r.won ? 0 : 1, score: sc, forfeit: false, durationS: clamp(r.durationS, 3600), botLevel: Math.round(clamp(r.level, 3)),
       stats: [stats, { swings: 0, hits: 0, damageDealt: stats.damageTaken, damageTaken: stats.damageDealt, crits: 0, longestCombo: 0 }],
     });
-    return { ok: true };
+    return { ok: true, ...this.gained(a.user.id, `bot-${a.user.id}-${r.id}`) };
+  }
+
+  /** What this match gave them, with their record and coins after it. */
+  private gained(uid: number, match: string): { gains?: Gains } {
+    const r = this.sql.exec<{ data: string }>('SELECT data FROM gains WHERE user_id = ? AND match_id = ?', uid, match).toArray()[0];
+    return r ? { gains: JSON.parse(r.data) as Gains } : {};
   }
 
   async history(token: string): Promise<R<{ rows: HistoryRow[] }>> {
@@ -1076,6 +1183,7 @@ export class Accounts extends DurableObject<Env> {
   /** Delete logs and spent records older than 30 days (section 43). Called by the daily alarm. */
   async cleanup(): Promise<void> {
     const cut = Date.now() - 30 * DAY;
+    this.progress.tidy(Date.now());
     this.sql.exec('DELETE FROM log WHERE at < ?', cut);
     this.sql.exec('DELETE FROM tickets WHERE expires < ?', Date.now());
     this.sql.exec('DELETE FROM attempts WHERE window_start < ?', Date.now() - DAY);

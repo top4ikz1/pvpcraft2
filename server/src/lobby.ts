@@ -9,10 +9,11 @@ import type { Env } from './env.ts';
 import type { PublicUser } from './accounts.ts';
 import { KIT_ORDER, QUEUE, isKit, type KitId } from '../../shared/src/config/game.ts';
 import { MAPS, groupMaps, mapsFor, voteMap } from '../../shared/src/world/maps.ts';
-import { NORMAL_RULES, changedFight, countsFor, nameColorOf, type Board, type DuelRules, type DuelSetup, type Person, type Relations } from '../../shared/src/social/social.ts';
+import { NORMAL_RULES, nameColorOf, type Board, type DuelRules, type DuelSetup, type NewsItem, type Person, type Relations } from '../../shared/src/social/social.ts';
 import { Hall, type Someone } from './hall.ts';
 import { Groups, cleanModes, powerOf } from './groups.ts';
-import { MODES, isMode, isTeam, kitsFor, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
+import { MODES, isMode, kitsFor, sidesOf, type ModeId } from '../../shared/src/config/modes.ts';
+import { isRankedKit, rankedKits, tierIn } from '../../shared/src/progress/ranks.ts';
 import { rosterBot } from '../../shared/src/bot/roster.ts';
 import type { MatchConfig } from './match.ts';
 
@@ -34,6 +35,9 @@ export interface LobbyUser {
   /** The duel they are in, or the one they are watching. */
   match?: string;
   watch?: string;
+  /** Looks for ranked duels (sections 36, 37), and their tiers as a short code. */
+  ranked?: boolean;
+  t?: string;
   /** The kit shown to others (the first ticked kit while queued). */
   kit: string;
   /** Kits ticked for the queue (section 20: one or more). */
@@ -78,8 +82,9 @@ interface Pending {
   last: [string, string];
   deadline: number;
   region: string;
-  players: { uid: number; username: string; nick: string; skin: string; gear: string; emotes?: string[] }[];
+  players: { uid: number; username: string; nick: string; skin: string; gear: string; emotes?: string[]; t?: string }[];
   waits: number[];
+  ranked?: boolean;
   /** A challenge or a duel in a custom lobby (its code, or ''), with its own rules. */
   custom?: { code: string; rules: DuelRules };
 }
@@ -130,6 +135,7 @@ export class Lobby extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS feed (at INTEGER NOT NULL, item TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS news (at INTEGER NOT NULL, item TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, requests REAL NOT NULL, gbs REAL NOT NULL, matches INTEGER NOT NULL, match_seconds REAL NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS waits (at INTEGER NOT NULL, ms INTEGER NOT NULL)');
     this.hall = new Hall(this, this.sql);
@@ -182,17 +188,17 @@ export class Lobby extends DurableObject<Env> {
     const rel = JSON.parse(req.headers.get('X-Rel') ?? 'null') as Relations | null;
     if (!user || !rel) return new Response('Unauthorized', { status: 401 });
     const nc = nameColorOf(user.gear);
-    this.hall.remember({ uid: user.id, person: { username: user.username, nick: user.nick, skin: user.skin, ...(nc ? { nc } : {}) }, rel });
+    this.hall.remember({ uid: user.id, person: { username: user.username, nick: user.nick, skin: user.skin, ...(nc ? { nc } : {}), ...(user.t ? { t: user.t } : {}) }, rel });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u${user.id}`]);
     const att: LobbyUser = {
-      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, gear: user.gear, emotes: user.emotes, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false, power: powerOf(user.stats),
+      uid: user.id, username: user.username, nick: user.nick, skin: user.skin, gear: user.gear, emotes: user.emotes, state: 'menu', kit: 'sword', kits: ['sword'], last: '', pend: '', since: Date.now(), switchable: false, power: powerOf(user.stats, user.t), ...(user.t ? { t: user.t } : {}),
       cont: req.headers.get('X-Cont') ?? '', lon: Number(req.headers.get('X-Lon') ?? 0),
     };
     server.serializeAttachment(att);
     const region = regionFor(att.cont, att.lon);
-    server.send(JSON.stringify({ t: 'hello', you: att, region, regionName: REGION_NAMES[region], feed: this.feed(), ...this.now(rel.owner), ...this.hall.welcome(user.id), board: await this.board() }));
+    server.send(JSON.stringify({ t: 'hello', you: att, region, regionName: REGION_NAMES[region], feed: this.feed(), news: this.news(), ...this.now(rel.owner), ...this.hall.welcome(user.id), board: await this.board() }));
     this.broadcast();
     void this.wake(Date.now() + DAY);
     return new Response(null, { status: 101, webSocket: client });
@@ -284,14 +290,14 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** One entry per person (several tabs count once). Bots are never listed: they are not online humans. */
-  private present(owner: boolean): (Person & Pick<LobbyUser, 'state' | 'kit' | 'since' | 'mode' | 'modes'>)[] {
+  private present(owner: boolean): (Person & Pick<LobbyUser, 'state' | 'kit' | 'since' | 'mode' | 'modes' | 'ranked'> & { kits?: KitId[] })[] {
     const seen = new Map<number, LobbyUser>();
     for (const { a } of this.sockets()) {
       if (!owner && this.hall.rel(a.uid).privacy.hidden) continue;
       const prev = seen.get(a.uid);
       if (!prev || (prev.state === 'menu' && a.state !== 'menu')) seen.set(a.uid, a);
     }
-    return [...seen.values()].map((a) => ({ ...this.hall.person(a.uid), state: a.state, kit: a.kit, since: a.since, ...(a.mode && a.mode !== 'duel' && ['match', 'vote', 'watch', 'bot'].includes(a.state) ? { mode: a.mode } : {}), ...(a.state === 'queue' && a.modes ? { modes: a.modes } : {}) }));
+    return [...seen.values()].map((a) => ({ ...this.hall.person(a.uid), state: a.state, kit: a.kit, since: a.since, ...(a.mode && a.mode !== 'duel' && ['match', 'vote', 'watch', 'bot'].includes(a.state) ? { mode: a.mode } : {}), ...(a.state === 'queue' && a.modes ? { modes: a.modes } : {}), ...(a.state === 'queue' ? { kits: a.kits, ...(a.ranked ? { ranked: true } : {}) } : {}) }));
   }
 
   /** Players waiting per kit for a duel, and per mode of more than two (someone who ticked several counts for each). */
@@ -312,6 +318,9 @@ export class Lobby extends DurableObject<Env> {
     return Math.max(1, Math.round(rows[Math.floor(rows.length / 2)]! / 1000));
   }
 
+  private news(): NewsItem[] {
+    return this.sql.exec<{ item: string }>('SELECT item FROM news ORDER BY at DESC LIMIT 12').toArray().map((r) => JSON.parse(r.item) as NewsItem);
+  }
   private feed(): FeedItem[] {
     return this.sql.exec<{ item: string }>('SELECT item FROM feed ORDER BY at DESC LIMIT 20').toArray().map((r) => JSON.parse(r.item) as FeedItem);
   }
@@ -336,7 +345,7 @@ export class Lobby extends DurableObject<Env> {
       if (f.n > 60) ws.close(4008, 'Too many messages');
       return;
     }
-    let m: { t?: string; kit?: string; kits?: unknown; last?: string; s?: string; on?: boolean; accept?: boolean; keep?: boolean; id?: string; map?: string | null; modes?: unknown; mode?: unknown; level?: number };
+    let m: { t?: string; kit?: string; kits?: unknown; last?: string; s?: string; on?: boolean; accept?: boolean; keep?: boolean; id?: string; map?: string | null; modes?: unknown; mode?: unknown; level?: number; ranked?: boolean };
     try {
       m = JSON.parse(raw) as typeof m;
     } catch {
@@ -351,13 +360,15 @@ export class Lobby extends DurableObject<Env> {
     switch (m.t) {
       case 'queue': {
         const list = Array.isArray(m.kits) ? m.kits : [m.kit];
-        const kits = KIT_ORDER.filter((k) => list.includes(k));
+        // Ranked: only the kits that have tiers.
+        const wants = KIT_ORDER.filter((k) => list.includes(k)), kits: KitId[] = m.ranked === true ? rankedKits(wants) : wants;
         if (!kits.length) kits.push('sword');
         // Changing the kits ticked while waiting keeps your place (section 20). During a map vote it changes nothing.
         if (a.state === 'vote') break;
         this.hall.leaveRoom(a.uid);
         if (a.state !== 'queue') a.since = Date.now();
         a.state = 'queue';
+        a.ranked = m.ranked === true;
         a.kits = kits;
         a.kit = kits[0]!;
         a.last = typeof m.last === 'string' && m.last in MAPS ? m.last : a.last ?? '';
@@ -440,7 +451,7 @@ export class Lobby extends DurableObject<Env> {
         this.offers.delete(ws);
         if (!o || o.expires < Date.now()) break;
         const b = this.att(o.from);
-        if (m.accept && b && b.state === 'queue') await this.startVote([o.from, ws], a.kit as KitId);
+        if (m.accept && b && b.state === 'queue') await this.startVote([o.from, ws], a.kit as KitId, undefined, !!b.ranked);
         break;
       }
       case 'vote':
@@ -456,24 +467,31 @@ export class Lobby extends DurableObject<Env> {
     const q = this.att(queued);
     if (!q) return;
     this.offers.set(botPlayer, { from: queued, expires: Date.now() + 6000 });
-    botPlayer.send(JSON.stringify({ t: 'offer', nick: q.nick, username: q.username, skin: q.skin }));
+    botPlayer.send(JSON.stringify({ t: 'offer', nick: q.nick, username: q.username, skin: q.skin, ...(q.ranked ? { ranked: true } : {}) }));
   }
 
   private async tryMatch(ws: WebSocket, a: LobbyUser): Promise<void> {
     const mine = a.kits ?? [a.kit as KitId];
     const other = this.sockets()
-      .filter((s) => s.ws !== ws && s.a.state === 'queue' && duels(s.a) && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && (s.a.kits ?? [s.a.kit]).some((k) => mine.includes(k as KitId)))
-      .sort((x, y) => x.a.since - y.a.since)[0];
+      .filter((s) => s.ws !== ws && s.a.state === 'queue' && !!s.a.ranked === !!a.ranked && duels(s.a) && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && (s.a.kits ?? [s.a.kit]).some((k) => mine.includes(k as KitId)))
+      // Ranked: whoever is nearest to my tier. Otherwise whoever waits the longest.
+      .sort((x, y) => (a.ranked ? this.apartBy(a, x.a, mine) - this.apartBy(a, y.a, mine) : 0) || x.a.since - y.a.since)[0];
     if (other) {
       // The kit both ticked; if several, the one the player who waited longer listed first.
       const theirs = other.a.kits ?? [other.a.kit as KitId];
       const kit = theirs.find((k) => mine.includes(k)) ?? 'sword';
-      await this.startVote([other.ws, ws], kit);
+      await this.startVote([other.ws, ws], kit, undefined, !!a.ranked);
       return;
     }
     // Someone playing a bot whose round 1 has not started can switch to this human (section 20).
     const sw = this.sockets().find((s) => s.a.switchable && s.a.uid !== a.uid && !this.hall.blocked(a.uid, s.a.uid) && mine.includes(s.a.kit as KitId));
     if (sw) this.offer(sw.ws, ws);
+  }
+
+  /** How many tiers two players are from each other, in the kit they would play. Somebody still in placement counts as LT4. */
+  private apartBy(a: LobbyUser, b: LobbyUser, mine: KitId[]): number {
+    const kit = (b.kits ?? []).find((k) => mine.includes(k)), at = (t: string | undefined) => { const v = isRankedKit(kit) ? tierIn(t, kit) : -1; return v < 0 ? 2 : v; };
+    return Math.abs(at(a.t) - at(b.t));
   }
 
   // ------------------------------------------------------------ map vote (section 16)
@@ -491,7 +509,7 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** Two players found each other: each may vote for one map within 10 s. */
-  private async startVote(pair: [WebSocket, WebSocket], kit: KitId, custom?: Pending['custom']): Promise<void> {
+  private async startVote(pair: [WebSocket, WebSocket], kit: KitId, custom?: Pending['custom'], ranked = false): Promise<void> {
     const [aw, bw] = pair;
     const a = this.att(aw), b = this.att(bw);
     if (!a || !b) return;
@@ -500,8 +518,8 @@ export class Lobby extends DurableObject<Env> {
     const p: Pending = {
       id, kit, uids: [a.uid, b.uid], votes: [null, null], done: [false, false], last: [a.last ?? '', b.last ?? ''],
       deadline: now + QUEUE.voteMs, region: regionFor(a.cont, a.lon),
-      players: [{ uid: a.uid, username: a.username, nick: a.nick, skin: a.skin, gear: a.gear, emotes: a.emotes }, { uid: b.uid, username: b.username, nick: b.nick, skin: b.skin, gear: b.gear, emotes: b.emotes }],
-      waits: [a, b].map((x) => (x.state === 'queue' && !custom ? now - x.since : -1)), ...(custom ? { custom } : {}),
+      players: [a, b].map((x) => ({ uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes, ...(x.t ? { t: x.t } : {}) })),
+      waits: [a, b].map((x) => (x.state === 'queue' && !custom ? now - x.since : -1)), ...(custom ? { custom } : {}), ...(ranked && !custom && isRankedKit(kit) ? { ranked: true } : {}),
     };
     this.pending.set(id, p);
     await this.ctx.storage.put(`vote:${id}`, p);
@@ -515,7 +533,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(ws, me);
       ws.send(JSON.stringify({
         t: 'vote', id, kit, maps: mapsFor('duel', kit), ms: QUEUE.voteMs, last: me.last ?? '',
-        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear }, ...(custom ? { rules: custom.rules } : {}),
+        opponent: { username: opp.username, nick: opp.nick, skin: opp.skin, gear: opp.gear, ...(opp.t ? { t: opp.t } : {}) }, ...(custom ? { rules: custom.rules } : {}), ...(p.ranked ? { ranked: true } : {}),
       }));
     }
   }
@@ -565,7 +583,7 @@ export class Lobby extends DurableObject<Env> {
     const now = Date.now();
     for (const ms of p.waits) if (ms >= 0) this.sql.exec('INSERT INTO waits (at, ms) VALUES (?, ?)', now, ms);
     this.sql.exec('DELETE FROM waits WHERE at < ?', now - DAY);
-    if (await this.launch([sides[0], sides[1]], { kit: p.kit, map, region: p.region, players: p.players, votes: p.votes, how, custom: p.custom })) return;
+    if (await this.launch([sides[0], sides[1]], { kit: p.kit, map, region: p.region, players: p.players, votes: p.votes, how, custom: p.custom, ranked: p.ranked })) return;
     for (const s of sides) {
       s!.a.state = p.custom ? 'menu' : 'queue';
       s!.a.pend = '';
@@ -575,9 +593,9 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** Make the room for a match and send its players there. `sides`: the people in it (bots have no window). */
-  async launch(sides: Side[], p: { kit: KitId; map: string; region: string; players: MatchConfig['players']; votes?: (string | null)[]; how: string; kitHow?: string; mode?: ModeId; sides?: number[]; kits?: KitId[]; custom?: Pending['custom'] }): Promise<boolean> {
+  async launch(sides: Side[], p: { kit: KitId; map: string; region: string; players: MatchConfig['players']; votes?: (string | null)[]; how: string; kitHow?: string; mode?: ModeId; sides?: number[]; kits?: KitId[]; custom?: Pending['custom']; ranked?: boolean }): Promise<boolean> {
     const id = crypto.randomUUID(), now = Date.now();
-    const cfg: MatchConfig = { id, kit: p.kit, map: p.map, region: p.region, players: p.players, ...(p.sides ? { mode: p.mode ?? 'duel', sides: p.sides } : {}), ...(p.kits ? { kits: p.kits } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}) };
+    const cfg: MatchConfig = { id, kit: p.kit, map: p.map, region: p.region, players: p.players, ...(p.sides ? { mode: p.mode ?? 'duel', sides: p.sides } : {}), ...(p.kits ? { kits: p.kits } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}), ...(p.ranked ? { ranked: true } : {}) };
     try {
       await this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: p.region as DurableObjectLocationHint }).init(cfg);
     } catch (e) {
@@ -585,7 +603,7 @@ export class Lobby extends DurableObject<Env> {
       return false;
     }
     this.hall.started(cfg, p.custom?.rules ?? NORMAL_RULES, !!p.custom);
-    const shown = p.players.map((x) => ({ username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, bot: !!x.bot }));
+    const shown = p.players.map((x) => ({ username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, bot: !!x.bot, ...(x.t ? { t: x.t } : {}) }));
     for (const me of sides) {
       const i = p.players.findIndex((x) => x.uid === me.a.uid), opp = shown[i === 0 ? 1 : 0]!;
       me.a.state = 'match';
@@ -599,7 +617,7 @@ export class Lobby extends DurableObject<Env> {
       this.setAtt(me.ws, me.a);
       me.ws.send(JSON.stringify({
         t: 'matched', matchId: id, kit: p.kits?.[i] ?? p.kit, map: p.map, how: p.how, ...(p.votes ? { votes: [p.votes[i], p.votes[1 - i]] } : {}), region: p.region, regionName: REGION_NAMES[p.region],
-        opponent: opp, ...(p.sides ? { mode: p.mode, sides: p.sides, players: shown, you: i, kitHow: p.kitHow } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}),
+        opponent: opp, ...(p.sides ? { mode: p.mode, sides: p.sides, players: shown, you: i, kitHow: p.kitHow } : {}), ...(p.ranked ? { ranked: true } : {}), ...(p.custom ? { rules: p.custom.rules, code: p.custom.code } : {}),
       }));
     }
     this.broadcast();
@@ -623,7 +641,7 @@ export class Lobby extends DurableObject<Env> {
       return '';
     }
     const map = setup.map === 'random' ? voteMap([null, null], [from.last || a.a.last, from.last || b.a.last], Math.random).map : setup.map;
-    const player = ({ a: x }: Side) => ({ uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes });
+    const player = ({ a: x }: Side) => ({ uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes, ...(x.t ? { t: x.t } : {}) });
     a.a.kit = b.a.kit = setup.kit;
     const ok = await this.launch([a, b], { kit: setup.kit, map, region: regionFor(a.a.cont, a.a.lon), players: [player(a), player(b)], votes: [null, null], how: setup.map === 'random' ? 'random' : 'picked', custom });
     return ok ? '' : 'Could not start the duel. Try again.';
@@ -642,7 +660,7 @@ export class Lobby extends DurableObject<Env> {
     const players = seats.map((s) => {
       if (typeof s === 'number') {
         const x = sides.find((o) => o!.a.uid === s)!.a;
-        return { uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes };
+        return { uid: x.uid, username: x.username, nick: x.nick, skin: x.skin, gear: x.gear, emotes: x.emotes, ...(x.t ? { t: x.t } : {}) };
       }
       const { power: _, ...b } = this.groups.bots(1, s.bot, taken)[0]!;
       taken.push(b.bot!);
@@ -713,6 +731,14 @@ export class Lobby extends DurableObject<Env> {
     for (const { ws } of this.sockets()) ws.send(msg);
   }
 
+  /** Tiers reached, streaks, the boss, a week's winner: the news on Home (section 34). */
+  addNews(items: NewsItem[]): void {
+    this.countSelf(1);
+    for (const item of items) this.sql.exec('INSERT INTO news (at, item) VALUES (?, ?)', item.at, JSON.stringify(item));
+    this.sql.exec('DELETE FROM news WHERE at < (SELECT MIN(at) FROM (SELECT at FROM news ORDER BY at DESC LIMIT 12))');
+    this.toAll({ t: 'news', items });
+  }
+
   /** A match ended: everyone in it goes back to the menu state. They can still write to each other until they leave. */
   matchOver(id: string, uids: number[]): void {
     this.countSelf(1);
@@ -763,7 +789,7 @@ export class Lobby extends DurableObject<Env> {
       this.hall.remember({ uid: p.uid, person: p.person, rel: p.rel });
       for (const { ws, a } of this.sockets()) {
         if (a.uid !== p.uid) continue;
-        this.setAtt(ws, { ...a, nick: p.person.nick, skin: p.person.skin, gear: p.gear, emotes: p.emotes });
+        this.setAtt(ws, { ...a, nick: p.person.nick, skin: p.person.skin, gear: p.gear, emotes: p.emotes, ...(p.person.t ? { t: p.person.t } : {}) });
       }
     }
     this.broadcast();

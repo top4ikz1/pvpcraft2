@@ -39,6 +39,8 @@ export interface Prog {
   boss: number;
   /** News to tell when the player next looks: a week's race that ended. */
   note?: { season: number; place: number; of: number; coins: number; points: number };
+  /** What they had earned already when coins came (stage 8). */
+  start?: { coins: number; goals: number };
 }
 
 export const newProg = (): Prog => ({
