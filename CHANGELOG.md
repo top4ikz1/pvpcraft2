@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-23 (night): fourteen kits (live 2026-12-23: @@V@@)
+## 2026-12-23 (night): fourteen kits (live 2026-12-23: server 361695b8, site 44633db5)
 
 Your words: "i want u to make more kits and actually fun kits like in pvpclub or rework the old ones which ever one u think is
 the best idk u pick think like me". So I picked: six new kits and five old ones made better. docs/kits/PLAN.md has the list.
