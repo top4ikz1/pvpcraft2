@@ -1,5 +1,7 @@
 /** What a block sounds like under a boot, being set and being broken, and the color of its bits. */
-import { Block } from '../../../shared/src/world/world.ts';
+import { Block, type World } from '../../../shared/src/world/world.ts';
+import { ITEMS, type ItemId } from '../../../shared/src/config/game.ts';
+import type { SoundName } from '../core/sound.ts';
 import { TEAM_WOOL } from '../../../shared/src/sim/beds.ts';
 import { TEAM_HEX } from './teams.ts';
 
@@ -22,3 +24,11 @@ export function crumbOf(b: number): [number, number, number] {
   const team = (TEAM_WOOL as readonly number[]).indexOf(b), c = team >= 0 ? TEAM_HEX[team]! : HEX[surfaceOf(b)];
   return [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
 }
+
+/** The sound of a step at this place: the block under the boot (a plant or a fence of air counts as what is below it). */
+export const stepOn = (w: World, x: number, y: number, z: number): SoundName => {
+  const X = Math.floor(x), Z = Math.floor(z), b = w.get(X, Math.floor(y - 0.2), Z);
+  return `step-${surfaceOf(b || w.get(X, Math.floor(y - 1.2), Z))}`;
+};
+/** Axes and maces cut the air slower and deeper. */
+export const swingOf = (id: ItemId | null): SoundName => (id && ['axe', 'mace', 'trident'].includes(ITEMS[id].weapon ?? '') ? 'swing-heavy' : 'swing');

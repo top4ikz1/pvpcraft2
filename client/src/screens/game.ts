@@ -6,7 +6,7 @@
  * knocked out there follows a team mate (or whoever is left) until the round is over. Esc opens the pause menu (Resume, Settings, Controls, Leave);
  * online matches keep running behind it.
  */
-import { crumbOf } from '../game/surface.ts';
+import { crumbOf, stepOn, surfaceOf, swingOf } from '../game/surface.ts';
 import * as THREE from 'three';
 import { h, btn, clear, botTag, kbd, fmtTime, headImg, icon } from '../core/dom.ts';
 import { register, nav, popup, confirmBox, toast } from '../core/ui.ts';
@@ -488,8 +488,8 @@ register({
       if (s.mineProg > 0 && age % 5 === 0) vm.swingHand(false);
       if (swung && online) host.duel.stats[host.me]!.swings++;
       if (swung) tools?.swung(lastTarget);
-      if (swung) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, s.x, s.y, s.z, 0.55);
-      useFeedback(mineUse, s.using, s.useTicks, s.x, s.y + 1.5, s.z, true);
+      if (swung) playAt(swingOf(mainItem(s)), s.x, s.y + 1.4, s.z);
+      useFeedback(mineUse, s.using, s.useTicks, s.x, s.y + 1.5, s.z, true, s.useOff ? offItem(s) : mainItem(s));
       // View bobbing and footsteps (Minecraft: bob eases 40% a tick towards the step speed, max 0.1).
       oBob = bob;
       oWalkDist = walkDist;
@@ -498,7 +498,7 @@ register({
       if (s.onGround) walkDist += dist * 0.6;
       if (walkDist > nextStep && s.onGround && dist > 0.01) {
         nextStep = Math.floor(walkDist) + 1;
-        if (!s.sneaking) sound.play(`step${Math.floor(Math.random() * 6)}` as SoundName, 'steps', { vol: 0.5, rate: 0.95 + Math.random() * 0.1 });
+        if (!s.sneaking) sound.play(stepOn(host.duel.world, s.x, s.y, s.z), 'steps');
       }
       oFovMod = fovMod;
       const target = s.sprinting ? 1 + 0.15 * settings.s.fovFx : 1;
@@ -546,12 +546,12 @@ register({
     // ------------------------------------------------------------------ using items: sounds and crumbs
     const mineUse = { using: 'none' as UseKind, ticks: 0 };
     /** Sounds for raising a shield, drawing a bow and eating (Minecraft: crunch and crumbs every 4 ticks). */
-    function useFeedback(st: { using: UseKind; ticks: number }, using: UseKind, ticks: number, x: number, y: number, z: number, mine: boolean): void {
-      if (using === 'bow' && st.using !== 'bow') playAt('bow-draw', x, y, z, 0.7);
+    function useFeedback(st: { using: UseKind; ticks: number }, using: UseKind, ticks: number, x: number, y: number, z: number, mine: boolean, held: ItemId | null): void {
+      if (using === 'bow' && st.using !== 'bow') playAt('bow-draw', x, y, z);
       // The shield's sound comes when it is up and blocks, not when it starts to rise.
-      if (using === 'shield' && ticks >= SHIELD.raiseTicks && !(st.using === 'shield' && st.ticks >= SHIELD.raiseTicks)) playAt('shield-up', x, y, z, 0.6);
+      if (using === 'shield' && ticks >= SHIELD.raiseTicks && !(st.using === 'shield' && st.ticks >= SHIELD.raiseTicks)) playAt('shield-up', x, y, z);
       if (using === 'eat' && ticks !== st.ticks && ticks >= 7 && ticks % 4 === 0) {
-        playAt('eat', x, y, z, 0.7);
+        playAt(ITEMS[held ?? 'golden_apple'].sprite.includes('potion') ? 'drink' : 'eat', x, y, z);
         if (!mine) fx.crumbs(x, y, z);
       }
       st.using = using;
@@ -597,7 +597,7 @@ register({
       const fall = Math.max(0.15, 1 - dist / 24);
       const r = input.yaw * D;
       const right = dx * -Math.cos(r) + dz * -Math.sin(r);
-      sound.play(name, cat, { vol: vol * fall, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, right / Math.max(1, dist))) : 0, rate: 0.95 + Math.random() * 0.1 });
+      sound.play(name, cat, { vol: vol * fall, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, right / Math.max(1, dist))) : 0 });
     }
 
     // ------------------------------------------------------------------ events from the duel
@@ -624,7 +624,7 @@ register({
           if (online) host.duel.stats[e.p]!.swings++;
           rec.mark({ t: performance.now(), kind: 'swing', p: e.p });
           const o = host.pose(e.p);
-          if (e.p !== meI) playAt('swing' + (1 + (Math.random() < 0.5 ? 1 : 0)) as SoundName, o.x, o.y + 1.4, o.z, 0.55);
+          if (e.p !== meI) playAt(swingOf(o.main), o.x, o.y + 1.4, o.z);
           // The swinger's trail (cosmetic): mine runs low on the right of my view, never across the crosshair.
           const tr = effectLook(gearOf(host.who[e.p]!.gear), 'trail');
           if (!tr.startsWith('none')) fx.trailArc(tr, e.p === meI ? myArc() : swingArc(o.x, o.y + (o.sneaking ? 1.27 : 1.62), o.z, o.yaw, o.pitch), e.p === meI ? 0.7 : 1, e.p === meI ? accentHex() : undefined);
@@ -657,16 +657,16 @@ register({
           rec.mark({ t: performance.now(), kind: 'hit', a: e.a, v: e.v, x: e.x, y: e.y, z: e.z, dmg: e.dmg, crit: !!e.crit, strong: !!strong });
           // My hits sound in my hit sound set (Customize); other hits keep the classic sound.
           if (e.a === meI) sound.hit(settings.s.hitSound, !!strong);
-          else playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
-          if (e.crit) playAt('crit', e.x, e.y, e.z, 0.8);
+          else playAt(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z);
+          if (e.crit) playAt('crit', e.x, e.y, e.z);
           if (e.smash) {
             // Mace smash (section 24: mace shockwave).
-            playAt('smash', e.x, e.y, e.z, 1);
+            playAt('smash', e.x, e.y, e.z);
             const v = host.pose(e.v);
             fx.shockwave(v.x, v.y, v.z, e.dmg >= 9);
             if (e.a === meI || e.v === meI) fx.kick(0.7);
           }
-          if (e.ranged && LANDS.includes(e.weapon)) playAt('arrow-land', e.x, e.y, e.z, 0.6);
+          if (e.ranged && LANDS[e.weapon]) playAt(LANDS[e.weapon]!, e.x, e.y, e.z, 0.8);
           // Particles and the number sit on the player who was hit. When that is me they would be inside the camera,
           // so my own hits taken show on the hearts, the tilt and the red edge instead.
           if (e.v !== meI) {
@@ -694,7 +694,7 @@ register({
           }
           if (e.v === meI) {
             hud.combo(0);
-            if (e.dmg > 0) sound.play('hurt', 'combat', { vol: 0.8 });
+            if (e.dmg > 0) sound.play('hurt', 'combat');
             const a = host.pose(e.a), s = host.self();
             hurtDir = (Math.atan2(a.z - s.z, a.x - s.x) * 180) / Math.PI - input.yaw;
             if (e.dmg >= 5 || (!e.dmg && e.sprint)) fx.kick(0.35);
@@ -703,11 +703,11 @@ register({
         }
         case 'env':
           if (e.p === meI) {
-            sound.play('hurt', 'combat', { vol: 0.7 });
+            sound.play('hurt', 'combat');
             hurtDir = 0;
           } else {
             const o = host.pose(e.p);
-            playAt('hurt', o.x, o.y + 1, o.z, 0.6);
+            playAt('hurt', o.x, o.y + 1, o.z);
           }
           break;
         case 'block': {
@@ -737,31 +737,31 @@ register({
           const mine = e.p === meI;
           const s = host.self();
           switch (e.what) {
-            case 'shoot': playAt('bow-shoot', e.x, e.y, e.z, 0.9); break;
+            case 'shoot': playAt('bow-shoot', e.x, e.y, e.z); break;
             case 'wind':
-              playAt('throw', e.x, e.y, e.z, 0.8);
+              playAt('throw', e.x, e.y, e.z);
               if (mine) vm.swingHand(useHand(s, ['throw']));
               break;
             case 'potion': {
-              playAt('potion', e.x, e.y, e.z, 0.9);
+              playAt('potion', e.x, e.y, e.z);
               fx.splash(e.x, e.y, e.z);
               break;
             }
             case 'eat': {
-              playAt('eat', e.x, e.y, e.z, 0.8);
+              playAt('eat', e.x, e.y, e.z);
               if (!mine) fx.crumbs(e.x, e.y, e.z);
               break;
             }
             case 'pearl':
-              playAt('throw', e.x, e.y, e.z, 0.8);
+              playAt('throw', e.x, e.y, e.z);
               if (mine) vm.swingHand(useHand(s, ['pearl']));
               break;
             case 'landed':
-              playAt('stagger', e.x, e.y, e.z, 0.9);
+              playAt('stagger', e.x, e.y, e.z);
               fx.poof(e.x, e.y, e.z);
               break;
             case 'tnt':
-              playAt('place', e.x, e.y, e.z, 0.9);
+              playAt('place-grass', e.x, e.y, e.z);
               if (mine) vm.swingHand(useHand(s, ['tnt']));
               break;
             case 'pad':
@@ -769,25 +769,25 @@ register({
               fx.windBurst(e.x, e.y, e.z);
               break;
             case 'place':
-              playAt('place', e.x, e.y, e.z, 0.8);
+              playAt(`place-${surfaceOf(e.b ?? 0)}`, e.x, e.y, e.z);
               fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 6);
               if (mine) vm.swingHand(useHand(s, ['place']));
               break;
             case 'break':
-              playAt('break', e.x, e.y, e.z, 0.8);
+              playAt(`break-${surfaceOf(e.b ?? 0)}`, e.x, e.y, e.z);
               fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 16);
               break;
             case 'bucket':
-              playAt('bucket', e.x, e.y, e.z, 0.9);
+              playAt('bucket', e.x, e.y, e.z);
               fx.water(e.x, e.y, e.z);
               if (mine) vm.swingHand(useHand(s, ['bucket']));
               break;
             case 'crystal':
-              playAt('crystal-place', e.x, e.y, e.z, 0.9);
+              playAt('crystal-place', e.x, e.y, e.z);
               if (mine) vm.swingHand(useHand(s, ['crystal']));
               break;
             case 'stagger':
-              playAt('stagger', e.x, e.y, e.z, 0.9);
+              playAt('stagger', e.x, e.y, e.z);
               fx.stagger(e.x, e.y, e.z);
               break;
           }
@@ -795,10 +795,10 @@ register({
         }
         case 'burst':
           if (e.kind === 'wind') {
-            playAt('wind-burst', e.x, e.y, e.z, 0.9);
+            playAt('wind-burst', e.x, e.y, e.z);
             fx.windBurst(e.x, e.y, e.z);
           } else {
-            playAt('explosion', e.x, e.y, e.z, 1);
+            playAt('explosion', e.x, e.y, e.z);
             fx.explosion(e.x, e.y, e.z);
             const s = host.self();
             const dist = Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z);
@@ -806,7 +806,7 @@ register({
           }
           break;
         case 'pick': {
-          playAt('heal', e.x, e.y + 1, e.z, 0.6);
+          playAt('pickup', e.x, e.y + 1, e.z);
           fx.heal(e.x, e.y, e.z);
           if (e.p === meI) hud.gain(e.kind === 'heal' ? `+${PICKUPS.heal} health` : e.kind === 'apple' ? 'Golden Apple' : `${PICKUPS.wind} Wind Charges`, e.kind === 'heal' ? 'healing-potion' : e.kind === 'apple' ? 'golden-apple' : 'wind-charge');
           break;
@@ -838,7 +838,8 @@ register({
           if (online && e.by >= 0) host.duel.stats[e.by]!.beds++;
           const b = host.duel.goal?.bases[e.side]?.bed;
           if (b) {
-            playAt('break', b.x + 0.5, b.y + 0.5, b.z + 0.5, 1);
+            playAt('break-wood', b.x + 0.5, b.y + 0.5, b.z + 0.5);
+            playAt('break-cloth', b.x + 0.5, b.y + 0.5, b.z + 0.5);
             fx.poof(b.x + 0.5, b.y, b.z + 0.5);
           }
           if (e.side === mine) {
@@ -869,7 +870,7 @@ register({
           break;
         case 'death': {
           const o = host.pose(e.p);
-          playAt('death', o.x, o.y + 1, o.z, 1);
+          playAt('death', o.x, o.y + 1, o.z);
           fx.poof(o.x, o.y, o.z);
           // The other player's kill effect (cosmetic).
           const by = e.by >= 0 && e.by !== e.p ? e.by : host.crowd ? -1 : e.p === meI ? host.opp : meI;
@@ -1217,7 +1218,7 @@ register({
         b.walk += Math.min(4, moved) * 0.6;
         if (b.walk > b.next && moved > 0.001) {
           b.next = Math.floor(b.walk) + 1;
-          if (!o.sneaking) playAt(`step${Math.floor(Math.random() * 6)}` as SoundName, o.x, o.y, o.z, 0.5, 'steps');
+          if (!o.sneaking) playAt(stepOn(host.duel.world, o.x, o.y, o.z), o.x, o.y, o.z, 1.3, 'steps');
         }
       }
       b.last = { x: o.x, y: o.y, z: o.z };
@@ -1237,7 +1238,7 @@ register({
         fx.shatter(model.shatterBits(56), o.x, o.z, ground);
         model.shattered = true;
       }
-      useFeedback(b.use, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false);
+      useFeedback(b.use, o.using, o.useTicks, o.x, o.y + 1.5, o.z, false, o.useOff ? o.off : o.main);
     }
 
     /** The arrow's path for the bow being drawn (training only): Minecraft's arrow flight, until it meets a block. And the

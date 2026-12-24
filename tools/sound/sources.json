@@ -1,0 +1,602 @@
+{
+ "hit": [
+  "hits/hits/hit14",
+  "woodmetal/wood_hit_05",
+  "keyb/keypress-006",
+  "hits/hits/hit15",
+  "sfx2/sfx100v2_hit_02",
+  "keyb/keypress-017",
+  "hits/hits/hit17",
+  "breaking/bfh1_wood_hit_01",
+  "keyb/keypress-004",
+  "hits/hits/hit12",
+  "woodmetal/wood_hit_07",
+  "keyb/keypress-030"
+ ],
+ "hit-strong": [
+  "hits/hits/hit10",
+  "qimpact/qubodupImpact/qubodupImpactMeat02",
+  "apparel/sfx__sword-knife-clash-14",
+  "keyb/keypress-006",
+  "hits/hits/hit12",
+  "apparel/sfx__sword-knife-clash-15",
+  "keyb/keypress-017",
+  "hits/hits/hit17",
+  "apparel/sfx__sword-knife-clash-01",
+  "keyb/keypress-004"
+ ],
+ "crit": [
+  "breaking/bfh1_metal_hit_01",
+  "rpg80/item_gem_02",
+  "apparel/sfx__sword-knife-clash-32",
+  "keyb/keypress-004",
+  "breaking/bfh1_hit_11",
+  "sfx1/glass_05",
+  "apparel/sfx__sword-knife-clash-33"
+ ],
+ "swing": [
+  "swishes/swishes__swish-4",
+  "sfx2/sfx100v2_air_03",
+  "swishes/swishes__swish-6",
+  "swishes/swishes__swish-9",
+  "swishes/swishes__swish-1"
+ ],
+ "swing-heavy": [
+  "swishes/swishes__swish-3",
+  "metal/metal_interactions/metal_swing1",
+  "swishes/swishes__swish-7"
+ ],
+ "hurt": [
+  "towel/wet_towel_on_floor/wet_towel_on_floor-07",
+  "hits/hits/hit28",
+  "keyb/keypress-013",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-05",
+  "hits/hits/hit27",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-08",
+  "hits/hits/hit26"
+ ],
+ "death": [
+  "hits/hits/hit10",
+  "vsco/BDrumNewhit_v6_rr1_Sum",
+  "breaking/bfh1_rock_falling_02",
+  "hits/hits/hit12",
+  "vsco/BDrumNewhit_v6_rr2_Sum",
+  "rpg80/stones_04"
+ ],
+ "block": [
+  "simpact/impact.1",
+  "woodmetal/wood_hit_08",
+  "keyb/keypress-030",
+  "simpact/impact.6",
+  "woodmetal/wood_hit_09",
+  "simpact/impact.8",
+  "breaking/bfh1_wood_hit_03"
+ ],
+ "shield-up": [
+  "apparel/sfx__seax-unsheathe-02",
+  "apparel/sfx__sheath-unbuckle-03"
+ ],
+ "shield-break": [
+  "simpact/impact.3",
+  "woodmetal/wood_breaking_01",
+  "woodmetal/metal_slam_01",
+  "woodmetal/wood_cracking_02"
+ ],
+ "bow-draw": [
+  "apparel/sfx__quiver-leather-squeeze-02",
+  "apparel/sfx__quiver-leather-squeeze-04"
+ ],
+ "bow-shoot": [
+  "vsco/KSHarp_E3_mf",
+  "swishes/swishes__swish-12",
+  "apparel/sfx__arrow-feathers-03",
+  "keyb/keypress-006"
+ ],
+ "arrow-land": [
+  "woodmetal/wood_hit_01",
+  "woodmetal/wood_hit_08",
+  "rpg80/wood_02",
+  "woodmetal/wood_hit_06",
+  "breaking/bfh1_wood_hit_01"
+ ],
+ "throw": [
+  "swishes/swishes__swish-8",
+  "rpgpack/inventory__cloth",
+  "swishes/swishes__swish-2"
+ ],
+ "trident-throw": [
+  "swishes/swishes__swish-9",
+  "metal/metal_interactions/metal_swing1",
+  "rpgpack/battle__sword-unsheathe3"
+ ],
+ "trident-hit": [
+  "simpact/impact.7",
+  "woodmetal/metal_hit_04",
+  "hits/hits/hit14",
+  "keyb/keypress-017"
+ ],
+ "trident-back": [
+  "woodmetal/metal_hit_01",
+  "apparel/sfx__sheath-unbuckle-02",
+  "keyb/keypress-017"
+ ],
+ "riptide": [
+  "water/splash_08",
+  "sfx2/sfx100v2_air_02",
+  "swishes/swishes__swish-3"
+ ],
+ "eat": [
+  "eat/crunch.4",
+  "tiny/sfx-cc0__apple-cut-02",
+  "eat/crunch.3",
+  "tiny/sfx-cc0__apple-cut-03",
+  "eat/crunch.6"
+ ],
+ "drink": [
+  "rpgpack/inventory__bubble",
+  "rpgpack/inventory__bubble2"
+ ],
+ "potion": [
+  "breaking/bfh1_glass_breaking_01",
+  "water/splash_03",
+  "breaking/bfh1_glass_falling_01",
+  "breaking/bfh1_glass_hit_02"
+ ],
+ "heal": [
+  "vsco/KSHarp_G5_mf",
+  "vsco/KSHarp_D6_mf",
+  "vsco/glock_medium_G5"
+ ],
+ "bucket": [
+  "water/splash_10",
+  "metal/metal_interactions/metal_button_press1",
+  "water/splash_12"
+ ],
+ "crystal-place": [
+  "sfx2/sfx100v2_glass_04",
+  "vsco/glock_medium_C6",
+  "keyb/keypress-006",
+  "sfx1/glass_05",
+  "keyb/keypress-017"
+ ],
+ "fireball": [
+  "rpg80/spell_fire_07",
+  "swishes/swishes__swish-7"
+ ],
+ "cart": [
+  "metal/metal_interactions/metal_button_press2",
+  "woodmetal/wood_hit_07",
+  "keyb/keypress-001"
+ ],
+ "snowball": [
+  "nox/Footsteps_Snow_Run_04",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-05"
+ ],
+ "totem": [
+  "vsco/KSHarp_C5_mf",
+  "vsco/KSHarp_E5_mf",
+  "vsco/KSHarp_G5_mf",
+  "vsco/KSHarp_B5_mf",
+  "vsco/glock_fx_up_pentatonic_med_01",
+  "vsco/BDrumNewhit_v6_rr1_Sum"
+ ],
+ "pickup": [
+  "sfx1/plop_02",
+  "rpg80/item_gem_02",
+  "keyb/keypress-006",
+  "keyb/keypress-017"
+ ],
+ "gem": [
+  "vsco/glock_medium_G5",
+  "vsco/glock_medium_C6"
+ ],
+ "stagger": [
+  "apparel/sfx__boots-leather-jump-03",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-10"
+ ],
+ "equip": [
+  "rpgpack/inventory__chainmail1",
+  "apparel/sfx__belt-buckle-04",
+  "rpgpack/inventory__chainmail2"
+ ],
+ "explosion": [
+  "vsco/BDrumNewhit_v7_rr1_Sum",
+  "sfx1/slam_01",
+  "breaking/bfh1_rock_falling_01",
+  "rpg80/spell_fire_06",
+  "vsco/BDrumNewhit_v7_rr2_Sum",
+  "sfx1/slam_07",
+  "breaking/bfh1_rock_falling_09"
+ ],
+ "smash": [
+  "qimpact/qubodupImpact/qubodupImpactStone",
+  "vsco/BDrumNewhit_v7_rr1_Sum",
+  "woodmetal/metal_slam_01",
+  "breaking/bfh1_rock_falling_02",
+  "keyb/keypress-013"
+ ],
+ "wind-burst": [
+  "sfx2/sfx100v2_air_03",
+  "swishes/swishes__swish-3",
+  "vsco/BDrumNewhit_v6_rr1_Sum"
+ ],
+ "step-grass": [
+  "nox/Footsteps_Grass_Run_09",
+  "nox/Footsteps_Grass_Run_03",
+  "nox/Footsteps_Grass_Run_10",
+  "nox/Footsteps_Grass_Run_08"
+ ],
+ "step-stone": [
+  "nox/Footsteps_Rock_Run_03",
+  "nox/Footsteps_Rock_Run_09",
+  "nox/Footsteps_Rock_Run_05",
+  "nox/Footsteps_Rock_Run_08"
+ ],
+ "step-wood": [
+  "nox/Footsteps_Wood_Run_01",
+  "nox/Footsteps_Wood_Run_05",
+  "nox/Footsteps_Wood_Run_06",
+  "nox/Footsteps_Wood_Run_03"
+ ],
+ "step-sand": [
+  "nox/Footsteps_Sand_Run_03",
+  "nox/Footsteps_Sand_Run_05",
+  "nox/Footsteps_Sand_Run_06",
+  "nox/Footsteps_Sand_Run_08"
+ ],
+ "step-snow": [
+  "nox/Footsteps_Snow_Run_03",
+  "nox/Footsteps_Snow_Run_04",
+  "nox/Footsteps_Snow_Run_08",
+  "nox/Footsteps_Snow_Run_06"
+ ],
+ "step-cloth": [
+  "nox/Footsteps_Snow_Walk_01",
+  "nox/Footsteps_Snow_Walk_02",
+  "nox/Footsteps_Snow_Walk_03",
+  "nox/Footsteps_Snow_Walk_04"
+ ],
+ "step-metal": [
+  "nox/Footsteps_MetalV1_Run_01",
+  "nox/Footsteps_MetalV1_Run_02",
+  "nox/Footsteps_MetalV1_Run_03",
+  "nox/Footsteps_MetalV1_Run_04"
+ ],
+ "step-glass": [
+  "nox/Footsteps_Tile_Run_01",
+  "nox/Footsteps_Tile_Run_02",
+  "nox/Footsteps_Tile_Run_05",
+  "nox/Footsteps_Tile_Run_06"
+ ],
+ "place-grass": [
+  "nox/Footsteps_Grass_Jump_Land_01",
+  "keyb/keypress-006"
+ ],
+ "place-stone": [
+  "breaking/bfh1_rock_hit_01",
+  "nox/Footsteps_Rock_Run_03",
+  "keyb/keypress-006",
+  "rpg80/stones_04",
+  "nox/Footsteps_Rock_Run_09",
+  "keyb/keypress-017"
+ ],
+ "place-wood": [
+  "woodmetal/wood_hit_05",
+  "nox/Footsteps_Wood_Run_01",
+  "keyb/keypress-006",
+  "woodmetal/wood_hit_07",
+  "nox/Footsteps_Wood_Run_06",
+  "keyb/keypress-017"
+ ],
+ "place-sand": [
+  "nox/Footsteps_Sand_Run_05",
+  "keyb/keypress-006"
+ ],
+ "place-snow": [
+  "nox/Footsteps_Snow_Run_04",
+  "keyb/keypress-006"
+ ],
+ "place-cloth": [
+  "towel/wet_towel_on_floor/wet_towel_on_floor-05",
+  "keyb/keypress-006",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-10",
+  "keyb/keypress-017"
+ ],
+ "place-metal": [
+  "woodmetal/metal_hit_05",
+  "metal/metal_interactions/metal_button_press2",
+  "keyb/keypress-006"
+ ],
+ "place-glass": [
+  "sfx2/sfx100v2_glass_01",
+  "sfx1/wooden_02",
+  "keyb/keypress-006"
+ ],
+ "break-grass": [
+  "nox/Footsteps_Leaves_Run_02",
+  "nox/Footsteps_Grass_Run_03"
+ ],
+ "break-stone": [
+  "breaking/bfh1_rock_breaking_03",
+  "qimpact/qubodupImpact/qubodupImpactStone"
+ ],
+ "break-wood": [
+  "woodmetal/wood_breaking_01",
+  "woodmetal/wood_hit_04",
+  "breaking/bfh1_wood_breaking_04",
+  "woodmetal/wood_hit_08"
+ ],
+ "break-sand": [
+  "nox/Footsteps_Gravel_Run_02",
+  "nox/Footsteps_Sand_Run_06"
+ ],
+ "break-snow": [
+  "nox/Footsteps_Snow_Hard_Run_02",
+  "nox/Footsteps_Snow_Run_08"
+ ],
+ "break-cloth": [
+  "rpgpack/inventory__cloth-heavy",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-03"
+ ],
+ "break-metal": [
+  "woodmetal/metal_hit_03",
+  "woodmetal/metal_hit_01"
+ ],
+ "break-glass": [
+  "breaking/bfh1_glass_breaking_02",
+  "sfx2/sfx100v2_glass_04"
+ ],
+ "count": [
+  "vsco/Marimba_hit_Outrigger_C4_loud_01",
+  "vsco/Claves1_Hit_v3_rr1_Sum"
+ ],
+ "fight": [
+  "vsco/Marimba_hit_Outrigger_B4_loud_01",
+  "vsco/Marimba_hit_Outrigger_G4_loud_01",
+  "vsco/BDrumNewhit_v7_rr1_Sum",
+  "vsco/crash_hit_ff_verytight"
+ ],
+ "match-found": [
+  "vsco/KSHarp_A4_mf",
+  "vsco/KSHarp_C5_mf",
+  "vsco/KSHarp_E5_mf",
+  "vsco/KSHarp_G5_mf",
+  "vsco/KSHarp_B5_mf",
+  "vsco/glock_medium_G5",
+  "vsco/BDrumNewhit_v7_rr1_Sum"
+ ],
+ "round-win": [
+  "vsco/Marimba_hit_Outrigger_G4_loud_01",
+  "vsco/Marimba_hit_Outrigger_B4_loud_01",
+  "vsco/glock_medium_G5",
+  "vsco/BDrumNewhit_v7_rr1_Sum"
+ ],
+ "round-lose": [
+  "vsco/Marimba_hit_Outrigger_F3_loud_01",
+  "vsco/Marimba_hit_Outrigger_B2_loud_01",
+  "vsco/Marimba_hit_Outrigger_G2_loud_01"
+ ],
+ "victory": [
+  "vsco/Sum_SHTrumpet_susvib_F3_v2_rr1",
+  "vsco/Sum_SHTrumpet_susvib_A#3_v2_rr1",
+  "vsco/Sum_SHTrumpet_susvib_D4_v2_rr1",
+  "vsco/MOHorn_sus_F2_v2_1",
+  "vsco/MOHorn_sus_C3_v2_1",
+  "vsco/BDrumNewhit_v7_rr1_Sum",
+  "vsco/crash_hit_ff_tight",
+  "vsco/glock_medium_C5",
+  "vsco/glock_medium_G5",
+  "vsco/glock_medium_C6"
+ ],
+ "defeat": [
+  "vsco/MOHorn_sus_F2_v2_1",
+  "vsco/MOHorn_sus_A#1_v2_1",
+  "vsco/BDrumNewhit_v7_rr1_Sum",
+  "vsco/KSHarp_F4_mf"
+ ],
+ "ui-hover": [
+  "keyb/keypress-006",
+  "keyb/keypress-019",
+  "keyb/keypress-029"
+ ],
+ "ui-click": [
+  "keyb/keypress-006",
+  "sfx2/sfx100v2_hit_02",
+  "keyb/keypress-017",
+  "keyb/keypress-004",
+  "keyb/keypress-001"
+ ],
+ "ui-back": [
+  "keyb/keypress-013",
+  "sfx2/sfx100v2_hit_02",
+  "keyb/keypress-030"
+ ],
+ "ui-toggle": [
+  "keyb/keypress-017",
+  "uiset/switch2",
+  "keyb/keypress-006",
+  "uiset/switch10"
+ ],
+ "ui-open": [
+  "keyb/keypress-004",
+  "rpgpack/inventory__cloth",
+  "uiset/switch10"
+ ],
+ "ui-close": [
+  "rpgpack/inventory__cloth",
+  "keyb/keypress-013"
+ ],
+ "ui-error": [
+  "vsco/Marimba_hit_Outrigger_G2_loud_01",
+  "keyb/keypress-013"
+ ],
+ "ui-soft-hover": [
+  "woodmetal/wood_hit_05"
+ ],
+ "ui-soft-click": [
+  "sfx2/sfx100v2_hit_02",
+  "keyb/keypress-013",
+  "woodmetal/wood_hit_05"
+ ],
+ "ui-soft-back": [
+  "woodmetal/wood_hit_07"
+ ],
+ "ui-crisp-hover": [
+  "clips/click81"
+ ],
+ "ui-crisp-click": [
+  "clips/click56",
+  "clips/click60",
+  "clips/click80"
+ ],
+ "ui-crisp-back": [
+  "clips/click56"
+ ],
+ "ui-glass-click": [
+  "sfx2/sfx100v2_glass_01",
+  "keyb/keypress-006"
+ ],
+ "ui-glass-back": [
+  "sfx2/sfx100v2_glass_01",
+  "keyb/keypress-013"
+ ],
+ "ui-glass-toggle": [
+  "sfx2/sfx100v2_glass_04"
+ ],
+ "ui-wood-click": [
+  "sfx1/wooden_02",
+  "sfx1/wooden_03"
+ ],
+ "ui-wood-back": [
+  "sfx1/wooden_01"
+ ],
+ "ui-pluck-click": [
+  "vsco/KSHarp_G5_mf",
+  "vsco/KSHarp_E5_mf"
+ ],
+ "ui-pluck-back": [
+  "vsco/KSHarp_C5_mf"
+ ],
+ "ui-pluck-toggle": [
+  "vsco/KSHarp_B5_mf"
+ ],
+ "hit-punch": [
+  "hits/hits/hit16",
+  "keyb/keypress-013",
+  "hits/hits/hit14"
+ ],
+ "hit-punch-strong": [
+  "hits/hits/hit13",
+  "sfx2/sfx100v2_hit_02",
+  "keyb/keypress-030",
+  "hits/hits/hit10"
+ ],
+ "hit-plate": [
+  "woodmetal/metal_hit_01",
+  "keyb/keypress-006",
+  "woodmetal/metal_hit_05"
+ ],
+ "hit-plate-strong": [
+  "woodmetal/metal_hit_03",
+  "simpact/impact.10",
+  "breaking/bfh1_metal_hit_02",
+  "simpact/impact.7"
+ ],
+ "hit-wood": [
+  "woodmetal/wood_hit_07",
+  "keyb/keypress-017",
+  "woodmetal/wood_hit_04"
+ ],
+ "hit-wood-strong": [
+  "woodmetal/wood_slam_01",
+  "woodmetal/wood_hit_01",
+  "woodmetal/wood_slam_04"
+ ],
+ "hit-glass": [
+  "sfx2/sfx100v2_glass_04",
+  "keyb/keypress-006",
+  "breaking/bfh1_glass_hit_01"
+ ],
+ "hit-glass-strong": [
+  "breaking/bfh1_glass_breaking_01",
+  "hits/hits/hit15",
+  "breaking/bfh1_glass_breaking_02"
+ ],
+ "hit-soft": [
+  "towel/wet_towel_on_floor/wet_towel_on_floor-05",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-08"
+ ],
+ "hit-soft-strong": [
+  "towel/wet_towel_on_floor/wet_towel_on_floor-07",
+  "hits/hits/hit27",
+  "towel/wet_towel_on_floor/wet_towel_on_floor-10"
+ ],
+ "hit-bell": [
+  "vsco/glock_medium_G5",
+  "keyb/keypress-006"
+ ],
+ "hit-bell-strong": [
+  "vsco/glock_medium_C6",
+  "vsco/glock_medium_G5",
+  "hits/hits/hit15"
+ ],
+ "hit-stomp": [
+  "nox/Footsteps_Wood_Run_01",
+  "keyb/keypress-013",
+  "nox/Footsteps_Wood_Run_03"
+ ],
+ "hit-stomp-strong": [
+  "qimpact/qubodupImpact/qubodupImpactStone",
+  "nox/Footsteps_Wood_Jump_Land_01"
+ ],
+ "hit-tin": [
+  "sfx2/sfx100v2_metal_06",
+  "rpgpack/inventory__metal-small1"
+ ],
+ "hit-tin-strong": [
+  "tiny/sfx-cc0__metal-hammer-hit-01",
+  "hits/hits/hit14"
+ ],
+ "hit-click": [
+  "keyb/keypress-006",
+  "woodmetal/wood_hit_05",
+  "keyb/keypress-017",
+  "keyb/keypress-001"
+ ],
+ "hit-click-strong": [
+  "keyb/keypress-004",
+  "sfx2/sfx100v2_hit_02",
+  "uiset/switch2",
+  "keyb/keypress-030"
+ ],
+ "hit-slice": [
+  "apparel/sfx__sword-knife-clash-02",
+  "rpg80/blade_01",
+  "hits/hits/hit14",
+  "apparel/sfx__sword-knife-clash-13"
+ ],
+ "hit-slice-strong": [
+  "apparel/sfx__sword-knife-clash-28",
+  "rpg80/blade_03",
+  "hits/hits/hit10",
+  "apparel/sfx__sword-knife-clash-16"
+ ],
+ "hit-arcade": [
+  "vsco/Xylo_Medium_G5_ff_01_far",
+  "keyb/keypress-006"
+ ],
+ "hit-arcade-strong": [
+  "vsco/Xylo_Medium_C5_ff_01_far",
+  "vsco/Xylo_Medium_G5_ff_01_far",
+  "hits/hits/hit15"
+ ],
+ "hit-pop": [
+  "sfx1/plop_02",
+  "keyb/keypress-006"
+ ],
+ "hit-pop-strong": [
+  "sfx1/plop_02",
+  "sfx1/plop_01",
+  "hits/hits/hit17"
+ ]
+}

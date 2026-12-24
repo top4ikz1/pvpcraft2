@@ -264,7 +264,7 @@ export const CATALOG: CosItem[] = [
     ['rings', 'Rings', 'Quick hollow rings.', goal('crits', 50)],
     ['coins', 'Coins', 'Spinning gold coins.', goal('damage', 5000)],
   ]),
-  { id: 'classic', cat: 'hitsound', name: 'Classic', desc: 'The default chop.' },
+  { id: 'classic', cat: 'hitsound', name: 'Classic', desc: 'A knock and a click.' },
   { id: 'punch', cat: 'hitsound', name: 'Punch', desc: 'Heavy, dull punches.' },
   { id: 'plate', cat: 'hitsound', name: 'Plate', desc: 'Bright metal hits.' },
   { id: 'wood', cat: 'hitsound', name: 'Wood', desc: 'Hollow wooden knocks.' },

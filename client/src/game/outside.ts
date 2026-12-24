@@ -4,7 +4,7 @@
  * here nobody is "me". While you look through one player's eyes, that player's own character is hidden and hits on
  * them put nothing in front of the camera, as in their own game.
  */
-import { crumbOf } from './surface.ts';
+import { crumbOf, stepOn, surfaceOf, swingOf } from './surface.ts';
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { PlayerModel } from './player-model.ts';
@@ -88,10 +88,10 @@ export class Outside {
 
   private use(i: number, o: Pose): void {
     const st = this.side[i]!;
-    if (o.using === 'bow' && st.using !== 'bow') this.at('bow-draw', o.x, o.y + 1.5, o.z, 0.7);
-    if (o.using === 'shield' && o.useTicks >= SHIELD.raiseTicks && !(st.using === 'shield' && st.ticks >= SHIELD.raiseTicks)) this.at('shield-up', o.x, o.y + 1.5, o.z, 0.6);
+    if (o.using === 'bow' && st.using !== 'bow') this.at('bow-draw', o.x, o.y + 1.5, o.z);
+    if (o.using === 'shield' && o.useTicks >= SHIELD.raiseTicks && !(st.using === 'shield' && st.ticks >= SHIELD.raiseTicks)) this.at('shield-up', o.x, o.y + 1.5, o.z);
     if (o.using === 'eat' && o.useTicks !== st.ticks && o.useTicks >= 7 && o.useTicks % 4 === 0) {
-      this.at('eat', o.x, o.y + 1.5, o.z, 0.7);
+      this.at('eat', o.x, o.y + 1.5, o.z);
       this.fx.crumbs(o.x, o.y + 1.5, o.z);
     }
     st.using = o.using;
@@ -111,7 +111,7 @@ export class Outside {
         s.walk += Math.min(1, moved) * 0.6;
         if (s.walk > s.next && moved > 0.001) {
           s.next = Math.floor(s.walk) + 1;
-          if (!o.sneaking) this.at(`step${Math.floor(Math.random() * 6)}` as SoundName, o.x, o.y, o.z, 0.5, 'steps');
+          if (!o.sneaking) this.at(stepOn(this.host.duel.world, o.x, o.y, o.z), o.x, o.y, o.z, 1.3, 'steps');
         }
       }
       s.x = o.x;
@@ -150,7 +150,7 @@ export class Outside {
       case 'swing': {
         const o = host.pose(e.p);
         this.rec.mark({ t: performance.now(), kind: 'swing', p: e.p });
-        this.at(Math.random() < 0.5 ? 'swing1' : 'swing2', o.x, o.y + 1.4, o.z, 0.55);
+        this.at(swingOf(o.main), o.x, o.y + 1.4, o.z);
         const tr = effectLook(gearOf(host.who[e.p]!.gear), 'trail');
         if (!tr.startsWith('none') && e.p !== this.inside) fx.trailArc(tr, this.arc(o), 1);
         break;
@@ -158,13 +158,13 @@ export class Outside {
       case 'hit': {
         const strong = e.crit || e.sprint || e.smash, a = host.pose(e.a), v = host.pose(e.v);
         this.rec.mark({ t: performance.now(), kind: 'hit', a: e.a, v: e.v, x: e.x, y: e.y, z: e.z, dmg: e.dmg, crit: !!e.crit, strong: !!strong });
-        this.at(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z, 0.9);
-        if (e.crit) this.at('crit', e.x, e.y, e.z, 0.8);
+        this.at(strong ? 'hit-strong' : 'hit', e.x, e.y, e.z);
+        if (e.crit) this.at('crit', e.x, e.y, e.z);
         if (e.smash) {
           this.at('smash', e.x, e.y, e.z);
           fx.shockwave(v.x, v.y, v.z, e.dmg >= 9);
         }
-        if (e.ranged && LANDS.includes(e.weapon)) this.at('arrow-land', e.x, e.y, e.z, 0.6);
+        if (e.ranged && LANDS[e.weapon]) this.at(LANDS[e.weapon]!, e.x, e.y, e.z, 0.8);
         if (e.v !== this.inside) {
           this.models[e.v]!.struck(v.x - a.x, v.z - a.z);
           if (settings.s.hitPunch) fx.punch(e.x, e.y, e.z, v.x - a.x, v.z - a.z, !!strong);
@@ -178,11 +178,11 @@ export class Outside {
       }
       case 'env': {
         const o = host.pose(e.p);
-        this.at('hurt', o.x, o.y + 1, o.z, 0.6);
+        this.at('hurt', o.x, o.y + 1, o.z);
         break;
       }
       case 'block':
-        this.at(e.disabled ? 'shield-break' : 'block', e.x, e.y, e.z, 0.95);
+        this.at(e.disabled ? 'shield-break' : 'block', e.x, e.y, e.z);
         if (e.disabled) fx.shieldBreak(e.x, e.y, e.z);
         else fx.shieldBlock(e.x, e.y, e.z);
         break;
@@ -195,23 +195,23 @@ export class Outside {
       }
       case 'use':
         switch (e.what) {
-          case 'shoot': this.at('bow-shoot', e.x, e.y, e.z, 0.9); break;
-          case 'wind': case 'pearl': this.at('throw', e.x, e.y, e.z, 0.8); break;
-          case 'landed': this.at('stagger', e.x, e.y, e.z, 0.9); fx.poof(e.x, e.y, e.z); break;
-          case 'tnt': this.at('place', e.x, e.y, e.z, 0.9); break;
-          case 'pad': this.at('wind-burst', e.x, e.y, e.z, 0.5); fx.windBurst(e.x, e.y, e.z); break;
-          case 'potion': this.at('potion', e.x, e.y, e.z, 0.9); fx.splash(e.x, e.y, e.z); break;
-          case 'eat': this.at('eat', e.x, e.y, e.z, 0.8); fx.crumbs(e.x, e.y, e.z); break;
-          case 'place': this.at('place', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 6); break;
-          case 'break': this.at('break', e.x, e.y, e.z, 0.8); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 16); break;
-          case 'bucket': this.at('bucket', e.x, e.y, e.z, 0.9); fx.water(e.x, e.y, e.z); break;
-          case 'crystal': this.at('crystal-place', e.x, e.y, e.z, 0.9); break;
-          case 'stagger': this.at('stagger', e.x, e.y, e.z, 0.9); fx.stagger(e.x, e.y, e.z); break;
+          case 'shoot': this.at('bow-shoot', e.x, e.y, e.z); break;
+          case 'wind': case 'pearl': this.at('throw', e.x, e.y, e.z); break;
+          case 'landed': this.at('stagger', e.x, e.y, e.z); fx.poof(e.x, e.y, e.z); break;
+          case 'tnt': this.at('place-grass', e.x, e.y, e.z); break;
+          case 'pad': this.at('wind-burst', e.x, e.y, e.z); fx.windBurst(e.x, e.y, e.z); break;
+          case 'potion': this.at('potion', e.x, e.y, e.z); fx.splash(e.x, e.y, e.z); break;
+          case 'eat': this.at('eat', e.x, e.y, e.z); fx.crumbs(e.x, e.y, e.z); break;
+          case 'place': this.at(`place-${surfaceOf(e.b ?? 0)}`, e.x, e.y, e.z); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 6); break;
+          case 'break': this.at(`break-${surfaceOf(e.b ?? 0)}`, e.x, e.y, e.z); fx.bits(e.x, e.y, e.z, crumbOf(e.b ?? 0), 16); break;
+          case 'bucket': this.at('bucket', e.x, e.y, e.z); fx.water(e.x, e.y, e.z); break;
+          case 'crystal': this.at('crystal-place', e.x, e.y, e.z); break;
+          case 'stagger': this.at('stagger', e.x, e.y, e.z); fx.stagger(e.x, e.y, e.z); break;
         }
         break;
       case 'burst':
         if (e.kind === 'wind') {
-          this.at('wind-burst', e.x, e.y, e.z, 0.9);
+          this.at('wind-burst', e.x, e.y, e.z);
           fx.windBurst(e.x, e.y, e.z);
         } else {
           this.at('explosion', e.x, e.y, e.z);
@@ -239,15 +239,15 @@ export class Outside {
       case 'bed': {
         const b = host.duel.goal?.bases[e.side]?.bed;
         if (!b) break;
-        this.at('break', b.x + 0.5, b.y + 0.5, b.z + 0.5);
+        this.at('break-wood', b.x + 0.5, b.y + 0.5, b.z + 0.5);
         fx.poof(b.x + 0.5, b.y, b.z + 0.5);
         break;
       }
       case 'gem':
-        this.at('heal', e.x, e.y + 1, e.z, 0.4);
+        this.at('gem', e.x, e.y + 1, e.z, 0.7);
         break;
       case 'pick':
-        this.at('heal', e.x, e.y + 1, e.z, 0.5);
+        this.at('pickup', e.x, e.y + 1, e.z);
         fx.heal(e.x, e.y, e.z);
         break;
       case 'death': {

@@ -42,7 +42,7 @@ await build({
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
   '.svg': 'image/svg+xml', '.avif': 'image/avif', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
-  '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.txt': 'text/plain',
+  '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.txt': 'text/plain',
 };
 
 function walk(dir) {
@@ -60,14 +60,17 @@ const js = files.filter((f) => /[\\/]index-[^\\/]+\.js$/.test(f));
 const css = files.filter((f) => /[\\/]index-[^\\/]+\.css$/.test(f));
 if (js.length !== 1 || css.length !== 1) throw new Error(`expected one script and one stylesheet, got ${js.length} and ${css.length}`);
 
-const assets = {};
+const assets = {}, songs = [];
 let bytes = 0;
 for (const f of files) {
   if (f === js[0] || f === css[0]) continue;
   const mime = MIME[extname(f).toLowerCase()];
   if (!mime) throw new Error(`no type for ${f}`);
   // The arenas' full-screen pictures have a smaller copy for this file (tools/make_map_cards.py).
-  const small = join(CLIENT, 'onefile', basename(f)), buf = readFileSync(existsSync(small) ? small : f);
+  const small = join(CLIENT, 'onefile', basename(f));
+  // Songs: only those with a small copy come along (client/src/core/music.ts reads the list).
+  if (extname(f) === '.webm') { if (!existsSync(small)) continue; songs.push(basename(f, '.webm')); }
+  const buf = readFileSync(existsSync(small) ? small : f);
   bytes += buf.length;
   assets['/' + relative(OUT, f).split('\\').join('/')] = `data:${mime};base64,${buf.toString('base64')}`;
 }
@@ -79,6 +82,7 @@ const script = readFileSync(js[0], 'utf8').replace(/<\/script/gi, '<\\/script');
 
 // Runs before the game: "/assets/..." addresses become the data URLs above.
 const patch = `(() => {
+  window.__MUSIC = ${JSON.stringify(songs)};
   const A = ${JSON.stringify(assets)};
   const look = (u) => {
     if (typeof u !== 'string' || u.startsWith('data:') || u.startsWith('blob:')) return null;
