@@ -6,7 +6,7 @@
  */
 import { lobby, queueKits, queueModes, type Matched } from './lobby.ts';
 import { closeGroupVote, groupVoted, settleGroupVote, showGroupVote } from '../screens/group-vote.ts';
-import { MODES, type ModeId } from '../../../shared/src/config/modes.ts';
+import { MODES, kitsFor, type ModeId } from '../../../shared/src/config/modes.ts';
 import { DUEL_MAPS, mapsFor } from '../../../shared/src/world/maps.ts';
 import { nav, toast } from '../core/ui.ts';
 import { showVote, opponentVoted, settleVote, closeVote } from '../screens/vote.ts';
@@ -159,10 +159,10 @@ class Queue {
   }
   /** A match of more than two with bots only. */
   solo(mode: ModeId): void {
-    const kits = queueKits(), kit = MODES[mode].goal || kits.includes(settings.s.lastKit) ? settings.s.lastKit : kits[0]!;
+    const can = kitsFor(mode), kits = queueKits().filter((k) => can.includes(k)), last = settings.s.lastKit, kit = can.includes(last) && (MODES[mode].goal || kits.includes(last)) ? last : kits[0] ?? 'sword';
     // Another arena than last time.
-    const last = settings.s.lastMap, pool = (MODES[mode].goal ? mapsFor(mode) : DUEL_MAPS).filter((m) => m !== last), map = mode === 'last' ? 'random' : pool[Math.floor(Math.random() * pool.length)]!;
-    settings.set('lastMap', map === 'random' ? last : map);
+    const was = settings.s.lastMap, pool = (MODES[mode].goal ? mapsFor(mode) : DUEL_MAPS).filter((m) => m !== was), map = mode === 'last' ? 'random' : pool[Math.floor(Math.random() * pool.length)]!;
+    settings.set('lastMap', map === 'random' ? was : map);
     nav.go('game', { mode: 'bot', crowd: mode, level: settings.s.botLevel, kit, map });
   }
 

@@ -412,7 +412,7 @@ export class ModMenu {
         return;
       }
       case 'next': {
-        const cards = mapsInOrder([...mapsFor(host.duel.mode)]).map((id) => {
+        const cards = mapsInOrder(mapsFor(host.duel.mode, host.duel.kits[0])).map((id) => {
           const i = mapInfo(id), b = h('button', { class: 'mapcard', type: 'button', style: `background-image:url(${i.img})`, title: i.blurb }, h('span', { class: 't' }, h('b', null, i.name)));
           b.addEventListener('click', () => { sound.ui('toggle'); m.next(id); });
           return [b, id] as const;

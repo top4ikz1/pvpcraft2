@@ -261,19 +261,24 @@ select.field option { background: #12131c; color: var(--text); }
 .mpanel.p-quick .ph .itile, .mpanel.p-bot .ph .itile, .mpanel.p-train .ph .itile { --hc: inherit; }
 .mpanel .ph .itile { width: 30px; height: 30px; } .mpanel .ph .itile img.ico { width: 22px; height: 22px; }
 .mpanel .ph h3 { font-size: 15px; }
-.kslots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.kslots { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .kcell { position: relative; min-width: 0; }
-.kslot { position: relative; width: 100%; aspect-ratio: 1; max-height: 60px; display: grid; place-items: center; padding: 0; border: 0; cursor: var(--curp, pointer); background: rgba(255,255,255,.06); }
+.kslot { position: relative; width: 100%; height: 56px; display: block; padding: 0; border: 0; cursor: var(--curp, pointer); background: rgba(255,255,255,.06); }
 /* The picture takes its size from the box's height, never its width: a wide box pushed it out at the bottom (owner 2026-12-23). */
-.kslot img { position: absolute; left: 50%; top: 47%; translate: -50% -50%; width: auto; height: min(48px, 76%); aspect-ratio: 1; }
-.kslot:has(.cas) img { top: 40%; height: min(44px, 64%); }
+.kslot img { position: absolute; left: 50%; top: 5px; translate: -50% 0; width: auto; height: calc(100% - 26px); aspect-ratio: 1; }
+.kslot .kn { position: absolute; left: 2px; right: 2px; bottom: 7px; font: 600 11.5px/12px var(--head); text-align: center; color: var(--text-2); overflow: hidden; white-space: nowrap; }
+.kslot:hover .kn, .kslot.on .kn { color: #fff; }
 .kslot:hover { background: rgba(255,255,255,.12); }
 .kslot.on { background: color-mix(in srgb, var(--k) 32%, #1d1f2c); box-shadow: 0 0 0 2px var(--gold); }
-.kslot .cas { position: absolute; left: 4px; right: 4px; bottom: 4px; font: 600 10px/13px var(--head); text-align: center; color: #fff; background: #6b3fb8; }
 .ktick { position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; padding: 0; border: 0; cursor: var(--curp, pointer); background: #14151f; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
 .ktick.on { background: var(--check) center / 10px 8px no-repeat, #2f9e44; box-shadow: none; }
 .ktick:hover { box-shadow: 0 0 0 2px #fff; }
 .khelp { margin-top: -4px; }
+/* My totem saved me: it leaps up before my eyes, turns once and is gone. */
+.totemup { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.totemup img { position: absolute; left: -90px; top: -90px; width: 180px; height: 180px; image-rendering: pixelated; opacity: 0; filter: drop-shadow(0 0 22px rgba(255, 214, 90, 0.8)); animation: totemup 1.15s cubic-bezier(.2, .8, .3, 1) forwards; }
+@keyframes totemup { 0% { opacity: 0; transform: translateY(120px) scale(.2) rotate(-40deg); } 22% { opacity: 1; transform: translateY(0) scale(1.05) rotate(8deg); } 40% { transform: translateY(-6px) scale(1) rotate(-5deg); } 70% { opacity: 1; transform: translateY(-4px) scaleX(-1) rotate(4deg); } 100% { opacity: 0; transform: translateY(-160px) scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .totemup img { animation-timing-function: step-end; } }
 .kinfo { display: flex; flex-direction: column; gap: 8px; }
 .kname { font: 600 17px/1 var(--head); color: #fff; }
 .khot { display: flex; gap: 3px; flex-wrap: wrap; }

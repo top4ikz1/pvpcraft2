@@ -35,6 +35,7 @@ import { CrowdHud } from '../game/crowd-hud.ts';
 import { GoalHud } from '../game/goal-hud.ts';
 import { ShopPanel } from '../game/shop-panel.ts';
 import { TEAM_HEX, cloth, teamName } from '../game/teams.ts';
+import { LANDS, kitFx } from '../game/kit-fx.ts';
 import { ArenaExtras } from '../game/arena-extras.ts';
 import { Chase } from '../game/chase.ts';
 import { Input } from '../game/input.ts';
@@ -63,7 +64,7 @@ import { ARENAS, HOME_MAP, MAPS, mapsFor } from '../../../shared/src/world/maps.
 import { frictionOf } from '../../../shared/src/world/world.ts';
 import { EMOTE_GAP_MS, type MatchResult } from '../../../shared/src/net/protocol.ts';
 import { REACTIONS, REACTION_GAP_MS, cleanRules, type DuelRules } from '../../../shared/src/social/social.ts';
-import { MODES, cleanShape, isMode, mvpPoints, type Shape } from '../../../shared/src/config/modes.ts';
+import { MODES, cleanShape, isMode, kitsFor, mvpPoints, type Shape } from '../../../shared/src/config/modes.ts';
 import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { LinePicker, botById, botsAtLevel, pickBots, type LineKind, type NamedBot } from '../../../shared/src/bot/roster.ts';
 import { BotTalk } from '../../../shared/src/bot/talk.ts';
@@ -194,7 +195,7 @@ register({
     /** Flags or beds: one long match in which you come back. */
     const goal = MODES[crowdMode ?? table?.mode ?? 'duel'].goal ?? null;
     const kit: KitId = goal === 'bed' ? 'bed' : lesson ? lesson.kit : mode === 'tutorial' ? TUTORIAL_KIT
-      : isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit;
+      : ((k: KitId) => (kitsFor(crowdMode ?? table?.mode ?? 'duel').includes(k) ? k : 'sword'))(isKit(p['kit']) ? p['kit'] : mode === 'warmup' ? (settings.s.queueKits.find(isKit) ?? settings.s.lastKit) : settings.s.lastKit);
     let host: Host;
     let coach: Coach | null = null;
     // More than two: with bots on this computer (`crowd`), or on the server (`table`).
@@ -217,11 +218,11 @@ register({
       const m = MODES[crowdMode], again = (Array.isArray(p['bots']) ? p['bots'] : []).flatMap((id) => botById(id) ?? []);
       const shape: Shape | null = goal ? cleanShape(crowdMode, p['shape']) : null;
       const n = (shape ? shape.teams * shape.per : Math.max(m.min, Math.min(m.max, Number(p['size']) || (crowdMode === 'last' ? 8 : m.max)))) - 1;
-      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', mapsFor(crowdMode)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner, ...(shape ? { teams: shape.teams } : {}), ...(p['pickups'] === true ? { pickups: true } : {}) });
+      host = new LocalHost('bot', level, me, kit, localMap(p['map'] ?? 'random', mapsFor(crowdMode, kit)), null, { mode: crowdMode, bots: again.length === n ? again : pickBots(n, level, Date.now() & 0xffffff), versus: p['versus'] === true && !!account.user?.owner, ...(shape ? { teams: shape.teams } : {}), ...(p['pickups'] === true ? { pickups: true } : {}) });
       if (p['tools']) host.duel.modded = true; // the owner's own match: it counts for nothing
       host.paused = true;
     } else {
-      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random')), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null);
+      host = new LocalHost(mode as 'bot' | 'warmup' | 'training', mode === 'warmup' ? 0 : level, me, kit, localMap(p['map'] ?? (mode === 'bot' ? settings.s.botMap : 'random'), mapsFor('duel', kit)), mode === 'bot' || p['offline'] || botById(p['bot']) ? pickBot(p['bot'], level) : null);
       host.paused = true; // until the first click
     }
     const online = host instanceof OnlineHost ? host : null;
@@ -274,10 +275,10 @@ register({
       while (bodies.length > seats.length) dropBody(bodies.pop()!);
       seats.forEach((i, k) => {
         const skin = host.who[i]!.skin, b = bodies[k];
-        if (goal) b?.model.setTeam(host.duel.sides[i]!);
+        b?.model.setTeam(host.duel.sides[i]!, !!goal);
         if (!b) {
           const model = new PlayerModel(skin, null, false, true);
-          if (goal) model.setTeam(host.duel.sides[i]!);
+          model.setTeam(host.duel.sides[i]!, !!goal);
           engine.dynamic.add(model.root, model.shadow);
           bodies.push({ i, model, skin, walk: 0, next: 1, last: { x: 0, y: 0, z: 0 }, use: { using: 'none', ticks: 0 }, act: null });
           return;
@@ -293,7 +294,7 @@ register({
       b.model.dispose();
     };
     syncBodies();
-    const props = new Props();
+    const props = new Props(fx);
     // The bow's arrow arc (training only, section 8).
     const arcGeo = new THREE.BufferGeometry();
     const arcPos = new Float32Array(64 * 3);
@@ -339,7 +340,7 @@ register({
       };
     }
     const input = new Input();
-    if (goal) hud.cloth = vm.team = cloth(myTeam());
+    hud.cloth = vm.team = cloth(myTeam());
     /** The shop in BedWars, the kits in Capture the Flag. */
     const shop = goal ? new ShopPanel(root, host, input, (k) => settings.set('lastKit', k)) : null;
     input.onShop = () => finalState === 'none' && !ended && shop?.toggle();
@@ -564,8 +565,8 @@ register({
 
     /** The color of the bits when a block is set or broken: planks, or the wool of whoever builds (-1: any). */
     function crumb(i: number): [number, number, number] {
-      if (goal !== 'bed') return [0.66, 0.52, 0.32];
-      const c = i < 0 ? 0xd8dce6 : TEAM_HEX[host.duel.sides[i]!] ?? 0xd8dce6;
+      if (goal !== 'bed' && !KITS[i < 0 ? host.kit : host.duel.kits[i] ?? host.kit].hotbar.some((s) => s?.[0] === 'wool')) return [0.66, 0.52, 0.32];
+      const c = i < 0 ? 0xd8dce6 : TEAM_HEX[host.duel.sides[i]! % TEAM_HEX.length] ?? 0xd8dce6;
       return [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
     }
 
@@ -612,6 +613,16 @@ register({
       crowd?.event(e);
       ghud?.event(e);
       if (!learning && !host.crowd) eventTips(e);
+      if (kitFx(e, playAt, fx)) {
+        if (e.t === 'burst') {
+          const s = host.self(), near = 1 - Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) / 9;
+          if (near > 0) fx.kick(near * 0.7);
+        } else if (e.t === 'use' && e.p === meI) {
+          if (e.what === 'totem') hud.totem();
+          else if (e.what !== 'caught' && e.what !== 'uncart') vm.swingHand(useHand(host.self(), ['trident', 'riptide', 'fireball', 'cart']));
+        }
+        return;
+      }
       switch (e.t) {
         case 'swing': {
           if (online) host.duel.stats[e.p]!.swings++;
@@ -659,7 +670,7 @@ register({
             fx.shockwave(v.x, v.y, v.z, e.dmg >= 9);
             if (e.a === meI || e.v === meI) fx.kick(0.7);
           }
-          if (e.ranged && e.weapon !== 'Crystal') playAt('arrow-land', e.x, e.y, e.z, 0.6);
+          if (e.ranged && LANDS.includes(e.weapon)) playAt('arrow-land', e.x, e.y, e.z, 0.6);
           // Particles and the number sit on the player who was hit. When that is me they would be inside the camera,
           // so my own hits taken show on the hearts, the tilt and the red edge instead.
           if (e.v !== meI) {
@@ -672,7 +683,7 @@ register({
             fx.hitFx(effectLook(gearOf(host.who[e.a]!.gear), 'hitfx'), e.x, e.y, e.z, e.dmg, e.a === meI ? accentHex() : undefined);
             if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
             if (e.crit) fx.crit(e.x, e.y, e.z);
-            fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI);
+            if (e.dmg > 0) fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, e.a === meI); // in Sumo a hit only pushes
           }
           if (e.sweep) {
             const a = host.pose(e.a);
@@ -687,10 +698,10 @@ register({
           }
           if (e.v === meI) {
             hud.combo(0);
-            sound.play('hurt', 'combat', { vol: 0.8 });
+            if (e.dmg > 0) sound.play('hurt', 'combat', { vol: 0.8 });
             const a = host.pose(e.a), s = host.self();
             hurtDir = (Math.atan2(a.z - s.z, a.x - s.x) * 180) / Math.PI - input.yaw;
-            if (e.dmg >= 5) fx.kick(0.35);
+            if (e.dmg >= 5 || (!e.dmg && e.sprint)) fx.kick(0.35);
           }
           break;
         }

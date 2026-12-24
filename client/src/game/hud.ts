@@ -11,7 +11,7 @@
  */
 import { h, clear, botTag, kbd, fmtTime, item, append, headImg, icon } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
-import { BODY, CRYSTAL, ITEMS, POTION, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
+import { BODY, CRYSTAL, FIREBALL, ITEMS, KITS, POTION, RIPTIDE, SHIELD, WIND, type ItemId } from '../../../shared/src/config/game.ts';
 import { PEARL } from '../../../shared/src/config/bedwars.ts';
 import { changedFight } from '../../../shared/src/social/social.ts';
 import { MODES } from '../../../shared/src/config/modes.ts';
@@ -29,7 +29,9 @@ function cooldownOf(p: PlayerState, id: ItemId | null): number {
   switch (id) {
     case 'wind_charge': return p.windCd / WIND.cooldownTicks;
     case 'healing_potion': return p.potionCd / POTION.cooldownTicks;
-    case 'pearl': return p.windCd / PEARL.cooldown;
+    case 'pearl': return p.pearlCd / PEARL.cooldown;
+    case 'riptide': return p.pearlCd / RIPTIDE.cooldownTicks;
+    case 'fireball': return p.windCd / FIREBALL.cooldownTicks;
     case 'crystal': return CRYSTAL.cooldownTicks ? p.crystalCd / CRYSTAL.cooldownTicks : 0; // no reload since 2026-12-15
     case 'shield': return p.shieldCd / SHIELD.axeDisableTicks;
     default: return 0;
@@ -125,7 +127,7 @@ export class Hud {
     this.root = h('div', { class: 'hud', 'aria-label': 'Match display' },
       score, target, this.pingEl,
       this.crossEl, this.hitm, this.chargeEl, this.mineEl, this.bowEl, this.protEl, this.comboEl,
-      this.bottomEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.modEl, this.boardEl, this.gainEl, chat, this.wheelEl);
+      this.bottomEl, this.vig, this.bannerEl, this.recapEl, this.noticeEl, this.modEl, this.boardEl, this.totemEl, this.gainEl, chat, this.wheelEl);
     this.mineEl.append(this.mineFill);
     this.bowEl.append(this.bowFill);
     // Their hearts and name (owner on the Ideas board 2026-12-17: "minecraft hearts and not numbers ... above the name
@@ -478,14 +480,15 @@ export class Hud {
       this.recapEl.classList.remove('on');
       return;
     }
-    const how = r.cause === 'void' ? 'Fell into the void' : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava' : r.cause === 'ring' ? 'Stayed outside the ring'
-      : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in a crystal blast you set off' : `${killer} with ${article(r.weapon || 'hit')}`;
+    const sumo = r.weapon === ITEMS.stick.name || !!(this.host.duel && KITS[this.host.duel.kits[0]!].push);
+    const how = r.cause === 'void' ? (r.killedBy >= 0 ? `${killer} knocked you off` : sumo ? 'You stepped off the edge' : 'Fell into the void') : r.cause === 'fall' ? 'Fell too far' : r.cause === 'lava' ? 'Burned in lava' : r.cause === 'ring' ? 'Stayed outside the ring'
+      : r.cause === 'blast' && r.killedBy < 0 ? 'Caught in a blast you set off' : `${killer} with ${article(r.weapon || 'hit')}`;
     this.recapEl.append(
-      h('div', { class: 'h' }, 'You died'),
+      h('div', { class: 'h' }, sumo ? 'Off the ring' : 'You died'),
       h('div', { class: 'row', style: 'gap:8px' }, h('img', { class: 'ico s', src: `/assets/ui/${r.cause === 'hit' ? 'swords' : 'heart'}.png`, alt: '' }), h('span', null, how)),
       h('div', { class: 'kv' },
-        h('div', null, h('b', { class: 'num' }, r.dealt.toFixed(1)), h('span', null, 'damage dealt')),
-        h('div', null, h('b', { class: 'num' }, r.taken.toFixed(1)), h('span', null, 'damage taken')),
+        sumo ? null : h('div', null, h('b', { class: 'num' }, r.dealt.toFixed(1)), h('span', null, 'damage dealt')),
+        sumo ? null : h('div', null, h('b', { class: 'num' }, r.taken.toFixed(1)), h('span', null, 'damage taken')),
         h('div', null, h('b', { class: 'num' }, String(r.hits)), h('span', null, 'hits landed'))));
     this.recapEl.classList.add('on');
   }
@@ -538,6 +541,12 @@ export class Hud {
     if (this.gainTimer) clearTimeout(this.gainTimer);
     this.gainTimer = setTimeout(() => this.gainEl.classList.remove('on'), 1900);
   }
+  /** My totem saved me: it leaps up before my eyes, turns once and is gone. */
+  totem(): void {
+    this.totemEl.replaceChildren(h('img', { class: 'px', src: '/assets/items/totem.png', alt: '' }));
+    this.gain('Your totem saved you', 'totem');
+  }
+  private totemEl = h('div', { class: 'totemup', 'aria-hidden': 'true' });
   private gainEl = h('div', { class: 'gain', role: 'status' });
   private gainTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -606,6 +615,7 @@ export class Hud {
 /** "a Diamond Sword", "an Axe", "Crystal" (no article for the crystal blast). */
 function article(w: string): string {
   if (w === 'Crystal') return 'a crystal blast';
+  if (w === 'TNT') return w;
   return /^[AEIOU]/i.test(w) ? `an ${w}` : `a ${w}`;
 }
 

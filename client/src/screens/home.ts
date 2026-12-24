@@ -28,6 +28,7 @@ import { showMenuWorld, characterView } from '../game/menu-scene.ts';
 import { boardLine } from './board.ts';
 import { mapInfo, mapsInOrder, isFav, toggleFav, SIZE_NAMES } from '../game/map-info.ts';
 import { KIT_ART, KIT_COLOR } from '../game/kit-art.ts';
+import { kitTile } from '../game/kit-tile.ts';
 import { LESSONS, best } from '../game/coach.ts';
 import { ARMOR, BOT_LEVELS, ITEMS, KITS, KIT_ORDER, isKit, weaponStats, type Kit, type KitId } from '../../../shared/src/config/game.ts';
 import { ARENAS, mapsFor } from '../../../shared/src/world/maps.ts';
@@ -38,7 +39,7 @@ import { sound } from '../core/sound.ts';
 import { newsButton } from '../core/updates.ts';
 import { cosItem } from '../../../shared/src/cosmetics/catalog.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { LAST_FILL, MODES, type ModeId } from '../../../shared/src/config/modes.ts';
+import { LAST_FILL, MODES, kitsFor, type ModeId } from '../../../shared/src/config/modes.ts';
 import { badgePicture } from '../game/cos-art.ts';
 import { accentHex } from '../core/theme.ts';
 
@@ -276,15 +277,13 @@ function render(ctx: Ctx): void {
     settings.set('queueKits', KIT_ORDER.filter((k) => list.includes(k)));
     requeue();
   };
+  /** The kits of this way to play: Sumo is one against one. */
+  const kitsHere = () => kitsFor(modesOf(mode)[0]!);
   const kitSlots = (withTicks: boolean) => {
     const row = h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Kit' });
     const ticked = queueKits();
-    for (const id of KIT_ORDER) {
-      const k = KITS[id];
-      const on = id === kit, tick = ticked.includes(id);
-      const s = h('button', { class: `kslot${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), title: `${k.name}: ${k.rule}`, style: `--k:${KIT_COLOR[id]}` },
-        h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '', draggable: 'false' }),
-        k.casual ? h('span', { class: 'cas' }, 'Casual') : null);
+    for (const id of kitsHere()) {
+      const k = KITS[id], tick = ticked.includes(id), s = kitTile(id, id === kit);
       s.addEventListener('click', () => {
         if (kit === id) return;
         kit = id;
@@ -324,16 +323,22 @@ function render(ctx: Ctx): void {
     return h('div', { class: 'kinfo' },
       h('div', { class: 'row', style: 'gap:10px' }, h('b', { class: 'kname' }, k.name), hot),
       h('div', { class: 'chips' },
-        h('span', { class: 'ichip' }, icon('heart', 's'), HEALING[k.healing]),
-        h('span', { class: 'ichip' }, icon('lock', 's'), `${a.name}, blocks ${Math.round(a.reduction * 100)}%`),
-        w ? h('span', { class: 'ichip' }, icon('bolt', 's'), `${w.damage} damage, ${w.reach} reach`) : null));
+        k.push ? h('span', { class: 'ichip' }, icon('heart', 's'), 'Nothing hurts') : h('span', { class: 'ichip' }, icon('heart', 's'), HEALING[k.healing]),
+        k.push ? h('span', { class: 'ichip' }, icon('hand', 's'), 'Off the edge is out') : h('span', { class: 'ichip' }, icon('lock', 's'), `${a.name}, blocks ${Math.round(a.reduction * 100)}%`),
+        k.speed ? h('span', { class: 'ichip' }, icon('send', 's'), `${Math.round(k.speed * 100 - 100)}% faster`) : null,
+        w && !k.push ? h('span', { class: 'ichip' }, icon('bolt', 's'), `${w.damage} damage, ${w.reach} reach`) : null));
   };
 
   // ------------------------------------------------------------------ maps
   /** Room left in the panel shows arenas (none of it on a small screen): a look at them, and for a bot duel the pick. */
+  /** The arenas of a mode or a kit that has some of its own (flags, beds, Sumo), else null. */
+  const ownMaps = (forBot: boolean): string[] | null => {
+    const all = mapsFor(forBot ? 'duel' : modesOf(mode)[0]!, forBot || mode === 'quick' ? kit : undefined);
+    return all.length < 6 ? all : null;
+  };
   const mapStrip = (forBot: boolean) => {
     const cur = settings.s.botMap;
-    const own = MODES[modesOf(mode)[0]!].goal && !forBot ? mapsFor(modesOf(mode)[0]!) : null;
+    const own = ownMaps(forBot);
     const ids = own ?? [...(forBot && ARENAS.includes(cur) ? [cur] : []), ...mapsInOrder().filter((m) => !forBot || m !== cur)].slice(0, 6);
     return h('div', { class: 'mstrip' }, h('div', { class: 'msin' },
       h('div', { class: 'sublbl' }, forBot ? 'Arena' : mode === 'quick' || own ? 'Arenas you vote on' : 'Arenas: three of them to vote on'),
@@ -359,7 +364,7 @@ function render(ctx: Ctx): void {
         r.addEventListener('click', () => { settings.set('botMap', 'random'); sound.ui('toggle'); draw(); drawAll(); });
         grid.append(r);
       }
-      const own = MODES[modesOf(mode)[0]!].goal && !forBot ? mapsFor(modesOf(mode)[0]!) : null;
+      const own = ownMaps(forBot);
       for (const id of own ?? mapsInOrder()) {
         const m = mapInfo(id);
         const fav = isFav(id);
@@ -390,7 +395,7 @@ function render(ctx: Ctx): void {
     const names = ticked.map((k) => KITS[k].short);
     panel.append(
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('chest')), h('h3', null, 'Kit'),
-        h('span', { class: 'meta' }, ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)),
+        h('span', { class: 'meta' }, ticked.length === 1 ? `Queueing for ${KITS[ticked[0]!].name}` : ticked.length > 4 ? `Queueing for ${ticked.length === KIT_ORDER.length ? 'every kit' : `${ticked.length} kits`}` : `Queueing for ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)),
       kitSlots(true),
       h('div', { class: 'tiny dim khelp' }, 'Tick the corners to queue for more kits at once.'),
       kitInfo(),
@@ -585,7 +590,7 @@ function render(ctx: Ctx): void {
           },
         }));
     }
-    const mapId = settings.s.botMap === 'random' || ARENAS.includes(settings.s.botMap) ? settings.s.botMap : 'random';
+    const mapId = mapsFor('duel', kit).includes(settings.s.botMap) ? settings.s.botMap : 'random';
     panel.append(
       h('div', { class: 'ph' }, h('span', { class: 'itile' }, icon('target')), h('h3', null, 'Bot level'), h('span', { class: 'meta' }, botTag(), 'Never changes ranked tiers')),
       levels, opps, prof,
@@ -710,6 +715,7 @@ function render(ctx: Ctx): void {
 
   let drawCustom: (() => void) | null = null;
   const drawAll = () => {
+    kit = kitsHere().includes(settings.s.lastKit) ? settings.s.lastKit : 'sword';
     drawCards();
     clear(panel);
     panel.className = `card mpanel p-${mode}`;

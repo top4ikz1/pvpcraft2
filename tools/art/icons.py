@@ -490,7 +490,181 @@ def pearl():
     return g.outline()
 
 
+# ------------------------------------------------------------------ the kits of 2026-12-23: tridents, totem, fireball, cart, stick
+def letters(rows, pal):
+    out = np.zeros((16, 16, 4), np.uint8)
+    for row, line in enumerate(rows):
+        for col, ch in enumerate(line):
+            if ch != '.':
+                out[row, col, :3] = hx(pal[ch])
+                out[row, col, 3] = 255
+    return out
+
+
+def trident(water=False):
+    """Three barbed points on a long shaft, its tip at the top right as on the arrow: sea green and gold, or (the one that
+    throws you) bright water blue and silver."""
+    g = Sprite()
+    head = ['effcff', '9fe9ff', '46b8f5', '1c74cf'] if water else ['f0fff2', '9df0cf', '3fc29d', '1b7f6b']
+    band = ['ffffff', 'cfd8e6', '7f8ba3'] if water else ['fff1a8', 'f0c23c', 'a8700f']
+    dark, shaft = ('0d2a58', ['6d8fe0', '4562b8', '26357a']) if water else ('0a3a33', ['5f8f9a', '3c6673', '234450'])
+    g.diag(-14, 1, {14: shaft[0], 15: shaft[1], 16: shaft[2]}, '131c30' if water else '10252b')
+    for p in (-13, -12, -5, -4):
+        g.diag(p, p, {14: band[0], 15: band[1], 16: band[2]}, '3a4152' if water else '4f3305')
+    g.diag(2, 3, {k: head[0] if k < 12 else head[1] if k < 15 else head[2] if k < 18 else head[3] for k in range(10, 21)}, dark)  # the crosspiece
+    g.diag(2, 3, {14: band[0], 15: band[1], 16: band[2]}, dark)
+    g.diag(4, 13, {15: head[0], 16: head[2]}, dark)                   # the middle point is the longest
+    g.diag(4, 9, {10: head[0], 11: head[1]}, dark)
+    g.diag(4, 9, {19: head[2], 20: head[3]}, dark)
+    return g.outline()
+
+
+TOTEM = [
+    '................',
+    '...o......o.....',
+    '..oWo....oLo....',
+    '..oLLoooooMo....',
+    '.oLWLLLLLMMMo...',
+    '.oLwwwLLwwwMo...',
+    '.oLwkwLMwkwMo...',
+    '.oLwwwYYwwwDo...',
+    '..oLLLYyLMDo....',
+    '.ooMLGGGGDDoo...',
+    'oLoMGgtTGGDoDo..',
+    'oMoMGtttTGDoDo..',
+    'oMDoLGtTGDoDEo..',
+    '.oDEoMGGDoEEo...',
+    '..oooMDDEoooo...',
+    '....oooooo......',
+]
+CART = [
+    '........f.y.....',
+    '.......f.yy.....',
+    '...qqqqfqqqq....',
+    '...qrRrRrRrq....',
+    '...qrRrRrRrq....',
+    '...qwwwwwwwq....',
+    '.ooqrRrRrRrqoo..',
+    'oABBBBBBBBBBBCo.',
+    'oACCCCCCCCCCCDo.',
+    '.oACccCCCccCDo..',
+    '.oACCcCCCCcCDo..',
+    '..oACCCCCCCDo...',
+    '..oDDDDDDDDEo...',
+    '...ooooooooo....',
+    '..oABo...oABo...',
+    '...oo.....oo....',
+]
+FIREBALL = [
+    '................',
+    '.......o........',
+    '..o...oyo...o...',
+    '.oro.oyYo..oro..',
+    '.oryooYYyooryo..',
+    '.orRrYYYYyrRro..',
+    '..oryYwwYYyro...',
+    '.oryYwwwwYYyro..',
+    '.oryYwwwwwYyRo..',
+    '.oryYwwwwYYyRo..',
+    '.orryYwwYYyrRo..',
+    '..orryYYYyrRo...',
+    '..ooRryyyrRoo...',
+    '....ooRRRoo.....',
+    '......ooo.......',
+    '................',
+]
+STICK = [
+    '................',
+    '...........oo...',
+    '..........oaAo..',
+    '.........oaAbo..',
+    '........xrRBo...',
+    '.......xrRXo....',
+    '......xrRXx.....',
+    '......oRXx......',
+    '.....oaAbo......',
+    '....oaAbo.......',
+    '...oaAbo........',
+    '..oaAbo.........',
+    '.oaAbo..........',
+    '.oAbo...........',
+    '..oo............',
+    '................',
+]
+
+
+WRESTLER = [
+    '......okko......',
+    '.....okKkko.....',
+    '......okko......',
+    '....ookkkkoo....',
+    '...okkKkkkkko...',
+    '..okkkLLLMkkko..',
+    '..okLLLLLLMMko..',
+    '.osLkkLLLLkkMso.',
+    '.osLLkkLMkkMMDo.',
+    '.osLwqLLMqwMMDo.',
+    '..oLrrLLMMrrDo..',
+    '..oLLLDDDDMMDo..',
+    '..osLLqqqqMMDo..',
+    '...osLLLMMMDo...',
+    '....osMMMDDo....',
+    '.....oooooo.....',
+]
+BOOT = [
+    '................',
+    '..oooooo........',
+    '.oWLMMMDo.......',
+    '.oGYYYYyo.oo....',
+    '..oLMMDooowwo...',
+    '..oLMMDowwwwwo..',
+    '..oLMMowwwvwo...',
+    '..oLMMowwvwwo...',
+    '..oLMMDovvwo....',
+    '..oLMMMDooooo...',
+    '.oLLMMMMMMMMDo..',
+    '.oLMMMMMMMMMMDo.',
+    '.oGYYYYYYYYYYyo.',
+    '..okkkoookkkko..',
+    '...ooo...oooo...',
+    '................',
+]
+
+
+def wrestler():
+    """The Sumo kit's picture: a wrestler with a topknot, ready to push."""
+    return letters(WRESTLER, dict(o='2a1510', k='221d29', K='4b4358', L='f4c79a', M='e0a673', D='b97a4c', s='ffdfb8', w='ffffff', q='3a1c18', r='f0766a'))
+
+
+def boot():
+    """The Speed kit's picture: a boot with a wing."""
+    return letters(BOOT, dict(o='0f2140', W='c9f3ff', L='7fdcff', M='38aeea', D='1f78c0', G='fff1a8', Y='f7cf4a', y='c18a1c', w='ffffff', v='b9cfe8', k='7a4a22'))
+
+
+def totem():
+    """A golden owl with a green gem in its chest (our own idol): it holds you once."""
+    return letters(TOTEM, dict(o='4a2f06', W='fff7c8', L='ffdf6a', M='efb52e', D='bd7d14', E='8a560c', w='fffbe8', k='1c2430', Y='ff9a2e', y='c96a12',
+                               G='a8700f', g='c8fff0', t='45e0b4', T='1c9c80'))
+
+
+def fireball():
+    """A ball of fire, white hot in the middle, with flames licking off it."""
+    return letters(FIREBALL, dict(o='5a1206', w='fffbe0', Y='ffd34d', y='ffa326', r='f0621a', R='b52a10'))
+
+
+def cart():
+    """An iron cart loaded with TNT."""
+    return letters(CART, dict(o='23272f', q='38100b', r='f0725a', R='c42f22', f='8b929c', y='ffc53d', w='fbf3dc',
+                              A='eef1f4', B='c9cfd6', C='9aa3ae', c='7c8591', D='6a7380', E='4b525e'))
+
+
+def stick():
+    """The Sumo stick: pale wood with a red cloth wound round it."""
+    return letters(STICK, dict(o='3a2410', a='e6bf83', A='bd8a4e', b='8a5d2e', B='8a5d2e', x='4a120e', r='f07a6c', R='cf463e', X='962e27'))
+
+
 SPRITES.update({
+    'trident': trident, 'riptide': lambda: trident(True), 'totem': totem, 'fireball': fireball, 'cart': cart, 'stick': stick, 'wrestler': wrestler, 'boot': boot,
     'bucket': bucket, 'planks': _planks_icon, 'crystal': crystal, 'tough': tough, 'tnt': tnt, 'pearl': pearl,
     'sword-wood': lambda: grid_sprite('sword', 'wood'), 'sword-stone': lambda: grid_sprite('sword', 'stone'), 'sword-iron': lambda: grid_sprite('sword', 'iron'),
     'wool': lambda: wool_icon('blue'), **{f'wool-{c}': (lambda c=c: wool_icon(c)) for c in WOOLS},

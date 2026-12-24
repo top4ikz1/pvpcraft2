@@ -18,7 +18,8 @@ import { Hud } from '../game/hud.ts';
 import type { Who } from '../game/hosts.ts';
 import { Duel } from '../../../shared/src/sim/duel.ts';
 import { HOME_MAP, mapOf } from '../../../shared/src/world/maps.ts';
-import { ITEMS, KITS, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { ITEMS, KITS, KIT_ORDER, isKit, type KitId } from '../../../shared/src/config/game.ts';
+import { kitTile } from '../game/kit-tile.ts';
 import { botById } from '../../../shared/src/bot/roster.ts';
 import { partStyles } from './hud-styles.ts';
 
@@ -458,9 +459,9 @@ export function slotOrderTools(): HTMLElement {
     clear(box);
     const order = orderOf(settings.s.slotOrder, kit);
     const kd = KITS[kit];
-    const kits = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Kit' });
-    for (const id of Object.keys(KITS) as KitId[]) {
-      const b = h('button', { type: 'button', class: id === kit ? 'on' : '', role: 'radio', 'aria-checked': String(id === kit) }, KITS[id].name);
+    const kits = h('div', { class: 'kslots', role: 'radiogroup', 'aria-label': 'Kit' });
+    for (const id of KIT_ORDER) {
+      const b = kitTile(id, id === kit);
       b.addEventListener('click', () => {
         kit = id;
         pick = -1;

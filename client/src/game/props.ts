@@ -3,13 +3,16 @@
  * (a spinning puff), ender pearls, TNT that blinks until it goes off and Crystal Lite's crystals. A crystal looks like a simple end crystal (owner 2026-12-09: "like
  * real crystal but simplified but not like right now like its a C4"): a pink core turning inside two glass cube
  * frames, floating and bobbing over a small obsidian base, with a soft pink glow. No timer and no warning ring: the
- * crystal itself, standing there, is the warning, and it stays until a hit pops it.
+ * crystal itself, standing there, is the warning, and it stays until a hit pops it. Since 2026-12-23 also thrown
+ * tridents, fireballs with their glow, and TNT carts.
  */
 import * as THREE from 'three';
 import { engine } from './engine.ts';
 import { itemGeometry } from './textures.ts';
 import { heldGeometry } from './held.ts';
+import type { Effects } from './effects.ts';
 import { TNT } from '../../../shared/src/config/bedwars.ts';
+import { TRIDENT } from '../../../shared/src/config/game.ts';
 import type { Crystal, Projectile } from '../../../shared/src/sim/duel.ts';
 
 const D = Math.PI / 180;
@@ -40,15 +43,15 @@ function frameGeometry(size: number, bar: number): THREE.BufferGeometry {
   return out;
 }
 
-/** A soft round glow (drawn once). */
-function glowTexture(): THREE.Texture {
+/** A soft round glow (drawn once): the middle, halfway and the edge. */
+function glowTexture([a, b, z] = ['rgba(255,140,230,0.9)', 'rgba(240,90,210,0.35)', 'rgba(200,60,200,0)']): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,140,230,0.9)');
-  r.addColorStop(0.35, 'rgba(240,90,210,0.35)');
-  r.addColorStop(1, 'rgba(200,60,200,0)');
+  r.addColorStop(0, a!);
+  r.addColorStop(0.35, b!);
+  r.addColorStop(1, z!);
   g.fillStyle = r;
   g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c);
@@ -58,6 +61,33 @@ function glowTexture(): THREE.Texture {
 
 /** Turns a cube so it stands on one corner (as an end crystal's frames do). */
 const ON_CORNER = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan(Math.SQRT1_2), 0, 45 * D, 'ZXY'));
+
+/** An iron cart as boxes [x, y, z from its middle at the ground, its size, its color], one mesh for all of it. */
+const IRON = [0xb9c0c9, 0x8f98a4, 0x6b7480, 0x3b424d];
+const CART_BOXES: [number, number, number, number, number, number, number][] = [
+  [0, 0.2, 0, 0.86, 0.08, 0.62, IRON[2]!],
+  [0, 0.42, 0.33, 0.98, 0.44, 0.07, IRON[1]!], [0, 0.42, -0.33, 0.98, 0.44, 0.07, IRON[1]!],
+  [0.465, 0.42, 0, 0.07, 0.44, 0.6, IRON[1]!], [-0.465, 0.42, 0, 0.07, 0.44, 0.6, IRON[1]!],
+  [0, 0.65, 0.33, 1.02, 0.05, 0.11, IRON[0]!], [0, 0.65, -0.33, 1.02, 0.05, 0.11, IRON[0]!],
+  [0.465, 0.65, 0, 0.11, 0.05, 0.6, IRON[0]!], [-0.465, 0.65, 0, 0.11, 0.05, 0.6, IRON[0]!],
+  ...([[-0.28, 0.27], [0.28, 0.27], [-0.28, -0.27], [0.28, -0.27]] as const).flatMap(([x, z]): [number, number, number, number, number, number, number][] => [[x, 0.09, z, 0.18, 0.18, 0.07, IRON[3]!], [x, 0.09, z * 1.14, 0.08, 0.08, 0.03, IRON[0]!]]),
+];
+function cartGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [], nrm: number[] = [], col: number[] = [], c = new THREE.Color();
+  for (const [x, y, z, w, h, d, k] of CART_BOXES) {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), n = g.getAttribute('position').count;
+    pos.push(...(g.getAttribute('position').array as Float32Array));
+    nrm.push(...(g.getAttribute('normal').array as Float32Array));
+    c.setHex(k);
+    for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b);
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
 
 interface CrystalView {
   root: THREE.Group;
@@ -79,6 +109,12 @@ export class Props {
   /** TNT turns white as it is about to go off (its own copy of the color, for every piece alike by its age). */
   private hotMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.55 });
   private crystals = new Map<number, CrystalView>();
+  private carts = new Map<number, THREE.Group>();
+  private cartGeo = cartGeometry();
+  private tridents = new Map<number, THREE.Mesh>();
+  private balls = new Map<number, THREE.Mesh>();
+  private fireGlow = new THREE.SpriteMaterial({ map: glowTexture(['rgba(255,220,120,0.95)', 'rgba(255,130,30,0.4)', 'rgba(220,60,10,0)']), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  private last = 0;
   private seen = new Set<number>();
   // The crystal's parts, shared by every crystal.
   private cr = {
@@ -97,8 +133,11 @@ export class Props {
     glowMat: new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }),
   };
 
-  constructor() {
+  /** `fx`: where sparks behind a fireball go. */
+  constructor(private fx: Effects | null = null) {
     engine.dynamic.add(this.group);
+    void itemGeometry('trident').then((g) => (this.geo['trident'] = g));
+    void itemGeometry('fireball', 2).then((g) => (this.geo['fireball'] = g));
     void itemGeometry('arrow').then((g) => (this.geo['arrow'] = g));
     void itemGeometry('wind-charge').then((g) => (this.geo['wind'] = g));
     void itemGeometry('pearl').then((g) => (this.geo['pearl'] = g));
@@ -108,14 +147,21 @@ export class Props {
   /** Per frame. `alpha` is how far into the next tick the picture is. */
   update(list: { projectiles: Projectile[]; crystals: Crystal[] }, alpha: number, camera: THREE.Camera, time: number): void {
     this.seen.clear();
+    const spark = time - this.last > 0.025;
+    if (spark) this.last = time;
     for (const p of list.projectiles) {
       this.seen.add(p.id);
       const geo = this.geo[p.kind];
       if (!geo) continue;
-      const map = p.kind === 'arrow' ? this.arrows : p.kind === 'tnt' ? this.tnts : this.winds;
+      const map = p.kind === 'arrow' ? this.arrows : p.kind === 'tnt' ? this.tnts : p.kind === 'trident' ? this.tridents : p.kind === 'fireball' ? this.balls : this.winds;
       let m = map.get(p.id);
       if (!m) {
-        m = new THREE.Mesh(geo, p.kind === 'wind' ? this.glowMat : this.mat);
+        m = new THREE.Mesh(geo, p.kind === 'wind' || p.kind === 'fireball' ? this.glowMat : this.mat);
+        if (p.kind === 'fireball') {
+          const glow = new THREE.Sprite(this.fireGlow);
+          glow.scale.setScalar(40);
+          m.add(glow);
+        }
         m.matrixAutoUpdate = false;
         map.set(p.id, m);
         this.group.add(m);
@@ -133,6 +179,22 @@ export class Props {
         mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
         mat.multiply(new THREE.Matrix4().makeRotationZ(-45 * D));
         mat.multiply(new THREE.Matrix4().makeScale(0.7 / 22.6, 0.7 / 22.6, 0.7 / 22.6));
+      } else if (p.kind === 'trident') {
+        // Its points ahead on the way out and where it sticks; on the way back it comes home shaft first.
+        const v = new THREE.Vector3(p.vx, p.vy, p.vz), sp = v.length(), was = m.userData['q'] as THREE.Quaternion | undefined;
+        const home = !p.stuck && sp <= TRIDENT.backSpeed + 0.01;
+        const q = sp < 1e-3 && was ? was : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), sp < 1e-3 ? new THREE.Vector3(0, -1, 0) : v.multiplyScalar((home ? -1 : 1) / sp));
+        m.userData['q'] = q;
+        mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(q));
+        mat.multiply(new THREE.Matrix4().makeRotationZ(-45 * D));
+        mat.multiply(new THREE.Matrix4().makeScale(1.7 / 22.6, 1.7 / 22.6, 1.7 / 22.6));
+        mat.multiply(new THREE.Matrix4().makeTranslation(-4, -4, 0)); // what hits is its points
+      } else if (p.kind === 'fireball') {
+        const size = 0.72 + 0.06 * Math.sin(time * 30);
+        mat.multiply(new THREE.Matrix4().makeRotationFromQuaternion(camera.quaternion));
+        mat.multiply(new THREE.Matrix4().makeRotationZ(Math.sin(time * 12) * 0.18));
+        mat.multiply(new THREE.Matrix4().makeScale(size / 16, size / 16, size / 16));
+        if (spark) this.fx?.ember(x, y, z);
       } else if (p.kind === 'tnt') {
         // It blinks, faster and faster, and swells just before it goes off.
         const left = TNT.fuse - p.age - alpha, beat = left > 20 ? 10 : 4, size = 0.98 + Math.max(0, 1 - left / 8) * 0.22;
@@ -149,7 +211,7 @@ export class Props {
       m.matrix.copy(mat);
       m.matrixWorldNeedsUpdate = true;
     }
-    for (const map of [this.arrows, this.winds, this.tnts]) {
+    for (const map of [this.arrows, this.winds, this.tnts, this.tridents, this.balls]) {
       for (const [id, m] of map) {
         if (this.seen.has(id)) continue;
         this.group.remove(m);
@@ -160,6 +222,17 @@ export class Props {
     const live = new Set<number>();
     for (const c of list.crystals) {
       live.add(c.id);
+      if (c.cart) {
+        let g = this.carts.get(c.id);
+        if (!g) {
+          g = this.makeCart(c.id);
+          this.carts.set(c.id, g);
+          this.group.add(g);
+        }
+        const drop = Math.max(0, 1 - (c.age + alpha) / 3); // it drops the last bit onto the block
+        g.position.set(c.x, c.y + drop * drop * 0.35, c.z);
+        continue;
+      }
       let e = this.crystals.get(c.id);
       if (!e) {
         e = this.makeCrystal();
@@ -185,6 +258,25 @@ export class Props {
       e.glow.material.dispose();
       this.crystals.delete(id);
     }
+    for (const [id, g] of this.carts) {
+      if (live.has(id)) continue;
+      this.group.remove(g);
+      this.carts.delete(id);
+    }
+  }
+
+  /** A TNT cart: the iron cart with TNT standing out of it, each turned its own way. */
+  private makeCart(id: number): THREE.Group {
+    const g = new THREE.Group(), body = new THREE.Mesh(this.cartGeo, this.mat), tnt = this.geo['tnt'];
+    g.add(body);
+    if (tnt) {
+      const m = new THREE.Mesh(tnt, this.mat);
+      m.scale.setScalar(0.56 / 16);
+      m.position.y = 0.54;
+      g.add(m);
+    }
+    g.rotation.y = (id % 8) * (Math.PI / 8);
+    return g;
   }
 
   /** One crystal: the base on the block, and the floating part (glass frames, core, glow) above it. */
@@ -224,6 +316,9 @@ export class Props {
     this.mat.dispose();
     this.glowMat.dispose();
     this.hotMat.dispose();
+    this.cartGeo.dispose();
+    this.fireGlow.map?.dispose();
+    this.fireGlow.dispose();
     const k = this.cr;
     for (const g of [k.baseGeo, k.rimGeo, k.outerGeo, k.innerGeo, k.paneGeo, k.coreGeo]) g.dispose();
     for (const m of [k.baseMat, k.rimMat, k.outerMat, k.innerMat, k.paneMat, k.coreMat]) m.dispose();

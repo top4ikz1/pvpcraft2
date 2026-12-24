@@ -9,9 +9,9 @@ import { h, icon, kbd } from '../core/dom.ts';
 import { settings, keyName } from '../core/settings.ts';
 import { sound } from '../core/sound.ts';
 import { pointerSvg } from '../core/pointer.ts';
-import { ITEMS, KITS, KIT_ORDER, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
+import { ITEMS, KITS, type ItemId, type KitId } from '../../../shared/src/config/game.ts';
 import { ARMORS, GROUP_NAMES, MONEY, MONEY_NAMES, SWORDS, wareOf, waresOf, type Ware, type WareGroup, type WareId } from '../../../shared/src/config/bedwars.ts';
-import { MODES } from '../../../shared/src/config/modes.ts';
+import { MODES, kitsFor } from '../../../shared/src/config/modes.ts';
 import type { Beds } from '../../../shared/src/sim/beds.ts';
 import type { Host } from './hosts.ts';
 import type { Input } from './input.ts';
@@ -181,7 +181,7 @@ export class ShopPanel {
   // ------------------------------------------------------------------ Capture the Flag: another kit
   private kits(): void {
     const { host } = this, d = host.duel, now = host.kit, start = d.phase === 'countdown', set = this.want ?? now;
-    const tiles = KIT_ORDER.map((id, i) => {
+    const tiles = kitsFor(d.mode).map((id, i) => {
       const go = () => {
         host.act({ do: 'kit', kit: id });
         this.want = id === now ? null : id;
@@ -191,7 +191,7 @@ export class ShopPanel {
       this.quick[i] = go;
       return h('div', { class: `wtile kit${set === id ? ' on' : ''} yes` }, h('button', { class: 'wbuy', type: 'button', tabindex: '-1', 'data-kit': id, onclick: go },
         h('span', { class: 'wpic' }, h('img', { class: 'px', src: `/assets/items/${KIT_ART[id]}.png`, alt: '' })), h('span', { class: 'wtx' }, h('b', null, KITS[id].name), h('i', null, KIT_LINE[id])),
-        now === id ? h('span', { class: 'wprice have' }, 'Now') : this.want === id ? h('span', { class: 'wprice next' }, 'Next') : null, kbd(String(i + 1))));
+        now === id ? h('span', { class: 'wprice have' }, 'Now') : this.want === id ? h('span', { class: 'wprice next' }, 'Next') : null, i < 9 ? kbd(String(i + 1)) : null));
     });
     this.el.className = 'gshop card hc-blue kits';
     this.el.setAttribute('aria-label', 'Pick a kit');

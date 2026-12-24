@@ -16,7 +16,7 @@ import { newsButton, showUpdates } from '../core/updates.ts';
 import { mapInfo } from '../game/map-info.ts';
 import { LESSONS } from '../game/coach.ts';
 import { BOT_LEVELS, KITS, KIT_ORDER, isKit } from '../../../shared/src/config/game.ts';
-import { ARENAS } from '../../../shared/src/world/maps.ts';
+import { ARENAS, SUMO_MAPS } from '../../../shared/src/world/maps.ts';
 
 /** Text field with a label, a rule line under it and an optional show-password toggle. */
 export function field(label: string, o: { type?: string; auto?: string; rule?: string; value?: string; max?: number; id: string }): { wrap: HTMLElement; input: HTMLInputElement; rule: HTMLElement } {
@@ -80,7 +80,7 @@ function offlineOffer(): HTMLElement {
     return s;
   };
   const kit = sel('Kit', KIT_ORDER.map((k) => [k, KITS[k].name]), settings.s.lastKit);
-  const map = sel('Map', [['random', 'Random map'], ...ARENAS.map((m): [string, string] => [m, mapInfo(m).name])], 'random');
+  const map = sel('Map', [['random', 'Random map'], ...[...ARENAS, ...SUMO_MAPS].map((m): [string, string] => [m, mapInfo(m).name])], 'random');
   const level = sel('Bot level', BOT_LEVELS.map((l, i): [string, string] => [String(i), `${l.name} bot`]), String(settings.s.botLevel));
   const lesson = sel('Lesson', LESSONS.map((l): [string, string] => [l.id, `${KITS[l.kit].short}: ${l.title}`]), LESSONS[0]!.id);
   return h('div', { class: 'offline card solid' },

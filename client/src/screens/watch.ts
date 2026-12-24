@@ -106,7 +106,7 @@ register({
     const layer = h('div', { class: 'glayer' }), catcher = h('div', { class: 'catcher', 'aria-hidden': 'true' });
     root.append(catcher, layer);
     const cam = engine.camera, baseFov = cam.fov;
-    const fx = new Effects(layer), out = new Outside(host, fx, cam), props = new Props();
+    const fx = new Effects(layer), out = new Outside(host, fx, cam), props = new Props(fx);
     /** The hand of the player whose eyes we look through. */
     const vm = new ViewModel(host.who[0]!.skin, false), removeView = engine.addView({ scene: vm.scene, camera: vm.camera, el: root });
     vm.visible = false;

@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf, type Appearance } from '../../../shared/src/cosmetics/look.ts';
 import { capeArtOf, capeBack, capeFace, wornBoxes, type CapeArt, type WBox } from '../../../shared/src/cosmetics/wearables.ts';
-import { THIRD_PERSON, THIRD_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
+import { THIRD_PERSON, THIRD_PERSON_BLOCKING, THIRD_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 import { applyAct } from './poses.ts';
 import { TEAM_HEX, cloth } from './teams.ts';
 import { SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
@@ -159,7 +159,7 @@ function capeTexture(art: CapeArt): THREE.CanvasTexture {
 }
 
 /** HumanoidModel.ArmPose: what each arm is doing. */
-export type ArmPose = 'empty' | 'item' | 'block' | 'bow';
+export type ArmPose = 'empty' | 'item' | 'block' | 'bow' | 'throw';
 
 export interface Pose {
   /** Head look, degrees (pitch > 0 looks down). */
@@ -202,6 +202,10 @@ function mcPose(p: Pose): { A: Record<string, Ang>; P: Record<string, Ang> } {
     } else if (pose === 'block') {
       arm[0] = arm[0] * 0.5 - (PI / 10 + (0.9424779 - PI / 10) * p.raise);
       arm[1] = -k * (PI / 6) * p.raise;
+    } else if (pose === 'throw') {
+      // A trident drawn back over the shoulder (Minecraft's THROW_SPEAR), following the look up and down.
+      arm[0] = arm[0] * 0.3 - PI * 0.94 + hx0 * 0.6;
+      arm[1] = k * 0.12 + hy0 * 0.6;
     }
   }
   if (p.right === 'bow' || p.left === 'bow') {
@@ -255,7 +259,7 @@ const SHIELD_BACK = 0.35;
  * up a shield is, 0 to 1. A shield rests against the arm: it moves out along its face until the whole arm is behind it
  * (the turning arm pushed its hand through the front).
  */
-function heldMatrix(id: ItemId, left: boolean, raise: number, slim = true): THREE.Matrix4 {
+function heldMatrix(id: ItemId, left: boolean, raise: number, slim = true, thrown = false): THREE.Matrix4 {
   const d = (deg: number) => (deg * PI) / 180;
   const k = left ? -1 : 1;
   const D3 = new THREE.Matrix4().makeScale(1, -1, -1); // Minecraft's y-down model space into ours
@@ -265,7 +269,7 @@ function heldMatrix(id: ItemId, left: boolean, raise: number, slim = true): THRE
     .multiply(new THREE.Matrix4().makeRotationX(d(-90)))
     .multiply(new THREE.Matrix4().makeRotationY(d(180)))
     .multiply(new THREE.Matrix4().makeTranslation(k, 2, -10))
-    .multiply(displayMatrix(kind === 'shield' && raise > 0 ? lerpDisplay(THIRD_PERSON.shield, THIRD_PERSON_BLOCKING, raise) : THIRD_PERSON[kind], left, 1));
+    .multiply(displayMatrix(kind === 'shield' && raise > 0 ? lerpDisplay(THIRD_PERSON.shield, THIRD_PERSON_BLOCKING, raise) : thrown ? THIRD_PERSON_THROW : THIRD_PERSON[kind], left, 1));
   if (kind === 'shield') {
     const toShield = m.clone().invert(), v = new THREE.Vector3();
     const inner = -1.25, outer = slim ? 2.25 : 3.25; // the arm with its sleeve
@@ -474,14 +478,16 @@ export class PlayerModel {
     return id === 'wool' && this.team >= 0 ? cloth(this.team) : heldLook(this.gear, id);
   }
 
-  /** In a match of teams with colors (stage 7): shoulders in the team's color, and blocks in it. -1: none. */
+  /** The color of their wool, and in a match of teams with colors (stage 7) shoulders in it too. -1: none. */
   private team = -1;
   private pads: THREE.Mesh[] = [];
-  setTeam(side: number): void {
-    if (side === this.team) return;
+  private padded = false;
+  setTeam(side: number, pads = true): void {
+    if (side === this.team && pads === this.padded) return;
     this.team = side;
+    this.padded = pads;
     for (const m of this.pads) m.parent?.remove(m);
-    this.pads = side < 0 ? [] : (['rarm', 'larm'] as const).map((k) => {
+    this.pads = side < 0 || !pads ? [] : (['rarm', 'larm'] as const).map((k) => {
       const m = new THREE.Mesh((padGeo ??= new THREE.BoxGeometry(4.9, 3.6, 4.9)), teamMat(side));
       m.position.set(k === 'rarm' ? -0.75 : 0.75, 0.55, 0);
       this.parts[k]!.add(m);
@@ -640,12 +646,12 @@ export class PlayerModel {
       if (!this.items[i]!.id) return 'empty';
       if (raise > 0 && this.raiseLeft === (i === 1)) return 'block';
       const u = o.using ?? 'none';
-      return u === 'bow' && !!o.useOff === (i === 1) ? 'bow' : 'item';
+      return !!o.useOff !== (i === 1) ? 'item' : u === 'bow' ? 'bow' : u === 'trident' ? 'throw' : 'item';
     };
     const right = pose(0), left = pose(1);
     for (const [i, ps] of [[0, right], [1, left]] as const) {
       const it = this.items[i]!;
-      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block' ? raise : 0, this.slim));
+      if (it.mesh && it.id) it.mesh.matrix.copy(heldMatrix(it.id, i === 1, ps === 'block' ? raise : 0, this.slim, ps === 'throw'));
     }
     const { A, P } = mcPose({ headPitch: o.pitch, headYaw: diff, limbSwing: this.limbSwing, limbAmount: this.limbAmount, attack: o.attack, crouch: o.crouch, age: o.age, right, left, raise });
     // A victory pose or emote takes over the limbs it uses (drawing only: the game never sees it).

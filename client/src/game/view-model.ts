@@ -11,7 +11,7 @@
  * Stronger hits, the weapon knocking back a little when your hit lands.
  */
 import * as THREE from 'three';
-import { APPLE, SHIELD, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
+import { APPLE, SHIELD, TRIDENT, type ItemId, type UseKind } from '../../../shared/src/config/game.ts';
 import { gearOf } from '../../../shared/src/cosmetics/gear.ts';
 import { settings } from '../core/settings.ts';
 import { engine } from './engine.ts';
@@ -28,7 +28,7 @@ function myGear(): ReturnType<typeof gearOf> {
 import { skinEntry } from './skin-art.ts';
 import { appearanceOf } from '../../../shared/src/cosmetics/look.ts';
 import { armGeometry } from './player-model.ts';
-import { FIRST_PERSON, FIRST_PERSON_BLOCKING, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
+import { FIRST_PERSON, FIRST_PERSON_BLOCKING, FIRST_PERSON_THROW, displayMatrix, heldGeometry, heldKind, heldLook, lerpDisplay, raiseEase } from './held.ts';
 
 const D = Math.PI / 180;
 const DAY_LIGHT = { day: [1, 0xffffff], sunset: [0.86, 0xffd9c0], night: [0.62, 0xaebde6] } as const;
@@ -339,6 +339,15 @@ export class ViewModel {
       m.multiply(t.makeTranslation(0, 0, f12 * 0.04));
       m.multiply(t.makeScale(1, 1, 1 + f12 * 0.2));
       m.multiply(t.makeRotationY(k * -45 * D));
+    } else if (using && using.kind === 'trident') {
+      // Drawn back over the shoulder, pointing ahead; it trembles once it can fly.
+      const f = Math.min(1, (using.ticks + alpha) / TRIDENT.holdTicks), ease = f * (2 - f);
+      m.multiply(t.makeTranslation(k * (0.62 - 0.06 * ease), -0.52 + 0.36 * ease + equip * -0.6, -0.95 + 0.3 * ease));
+      if (f >= 1) m.multiply(t.makeTranslation(0, Math.sin((using.ticks + alpha) * 1.3) * 0.004, 0));
+      m.multiply(t.makeRotationY(k * 7 * D));
+      m.multiply(t.makeRotationX(4 * D));
+      m.multiply(t.makeRotationZ(k * -28 * D));
+      disp = FIRST_PERSON_THROW;
     } else if (using && using.kind === 'eat') {
       // applyEatTransform: the food bobs, then moves to the mouth over the 32 ticks of eating.
       const left = APPLE.eatTicks - using.ticks - alpha + 1;

@@ -13,8 +13,9 @@ import type { Effects } from './effects.ts';
 import type { Host, Pose } from './hosts.ts';
 import { settings } from '../core/settings.ts';
 import { sound, type SoundName } from '../core/sound.ts';
+import { LANDS, kitFx } from './kit-fx.ts';
 import { effectLook, gearOf } from '../../../shared/src/cosmetics/gear.ts';
-import { SHIELD, type UseKind } from '../../../shared/src/config/game.ts';
+import { KITS, SHIELD, type UseKind } from '../../../shared/src/config/game.ts';
 import type { DuelEvent } from '../../../shared/src/sim/duel.ts';
 
 const D = Math.PI / 180;
@@ -43,7 +44,7 @@ export class Outside {
 
   /** Shoulders and blocks in the team's color, where teams have one. */
   private dress(i: number): void {
-    if (this.host.duel.goal) this.models[i]!.setTeam(this.host.duel.sides[i]!);
+    this.models[i]!.setTeam(this.host.duel.sides[i]!, !!this.host.duel.goal);
   }
 
   /** Names and skins came from the server, or changed. */
@@ -141,7 +142,8 @@ export class Outside {
 
   /** Sounds and effects of what happened. Rounds, the countdown and the end are the screen's own business. */
   event(e: DuelEvent): void {
-    const crumb: [number, number, number] = this.host.beds ? [0.85, 0.86, 0.9] : [0.66, 0.52, 0.32];
+    if (kitFx(e, (n, x, y, z, vol) => this.at(n, x, y, z, vol), this.fx)) return;
+    const crumb: [number, number, number] = this.host.beds || KITS[this.host.kit].hotbar.some((s) => s?.[0] === 'wool') ? [0.85, 0.86, 0.9] : [0.66, 0.52, 0.32];
     const { fx, host } = this, near = (x: number, y: number, z: number) => Math.hypot(this.cam.position.x - x, this.cam.position.y - y, this.cam.position.z - z);
     switch (e.t) {
       case 'swing': {
@@ -161,14 +163,14 @@ export class Outside {
           this.at('smash', e.x, e.y, e.z);
           fx.shockwave(v.x, v.y, v.z, e.dmg >= 9);
         }
-        if (e.ranged && e.weapon !== 'Crystal') this.at('arrow-land', e.x, e.y, e.z, 0.6);
+        if (e.ranged && LANDS.includes(e.weapon)) this.at('arrow-land', e.x, e.y, e.z, 0.6);
         if (e.v !== this.inside) {
           this.models[e.v]!.struck(v.x - a.x, v.z - a.z);
           if (settings.s.hitPunch) fx.punch(e.x, e.y, e.z, v.x - a.x, v.z - a.z, !!strong);
           fx.hitFx(effectLook(gearOf(host.who[e.a]!.gear), 'hitfx'), e.x, e.y, e.z, e.dmg);
           if (strong) fx.impact(e.x, e.y, e.z, !!e.crit);
           if (e.crit) fx.crit(e.x, e.y, e.z);
-          fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, true);
+          if (e.dmg > 0) fx.number(e.x, e.y + 0.4, e.z, e.dmg, e.crit, true); // in Sumo a hit only pushes
         }
         if (e.sweep) fx.sweep(a.x, a.y + 1.0, a.z, a.yaw);
         break;

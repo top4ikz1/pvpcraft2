@@ -57,6 +57,11 @@ export const THIRD_PERSON: Record<HeldKind, Display> = {
 /** Third person, shield raised: upright in front of the chest, its face toward whoever the player is looking at. */
 export const THIRD_PERSON_BLOCKING: Display = { rot: [36, 150, 0], tr: [-0.5, 0, 2], sc: 0.85 };
 
+/** A trident drawn back to throw: in first person level with the eyes on that side, its points ahead; on the model turned
+ *  round in the raised hand, so that it points where the player looks. */
+export const FIRST_PERSON_THROW: Display = { rot: [0, 90, -45], tr: [0, 0, 0], sc: 0.8, left: [0, 90, -45] };
+export const THIRD_PERSON_THROW: Display = { rot: [0, -90, 235], tr: [0, -1.5, 0.5], sc: 0.95, left: [0, -90, 235] };
+
 /** Between two holds, `f` 0 to 1 (a shield on its way up). */
 export function lerpDisplay(a: Display, b: Display, f: number): Display {
   const l = (x: number, y: number) => x + (y - x) * f;

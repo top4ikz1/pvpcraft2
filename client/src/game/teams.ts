@@ -10,4 +10,4 @@ export const TEAM_CLOTH = ['blue', 'red', 'green', 'yellow'] as const;
 export const teamName = (side: number): string => TEAM_NAMES[side] ?? 'Blue';
 /** The bed or the flag of a team, as an icon (red is the plain one). */
 export const teamIcon = (what: 'bed' | 'flag', side: number): string => (side === 1 || side < 0 ? what : `${what}-${TEAM_CLOTH[side]}`);
-export const cloth = (side: number): string => TEAM_CLOTH[side] ?? 'blue';
+export const cloth = (side: number): string => TEAM_CLOTH[side % TEAM_CLOTH.length] ?? 'blue';

@@ -257,6 +257,38 @@ export class Effects implements Emitter {
     });
   }
 
+  /** A fireball bursts: flames in every direction and a little smoke, smaller than a blast. */
+  fireBurst(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 8, [1, 0.97, 0.75], { speed: 0.26, up: 0.1, life: 5, size: 0.34, grav: 0, spread: 0.6 });
+    this.spray(x, y, z, 26, [1, 0.62, 0.16], { speed: 0.34, up: 0.12, life: 11, size: 0.15, grav: 0.004, spread: 0.7 });
+    this.spray(x, y, z, 14, [0.92, 0.26, 0.08], { speed: 0.26, up: 0.1, life: 14, size: 0.13, grav: 0.004, spread: 0.7 });
+    this.add(12, () => {
+      const l = 14 + Math.random() * 12, g = 0.3 + Math.random() * 0.2;
+      return { x: x + (Math.random() - 0.5) * 1.4, y: y + (Math.random() - 0.3) * 1.2, z: z + (Math.random() - 0.5) * 1.4, vx: (Math.random() - 0.5) * 0.08, vy: 0.03 + Math.random() * 0.04, vz: (Math.random() - 0.5) * 0.08, life: l, max: l, r: g, g, b: g, size: 0.28, grav: -0.002 };
+    });
+  }
+
+  /** Thrown by the riptide trident: water flying off all round. */
+  dash(x: number, y: number, z: number): void {
+    this.add(30, () => {
+      const a = Math.random() * Math.PI * 2, v = 0.1 + Math.random() * 0.14, l = 12 + Math.random() * 8, w = Math.random();
+      return { x: x + Math.cos(a) * 0.4, y: y - 0.7 + Math.random() * 1.4, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * v, vy: 0.06 + Math.random() * 0.12, vz: Math.sin(a) * v, life: l, max: l, r: 0.35 + w * 0.5, g: 0.66 + w * 0.3, b: 1, size: 0.1 + Math.random() * 0.08, grav: 0.02 };
+    });
+  }
+
+  /** A totem saves its owner: gold and green sparks turning up and out of them. */
+  totem(x: number, y: number, z: number): void {
+    this.add(70, () => {
+      const a = Math.random() * Math.PI * 2, v = 0.05 + Math.random() * 0.16, l = 22 + Math.random() * 24, gold = Math.random() < 0.6;
+      return { x: x + Math.cos(a) * 0.35, y: y - 0.8 + Math.random() * 1.6, z: z + Math.sin(a) * 0.35, vx: Math.cos(a + 0.9) * v, vy: 0.1 + Math.random() * 0.2, vz: Math.sin(a + 0.9) * v, life: l, max: l, r: gold ? 1 : 0.35, g: gold ? 0.84 : 0.95, b: gold ? 0.3 : 0.62, size: 0.1 + Math.random() * 0.06, grav: 0.012 };
+    });
+  }
+
+  /** Behind a fireball in the air. */
+  ember(x: number, y: number, z: number): void {
+    this.spray(x, y, z, 1, Math.random() < 0.6 ? [1, 0.6, 0.15] : [0.45, 0.42, 0.42], { speed: 0.03, up: 0.03, life: 12, size: 0.16, grav: -0.002, spread: 0.3 });
+  }
+
   /** A healing potion breaks at someone's feet: red-pink drops and glass. */
   splash(x: number, y: number, z: number): void {
     this.spray(x, y + 0.2, z, 26, [0.97, 0.22, 0.3], { speed: 0.16, up: 0.2, life: 16, size: 0.09, spread: 0.6 });
