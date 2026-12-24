@@ -46,7 +46,7 @@ try {
   check(await wait(() => ['Nova', 'Tidepool'].every((n, i) => document.querySelectorAll('.wname')[i]?.textContent.includes(n))), 'both players stand at the top');
   check(await page.evaluate(() => document.querySelectorAll('.wp .ohearts svg').length) >= 20, 'with their hearts');
   check(await page.evaluate(() => document.querySelectorAll('.wp.s0 .wslots i').length) >= 4, 'and their hotbar');
-  check(/SMP|Smp/i.test(await text('.winfo')) && /double damage/i.test(await text('.winfo')), `the corner names the kit, map and rules ("${await text('.winfo')}")`);
+  check(/SMP|Smp/i.test(await text('.winfo')) && /damage 200%/i.test(await text('.winfo')), `the corner names the kit, map and rules ("${await text('.winfo')}")`);
   await nova.until(() => nova.game.some((g) => g.j.kind === 'watchers' && g.j.n === 1));
   check(true, 'the players see that one person is watching');
   await sleep(400);

@@ -335,7 +335,8 @@ const PARTS = {
   async world() {
     await wait(() => window.__game.host.duel.phase === 'fight', null, 12000);
     await flip('bots', 'freeze');
-    await duel((d, g) => { g.input.pitch = 50; });
+    // Not on the line between two blocks, where a hair to the side aims at the other one.
+    await duel((d, g) => { g.input.pitch = 50; d.players[0].x += 0.4; });
     await flip('world', 'build');
     await panel('world', 'pick');
     await sleep(300);

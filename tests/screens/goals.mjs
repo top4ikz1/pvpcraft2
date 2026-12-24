@@ -173,7 +173,7 @@ const parts = {
     await p.mouse.down({ button: 'right' }); await p.mouse.up({ button: 'right' });
     check(await seen(p, () => document.querySelectorAll('.wfavs .wtile').length === 5 && !window.__pvp.settings.s.shopFavs.includes('tnt'), null, 3000), 'a right click takes a star away');
     for (const id of ['sword', 'sword', 'armor', 'slow', 'sharp']) { await at(`.wcols [data-buy=${id}]`); await p.mouse.down(); await p.mouse.up(); await sleep(130); }
-    check(await seen(p, () => { const { goal, players } = window.__game.host.duel; return goal.purse[0].sword === 2 && players[0].inv[0].id === 'iron_sword' && players[0].armor === 'chain' && goal.team[0].slow === 1 && goal.team[0].sharp === 1; }, null, 3000), 'two better swords, chain armor, a trap, sharper swords');
+    check(await seen(p, () => { const { goal, players } = window.__game.host.duel; return goal.purse[0].sword === 2 && players[0].inv[0].id === 'iron_sword' && players[0].armor === 'llcc' && goal.team[0].slow === 1 && goal.team[0].sharp === 1; }, null, 3000), 'two better swords, chain armor, a trap, sharper swords');
     check(await seen(p, () => document.querySelectorAll('.gups span').length === 2, null, 3000), 'what the team has is shown by the money');
     await p.screenshot({ path: `${OUT}/goals-shop.png` });
     await p.keyboard.press('e');

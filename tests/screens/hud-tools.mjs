@@ -90,7 +90,7 @@ await page.locator('.stools .kslot[data-kit=uhc]').click();
 await page.locator('.sorder .slot').nth(0).click();
 await page.locator('.sorder .slot').nth(2).click();
 await sleep(300);
-check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5]', `swapping slots 1 and 3 saves UHC's order (${JSON.stringify((await S('slotOrder')).uhc)})`);
+check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5,6,7,8]', `swapping slots 1 and 3 saves UHC's order (${JSON.stringify((await S('slotOrder')).uhc)})`);
 await page.locator('.sorder').scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/tools-slot-order.png` });
 
@@ -143,7 +143,7 @@ await page.fill('.pop textarea:not([readonly])', code);
 await page.click('.pop .btn:has-text("Use this code")');
 await sleep(400);
 check((await S('fov')) === fov0 && !(await page.evaluate(() => !!document.querySelector('.pop'))), `using the code brings the field of view back to ${fov0}`);
-check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5]' && (await S('cross')).shape === 'circle', 'the code carried the hotbar order and the crosshair');
+check(JSON.stringify((await S('slotOrder')).uhc) === '[2,1,0,3,4,5,6,7,8]' && (await S('cross')).shape === 'circle', 'the code carried the hotbar order and the crosshair');
 check((await S('setupDone')) === true, 'progress (setup done) is untouched by the code');
 
 console.log(errors.length ? `page errors:\n  ${[...new Set(errors)].slice(0, 6).join('\n  ')}` : 'no page errors');

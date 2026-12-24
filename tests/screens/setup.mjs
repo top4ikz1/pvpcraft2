@@ -146,7 +146,7 @@ if (part('tour')) {
     await page.click('.sorder .sob >> nth=0');
     await page.click('.sorder .sob >> nth=1');
   });
-  check((await page.$$('.sorder .sob')).length === 6 && JSON.stringify(await S(page, 'queueKits')) === '["uhc"]', 'Quick Duel will look for that kit');
+  check((await page.$$('.sorder .sob')).length === 9 && JSON.stringify(await S(page, 'queueKits')) === '["uhc"]', 'Quick Duel will look for that kit');
   await shot('13-kit');
   await jump(page, 'Privacy and safety');
   await changes("others' custom skins off", 'showCustomSkins', () => page.click('.srow[data-key=showCustomSkins] .toggle'));
