@@ -19,6 +19,14 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: '2026-12-23f', date: 'Dec 23', title: 'Six crazy new kits', hc: 'orange', icon: 'fire', items: [
+      ['send', 'Trident: it flies back, or it throws YOU'],
+      ['fire', 'Fireballs and TNT carts. Things go boom'],
+      ['hand', 'Sumo: push them off a giant pizza'],
+      ['star', 'Mace, Crystal and Netherite got way better'],
+    ],
+  },
+  {
     id: '2026-12-23e', date: 'Dec 23', title: 'Flags and beds', hc: 'red', icon: 'bed', items: [
       ['flag', 'Capture the Flag: steal it, bring it home'],
       ['bed', 'BedWars: shop, bridge, break their beds'],

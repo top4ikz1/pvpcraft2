@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-23 (night): fourteen kits (live 2026-12-23: @@V@@)
+
+Your words: "i want u to make more kits and actually fun kits like in pvpclub or rework the old ones which ever one u think is
+the best idk u pick think like me". So I picked: six new kits and five old ones made better. docs/kits/PLAN.md has the list.
+
+- **Trident**: hold and let go, it flies, hits, and comes back to your hand. The blue one throws **you** where you look, and
+  rams whoever is in the way.
+- **Fireball**: blow them away, or yourself into the air. Fireballs come back by themselves; wool in your color to build
+  with, TNT to take it down.
+- **Cart**: set a TNT cart next to them and shoot it. A hit with the hand takes a cart away without a blast.
+- **Sumo**: a knockback stick, nothing hurts, off the edge is out. After 20 seconds every push gets stronger. Two arenas of
+  its own: **Thunder Drum**, the skin of a giant drum in the clouds, and **Pizza Night**, a pizza with two slices gone.
+- **Bow**: arrows that come back, a stone sword, and wind charges to get away.
+- **Speed**: a sword, 40% faster legs, higher jumps.
+- **Mace**: 6 wind charges that come back one by one, and 2 ender pearls: fly, smash, again.
+- **Crystal**: crystals are in the hotbar and come back; ender pearls, golden apples, netherite armor and a totem.
+- **Netherite** (was NethOP Lite): a totem in your other hand saves you once. **Pot**: speed and 7 potions. **SMP**: a third
+  apple and 2 ender pearls. The word "Lite" is gone from every kit.
+- **Bots play all of it**: they throw and catch, fly in, aim fireballs at your feet, set carts and shoot them, hold the middle
+  of the ring, and throw a pearl back onto the island when you knock them off.
+- A lesson, a badge and a title for each new kit. Kits are named tiles in two rows everywhere.
+- No clouds inside rooms any more (Playroom, Giant's Table).
+- New online version (protocol 13): an old downloaded game file has to be downloaded again to play online.
+
 ## 2026-12-23 (stage 7): Capture the Flag and BedWars (live 2026-12-23: server 0177ea8c, site 8b83efb7, game file, GitHub page, pvpcraft2.pages.dev, release stage7-2026-12-23)
 
 Started after your "Yes, go on". docs/stage7/PLAN.md has every rule of the prompt for it as a ticked line, and

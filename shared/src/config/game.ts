@@ -251,10 +251,10 @@ export const FIREBALL = {
   speed: 1.15,
   cooldownTicks: 12,
   lifeTicks: 80,
-  directDamage: 2,
+  directDamage: 1.5,
   power: 2.1,
   /** One blast hurts at most this much, and its thrower only this share: it is there to fly with. */
-  maxDamage: 5,
+  maxDamage: 4,
   own: 0.3,
   push: 1.5,
   /** Placed blocks this near go. */

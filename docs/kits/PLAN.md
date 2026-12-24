@@ -30,11 +30,11 @@ Sword, Axe and UHC stay as they are.
 | Cart | Set a TNT cart, shoot it with the bow. A hit with the hand takes it away without a blast |
 
 ## Build
-- [ ] Items, kits, refills, totem, trident, riptide, fireball, cart, sumo in the simulation, with tests
-- [ ] Protocol 13
-- [ ] Pictures of the new items, how they are held, thrown and seen
-- [ ] Two sumo arenas
-- [ ] Bots play all of them
-- [ ] Every screen that lists kits: Home, votes, lobbies, Capture the Flag, lessons, badges, profile
-- [ ] Balance report: length of a duel for every kit, bot against bot
-- [ ] Live, with the changelog
+- [x] Items, kits, refills, totem, trident, riptide, fireball, cart, sumo in the simulation, with tests
+- [x] Protocol 13
+- [x] Pictures of the new items, how they are held, thrown and seen
+- [x] Two sumo arenas: Thunder Drum and Pizza Night
+- [x] Bots play all of them
+- [x] Every screen that lists kits: Home, votes, lobbies, Capture the Flag, lessons, badges, profile
+- [x] Balance report: length of a duel for every kit, bot against bot (below)
+- [x] Live, with the changelog

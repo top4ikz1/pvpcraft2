@@ -240,3 +240,15 @@ Where the prompt gives no number or no rule for Capture the Flag and BedWars (do
 - Beds go in sudden death after 6 minutes in Quick and 12 in Full; then a ring closes until 8 and 15 minutes.
 - Leaving when you are out for good in BedWars costs nothing: the match counts as you played it.
 - The shop key is E and the bridging key C; both can be changed in Settings, Controls.
+
+## More kits, 2026-12-23
+
+Your words: "i want u to make more kits and actually fun kits like in pvpclub or rework the old ones which ever one u think is
+the best idk u pick think like me". This replaces section 7's list of kits and its "Crystal Lite"; docs/kits/PLAN.md has all
+fourteen. What stays as the prompt says it:
+
+- At most 6 hotbar slots, the same for both players, every number in the config file.
+- No single hit takes a player with full health below 6 HP; a test tries every weapon and blast.
+- Elytra stay out. No fast clicking: a hit needs its charge, a crystal needs a place and a hit.
+- Ranked (stage 8) is for the six ranked kits of the prompt: Sword, Axe and Shield, Mace, UHC, Pot, SMP. The other eight are
+  casual until you say otherwise.

@@ -18,8 +18,12 @@ const BITE = 0.42, IN = 3.4;
 const SPOTS: [number, number][] = [[-3.4, -6.2], [2.6, -7], [0.2, -3.2], [6.1, -4.2], [-6.6, -3.4]];
 const OLIVES: [number, number][] = [[-1.4, -6.6], [4.6, -6.6], [2.7, -2.4], [-3.4, -3.2], [-5.2, -5.6]];
 
+/** The kitchen floor, the same under the table and round it. */
+const tile = (x: number, z: number) => ((Math.floor(x / 6) + Math.floor(z / 6)) % 2 ? Block.WhiteTile : Block.Polished);
+
 export function pizzaNight(): MapDef {
   const w = new World(S, HEIGHT, S), g = arena(w);
+  for (let x = 0; x < S; x++) for (let z = 0; z < C; z++) twin(g, x, 0, z, tile(x, z));
   const bitten = (px: number, pz: number) => Math.hypot(px, pz) > IN && Math.abs(Math.atan2(pz, Math.abs(px))) < BITE;
   disc(C, C, R, (x, z, d) => {
     const px = x + 0.5 - C, pz = z + 0.5 - C;
@@ -81,7 +85,7 @@ function kitchen(): Backdrop {
     twin(g, x, y, C - 58, frame ? Block.WoolWhite : y < 14 ? Block.SprucePlanks : (Math.floor(x / 4) + Math.floor(y / 4)) % 2 ? Block.WhiteTile : Block.WoolSky);
   }
   for (let z = C - 58; z < C + 58; z++) for (let y = 0; y < 70; y++) twin(g, C + 57, y, z, y < 14 ? Block.SprucePlanks : (Math.floor(z / 4) + Math.floor(y / 4)) % 2 ? Block.WhiteTile : Block.WoolSky);
-  for (let x = C - 58; x < C + 58; x++) for (let z = C - 58; z < C; z++) twin(g, x, 0, z, (Math.floor(x / 6) + Math.floor(z / 6)) % 2 ? Block.WhiteTile : Block.Polished);
+  for (let x = C - 58; x < C + 58; x++) for (let z = C - 58; z < C; z++) twin(g, x, 0, z, tile(x, z));
   for (const y of [22, 40]) {
     for (let z = C - 40; z < C; z++) for (let k = 0; k < 6; k++) twin(g, C + 56 - k, y, z, Block.SprucePlanks);
     for (let i = 0; i < 4; i++) {
