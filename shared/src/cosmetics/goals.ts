@@ -4,9 +4,11 @@
  * keeps the record and decides what counts; the browser reads the same numbers to show how far along you are.
  */
 import { ITEMS, KITS, KIT_ORDER, type ItemId, type KitId } from '../config/game.ts';
+import { TIER_NAMES } from '../progress/ranks.ts';
 
 export type StatKey =
   | 'duels' | 'wins' | 'played' | 'streak' | 'botwins' | 'expert' | 'bots' | 'hits' | 'crits' | 'damage' | 'combo' | 'combop'
+  | 'dailies' | 'weeklies' | 'tier' | 'rankwins' | 'rung' | 'bosses' | 'events' | 'level' | 'teamwins' | 'lastwins' | 'flagwins' | 'bedwins'
   | 'sprint' | 'blocked' | 'broken' | 'smashes' | 'arrows' | 'blasts' | 'sweeps' | 'flawless' | 'maps' | 'lessons' | 'tutorial'
   | `kit:${KitId}`;
 
@@ -67,5 +69,17 @@ export function goalText(stat: StatKey, n: number): string {
     case 'maps': return `Play on ${num(n)} different arenas.`;
     case 'lessons': return n >= Object.keys(LESSON_GOALS).length ? 'Meet the goal of every lesson.' : n === 1 ? 'Meet the goal of a lesson.' : `Meet the goal of ${num(n)} lessons.`;
     case 'tutorial': return 'Finish the tutorial.';
+    case 'dailies': return `Finish ${num(n)} daily quests.`;
+    case 'weeklies': return n === 1 ? 'Finish a weekly quest.' : `Finish ${num(n)} weekly quests.`;
+    case 'tier': return n === 1 ? 'Finish your placement matches in any ranked kit.' : `Reach ${TIER_NAMES[n - 1]} in any kit.`;
+    case 'rankwins': return n === 1 ? 'Win a ranked match.' : `Win ${num(n)} ranked matches.`;
+    case 'rung': return n >= 12 ? 'Climb to the top of the bot ladder.' : `Climb to rung ${n} of the bot ladder.`;
+    case 'bosses': return n === 1 ? 'Beat a boss of the week.' : `Beat ${num(n)} bosses of the week.`;
+    case 'events': return n === 1 ? 'Play an event of the day.' : `Play the event of the day on ${num(n)} days.`;
+    case 'level': return `Reach level ${num(n)}.`;
+    case 'teamwins': return n === 1 ? 'Win a Team Fight. Bots count.' : `Win ${num(n)} Team Fights. Bots count.`;
+    case 'lastwins': return n === 1 ? 'Win Last One Standing. Bots count.' : `Win Last One Standing ${num(n)} times. Bots count.`;
+    case 'flagwins': return n === 1 ? 'Win Capture the Flag. Bots count.' : `Win Capture the Flag ${num(n)} times. Bots count.`;
+    case 'bedwins': return n === 1 ? 'Win BedWars. Bots count.' : `Win BedWars ${num(n)} times. Bots count.`;
   }
 }

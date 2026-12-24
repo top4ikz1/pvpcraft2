@@ -42,6 +42,16 @@ export interface UserStats {
   maps: string[];
   /** Matches of more than two (stage 6), per mode: played and won, with bots or without. They are not duels. */
   modes?: Record<string, [number, number]>;
+  /** Stage 8 (progress/engine.ts): quests finished, the best tier in any kit (1 LT5 to 10 HT1), ranked matches won, the rung
+   *  reached on the bot ladder, bosses beaten, days the event was played, and the level. */
+  dailies?: number;
+  weeklies?: number;
+  tier?: number;
+  rankWins?: number;
+  rung?: number;
+  bosses?: number;
+  events?: number;
+  level?: number;
   /** Version of the record: older ones are filled in once from the saved duels. */
   v: number;
 }
@@ -103,6 +113,7 @@ export interface ProgressSettings {
   botRecord?: unknown;
 }
 
+const won = (modes: UserStats['modes'], m: string) => int(modes?.[m]?.[1]);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 /** Every number the goals look at. */
@@ -117,6 +128,8 @@ export function progressOf(stats: Partial<UserStats> | null | undefined, setting
     bots: ROSTER.filter((b) => Array.isArray(bots[b.id]) && int((bots[b.id] as unknown[])[0]) > 0).length,
     lessons: Object.entries(LESSON_GOALS).filter(([id, goal]) => typeof lessons[id] === 'number' && (lessons[id] as number) >= goal).length,
     tutorial: typeof lessons['tutorial'] === 'number' ? 1 : 0,
+    dailies: int(s.dailies), weeklies: int(s.weeklies), tier: int(s.tier), rankwins: int(s.rankWins), rung: int(s.rung), bosses: int(s.bosses), events: int(s.events), level: Math.max(1, int(s.level)),
+    teamwins: won(s.modes, 'team2') + won(s.modes, 'team3'), lastwins: won(s.modes, 'last'), flagwins: won(s.modes, 'ctf'), bedwins: won(s.modes, 'bedquick') + won(s.modes, 'bedfull'),
   };
   for (const [kit, n] of Object.entries(obj(s.kitWins))) p[`kit:${kit}` as StatKey] = int(n);
   return p;
@@ -163,7 +176,7 @@ export interface GoalRow {
 /** Goals from what comes by itself to what takes skill: a new player sees the ones to start with first. */
 const EASE: string[] = [
   'tutorial', 'botwins', 'duels', 'lessons', 'hits', 'crits', 'combo', 'maps', 'sprint', 'kit', 'bots', 'wins', 'played', 'damage', 'arrows', 'blocked', 'broken', 'smashes', 'blasts',
-  'streak', 'combop', 'expert', 'sweeps', 'flawless',
+  'dailies', 'events', 'level', 'rung', 'teamwins', 'lastwins', 'flagwins', 'bedwins', 'weeklies', 'streak', 'combop', 'expert', 'bosses', 'tier', 'rankwins', 'sweeps', 'flawless',
 ];
 const ease = (s: StatKey) => EASE.indexOf(s.startsWith('kit:') ? 'kit' : s);
 
