@@ -33,6 +33,10 @@ export interface HistoryRow {
   /** Matches with a goal: flags brought home, beds broken, and the place my team came in of how many. */
   caps?: number; beds?: number; place?: number; teams?: number;
   score: [number, number]; forfeit: boolean; counts?: boolean; dealt: number; taken: number; accuracy: number; longestCombo: number; durationS: number;
+  /** A ranked match: the ladder, by how much it moved me (null in placement), and my tier after it. */
+  rank?: { l: string; by: number | null; t: number; f: number };
+  /** Today's event, the boss of the week or the bot ladder: its name. */
+  event?: string;
 }
 
 type Listener = (u: User | null) => void;

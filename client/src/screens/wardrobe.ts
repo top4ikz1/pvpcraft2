@@ -17,6 +17,7 @@ import {
 } from '../core/custom.ts';
 import type { CharacterView } from '../game/menu-scene.ts';
 import { KIT_ART } from '../game/kit-art.ts';
+import { crestSrc } from '../game/tier-art.ts';
 import { figureUrl, headUrlNow, skinEntry, type Crop } from '../game/skin-art.ts';
 import { badgePicture, fxPicture, itemPicture, kitWeaponSprite, poseShot, soundPicture } from '../game/cos-art.ts';
 import { bannerCanvas, bannerChoice } from '../game/banner-art.ts';
@@ -80,12 +81,13 @@ const pct = (f: number) => `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`;
 export const short = (n: number) => (n >= 10_000 ? `${Math.floor(n / 1000)}k` : String(n));
 
 /** The picture beside a goal: the thing you do it with. */
-export function goalArt(stat: StatKey): HTMLElement {
+export function goalArt(stat: StatKey, n = 0): HTMLElement {
+  if (stat === 'tier' && n) return h('img', { class: 'px', src: crestSrc(n - 1), alt: '', draggable: 'false' });
   if (stat.startsWith('kit:')) return item(KIT_ART[stat.slice(4) as KitId]);
   const items: Partial<Record<StatKey, string>> = { blocked: 'shield', broken: 'axe', smashes: 'mace', arrows: 'bow', blasts: 'crystal', flawless: 'golden-apple' };
   const icons: Partial<Record<StatKey, string>> = {
     wins: 'trophy', played: 'swords', duels: 'swords', streak: 'fire', botwins: 'head', bots: 'head', expert: 'head', hits: 'target', crits: 'star', damage: 'heart',
-    combo: 'bolt', combop: 'bolt', sprint: 'bolt', sweeps: 'crown', maps: 'picture', lessons: 'star', tutorial: 'star',
+    combo: 'combo', combop: 'combo', sprint: 'run', rankwins: 'crown', dailies: 'list', weeklies: 'calendar', events: 'moon', level: 'xp', rung: 'stairs', bosses: 'bot', teamwins: 'people', lastwins: 'crown', flagwins: 'flag', bedwins: 'bed', sweeps: 'crown', maps: 'picture', lessons: 'star', tutorial: 'star',
   };
   return items[stat] ? item(items[stat]!) : icon(icons[stat] ?? 'star');
 }

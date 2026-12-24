@@ -317,7 +317,7 @@ register({
     };
 
     const goalRow = (r: GoalRow): HTMLElement => h('div', { class: `ugoal${r.f >= 1 ? ' done' : ''}` },
-      h('span', { class: 'gi' }, goalArt(r.stat)),
+      h('span', { class: 'gi' }, goalArt(r.stat, r.n)),
       h('div', { class: 'gt' }, h('b', null, r.how),
         r.f >= 1 ? h('span', { class: 'tiny good' }, 'Done') : h('span', { class: 'gp', role: 'img', 'aria-label': `${r.have} of ${r.n}` }, h('i', { style: `width:${(r.f * 100).toFixed(1)}%` }), h('b', { class: 'num' }, `${short(r.have)} / ${short(r.n)}`))),
       h('div', { class: 'gr' }, ...r.items.map(reward)));

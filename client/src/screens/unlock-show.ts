@@ -93,7 +93,7 @@ function goalLine(r: GoalRow, before: Progress): HTMLElement {
   const was = Math.min(r.n, before[r.stat] ?? 0) / r.n;
   const bar = h('i', { style: `width:${(was * 100).toFixed(1)}%` });
   requestAnimationFrame(() => requestAnimationFrame(() => (bar.style.width = `${(r.f * 100).toFixed(1)}%`)));
-  return h('div', { class: 'unlg' }, h('span', { class: 'gi' }, goalArt(r.stat)),
+  return h('div', { class: 'unlg' }, h('span', { class: 'gi' }, goalArt(r.stat, r.n)),
     h('div', { class: 'gt' }, h('span', null, r.how), h('span', { class: 'gp run', role: 'img', 'aria-label': `${r.have} of ${r.n}` }, bar, h('b', { class: 'num' }, `${short(r.have)} / ${short(r.n)}`))),
     h('span', { class: 'tiny muted earns' }, r.items.length === 1 ? r.items[0]!.name : `${r.items[0]!.name} and ${r.items.length - 1} more`));
 }
