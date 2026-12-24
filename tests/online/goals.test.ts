@@ -91,9 +91,9 @@ describe('Capture the Flag', () => {
   }, 140000);
   it('a lobby for 2v2 with things to pick up; a rematch keeps the kits', async () => {
     const [a, b, w] = await many(3);
-    const m = await lobby([a!, b!], { mode: 'ctf', shape: { teams: 2, per: 2 }, pickups: true, map: 'big_top', rules: { ...NORMAL_RULES, firstTo: 1 } }, w!);
-    expect(m).toMatchObject({ mode: 'ctf', sides: [0, 0, 1, 1], map: 'big_top', pickups: true });
-    expect(a!.welcome).toMatchObject({ pickups: true, sides: [0, 0, 1, 1] });
+    const m = await lobby([a!, b!], { mode: 'ctf', shape: { teams: 2, per: 2 }, map: 'big_top', rules: { ...NORMAL_RULES, firstTo: 1, pickups: true } }, w!);
+    expect(m).toMatchObject({ mode: 'ctf', sides: [0, 0, 1, 1], map: 'big_top', rules: { pickups: true } });
+    expect(a!.welcome).toMatchObject({ rules: { pickups: true }, sides: [0, 0, 1, 1] });
     act(a!, { do: 'kit', kit: 'uhc' });
     await a!.snapshot((s) => s.players[a!.welcome!.you]!.kit === 'uhc');
     expect((await a!.snapshot((s) => s.phase === 'fight')).there).toBeDefined();

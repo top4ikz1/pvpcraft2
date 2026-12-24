@@ -455,7 +455,8 @@ reg({
         'Report an Ideas board post that breaks the rules: the owner sees the reports, and three reports hide its pictures until the owner has looked.'),
       sec('Credits',
         'Art: every texture, character, item, icon and the logo is drawn for this game in code. Nothing is taken from Minecraft.',
-        'Sounds: Kenney (kenney.nl), RPG Audio, Interface Sounds, Sci-fi Sounds and Impact Sounds packs, public domain (CC0).',
+        'Music: HoliznaCC0 (freemusicarchive.org/music/holiznacc0), public domain (CC0).',
+        'Sounds: recordings by Nox_Sound, Versilian Studios (VSCO 2 CE), Independent.nu, unicaegames, Jan Schupke, rubberduck, artisticdude, StarNinjas, qubodup, OwlishMedia and Kenney, all public domain (CC0). The full list is in CREDITS.md of the game\'s source code.',
         'Fonts: Chakra Petch by Cadson Demak and Inter by Rasmus Andersson, SIL Open Font License 1.1; Kenney Mini Square by Kenney, public domain (CC0).',
         '3D: three.js, MIT License.'),
       btn('Back', { cls: 'wide', onClick: () => nav.back() })));

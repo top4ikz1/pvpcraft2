@@ -10,55 +10,43 @@ Every texture, character skin, item, menu icon, tier crest, the game icon and th
 
 ## Sounds
 
-Human-recorded sounds by Kenney (www.kenney.nl), public domain (CC0 1.0). Downloaded from Kenney's uploads on
-OpenGameArt. Only the sounds the game uses were copied, under clear names:
+Every sound is made of recordings by people, all public domain (CC0 1.0), cut, cleaned and layered by `tools/make_sounds.py`; no
+sound comes from a machine or from another game. `tools/sound/sources.json` names the recordings in each one.
 
-| Game sound (`client/public/assets/sounds/`) | Kenney pack | Original file |
+| Recordings | By | Heard in |
 |---|---|---|
-| hit | RPG Audio | chop.ogg |
-| hit-strong | RPG Audio | knifeSlice.ogg |
-| crit | RPG Audio | metalClick.ogg |
-| swing1, swing2 | RPG Audio | cloth1.ogg, cloth3.ogg |
-| death | RPG Audio | dropLeather.ogg |
-| hurt | RPG Audio | handleSmallLeather.ogg |
-| step0 to step5 | RPG Audio | footstep00.ogg to footstep05.ogg |
-| ui-hover, ui-click, ui-back | Interface Sounds | click_002.ogg, select_002.ogg, back_002.ogg |
-| ui-toggle, ui-open, ui-close | Interface Sounds | toggle_002.ogg, open_002.ogg, close_002.ogg |
-| ui-error | Interface Sounds | error_004.ogg |
-| match-found | Interface Sounds | confirmation_002.ogg |
-| count, fight | Interface Sounds | tick_002.ogg, bong_001.ogg |
-| round-win, round-lose | Interface Sounds | maximize_006.ogg, minimize_006.ogg |
-| victory, defeat | Interface Sounds | confirmation_004.ogg, error_008.ogg |
-| shield-up | RPG Audio | beltHandle1.ogg |
-| block, shield-break | RPG Audio | doorClose_2.ogg, doorClose_4.ogg |
-| bow-draw, bow-shoot, throw | RPG Audio | creak1.ogg, drawKnife2.ogg, drawKnife3.ogg |
-| arrow-land, place, break | RPG Audio | bookPlace2.ogg, bookPlace1.ogg, doorClose_1.ogg |
-| stagger | RPG Audio | cloth4.ogg |
-| eat, heal | Interface Sounds | scratch_001.ogg, maximize_002.ogg |
-| potion, bucket | Interface Sounds | glass_004.ogg, drop_002.ogg |
-| crystal-place | Interface Sounds | glass_001.ogg |
-| wind-burst, explosion, smash | Sci-fi Sounds | lowFrequency_explosion_001.ogg, explosionCrunch_002.ogg, impactMetal_003.ogg |
-| hit-punch, hit-punch-strong (hit sound set Punch) | Impact Sounds | impactPunch_medium_000.ogg, impactPunch_heavy_000.ogg |
-| hit-plate, hit-plate-strong (Plate) | Impact Sounds | impactPlate_light_000.ogg, impactPlate_medium_000.ogg |
-| hit-wood, hit-wood-strong (Wood) | Impact Sounds | impactWood_medium_000.ogg, impactWood_heavy_000.ogg |
-| hit-glass, hit-glass-strong (Glass) | Impact Sounds | impactGlass_light_000.ogg, impactGlass_medium_000.ogg |
-| hit-soft, hit-soft-strong (Soft) | Impact Sounds | impactSoft_medium_000.ogg, impactSoft_heavy_000.ogg |
-| hit-bell, hit-bell-strong (Bell) | Interface Sounds | switch_002.ogg, switch_001.ogg |
-| hit-stomp, hit-stomp-strong (Stomp) | RPG Audio | footstep06.ogg, footstep08.ogg |
-| hit-tin, hit-tin-strong (Tin) | RPG Audio | metalPot3.ogg, metalPot2.ogg |
-| hit-click, hit-click-strong (Click) | Interface Sounds | select_007.ogg, toggle_004.ogg |
-| hit-slice, hit-slice-strong (Slice) | Interface Sounds, RPG Audio | scratch_002.ogg, knifeSlice2.ogg |
-| hit-arcade, hit-arcade-strong (Arcade) | Sci-fi Sounds | laserRetro_000.ogg, laserRetro_003.ogg |
-| hit-pop, hit-pop-strong (Pop) | Interface Sounds | drop_003.ogg, drop_001.ogg |
-| ui-soft-hover, ui-soft-back (menu sound set Soft) | Interface Sounds | click_005.ogg, back_004.ogg |
-| ui-crisp-hover (Crisp) | Interface Sounds | tick_001.ogg |
-| ui-glass-click, ui-glass-back, ui-glass-toggle (Glass) | Interface Sounds | glass_002.ogg, glass_006.ogg, glass_005.ogg |
-| ui-pluck-click, ui-pluck-back, ui-pluck-toggle (Pluck) | Interface Sounds | pluck_001.ogg, pluck_002.ogg, select_001.ogg |
+| [Keyboard Soundpack #1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) | unicaegames | block, bow-shoot, cart, crit, crystal-place, hit, hit-arcade, hit-bell, hit-click, hit-click-strong, hit-glass, hit-plate, hit-pop, hit-punch, hit-punch-strong, hit-stomp, hit-strong, hit-wood, hurt, pickup, place-cloth, place-glass, place-grass, place-metal, place-sand, place-snow, place-stone, place-wood, smash, trident-back, trident-hit, ui-back, ui-click, ui-close, ui-error, ui-glass-back, ui-glass-click, ui-hover, ui-open, ui-soft-click, ui-toggle |
+| [VSCO 2 Community Edition (orchestra instruments)](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios | bow-shoot, count, crystal-place, death, defeat, explosion, fight, gem, heal, hit-arcade, hit-arcade-strong, hit-bell, hit-bell-strong, match-found, round-lose, round-win, smash, totem, ui-error, ui-pluck-back, ui-pluck-click, ui-pluck-toggle, victory, wind-burst |
+| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | arrow-land, block, break-metal, break-wood, cart, hit, hit-click, hit-plate, hit-plate-strong, hit-wood, hit-wood-strong, place-metal, place-wood, shield-break, smash, trident-back, trident-hit, ui-soft-back, ui-soft-click, ui-soft-hover |
+| [Footsteps, Essentials series](https://nox-sound.itch.io/essentials-series-sfx-nox-sound) | Nox_Sound | break-grass, break-sand, break-snow, hit-stomp, hit-stomp-strong, place-grass, place-sand, place-snow, place-stone, place-wood, snowball, step-cloth, step-glass, step-grass, step-metal, step-sand, step-snow, step-stone, step-wood |
+| [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | break-glass, crystal-place, hit, hit-click-strong, hit-glass, hit-punch-strong, hit-tin, place-glass, riptide, swing, ui-back, ui-click, ui-glass-back, ui-glass-click, ui-glass-toggle, ui-soft-click, wind-burst |
+| [37 hits/punches](https://opengameart.org/content/37-hitspunches) | Independent.nu | death, hit, hit-arcade-strong, hit-bell-strong, hit-glass-strong, hit-pop-strong, hit-punch, hit-punch-strong, hit-slice, hit-slice-strong, hit-soft-strong, hit-strong, hit-tin-strong, hurt, trident-hit |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | arrow-land, block, break-glass, break-stone, break-wood, crit, death, explosion, hit, hit-glass, hit-glass-strong, hit-plate-strong, place-stone, potion, smash |
+| [Fantasy Weapons and Apparel SFX Library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) | Jan Schupke (Vehicle) | bow-draw, bow-shoot, crit, equip, hit-slice, hit-slice-strong, hit-strong, shield-up, stagger, trident-back |
+| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | arrow-land, crit, death, explosion, fireball, hit-slice, hit-slice-strong, pickup, place-stone |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | crit, crystal-place, explosion, hit-pop, hit-pop-strong, pickup, place-glass, ui-wood-back, ui-wood-click |
+| [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | bow-shoot, fireball, riptide, swing, swing-heavy, throw, trident-throw, wind-burst |
+| [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) | artisticdude | break-cloth, drink, equip, hit-tin, throw, trident-throw, ui-close, ui-open |
+| [12 wet towel sounds](https://opengameart.org/content/12-wet-towel-hittingfallingpunching-floor-sounds) | qubodup | break-cloth, hit-soft, hit-soft-strong, hurt, place-cloth, snowball, stagger |
+| [Metal Interactions](https://opengameart.org/content/metal-interactions) | qubodup | bucket, cart, place-metal, swing-heavy, trident-throw |
+| [Impact](https://opengameart.org/content/impact) | qubodup | break-stone, hit-stomp-strong, hit-strong, smash |
+| [10 Impact/Shield Blocks](https://opengameart.org/content/10-impactshield-blocks) | StarNinjas | block, hit-plate-strong, shield-break, trident-hit |
+| [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck | bucket, potion, riptide |
+| [51 UI sound effects](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) | Kenney | hit-click-strong, ui-open, ui-toggle |
+| [87 Clickety Clips](https://opengameart.org/content/87-clickety-clips) | OwlishMedia | ui-crisp-back, ui-crisp-click, ui-crisp-hover |
+| [Fantasy Sound Effects (Tinysized SFX)](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx) | Jan Schupke (Vehicle) | eat, hit-tin-strong |
+| [7 Eating Crunches](https://opengameart.org/content/7-eating-crunches) | StarNinjas | eat |
 
-- RPG Audio: https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip (Kenney, CC0)
-- Interface Sounds: https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip (Kenney, CC0)
-- Sci-fi Sounds: https://opengameart.org/sites/default/files/sci-fi_sounds.zip (Kenney, CC0)
-- Impact Sounds 1.0: https://kenney.nl/assets/impact-sounds (Kenney, CC0; its License.txt says Creative Commons Zero)
+## Music
+
+By HoliznaCC0, a musician on the Free Music Archive who gives everything away as public domain (CC0 1.0). All of these came out in
+2022 or 2023 and are marked "AI generated? No" there. Shortened silences and one loudness for all; nothing else was changed.
+
+- Sky Scrapers: from [City Slacker](https://freemusicarchive.org/music/holiznacc0/city-slacker)
+- Morning Coffee, Something In the Air, A Little Shade: from [Lo-fi And Chill](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill)
+- Unwind: from [Kick It (laid back HipHop)](https://freemusicarchive.org/music/holiznacc0/kick-it-laid-back-hiphop)
+- Mutant Club, 50 Over The Speed Limit, Retro Synths: from [Power Pop!](https://freemusicarchive.org/music/holiznacc0/power-pop)
+- Hard Mode, Legends, Final Level: from [Gamer Beats!](https://freemusicarchive.org/music/holiznacc0/gamer-beats)
 
 ## Fonts
 

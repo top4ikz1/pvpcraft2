@@ -252,7 +252,6 @@ const parts = {
     await p.click('.rmodes [data-mode=ctf]');
     check(await seen(p, () => document.querySelectorAll('.gteam').length === 2 && document.querySelectorAll('.gseat').length === 8), 'Flags: two teams of four');
     await p.click('[data-per="2"]');
-    await p.click('[data-pickups=true]');
     await p.click('.rsetup .kslot >> nth=5');
     check(await seen(p, () => /Your kit: SMP/i.test(document.querySelector('.rsetup .ph h3').textContent)), 'my own kit');
     await seen(p, () => document.querySelectorAll('.gseat').length === 4);
@@ -260,7 +259,9 @@ const parts = {
     await seen(p, () => document.querySelectorAll('.gseat.isbot').length === 3);
     await p.click('.rmap');
     await p.click('.mapcard:has-text("Big Top")');
-    await p.click('.btn:has-text("Use this map")');
+    await p.click('.cbtab[data-tab=rules]');
+    await p.click('[data-tool=pickups] .toggle');
+    await p.click('.pop .btn:has-text("Use this")');
     await seen(p, () => /Big Top/.test(document.querySelector('.rmap').textContent));
     await sleep(300);
     await p.click('.bigplay');

@@ -2,7 +2,7 @@
  * Every item in the catalog is drawn (or heard), and nothing is drawn that the catalog does not offer: an item with
  * no picture or an effect nobody can pick is a mistake either way (section 44: no placeholders).
  */
-import { isSound } from '../src/core/sound.ts';
+import { SOUNDS } from '../src/core/sound-map.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CATALOG, emoteVerb, itemsOf, type Cat } from '../../shared/src/cosmetics/catalog.ts';
@@ -38,7 +38,7 @@ describe('every item is drawn', () => {
     expect(existsSync('client/public/assets/sounds/game.ogg')).toBe(true);
     for (const { id } of itemsOf('hitsound')) {
       for (const f of id === 'classic' ? ['hit', 'hit-strong'] : [`hit-${id}`, `hit-${id}-strong`]) {
-        expect(isSound(f), f).toBe(true);
+        expect(f in SOUNDS, f).toBe(true);
       }
     }
   });

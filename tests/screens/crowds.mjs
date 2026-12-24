@@ -188,7 +188,7 @@ const parts = {
     await p.screenshot({ path: `${OUT}/crowds-room.png` });
     await p.click('.rmap');
     await p.click('.mapcard:has-text("Thin Ice")');
-    await p.click('.btn:has-text("Use this map")');
+    await p.click('.pop .btn:has-text("Use this")');
     await sleep(500);
     await p.click('.bigplay');
     check(await seen(p, () => window.__game?.host.kind === 'online' && window.__game.host.duel.map.id === 'thin_ice' && window.__game.host.who.length === 8 && window.__game.host.state === 'playing', null, 30000), 'START: the server runs it, on Thin Ice');

@@ -228,9 +228,8 @@ const parts = {
     check(await wait(A, () => !document.querySelector('.bigplay').disabled) && await has(A, '.bigplay', 'START'), 'ready: now it starts');
     const before = await B.evaluate(() => JSON.stringify(window.__pvp.social.room.setup.rules));
     await A.click('.rrules');
-    await A.waitForSelector('.rulerow');
-    await A.locator('.rulerow .seg').first().locator('button:not(.on)').first().click();
-    await A.click('.pop .btn:has-text("Use these rules")');
+    await A.click('[data-mix=Moon]');
+    await A.click('.pop .btn:has-text("Use this")');
     check(await wait(B, (was) => JSON.stringify(window.__pvp.social.room.setup.rules) !== was, before), 'changed rules show to both');
     check(await B.evaluate(() => !window.__pvp.social.room.members.find((m) => m.nick === 'Nova').ready), 'and everybody says ready again');
     await B.fill('.rchat .cvform .field', 'hello lobby');

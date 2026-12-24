@@ -70,12 +70,12 @@ describe('the new kits over the network', () => {
     c.b.bye();
   }, 90_000);
 
-  it('a lobby: Sumo is one against one, and has only its own arenas', async () => {
+  it('a lobby: Sumo is one against one, on any arena its host likes', async () => {
     const a = await Player.make('kr');
     const rules = { firstTo: 3, damage: 1, knockback: 1, gravity: 1, speed: 1 };
     a.send({ t: 'room', do: 'create', open: false, setup: { kit: 'sumo', map: 'petal_garden', rules } });
     const room = await a.see((m) => m.t === 'room' && !!m.room);
-    expect(room.room.setup).toMatchObject({ kit: 'sumo', map: 'random' });
+    expect(room.room.setup).toMatchObject({ kit: 'sumo', map: 'petal_garden' });
     a.send({ t: 'room', do: 'setup', setup: { kit: 'sumo', map: 'pizza_night', rules } });
     expect((await a.see((m) => m.t === 'room' && m.room?.setup.map === 'pizza_night')).room.setup.kit).toBe('sumo');
     a.send({ t: 'room', do: 'setup', setup: { kit: 'sumo', map: 'vote', rules, mode: 'team2' } });

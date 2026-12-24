@@ -1,6 +1,6 @@
 /**
  * The hotbar and your hearts (owner 2026-12-21: "also rework this menu, it looks too bad and weird"). For every kit, in
- * a bot duel (development build): six equal slots in one bar centred on the screen, the frame on the held slot, the
+ * a bot duel (development build): nine equal slots in one bar centred on the screen, the frame on the held slot, the
  * off-hand slot only while it holds something, keys only on filled slots, no number beside the hearts unless Settings
  * asks for one, ten hearts inside the bar's width, and nothing outside the screen from 1024 to 1920 wide.
  * Saves tests/screens/out/hotbar-<kit>.png (close-up) and hotbar-full-<kit>.png. Needs the dev API (8790) and client (5190).
@@ -54,7 +54,7 @@ for (const kit of only ? [only] : ['sword', 'axe_shield', 'mace_spear', 'uhc', '
   await page.waitForTimeout(600);
   const m = await measure();
   const w = m.slots.map((s) => Math.round(s.w));
-  check(m.slots.length === 6 && new Set(w).size === 1, `${kit}: six equal slots (${w[0]} px): ${m.names.join(', ')}`);
+  check(m.slots.length === 9 && new Set(w).size === 1, `${kit}: nine equal slots (${w[0]} px): ${m.names.join(', ')}`);
   check(Math.abs(m.bar.x + m.bar.w / 2 - m.W / 2) < 1.5, `${kit}: the bar is centred`);
   check(m.held >= 0 && m.frame[m.held] && m.frame.filter(Boolean).length === 1, `${kit}: the frame is on the held slot only (${m.held + 1})`);
   check(m.filled.every((f, i) => f === m.keys[i]), `${kit}: keys on filled slots only`);
